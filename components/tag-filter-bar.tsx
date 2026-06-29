@@ -82,15 +82,18 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount }: Tag
   const hasActiveFilter = Object.values(selection).some((arr) => arr && arr.length > 0);
 
   return (
-    <div className="rounded-xl border bg-card p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Filter tags…"
-          className="rounded-md border border-input bg-background px-2.5 py-1 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-foreground/20"
-        />
+    <div className="rounded-xl border bg-card p-4 space-y-3" aria-label="Tag filters">
+      {/* Search input — full width of the sidebar */}
+      <input
+        type="text"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Filter tags…"
+        className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-foreground/20"
+      />
+
+      {/* Result count + Clear all */}
+      <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-muted-foreground">
           {filteredCount === totalCount
             ? `${totalCount} ${totalCount === 1 ? 'repo' : 'repos'}`
@@ -100,7 +103,7 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount }: Tag
           <button
             type="button"
             onClick={clear}
-            className="ml-auto inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs hover:bg-accent"
+            className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs hover:bg-accent"
           >
             <X className="h-3 w-3" />
             Clear all
@@ -108,38 +111,41 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount }: Tag
         )}
       </div>
 
-      <div className={cn('mt-3 space-y-2', isPending && 'opacity-60 transition-opacity')}>
+      {/* Dimension sections — vertical stack, each dim gets its own block */}
+      <div className={cn('space-y-2.5', isPending && 'opacity-60 transition-opacity')}>
         {ALL_DIMS.map((dim) => {
           const list = grouped[dim];
           if (list.length === 0) return null;
           return (
-            <div key={dim} className="flex flex-wrap items-center gap-1.5">
-              <span className="w-20 shrink-0 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            <div key={dim} className="space-y-1.5">
+              <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 {dim}
-              </span>
-              {list.map((t) => {
-                const active = (selection[dim] ?? []).includes(t.slug);
-                return (
-                  <button
-                    key={`${t.dimension}:${t.slug}`}
-                    type="button"
-                    onClick={() => toggle(t.dimension, t.slug)}
-                    className={cn(
-                      'rounded-md px-2 py-0.5 text-xs transition-all',
-                      active
-                        ? 'ring-2 ring-foreground/30 ring-offset-1 ring-offset-background'
-                        : 'opacity-60 hover:opacity-100',
-                    )}
-                    style={{
-                      background: `hsl(var(--tag-${t.dimension}) / 0.15)`,
-                      color: `hsl(var(--tag-${t.dimension}))`,
-                    }}
-                    title={t.name}
-                  >
-                    {t.slug}
-                  </button>
-                );
-              })}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {list.map((t) => {
+                  const active = (selection[dim] ?? []).includes(t.slug);
+                  return (
+                    <button
+                      key={`${t.dimension}:${t.slug}`}
+                      type="button"
+                      onClick={() => toggle(t.dimension, t.slug)}
+                      className={cn(
+                        'rounded-md px-2 py-0.5 text-xs transition-all',
+                        active
+                          ? 'ring-2 ring-foreground/30 ring-offset-1 ring-offset-background'
+                          : 'opacity-60 hover:opacity-100',
+                      )}
+                      style={{
+                        background: `hsl(var(--tag-${t.dimension}) / 0.15)`,
+                        color: `hsl(var(--tag-${t.dimension}))`,
+                      }}
+                      title={t.name}
+                    >
+                      {t.slug}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           );
         })}
@@ -147,7 +153,7 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount }: Tag
 
       {/* Active filter chips with × */}
       {hasActiveFilter && (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t pt-3">
+        <div className="flex flex-wrap items-center gap-1.5 border-t pt-3">
           <span className="text-xs text-muted-foreground">Active:</span>
           {Object.entries(selection).flatMap(([dim, slugs]) =>
             (slugs ?? []).map((slug) => (

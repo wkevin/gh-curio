@@ -86,32 +86,37 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
         </div>
       </header>
 
-      {repos.length > 0 && (
-        <div className="mb-6">
-          <TagFilterBar
-            tags={tagList}
-            selection={selection}
-            totalCount={repos.length}
-            filteredCount={filtered.length}
-          />
-        </div>
-      )}
-
       {repos.length === 0 ? (
         <EmptyState />
-      ) : filtered.length === 0 ? (
-        <NoMatchState onClear={selection} />
-      ) : view === 'list' ? (
-        <div className="flex flex-col gap-1">
-          {sorted.map((repo) => (
-            <RepoCard key={repo.slug} repo={repo} variant="list" />
-          ))}
-        </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {sorted.map((repo) => (
-            <RepoCard key={repo.slug} repo={repo} variant="card" />
-          ))}
+        <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
+          {/* Sidebar — sticky on lg+. Sticky depends on no ancestor having overflow: hidden. */}
+          <aside className="lg:sticky lg:top-16 lg:self-start">
+            <TagFilterBar
+              tags={tagList}
+              selection={selection}
+              totalCount={repos.length}
+              filteredCount={filtered.length}
+            />
+          </aside>
+
+          <section>
+            {filtered.length === 0 ? (
+              <NoMatchState onClear={selection} />
+            ) : view === 'list' ? (
+              <div className="flex flex-col gap-1">
+                {sorted.map((repo) => (
+                  <RepoCard key={repo.slug} repo={repo} variant="list" />
+                ))}
+              </div>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
+                {sorted.map((repo) => (
+                  <RepoCard key={repo.slug} repo={repo} variant="card" />
+                ))}
+              </div>
+            )}
+          </section>
         </div>
       )}
     </div>
