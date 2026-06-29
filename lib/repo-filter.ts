@@ -83,16 +83,43 @@ export function isEmptySelection(sel: Selection): boolean {
 /* ────────────────────────────────────────────────────────────────────────── */
 
 /**
- * Sortable fields. Kept narrow on purpose — adding a field means updating the
- * SortMenu UI too, so we want explicit opt-in.
+ * Sortable fields. Each list column has a corresponding SortBy so the user
+ * can sort by clicking the column header. Adding a column means adding a
+ * field here AND a header cell in `components/repo-list-header.tsx`.
  *
  *  - `fetchedAt` — when we last refreshed metadata from GitHub (default)
  *  - `createdAt` — GitHub's `created_at`, i.e. when the repo was created
- *  - `stars`      — popularity
- *  - `name`       — alphabetical by repo title
+ *  - `stars`     — popularity (numeric)
+ *  - `forks`     — popularity (numeric)
+ *  - `size`      — repo size in KB (numeric)
+ *  - `name`      — alphabetical by repo title
+ *  - `language`  — primary language, alphabetical
+ *  - `license`   — SPDX id, alphabetical
  */
-export type SortBy = 'fetchedAt' | 'createdAt' | 'stars' | 'name';
+export type SortBy =
+  | 'fetchedAt'
+  | 'createdAt'
+  | 'stars'
+  | 'forks'
+  | 'size'
+  | 'name'
+  | 'language'
+  | 'license';
 export type SortOrder = 'asc' | 'desc';
+
+const SORT_FIELDS: readonly SortBy[] = [
+  'fetchedAt',
+  'createdAt',
+  'stars',
+  'forks',
+  'size',
+  'name',
+  'language',
+  'license',
+] as const;
+
+const TEXT_FIELDS: readonly SortBy[] = ['name', 'language', 'license'] as const;
+const NUMERIC_FIELDS: readonly SortBy[] = ['stars', 'forks', 'size'] as const;
 
 /** Stable parse of `?sort=` query param. Falls back to defaults. */
 export function parseSort(
@@ -100,15 +127,16 @@ export function parseSort(
 ): { by: SortBy; order: SortOrder } {
   const value = Array.isArray(raw) ? raw[0] : raw;
   const [byRaw, orderRaw] = (value ?? '').split(':');
-  const by: SortBy =
-    byRaw === 'createdAt' || byRaw === 'stars' || byRaw === 'name' ? byRaw : 'fetchedAt';
+  const by: SortBy = (SORT_FIELDS as readonly string[]).includes(byRaw)
+    ? (byRaw as SortBy)
+    : 'fetchedAt';
   const order: SortOrder = orderRaw === 'asc' ? 'asc' : 'desc';
   return { by, order };
 }
 
-/** Default order is `desc` for everything except `name` (which reads better asc). */
+/** Default order: `desc` for numeric/date fields, `asc` for text fields. */
 export function defaultOrderFor(by: SortBy): SortOrder {
-  return by === 'name' ? 'asc' : 'desc';
+  return (TEXT_FIELDS as readonly SortBy[]).includes(by) ? 'asc' : 'desc';
 }
 
 /**
@@ -123,18 +151,34 @@ export function sortRepos(
 ): import('./repo-store').RepoSummary[] {
   const dir = order === 'asc' ? 1 : -1;
   const key = (r: import('./repo-store').RepoSummary): string | number => {
-    if (by === 'name') return r.title.toLowerCase();
-    if (by === 'stars') return r.stars ?? 0;
-    if (by === 'createdAt') return r.createdAt ?? '';
-    return r.fetchedAt ?? '';
+    switch (by) {
+      case 'name':
+        return r.title.toLowerCase();
+      case 'stars':
+        return r.stars ?? 0;
+      case 'forks':
+        return r.forks ?? 0;
+      case 'size':
+        return r.sizeKB ?? 0;
+      case 'createdAt':
+        return r.createdAt ?? '';
+      case 'language':
+        return (r.language ?? '').toLowerCase();
+      case 'license':
+        return (r.license ?? '').toLowerCase();
+      case 'fetchedAt':
+      default:
+        return r.fetchedAt ?? '';
+    }
   };
-  const emptySentinel = by === 'stars' ? -Infinity : '';
+  const isNumeric = (NUMERIC_FIELDS as readonly SortBy[]).includes(by);
+  const emptySentinel = isNumeric ? -Infinity : '';
   const out = repos.slice();
   out.sort((a, b) => {
     const ka = key(a);
     const kb = key(b);
-    const aEmpty = ka === emptySentinel;
-    const bEmpty = kb === emptySentinel;
+    const aEmpty = ka === emptySentinel || (typeof ka === 'string' && ka === '');
+    const bEmpty = kb === emptySentinel || (typeof kb === 'string' && kb === '');
     if (aEmpty && !bEmpty) return 1;
     if (!aEmpty && bEmpty) return -1;
     if (ka < kb) return -1 * dir;

@@ -1,29 +1,23 @@
 import Link from 'next/link';
-import { ArrowRight, Sparkles, LayoutGrid, List, ArrowUpDown } from 'lucide-react';
+import { ArrowRight, Sparkles, LayoutGrid, List } from 'lucide-react';
 import { listReposAction } from '@/server/actions/repos';
 import { loadTaxonomy } from '@/lib/taxonomy';
 import {
+  defaultOrderFor,
   filterRepos,
   parseSelection,
   parseSort,
   sortRepos,
   type Selection,
   type SortBy,
-  type SortOrder,
 } from '@/lib/repo-filter';
 import { RepoCard } from '@/components/repo-card';
 import { TagFilterBar } from '@/components/tag-filter-bar';
+import { RepoListHeader } from '@/components/repo-list-header';
 import { cn } from '@/lib/utils';
 
 type SearchParams = Promise<{ tag?: string | string[]; view?: string; sort?: string }>;
 type ViewMode = 'card' | 'list';
-
-const SORT_LABELS: Record<SortBy, string> = {
-  fetchedAt: 'Fetched',
-  createdAt: 'Created',
-  stars: 'Stars',
-  name: 'Name',
-};
 
 export default async function HomePage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
@@ -55,6 +49,13 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
     return qs ? `/?${qs}` : '/';
   };
 
+  // Build a sort URL for the given field. Clicking the active field toggles
+  // direction; clicking a new field uses the field's default order.
+  const buildSortHref = (by: SortBy): string => {
+    const order = by === sort.by ? (sort.order === 'desc' ? 'asc' : 'desc') : defaultOrderFor(by);
+    return linkWith({ view, sort: `${by}:${order}` });
+  };
+
   return (
     <div className="mx-auto max-w-screen-2xl px-6 py-10">
       <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
@@ -67,14 +68,6 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <SortMenu
-            current={sort.by}
-            order={sort.order}
-            buildHref={(by) => {
-              const order = by === sort.by ? (sort.order === 'desc' ? 'asc' : 'desc') : by === 'name' ? 'asc' : 'desc';
-              return linkWith({ view, sort: `${by}:${order}` });
-            }}
-          />
           <ViewToggle current={view} cardHref={linkWith({ view: 'card' })} listHref={linkWith({ view: 'list' })} />
           <Link
             href="/repos/new"
@@ -104,10 +97,17 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
             {filtered.length === 0 ? (
               <NoMatchState onClear={selection} />
             ) : view === 'list' ? (
-              <div className="flex flex-col gap-1">
-                {sorted.map((repo) => (
-                  <RepoCard key={repo.slug} repo={repo} variant="list" />
-                ))}
+              <div>
+                <RepoListHeader
+                  current={sort.by}
+                  order={sort.order}
+                  buildHref={buildSortHref}
+                />
+                <div className="divide-y divide-border/60">
+                  {sorted.map((repo) => (
+                    <RepoCard key={repo.slug} repo={repo} variant="list" />
+                  ))}
+                </div>
               </div>
             ) : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
@@ -119,47 +119,6 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
           </section>
         </div>
       )}
-    </div>
-  );
-}
-
-function SortMenu({
-  current,
-  order,
-  buildHref,
-}: {
-  current: SortBy;
-  order: SortOrder;
-  buildHref: (by: SortBy) => string;
-}) {
-  return (
-    <div
-      role="group"
-      aria-label="Sort by"
-      className="inline-flex items-center gap-1 rounded-md border bg-card px-2 py-1 text-xs"
-    >
-      <ArrowUpDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
-      <span className="text-muted-foreground">Sort</span>
-      {(Object.keys(SORT_LABELS) as SortBy[]).map((by) => {
-        const active = current === by;
-        const indicator = active ? (order === 'desc' ? '↓' : '↑') : '';
-        return (
-          <Link
-            key={by}
-            href={buildHref(by)}
-            aria-current={active ? 'true' : undefined}
-            className={cn(
-              'rounded px-1.5 py-0.5 transition-colors',
-              active
-                ? 'bg-foreground text-background'
-                : 'text-muted-foreground hover:text-foreground',
-            )}
-          >
-            {SORT_LABELS[by]}
-            {indicator && <span className="ml-0.5">{indicator}</span>}
-          </Link>
-        );
-      })}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Star, GitFork, HardDrive, Scale, Calendar } from 'lucide-react';
+import { Star, GitFork, HardDrive, Scale, Calendar, AlertCircle } from 'lucide-react';
 import { TagChip } from './tag-chip';
 import { cn } from '@/lib/utils';
 import type { RepoSummary } from '@/lib/repo-store';
@@ -8,7 +8,11 @@ import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
 /**
  * Repo row for the home page. Two visual variants:
  *  - `card` (default): rounded card with description, tag chips, footer.
- *  - `list`: dense single-row layout (title + stats + tags + time), no description.
+ *  - `list`: dense single-row table-like layout with aligned columns
+ *    (title, stars, forks, language, size, license, tags, fetched date).
+ *    Numeric columns are right-aligned with `tabular-nums`. Rows are
+ *    separated by a `border-b` (no card chrome); the parent uses `divide-y`
+ *    to draw a single underline between rows.
  *
  * Both variants wrap the whole item in a `<Link>` so the entire surface is
  * clickable. The list variant is for users who already know what they have and
@@ -34,58 +38,89 @@ export function RepoCard({
       <Link
         href={`/repos/${repo.slug}`}
         className={cn(
-          'group flex items-center gap-3 rounded-md border bg-card px-3 py-2 transition-colors',
-          'hover:border-foreground/20 hover:bg-accent/40',
+          // Grid layout — number of tracks matches the number of visible cells
+          // at each breakpoint, so auto-placement pins each cell to its column.
+          'grid items-center gap-x-3 py-1.5 text-sm transition-colors hover:bg-accent/30',
+          // mobile: title + fetched date
+          'grid-cols-[minmax(0,1fr)_5rem]',
+          // sm: + stars
+          'sm:grid-cols-[minmax(0,1fr)_4rem_5rem]',
+          // md: + forks, language
+          'md:grid-cols-[minmax(0,1fr)_4rem_4rem_5rem_5rem]',
+          // lg: + size, license, tags (8 columns total)
+          'lg:grid-cols-[minmax(0,1fr)_4rem_4rem_5rem_5rem_5rem_5rem_minmax(0,200px)_5rem]',
           className,
         )}
       >
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-2">
-            <span className="truncate font-mono text-sm font-semibold">{repo.title}</span>
-            {owner && (
-              <span className="shrink-0 truncate font-mono text-xs text-muted-foreground">
-                {owner}
-              </span>
-            )}
-            {repo.needsReview && (
-              <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">
-                review
-              </span>
-            )}
-            {repo.reviewStatus !== 'new' && (
-              <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] capitalize text-muted-foreground">
-                {repo.reviewStatus}
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="hidden flex-wrap items-center gap-1.5 text-xs text-muted-foreground sm:flex">
-          <Stat icon={<Star className="h-3 w-3" />} value={formatCount(repo.stars)} />
-          <Stat icon={<GitFork className="h-3 w-3" />} value={formatCount(repo.forks ?? 0)} />
-          {repo.language && <span className="rounded bg-muted/60 px-1.5 py-0.5">{repo.language}</span>}
-          {repo.sizeKB != null && repo.sizeKB > 0 && (
-            <Stat icon={<HardDrive className="h-3 w-3" />} value={`${(repo.sizeKB / 1024).toFixed(1)} MB`} />
+        {/* 1. Title (always visible) */}
+        <div className="flex min-w-0 items-center gap-2">
+          {repo.needsReview && (
+            <AlertCircle
+              className="h-3.5 w-3.5 shrink-0 text-amber-500"
+              aria-label="Needs review"
+            />
           )}
-          {repo.license && <Stat icon={<Scale className="h-3 w-3" />} value={repo.license.toUpperCase()} />}
+          <span className="min-w-0 flex-1 truncate font-mono text-sm font-semibold">
+            {repo.title}
+          </span>
+          {owner && (
+            <span className="hidden shrink-0 truncate font-mono text-xs text-muted-foreground md:inline">
+              {owner}
+            </span>
+          )}
         </div>
 
-        <div className="hidden flex-wrap gap-1 lg:flex">
+        {/* 2. Stars (sm+) */}
+        <span className="hidden whitespace-nowrap text-xs tabular-nums text-muted-foreground sm:inline-flex sm:items-center sm:justify-end sm:gap-1">
+          <Star className="h-3 w-3" />
+          {formatCount(repo.stars)}
+        </span>
+
+        {/* 3. Forks (md+) */}
+        <span className="hidden whitespace-nowrap text-xs tabular-nums text-muted-foreground md:inline-flex md:items-center md:justify-end md:gap-1">
+          <GitFork className="h-3 w-3" />
+          {formatCount(repo.forks ?? 0)}
+        </span>
+
+        {/* 4. Language (md+) */}
+        <span className="hidden truncate text-xs text-muted-foreground md:inline-block">
+          {repo.language ?? '—'}
+        </span>
+
+        {/* 5. Size in MB (lg+) — right-aligned numeric */}
+        <span className="hidden whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground lg:inline-block">
+          {repo.sizeKB != null && repo.sizeKB > 0
+            ? `${(repo.sizeKB / 1024).toFixed(1)} MB`
+            : '—'}
+        </span>
+
+        {/* 6. License (lg+) */}
+        <span className="hidden truncate text-xs uppercase text-muted-foreground lg:inline-block">
+          {repo.license ?? '—'}
+        </span>
+
+        {/* 7. Tags (lg+) — right-aligned to line up with numeric columns */}
+        <div className="hidden flex-wrap justify-end gap-1 lg:flex">
           {allTags.slice(0, 3).map((t) => (
             <TagChip key={`${t.dim}:${t.slug}`} dimension={t.dim} slug={t.slug} />
           ))}
           {allTags.length > 3 && (
-            <span className="text-[10px] text-muted-foreground">+{allTags.length - 3}</span>
+            <span className="self-center text-[10px] text-muted-foreground">
+              +{allTags.length - 3}
+            </span>
           )}
         </div>
 
+        {/* 8. Created date (always visible) — right-aligned */}
         <span
-          className="hidden shrink-0 text-xs text-muted-foreground md:inline"
-          title={`Created ${repo.createdAt ? new Date(repo.createdAt).toLocaleDateString() : 'unknown'} · Fetched ${repo.fetchedAt ? new Date(repo.fetchedAt).toLocaleString() : 'unknown'}`}
+          className="whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground"
+          title={
+            repo.fetchedAt
+              ? `Created ${formatDate(repo.createdAt)} · Fetched ${formatDate(repo.fetchedAt)}`
+              : `Created ${repo.createdAt ? formatDate(repo.createdAt) : 'unknown'}`
+          }
         >
-          {repo.createdAt ? `Created ${formatDate(repo.createdAt)}` : ''}
-          {repo.createdAt && repo.fetchedAt ? ' · ' : ''}
-          {repo.fetchedAt ? `fetched ${formatDate(repo.fetchedAt)}` : ''}
+          {repo.createdAt ? formatDate(repo.createdAt) : '—'}
         </span>
       </Link>
     );
@@ -203,15 +238,6 @@ export function RepoCard({
         </span>
       </div>
     </Link>
-  );
-}
-
-function Stat({ icon, value }: { icon?: React.ReactNode; value: React.ReactNode }) {
-  return (
-    <span className="inline-flex items-center gap-1 rounded bg-muted/60 px-1.5 py-0.5">
-      {icon}
-      {value}
-    </span>
   );
 }
 
