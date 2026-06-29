@@ -1,0 +1,478 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {
+  atomicWrite,
+  parseRepoMdOrThrow,
+  readFileOrNull,
+  serializeRepoMd,
+  GitHubSourcedKeys,
+  type GitHubSourcedKey,
+  type RepoFrontmatter,
+  type TagBuckets,
+} from './frontmatter';
+import { withFileLock } from './lock';
+import {
+  parseGitHubUrl,
+  parseRepoFileName,
+  repoAbsolutePath,
+  repoFileName,
+  repoSlug,
+  trashPath,
+  getRoot,
+  getUserRoot,
+  type RepoId,
+} from './path';
+import { runScraper, hasUserScraper } from './scraper';
+import type { RepoMeta } from './github';
+
+/**
+ * High-level CRUD for repo MD files. The user-facing `RepoSummary` / `RepoDoc`
+ * shapes are intentionally denormalized (flat fields) so the table UI can render
+ * them without traversing the full frontmatter every time.
+ *
+ * Operations are atomic and file-locked. Reads are NOT cached — we re-scan
+ * the content directory each call. This is fine for the expected scale
+ * (< 5k repos) and guarantees that an externally-edited file is reflected
+ * immediately on the next request.
+ */
+
+export interface RepoSummary {
+  slug: string;
+  title: string;
+  description: string;
+  stars: number;
+  forks?: number;
+  language: string | null;
+  tags: TagBuckets;
+  reviewStatus: RepoFrontmatter['reviewStatus'];
+  priority: RepoFrontmatter['priority'];
+  confidence: RepoFrontmatter['confidence'];
+  fetchedAt: string;
+  /** ISO datetime when the repo was first created on GitHub. Empty string
+   *  for very old MD files (pre-M2) that predate this field. */
+  createdAt: string;
+  /** Repository size in KB (from GitHub). Divide by 1024 for MB. */
+  sizeKB?: number;
+  license?: string | null;
+  needsReview?: boolean;
+  llmNeedsReview?: boolean;
+}
+
+export interface RepoDoc extends RepoSummary {
+  url: string;
+  body: string;
+  forks: number;
+  watchers: number;
+  openIssues: number;
+  defaultBranch: string;
+  languages: Record<string, number>;
+  license: string | null;
+  createdAt: string;
+  pushedAt: string;
+  personalRating: number | null;
+  relatedRepos: string[];
+  references: { label: string; url: string }[];
+  llmSuggestedTags?: RepoFrontmatter['llmSuggestedTags'];
+  /** GitHub topics — kept off `RepoSummary` (table view) to avoid bloating
+   *  the list payload. Used for re-tagging without a re-fetch. */
+  topics: string[];
+  /** First 2KB of README — input for the LLM tagger. Persisted so TTL
+   *  cache hits in `addRepoAction` / `refreshRepoAction` can still re-run
+   *  the tagger without hitting GitHub. */
+  readme: string;
+}
+
+export interface NewRepoInput {
+  url: string; // GitHub URL or owner/name
+  // Pre-fetched GitHub metadata. If absent, the file is created with empty
+  // GitHub-sourced fields and a subsequent refresh will populate them.
+  scraped?: RepoMeta;
+  // Optional pre-populated user fields (e.g., from AddRepo form)
+  tags?: Partial<TagBuckets>;
+  reviewStatus?: RepoFrontmatter['reviewStatus'];
+  priority?: RepoFrontmatter['priority'];
+  confidence?: RepoFrontmatter['confidence'];
+  personalRating?: number | null;
+  body?: string;
+}
+
+export interface RepoPatch {
+  // Any subset of user-owned fields. GitHub-sourced fields are deliberately
+  // not accepted here — use `refreshMeta` to update those.
+  title?: string;
+  description?: string;
+  tags?: TagBuckets;
+  reviewStatus?: RepoFrontmatter['reviewStatus'];
+  priority?: RepoFrontmatter['priority'];
+  confidence?: RepoFrontmatter['confidence'];
+  personalRating?: number | null;
+  relatedRepos?: string[];
+  references?: { label: string; url: string }[];
+  body?: string;
+  llmNeedsReview?: boolean;
+  llmSuggestedTags?: RepoFrontmatter['llmSuggestedTags'];
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  List                                                                      */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+export async function listRepos(): Promise<RepoSummary[]> {
+  const dir = path.join(getUserRoot(), 'repos');
+  let entries: string[];
+  try {
+    entries = await fs.readdir(dir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw err;
+  }
+  const out: RepoSummary[] = [];
+  for (const entry of entries) {
+    if (!entry.endsWith('.md')) continue;
+    const abs = path.join(dir, entry);
+    const raw = await readFileOrNull(abs);
+    if (raw == null) continue;
+    try {
+      const { data } = parseRepoMdOrThrow(raw, abs);
+      out.push(toSummary(data));
+    } catch (err) {
+      // Log and skip — corrupt files shouldn't break the whole list.
+      console.warn(`[repo-store] Skipping corrupt file: ${abs} — ${(err as Error).message}`);
+    }
+  }
+  out.sort((a, b) => (b.fetchedAt || '').localeCompare(a.fetchedAt || ''));
+  return out;
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Get                                                                       */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+export async function getRepo(slug: string): Promise<RepoDoc | null> {
+  const id = slugToId(slug);
+  const abs = repoAbsolutePath(id);
+  const raw = await readFileOrNull(abs);
+  if (raw == null) return null;
+  const { data, content } = parseRepoMdOrThrow(raw, abs);
+  return toDoc(data, content);
+}
+
+/** Same as `getRepo` but also returns the file path (for editor). */
+export async function getRepoWithPath(slug: string): Promise<{ doc: RepoDoc; filePath: string } | null> {
+  const id = slugToId(slug);
+  const abs = repoAbsolutePath(id);
+  const raw = await readFileOrNull(abs);
+  if (raw == null) return null;
+  const { data, content } = parseRepoMdOrThrow(raw, abs);
+  return { doc: toDoc(data, content), filePath: abs };
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Upsert                                                                    */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/** Create or replace a repo file. */
+export async function upsertRepo(input: NewRepoInput, body: string = ''): Promise<{ slug: string }> {
+  const id = parseGitHubUrl(input.url);
+  if (!id) throw new Error(`Invalid GitHub URL: ${input.url}`);
+  const slug = repoSlug(id);
+
+  return withFileLock(repoAbsolutePath(id), async () => {
+    // Try to preserve any existing user fields on re-import.
+    const existing = await getRepo(slug);
+    const front: RepoFrontmatter = existing
+      ? mergeForUpsert(existing, input)
+      : inputToFrontmatter(input, null);
+
+    const content = body ?? input.body ?? '';
+    await atomicWrite(repoAbsolutePath(id), serializeRepoMd(front, content));
+    return { slug };
+  });
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Patch                                                                     */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+export async function patchRepo(slug: string, patch: RepoPatch): Promise<void> {
+  const id = slugToId(slug);
+  await withFileLock(repoAbsolutePath(id), async () => {
+    const abs = repoAbsolutePath(id);
+    const raw = await readFileOrNull(abs);
+    if (raw == null) throw new Error(`Repo not found: ${slug}`);
+    const { data, content } = parseRepoMdOrThrow(raw, abs);
+    const updated: RepoFrontmatter = {
+      ...data,
+      ...('title' in patch ? { title: patch.title ?? data.title } : {}),
+      ...('description' in patch ? { description: patch.description ?? data.description } : {}),
+      ...(patch.tags ? { tags: patch.tags } : {}),
+      ...(patch.reviewStatus ? { reviewStatus: patch.reviewStatus } : {}),
+      ...(patch.priority ? { priority: patch.priority } : {}),
+      ...(patch.confidence ? { confidence: patch.confidence } : {}),
+      ...('personalRating' in patch ? { personalRating: patch.personalRating } : {}),
+      ...(patch.relatedRepos ? { relatedRepos: patch.relatedRepos } : {}),
+      ...(patch.references ? { references: patch.references } : {}),
+      ...('llmNeedsReview' in patch ? { llmNeedsReview: patch.llmNeedsReview } : {}),
+      ...(patch.llmSuggestedTags ? { llmSuggestedTags: patch.llmSuggestedTags } : {}),
+    };
+    const newBody = patch.body ?? content;
+    await atomicWrite(abs, serializeRepoMd(updated, newBody));
+  });
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Delete                                                                    */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+export async function deleteRepo(slug: string, opts: { hard?: boolean } = {}): Promise<void> {
+  const id = slugToId(slug);
+  const abs = repoAbsolutePath(id);
+  await withFileLock(abs, async () => {
+    const raw = await readFileOrNull(abs);
+    if (raw == null) return; // idempotent
+    if (opts.hard) {
+      await fs.unlink(abs);
+    } else {
+      await fs.mkdir(path.dirname(trashPath(abs)), { recursive: true });
+      await fs.rename(abs, trashPath(abs));
+    }
+  });
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Refresh (re-fetch GitHub data, preserve user fields)                     */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+export async function refreshMeta(slug: string): Promise<{ changed: boolean; meta: RepoMeta }> {
+  const id = slugToId(slug);
+  return withFileLock(repoAbsolutePath(id), async () => {
+    const abs = repoAbsolutePath(id);
+    const raw = await readFileOrNull(abs);
+    if (raw == null) throw new Error(`Repo not found: ${slug}`);
+    const { data, content } = parseRepoMdOrThrow(raw, abs);
+    const meta = await runScraper(repoSlug(id));
+    const merged = mergeGitHubMeta(data, meta);
+    if (JSON.stringify(merged) === JSON.stringify(data)) {
+      return { changed: false, meta };
+    }
+    await atomicWrite(abs, serializeRepoMd(merged, content));
+    return { changed: true, meta };
+  });
+}
+
+/** True if the active scraper is a user-supplied CLI script. */
+export function isUsingCustomScraper(): boolean {
+  return hasUserScraper();
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Helpers                                                                   */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+function slugToId(slug: string): RepoId {
+  const [owner, name] = slug.split('/');
+  if (!owner || !name) throw new Error(`Invalid slug: ${slug}`);
+  return { owner, name };
+}
+
+function toSummary(data: RepoFrontmatter): RepoSummary {
+  return {
+    slug: data.slug,
+    title: data.title,
+    description: data.description,
+    stars: data.stars,
+    forks: data.forks,
+    language: data.language,
+    tags: data.tags,
+    reviewStatus: data.reviewStatus,
+    priority: data.priority,
+    confidence: data.confidence,
+    fetchedAt: data.fetchedAt,
+    createdAt: data.createdAt,
+    sizeKB: data.sizeKB,
+    license: data.license,
+    needsReview: data.llmNeedsReview ?? false,
+  };
+}
+
+function toDoc(data: RepoFrontmatter, content: string): RepoDoc {
+  return {
+    ...toSummary(data),
+    url: data.url,
+    body: content,
+    forks: data.forks,
+    watchers: data.watchers,
+    openIssues: data.openIssues,
+    defaultBranch: data.defaultBranch,
+    languages: data.languages,
+    license: data.license,
+    createdAt: data.createdAt,
+    pushedAt: data.pushedAt,
+    personalRating: data.personalRating,
+    relatedRepos: data.relatedRepos,
+    references: data.references,
+    llmSuggestedTags: data.llmSuggestedTags,
+    topics: data.topics ?? [],
+    readme: data.readme ?? '',
+  };
+}
+
+function inputToFrontmatter(input: NewRepoInput, _existing: RepoDoc | null): RepoFrontmatter {
+  const id = parseGitHubUrl(input.url);
+  if (!id) throw new Error(`Invalid GitHub URL: ${input.url}`);
+  const slug = repoSlug(id);
+
+  // Seed GitHub-sourced fields from `input.scraped` if provided. Otherwise
+  // leave them at their Zod defaults; a subsequent `refreshMeta` will populate.
+  const s = input.scraped;
+  return {
+    slug,
+    url: `https://github.com/${id.owner}/${id.name}`,
+    title: s?.title ?? slug,
+    description: s?.description ?? '',
+    stars: s?.stars ?? 0,
+    forks: s?.forks ?? 0,
+    watchers: s?.watchers ?? 0,
+    openIssues: s?.openIssues ?? 0,
+    defaultBranch: s?.defaultBranch ?? 'main',
+    language: s?.language ?? null,
+    languages: s?.languages ?? {},
+    license: s?.license ?? null,
+    createdAt: s?.createdAt ?? '',
+    pushedAt: s?.pushedAt ?? '',
+    fetchedAt: s ? new Date().toISOString() : '',
+    sizeKB: s?.sizeKB ?? 0,
+    topics: s?.topics ?? [],
+    readme: s?.readme ?? '',
+    tags: {
+      shape: input.tags?.shape ?? [],
+      modality: input.tags?.modality ?? [],
+      task: input.tags?.task ?? [],
+      'domain-app': input.tags?.['domain-app'] ?? [],
+    },
+    reviewStatus: input.reviewStatus ?? 'new',
+    priority: input.priority ?? 'P2',
+    confidence: input.confidence ?? 'low',
+    personalRating: input.personalRating ?? null,
+    relatedRepos: [],
+    references: [],
+  };
+}
+
+function mergeTags(existing: TagBuckets, partial: Partial<TagBuckets>): TagBuckets {
+  return {
+    shape: partial.shape ?? existing.shape,
+    modality: partial.modality ?? existing.modality,
+    task: partial.task ?? existing.task,
+    'domain-app': partial['domain-app'] ?? existing['domain-app'],
+  };
+}
+
+/**
+ * Merge logic for re-importing an existing repo. Preserves all user-owned
+ * fields from `existing`, only applying fields explicitly present in `input`.
+ * If `input.scraped` is provided, GitHub-sourced fields are refreshed; otherwise
+ * they are left as-is. Title and description are preserved (user-editable) UNLESS
+ * `input.scraped` is present, in which case the scraped values are seeded only
+ * when the existing value is still the auto-generated slug placeholder.
+ */
+function mergeForUpsert(existing: RepoDoc, input: NewRepoInput): RepoFrontmatter {
+  const s = input.scraped;
+  // GitHub-sourced fields: refresh from `s` if provided, else keep existing.
+  const githubFields = s
+    ? {
+        stars: s.stars,
+        forks: s.forks,
+        watchers: s.watchers,
+        openIssues: s.openIssues,
+        defaultBranch: s.defaultBranch,
+        language: s.language,
+        languages: s.languages,
+        license: s.license,
+        createdAt: s.createdAt,
+        pushedAt: s.pushedAt,
+        sizeKB: s.sizeKB,
+        topics: s.topics ?? [],
+        readme: s.readme ?? '',
+        fetchedAt: new Date().toISOString(),
+      }
+    : {
+        stars: existing.stars,
+        forks: existing.forks,
+        watchers: existing.watchers,
+        openIssues: existing.openIssues,
+        defaultBranch: existing.defaultBranch,
+        language: existing.language,
+        languages: existing.languages,
+        license: existing.license,
+        createdAt: existing.createdAt,
+        pushedAt: existing.pushedAt,
+        sizeKB: existing.sizeKB,
+        topics: existing.topics ?? [],
+        readme: existing.readme ?? '',
+        fetchedAt: existing.fetchedAt,
+      };
+
+  // Title and description: if scraped is provided AND existing still has the
+  // auto-generated slug placeholder, seed them. Otherwise preserve user edits.
+  const title = s && (!existing.title || existing.title === existing.slug) ? s.title : existing.title;
+  const description = s && !existing.description ? s.description : existing.description;
+
+  return {
+    slug: existing.slug,
+    url: existing.url,
+    title,
+    description,
+    ...githubFields,
+    sizeKB: githubFields.sizeKB ?? 0,
+    tags: input.tags ? mergeTags(existing.tags, input.tags) : existing.tags,
+    reviewStatus: input.reviewStatus ?? existing.reviewStatus,
+    priority: input.priority ?? existing.priority,
+    confidence: input.confidence ?? existing.confidence,
+    personalRating:
+      input.personalRating === undefined ? existing.personalRating : input.personalRating,
+    relatedRepos: existing.relatedRepos,
+    references: existing.references,
+    llmNeedsReview: existing.llmNeedsReview ?? false,
+    llmSuggestedTags: existing.llmSuggestedTags,
+  };
+}
+
+/**
+ * Replace ONLY the GitHub-sourced fields on a frontmatter, leaving user fields
+ * untouched. Used by `refreshMeta`.
+ */
+function mergeGitHubMeta(data: RepoFrontmatter, meta: RepoMeta): RepoFrontmatter {
+  const out: RepoFrontmatter = { ...data };
+  const updates: Record<GitHubSourcedKey, unknown> = {
+    stars: meta.stars,
+    forks: meta.forks,
+    watchers: meta.watchers,
+    openIssues: meta.openIssues,
+    defaultBranch: meta.defaultBranch,
+    language: meta.language,
+    languages: meta.languages,
+    license: meta.license,
+    createdAt: meta.createdAt,
+    pushedAt: meta.pushedAt,
+    fetchedAt: new Date().toISOString(),
+    sizeKB: meta.sizeKB,
+    topics: meta.topics ?? [],
+    readme: meta.readme ?? '',
+  };
+  for (const key of GitHubSourcedKeys) {
+    (out as unknown as Record<string, unknown>)[key] = updates[key];
+  }
+  // Title and description are user-editable labels but seeded from GitHub on first import.
+  // We do NOT overwrite them on refresh — only on initial upsert when they were empty.
+  if (!out.title || out.title === out.slug) {
+    out.title = meta.title;
+  }
+  if (!out.description) {
+    out.description = meta.description;
+  }
+  return out;
+}
+
+// `parseRepoFileName` is exposed for tests that work with the filesystem directly.
+export { parseRepoFileName, repoFileName };

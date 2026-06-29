@@ -1,0 +1,136 @@
+import path from 'node:path';
+import os from 'node:os';
+
+/**
+ * Path conventions for repo-mind.
+ *
+ * Two roots:
+ * - **ROOT** (project root, ships with the repo): holds shipped defaults —
+ *   `data/taxonomy.yml`, `data/config.json`. Anything checked into git lives
+ *   here.
+ * - **USER_ROOT** (user data, must NOT be checked into git): per-repo MDs,
+ *   per-tag note MDs, lock files, trash. Defaults to `~/.repo-gallay` and can
+ *   be overridden with the `GALLAY_USER_DIR` env var.
+ *
+ *   Layout under USER_ROOT:
+ *   - `repos/<owner>__<name>.md`     — one file per tracked repo
+ *   - `tags/<dimension>/<slug>.md`    — optional note MD per tag
+ *   - `.locks/<hashed-name>.lock`     — per-file write locks
+ *   - `.trash/<base>-<ts>.md`         — soft-deleted files
+ *
+ * `setRoot(dir)` overrides BOTH (used by tests with a single tmpdir).
+ * Use `setUserRoot(dir)` to point USER_ROOT elsewhere independently.
+ */
+
+let ROOT = process.cwd();
+
+function defaultUserRoot(): string {
+  return process.env.GALLAY_USER_DIR ?? path.join(os.homedir(), '.repo-gallay');
+}
+
+let USER_ROOT = defaultUserRoot();
+
+/** Override the project root (and, by default, the user root too — tests). */
+export function setRoot(dir: string): void {
+  ROOT = dir;
+  USER_ROOT = dir;
+}
+
+/** Override just the user-data root, leaving the project root untouched. */
+export function setUserRoot(dir: string): void {
+  USER_ROOT = dir;
+}
+
+export function getRoot(): string {
+  return ROOT;
+}
+
+export function getUserRoot(): string {
+  return USER_ROOT;
+}
+
+export type RepoId = { owner: string; name: string };
+
+/** Convert an `owner/name` to its MD filename (`facebook__react.md`). */
+export { ALL_DIMS, isDimension, type Dimension } from './tag-types';
+import type { Dimension as _D } from './tag-types';
+type Dimension = _D;
+
+export function repoFileName(id: RepoId): string {
+  return `${id.owner}__${id.name}.md`;
+}
+
+/** Parse an MD filename back to `owner/name`. Returns null if malformed. */
+export function parseRepoFileName(
+  filename: string,
+): RepoId | null {
+  const base = filename.replace(/\.md$/, '');
+  // Reject anything with extra underscores (the convention is exactly one double-underscore)
+  const parts = base.split('__');
+  if (parts.length !== 2) return null;
+  const [owner, name] = parts;
+  if (!owner || !name) return null;
+  // owner/name can contain [a-zA-Z0-9._-]; refuse path traversal
+  if (!/^[\w.-]+$/.test(owner) || !/^[\w.-]+$/.test(name)) return null;
+  return { owner, name };
+}
+
+/** `tags/<dim>/<slug>.md` — relative to the user root. */
+export function tagRelativePath(dim: Dimension, slug: string): string {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) {
+    throw new Error(`Invalid tag slug: ${slug}`);
+  }
+  return path.join('tags', dim, `${slug}.md`);
+}
+
+/** Absolute path to a repo MD file (under USER_ROOT). */
+export function repoAbsolutePath(id: RepoId): string {
+  return path.join(USER_ROOT, 'repos', repoFileName(id));
+}
+
+/** Absolute path to a tag note MD file (under USER_ROOT). */
+export function tagAbsolutePath(dim: Dimension, slug: string): string {
+  return path.join(USER_ROOT, tagRelativePath(dim, slug));
+}
+
+/** Absolute path to the taxonomy YAML (under project ROOT — shipped default). */
+export function taxonomyAbsolutePath(): string {
+  return path.join(ROOT, 'data', 'taxonomy.yml');
+}
+
+/** Absolute path to the user config JSON (under project ROOT — shipped default). */
+export function configAbsolutePath(): string {
+  return path.join(ROOT, 'data', 'config.json');
+}
+
+/** Absolute path to a trash location for `originalAbsPath` (under USER_ROOT). */
+export function trashPath(originalAbsPath: string, ts: number = Date.now()): string {
+  const base = path.basename(originalAbsPath);
+  return path.join(USER_ROOT, '.trash', `${base}-${ts}.md`);
+}
+
+/** Absolute path to a lock file for `targetAbsPath` (under USER_ROOT). */
+export function lockPath(targetAbsPath: string): string {
+  // Hash the absolute path to produce a short, filesystem-safe filename
+  const safe = targetAbsPath.replace(/[^a-zA-Z0-9]/g, '_');
+  return path.join(USER_ROOT, '.locks', `${safe}.lock`);
+}
+
+/** Parse a GitHub URL into `{owner, name}`. Tolerates `owner/repo` shorthand. */
+export function parseGitHubUrl(input: string): RepoId | null {
+  const trimmed = input.trim();
+  // Bare `owner/repo`
+  const bare = /^([\w.-]+)\/([\w.-]+?)(?:\.git)?$/;
+  const m1 = trimmed.match(bare);
+  if (m1) return { owner: m1[1], name: m1[2] };
+  // Full URL
+  const url = /^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i;
+  const m2 = trimmed.match(url);
+  if (m2) return { owner: m2[1], name: m2[2] };
+  return null;
+}
+
+/** Convert `RepoId` to a `owner/name` slug (used in URLs and frontmatter). */
+export function repoSlug(id: RepoId): string {
+  return `${id.owner}/${id.name}`;
+}

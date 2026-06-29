@@ -1,0 +1,228 @@
+# repo-gallay taxonomy
+# 4 维度 × 若干 tag × 可选 parent（最多 3 级）
+# 此文件为 tag 的权威定义；新 tag 在前端表单提交时自动写入
+
+dimensions:
+  - id: shape
+    name: 形态
+    color: blue
+  - id: modality
+    name: 能力域
+    color: purple
+  - id: task
+    name: 任务类型
+    color: green
+  - id: domain-app
+    name: 业务领域
+    color: orange
+
+tags:
+  # ============ 形态 ============
+  - slug: lib
+    dimension: shape
+    parent: null
+    name: 库
+    description: 可被集成/调用的代码库
+  - slug: app
+    dimension: shape
+    parent: null
+    name: 应用
+    description: 可独立运行的应用
+  - slug: framework
+    dimension: shape
+    parent: null
+    name: 框架
+    description: 提供开发范式与扩展点的框架
+  - slug: agent
+    dimension: shape
+    parent: null
+    name: 智能体
+    description: 可自主规划/调用工具的智能体
+  - slug: infra
+    dimension: shape
+    parent: null
+    name: 基础设施
+    description: 部署/调度/存储等基础设施
+  - slug: model
+    dimension: shape
+    parent: null
+    name: 模型权重
+    description: 模型权重仓库（如 huggingface）
+  - slug: dataset
+    dimension: shape
+    parent: null
+    name: 数据集
+    description: 数据集/语料
+  - slug: tutorial
+    dimension: shape
+    parent: null
+    name: 教程
+    description: 教程型 repo
+
+  # ============ 能力域 ============
+  - slug: vision
+    dimension: modality
+    parent: null
+    name: 视觉
+  - slug: text
+    dimension: modality
+    parent: null
+    name: 文本
+  - slug: audio
+    dimension: modality
+    parent: null
+    name: 音频
+  - slug: video
+    dimension: modality
+    parent: null
+    name: 视频
+  - slug: multimodal
+    dimension: modality
+    parent: null
+    name: 多模态
+  - slug: code
+    dimension: modality
+    parent: null
+    name: 代码
+  - slug: tabular
+    dimension: modality
+    parent: null
+    name: 表格数据
+  - slug: graph
+    dimension: modality
+    parent: null
+    name: 图数据
+
+  # ============ 任务类型 ============
+  - slug: ocr
+    dimension: task
+    parent: null
+    name: OCR
+  - slug: generation
+    dimension: task
+    parent: null
+    name: 生成
+  - slug: detection
+    dimension: task
+    parent: null
+    name: 检测
+  - slug: retrieval
+    dimension: task
+    parent: null
+    name: 检索
+  - slug: summarization
+    dimension: task
+    parent: null
+    name: 摘要
+  - slug: embedding
+    dimension: task
+    parent: null
+    name: 嵌入
+  - slug: classification
+    dimension: task
+    parent: null
+    name: 分类
+  - slug: segmentation
+    dimension: task
+    parent: null
+    name: 分割
+  - slug: translation
+    dimension: task
+    parent: null
+    name: 翻译
+  - slug: transcription
+    dimension: task
+    parent: null
+    name: 转录
+  - slug: captioning
+    dimension: task
+    parent: null
+    name: 字幕/描述
+  - slug: reasoning
+    dimension: task
+    parent: null
+    name: 推理
+  - slug: rag
+    dimension: task
+    parent: null
+    name: RAG
+  - slug: finetuning
+    dimension: task
+    parent: null
+    name: 微调
+  - slug: inference
+    dimension: task
+    parent: null
+    name: 推理部署
+  - slug: eval
+    dimension: task
+    parent: null
+    name: 评测
+
+  # task 层级示例
+  - slug: scene-text
+    dimension: task
+    parent: ocr
+    name: 场景文字识别
+  - slug: document-ai
+    dimension: task
+    parent: ocr
+    name: 文档智能
+  - slug: tts
+    dimension: task
+    parent: generation
+    name: 语音合成
+  - slug: image-generation
+    dimension: task
+    parent: generation
+    name: 图像生成
+  - slug: video-generation
+    dimension: task
+    parent: generation
+    name: 视频生成
+  - slug: code-generation
+    dimension: task
+    parent: generation
+    name: 代码生成
+
+  # ============ 业务领域 ============
+  - slug: design
+    dimension: domain-app
+    parent: null
+    name: 设计
+  - slug: finance
+    dimension: domain-app
+    parent: null
+    name: 金融
+  - slug: devtools
+    dimension: domain-app
+    parent: null
+    name: 开发工具
+  - slug: networking
+    dimension: domain-app
+    parent: null
+    name: 网络
+  - slug: productivity
+    dimension: domain-app
+    parent: null
+    name: 生产力
+  - slug: security
+    dimension: domain-app
+    parent: null
+    name: 安全
+  - slug: education
+    dimension: domain-app
+    parent: null
+    name: 教育
+  - slug: gaming
+    dimension: domain-app
+    parent: null
+    name: 游戏
+  - slug: media
+    dimension: domain-app
+    parent: null
+    name: 媒体
+  - slug: robotics
+    dimension: domain-app
+    parent: null
+    name: 机器人

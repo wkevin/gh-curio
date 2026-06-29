@@ -1,0 +1,36 @@
+# dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# next
+.next/
+out/
+build/
+
+# misc
+.DS_Store
+*.pem
+*.tsbuildinfo
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env
+.env*.local
+.env
+
+# typescript
+next-env.d.ts
+
+# repo-gallay: all user data lives under ~/.repo-gallay/ (or $GALLAY_USER_DIR),
+# which is outside the repo — nothing to ignore in-repo. The rules below are
+# defensive: if someone re-introduces an in-repo user-data path by mistake,
+# don't let it get committed.
+content/repos/
+content/tags/
+.trash/
+.trash-meta/

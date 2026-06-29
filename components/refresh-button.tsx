@@ -1,0 +1,56 @@
+'use client';
+
+import { useState, useTransition } from 'react';
+import { useRouter } from 'next/navigation';
+import { Loader2, RefreshCw } from 'lucide-react';
+import { refreshRepoAction } from '@/server/actions/repos';
+
+interface RefreshButtonProps {
+  slug: string;
+}
+
+/**
+ * Calls `refreshRepoAction` and re-fetches the page data on success.
+ * Used on the repo detail page header.
+ */
+export function RefreshButton({ slug }: RefreshButtonProps) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+
+  function onClick() {
+    setError(null);
+    startTransition(async () => {
+      try {
+        await refreshRepoAction(slug);
+        router.refresh();
+      } catch (err) {
+        setError((err as Error).message);
+      }
+    });
+  }
+
+  return (
+    <div className="inline-flex items-center gap-2">
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={isPending}
+        className="inline-flex items-center gap-1.5 rounded-md border bg-background px-3 py-1.5 text-sm font-medium hover:bg-accent disabled:opacity-50"
+        title="Re-fetch metadata from GitHub and re-run Claude tag suggestions"
+      >
+        {isPending ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <RefreshCw className="h-3.5 w-3.5" />
+        )}
+        Refresh
+      </button>
+      {error && (
+        <span className="text-xs text-red-600 dark:text-red-400" role="alert">
+          {error}
+        </span>
+      )}
+    </div>
+  );
+}

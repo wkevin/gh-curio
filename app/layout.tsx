@@ -1,0 +1,68 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { Github, Library, Plus, Tags } from 'lucide-react';
+import './globals.css';
+
+export const metadata: Metadata = {
+  title: 'repo-gallay',
+  description:
+    'Personal GitHub repo knowledge base — multi-dimensional tags + private Markdown notes.',
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <body className="min-h-screen flex flex-col">
+        <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+          <div className="mx-auto flex h-14 max-w-screen-2xl items-center gap-6 px-6">
+            <Link href="/" className="flex items-center gap-2 font-semibold">
+              <Library className="h-5 w-5" />
+              <span>repo-gallay</span>
+            </Link>
+
+            <nav className="flex items-center gap-1 text-sm text-muted-foreground">
+              <Link
+                href="/"
+                className="rounded-md px-3 py-1.5 hover:bg-accent hover:text-accent-foreground transition-colors"
+              >
+                Repos
+              </Link>
+              <Link
+                href="/tags"
+                className="flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent hover:text-accent-foreground transition-colors"
+              >
+                <Tags className="h-3.5 w-3.5" />
+                Tags
+              </Link>
+            </nav>
+
+            <div className="ml-auto flex items-center gap-2">
+              <Link
+                href="https://github.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+                aria-label="GitHub"
+              >
+                <Github className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/repos/new"
+                className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 transition-opacity"
+              >
+                <Plus className="h-4 w-4" />
+                Add Repo
+              </Link>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1">{children}</main>
+
+        <footer className="border-t py-4 text-center text-xs text-muted-foreground">
+          <p>repo-gallay · local-first knowledge base</p>
+        </footer>
+      </body>
+    </html>
+  );
+}

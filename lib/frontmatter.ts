@@ -1,0 +1,235 @@
+import { z } from 'zod';
+import matter from 'gray-matter';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import type { Dimension } from './path';
+
+/**
+ * Zod schema for a repo's frontmatter.
+ *
+ * Two ownership zones:
+ * - **GitHub-sourced** (overwritten by scraper/refresh): stars, forks, watchers,
+ *   openIssues, defaultBranch, language, languages, license, createdAt, pushedAt, fetchedAt
+ * - **User-owned** (preserved by refresh): slug, url, title, description (title/desc are
+ *   user-editable labels), tags, reviewStatus, priority, confidence, personalRating,
+ *   relatedRepos, references, body
+ *
+ * Refresh logic must replace ONLY the GitHub-sourced fields; user fields persist.
+ */
+
+const TagBucketsSchema = z.object({
+  shape: z.array(z.string()).default([]),
+  modality: z.array(z.string()).default([]),
+  task: z.array(z.string()).default([]),
+  'domain-app': z.array(z.string()).default([]),
+});
+
+export type TagBuckets = z.infer<typeof TagBucketsSchema>;
+
+export const ReviewStatus = z.enum(['new', 'reading', 'digested', 'archived', 'to-try']);
+export type ReviewStatus = z.infer<typeof ReviewStatus>;
+
+export const Priority = z.enum(['P0', 'P1', 'P2']);
+export type Priority = z.infer<typeof Priority>;
+
+export const Confidence = z.enum(['low', 'medium', 'high']);
+export type Confidence = z.infer<typeof Confidence>;
+
+export const RepoFrontmatterSchema = z.object({
+  // Identifiers
+  slug: z.string().regex(/^[\w.-]+\/[\w.-]+$/, 'slug must be "owner/name"'),
+  url: z.string().url(),
+  title: z.string().min(1),
+  description: z.string().default(''),
+
+  // GitHub-sourced (refresh will overwrite)
+  stars: z.number().int().nonnegative().default(0),
+  forks: z.number().int().nonnegative().default(0),
+  watchers: z.number().int().nonnegative().default(0),
+  openIssues: z.number().int().nonnegative().default(0),
+  defaultBranch: z.string().default('main'),
+  language: z.string().nullable().default(null),
+  languages: z.record(z.number()).default({}),
+  license: z.string().nullable().default(null),
+  createdAt: z.string().default(''),
+  pushedAt: z.string().default(''),
+  fetchedAt: z.string().default(''),
+  sizeKB: z.number().int().nonnegative().default(0),
+  // GitHub-sourced LLM inputs — persisted so TTL cache hits don't lose them.
+  // Old MD files (created before this field existed) parse cleanly because
+  // both have defaults.
+  topics: z.array(z.string()).default([]),
+  readme: z.string().default(''),
+
+  // User-owned
+  tags: TagBucketsSchema.default({ shape: [], modality: [], task: [], 'domain-app': [] }),
+  reviewStatus: ReviewStatus.default('new'),
+  priority: Priority.default('P2'),
+  confidence: Confidence.default('low'),
+  personalRating: z.number().int().min(1).max(5).nullable().default(null),
+  relatedRepos: z.array(z.string()).default([]),
+  references: z
+    .array(
+      z.object({
+        label: z.string(),
+        url: z.string().url(),
+      }),
+    )
+    .default([]),
+
+  // LLM bookkeeping
+  llmNeedsReview: z.boolean().optional(),
+  llmSuggestedTags: z
+    .array(
+      z.object({
+        slug: z.string(),
+        dimension: z.enum(['shape', 'modality', 'task', 'domain-app']),
+        confidence: z.number(),
+        rationale: z.string(),
+      }),
+    )
+    .optional(),
+});
+
+export type RepoFrontmatter = z.infer<typeof RepoFrontmatterSchema>;
+
+/** Strict subset of fields sourced from GitHub — these are safe to overwrite.
+ *  Note: `topics` and `readme` are GitHub-sourced too, but they're LLM inputs
+ *  rather than display fields, so we keep them in this list but exclude them
+ *  from `RepoSummary` (the table list view). They live on `RepoDoc`. */
+export const GitHubSourcedKeys = [
+  'stars',
+  'forks',
+  'watchers',
+  'openIssues',
+  'defaultBranch',
+  'language',
+  'languages',
+  'license',
+  'createdAt',
+  'pushedAt',
+  'fetchedAt',
+  'sizeKB',
+  'topics',
+  'readme',
+] as const;
+
+export type GitHubSourcedKey = (typeof GitHubSourcedKeys)[number];
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Parse / serialize                                                         */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+export class FrontmatterParseError extends Error {
+  constructor(
+    public path: string,
+    public issues: z.ZodIssue[],
+  ) {
+    super(`Invalid frontmatter in ${path}: ${issues.map((i) => i.message).join('; ')}`);
+    this.name = 'FrontmatterParseError';
+  }
+}
+
+export type ParseResult<T> =
+  | { ok: true; data: T; content: string }
+  | { ok: false; error: FrontmatterParseError };
+
+/** Parse a raw MD file and validate frontmatter with Zod. */
+export function parseRepoMd(raw: string, sourcePath: string): ParseResult<RepoFrontmatter> {
+  const parsed = matter(raw);
+  const result = RepoFrontmatterSchema.safeParse(parsed.data);
+  if (!result.success) {
+    return { ok: false, error: new FrontmatterParseError(sourcePath, result.error.issues) };
+  }
+  return { ok: true, data: result.data, content: parsed.content };
+}
+
+/** Parse with throw-on-error semantics. */
+export function parseRepoMdOrThrow(raw: string, sourcePath: string): {
+  data: RepoFrontmatter;
+  content: string;
+} {
+  const r = parseRepoMd(raw, sourcePath);
+  if (!r.ok) throw r.error;
+  return { data: r.data, content: r.content };
+}
+
+/** Serialize frontmatter + body back to MD. Strips `undefined` values which
+ *  YAML cannot represent (they would otherwise throw at write time). */
+export function serializeRepoMd(data: RepoFrontmatter, content: string): string {
+  return matter.stringify(content, stripUndefined(data));
+}
+
+/** Recursively remove keys whose value is `undefined`. Preserves `null`. */
+function stripUndefined<T>(obj: T): T {
+  if (Array.isArray(obj)) return obj.map(stripUndefined) as unknown as T;
+  if (obj !== null && typeof obj === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+      if (v !== undefined) out[k] = stripUndefined(v);
+    }
+    return out as unknown as T;
+  }
+  return obj;
+}
+
+/** Minimal tag-file frontmatter (just identification; the body holds the note). */
+export const TagFrontmatterSchema = z.object({
+  slug: z.string(),
+  dimension: z.enum(['shape', 'modality', 'task', 'domain-app']),
+  name: z.string(),
+});
+
+export type TagFrontmatter = z.infer<typeof TagFrontmatterSchema>;
+
+/** Parse the frontmatter of a tag MD file. */
+export function parseTagMd(raw: string, sourcePath: string): ParseResult<TagFrontmatter> {
+  const parsed = matter(raw);
+  const result = TagFrontmatterSchema.safeParse(parsed.data);
+  if (!result.success) {
+    return { ok: false, error: new FrontmatterParseError(sourcePath, result.error.issues) };
+  }
+  return { ok: true, data: result.data, content: parsed.content };
+}
+
+/** Serialize tag MD. */
+export function serializeTagMd(data: TagFrontmatter, content: string): string {
+  return matter.stringify(content, data);
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Atomic file writes                                                        */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Write content to `absPath` atomically: write to `<absPath>.tmp` first, then rename.
+ * Cleans up the temp file on failure. Creates parent directories as needed.
+ */
+export async function atomicWrite(absPath: string, content: string): Promise<void> {
+  await fs.mkdir(path.dirname(absPath), { recursive: true });
+  const tmp = `${absPath}.tmp-${process.pid}-${Date.now()}`;
+  try {
+    await fs.writeFile(tmp, content, 'utf8');
+    await fs.rename(tmp, absPath);
+  } catch (err) {
+    // Best-effort cleanup of the temp file
+    try {
+      await fs.unlink(tmp);
+    } catch {
+      /* ignore */
+    }
+    throw err;
+  }
+}
+
+/** Read a file safely. Returns null if the file does not exist. */
+export async function readFileOrNull(absPath: string): Promise<string | null> {
+  try {
+    return await fs.readFile(absPath, 'utf8');
+  } catch (err) {
+    if (err && typeof err === 'object' && 'code' in err && (err as { code: string }).code === 'ENOENT') {
+      return null;
+    }
+    throw err;
+  }
+}
