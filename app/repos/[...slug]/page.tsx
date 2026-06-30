@@ -15,7 +15,9 @@ import {
 import { getRepoAction } from '@/server/actions/repos';
 import { TagChip } from '@/components/tag-chip';
 import { RefreshButton } from '@/components/refresh-button';
+import { ReSuggestButton } from '@/components/re-suggest-button';
 import { ALL_DIMS, type Dimension } from '@/lib/path';
+import { listTags, type Tag } from '@/lib/taxonomy';
 import { cn } from '@/lib/utils';
 
 type Params = { slug: string[] };
@@ -30,6 +32,11 @@ export default async function RepoDetailPage({ params }: { params: Promise<Param
 
   const totalLoc = Object.values(doc.languages ?? {}).reduce((s, n) => s + n, 0);
   const primaryLang = doc.language;
+
+  // Look up tag name + description for the suggested tags so the UI can
+  // show meaningful labels instead of bare slugs.
+  const tagMeta = await listTags();
+  const metaByKey = new Map<string, Tag>(tagMeta.map((t) => [`${t.dimension}:${t.slug}`, t]));
 
   return (
     <div className="mx-auto max-w-screen-xl px-6 py-8">
@@ -129,23 +136,55 @@ export default async function RepoDetailPage({ params }: { params: Promise<Param
           {/* LLM suggestions */}
           {doc.llmSuggestedTags && doc.llmSuggestedTags.length > 0 && (
             <section className="rounded-xl border bg-card p-5">
-              <h2 className="text-sm font-semibold">Claude suggested</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold">Claude suggested</h2>
+                <ReSuggestButton slug={doc.slug} />
+              </div>
               <ul className="mt-3 space-y-2 text-sm">
-                {doc.llmSuggestedTags.map((t) => (
-                  <li
-                    key={`${t.dimension}:${t.slug}`}
-                    className="flex flex-wrap items-center gap-2"
-                  >
-                    <TagChip dimension={t.dimension as Dimension} slug={t.slug} />
-                    <span className="text-xs text-muted-foreground">
-                      {(t.confidence * 100).toFixed(0)}%
-                    </span>
-                    {t.rationale && (
-                      <span className="text-xs text-muted-foreground">— {t.rationale}</span>
-                    )}
-                  </li>
-                ))}
+                {doc.llmSuggestedTags.map((t) => {
+                  const meta = metaByKey.get(`${t.dimension}:${t.slug}`);
+                  return (
+                    <li
+                      key={`${t.dimension}:${t.slug}`}
+                      className="flex flex-wrap items-baseline gap-2"
+                    >
+                      <TagChip dimension={t.dimension as Dimension} slug={t.slug} />
+                      {meta && (
+                        <span className="font-medium">
+                          {meta.name}
+                          {meta.description ? (
+                            <span className="ml-1 text-xs font-normal text-muted-foreground">
+                              ({meta.description})
+                            </span>
+                          ) : null}
+                        </span>
+                      )}
+                      <span className="ml-auto text-xs text-muted-foreground">
+                        {(t.confidence * 100).toFixed(0)}%
+                      </span>
+                      {t.rationale && (
+                        <span className="basis-full text-xs text-muted-foreground">
+                          — {t.rationale}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
+            </section>
+          )}
+
+          {/* Show the re-suggest button even when there are no current suggestions
+              (e.g. the LLM was disabled at import time, or the cache is stale). */}
+          {(!doc.llmSuggestedTags || doc.llmSuggestedTags.length === 0) && (
+            <section className="rounded-xl border bg-card p-5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold">Claude suggested</h2>
+                <ReSuggestButton slug={doc.slug} />
+              </div>
+              <p className="mt-3 text-sm text-muted-foreground">
+                No suggestions yet. Click <span className="rounded bg-muted px-1 text-xs">Re-suggest</span> to ask Claude based on the metadata already in the MD file.
+              </p>
             </section>
           )}
 

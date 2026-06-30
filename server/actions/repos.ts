@@ -12,7 +12,7 @@ import {
   type RepoSummary,
 } from '@/lib/repo-store';
 import { runScraper, isUsingCustomScraper, invalidateScraperCache } from '@/lib/scraper';
-import { suggestTags, type SuggestResult } from '@/lib/llm';
+import { suggestTags, enrichSuggestions, type SuggestResult, type EnrichedTagSuggestion } from '@/lib/llm';
 import { parseGitHubUrl, repoSlug } from '@/lib/path';
 import { frontmatterToRepoMeta, isMetaFresh } from '@/lib/cache';
 
@@ -48,6 +48,10 @@ const AddRepoInput = z.object({
 export interface AddRepoResult {
   slug: string;
   suggestions: SuggestResult;
+  /** Same suggestions as `suggestions.tags`, each joined against the live
+   *  taxonomy so the UI can render the tag's `name` (e.g. "库") and
+   *  `description` (e.g. "可被集成/调用的代码库") without a second lookup. */
+  enriched: EnrichedTagSuggestion[];
   usingCustomScraper: boolean;
   /** True when we skipped the GitHub fetch because the MD file was fresh
    *  (within the 7-day TTL). Useful for the UI to show a "loaded from cache"
@@ -132,6 +136,7 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
   return {
     slug,
     suggestions,
+    enriched: await enrichSuggestions(suggestions.tags),
     usingCustomScraper: isUsingCustomScraper(),
     cacheHit,
   };
@@ -187,6 +192,63 @@ export async function refreshRepoAction(
   revalidatePath('/repos');
   revalidatePath(`/repos/${slug}`);
   return { changed: !cacheHit, cacheHit };
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Re-suggest (smart-tagger, no GitHub fetch)                                */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Re-run the LLM tagger against the metadata already cached in the MD file
+ * (`doc.readme` / `doc.topics` / `doc.language` / `doc.description`, plus
+ * the GitHub-sourced signals we now feed the prompt: `repoTitle`, `stars`,
+ * `forks`, `license`, `pushedAt`). Distinct from `refreshRepoAction`, which
+ * re-fetches GitHub first; this is a cheap "ask Claude again" pass.
+ *
+ * Persists the new `llmSuggestedTags` + `llmNeedsReview` to the frontmatter
+ * and returns the same suggestions enriched with the tag's `name` and
+ * `description` from the taxonomy, so the UI can render meaningful labels
+ * without a second round-trip.
+ */
+export interface ReSuggestResult {
+  suggestions: SuggestResult;
+  enriched: EnrichedTagSuggestion[];
+}
+
+export async function reSuggestTagsAction(slug: string): Promise<ReSuggestResult> {
+  expectSlug(slug);
+  const doc = await getRepoStore(slug);
+  if (!doc) throw new Error(`Repo not found: ${slug}`);
+
+  const suggestions = await suggestTags({
+    readme: doc.readme,
+    topics: doc.topics ?? [],
+    language: doc.language,
+    description: doc.description,
+    repoTitle: doc.title,
+    stars: doc.stars,
+    forks: doc.forks,
+    license: doc.license,
+    pushedAt: doc.pushedAt,
+  });
+
+  await patchRepo(slug, {
+    llmSuggestedTags: suggestions.tags,
+    llmNeedsReview: suggestions.needsReview,
+  });
+
+  revalidatePath(`/repos/${slug}`);
+  return {
+    suggestions,
+    enriched: await enrichSuggestions(suggestions.tags),
+  };
+}
+
+/** Local helper so both addRepoAction and reSuggestTagsAction slug-validate. */
+function expectSlug(s: string): void {
+  if (!/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(s)) {
+    throw new Error(`invalid slug "${s}" (expected "owner/name")`);
+  }
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */

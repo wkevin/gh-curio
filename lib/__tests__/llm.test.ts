@@ -15,7 +15,7 @@ vi.mock('@anthropic-ai/sdk', () => {
   };
 });
 
-import { suggestTags, isLlmEnabled } from '../llm';
+import { suggestTags, enrichSuggestions, isLlmEnabled } from '../llm';
 
 const TAXONOMY_YAML = `dimensions:
   - id: shape
@@ -199,5 +199,39 @@ describe('suggestTags', () => {
     expect(call.system[0].text).toContain('PROVIDED taxonomy');
     // output_config.format must be set
     expect(call.output_config.format).toBeDefined();
+  });
+});
+
+describe('enrichSuggestions', () => {
+  it('joins raw suggestions with taxonomy name + description', async () => {
+    const enriched = await enrichSuggestions([
+      { slug: 'lib', dimension: 'shape', confidence: 0.9, rationale: 'r' },
+      { slug: 'generation', dimension: 'task', confidence: 0.7, rationale: 'r' },
+    ]);
+    expect(enriched).toHaveLength(2);
+    expect(enriched[0]).toMatchObject({
+      slug: 'lib',
+      dimension: 'shape',
+      name: 'Library',
+      confidence: 0.9,
+    });
+    expect(enriched[1]).toMatchObject({
+      slug: 'generation',
+      dimension: 'task',
+      name: 'Generation',
+    });
+  });
+
+  it('drops entries whose slug is no longer in the taxonomy', async () => {
+    const enriched = await enrichSuggestions([
+      { slug: 'lib', dimension: 'shape', confidence: 0.9, rationale: 'r' },
+      { slug: 'archived-slug', dimension: 'shape', confidence: 0.9, rationale: 'r' },
+    ]);
+    expect(enriched).toHaveLength(1);
+    expect(enriched[0].slug).toBe('lib');
+  });
+
+  it('returns an empty array for an empty input', async () => {
+    expect(await enrichSuggestions([])).toEqual([]);
   });
 });

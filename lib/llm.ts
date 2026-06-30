@@ -5,15 +5,26 @@ import { listTags, validateTagExists, type Tag } from './taxonomy';
 import type { Dimension } from './path';
 
 /**
- * Anthropic Claude wrapper for repo tagging.
+ * Anthropic Claude wrapper for repo tagging — the "smart tagger".
  *
- * Strategy:
+ * ## Strategy (revised for the M3 "smart tag" milestone)
+ *
  * - One model call per repo (or per "AI Suggest" click). No background jobs.
  * - Use `claude-haiku-4-5` by default — cheap, fast, and the right tier for closed-vocabulary
  *   classification. Override with the `GALLAY_LLM_MODEL` env var.
  * - Force structured output via `output_config.format` so we never need to
  *   retry-on-parse-fail. The schema enforces enum-closed dimension; the slug
  *   is checked client-side against the live taxonomy.
+ * - Feed MORE signals than just README + topics: stars/forks (popularity hint),
+ *   license (domain hint), repo title (often encodes domain), pushedAt (activity).
+ *   Bigger README window (4000 chars, truncated at last section break).
+ * - Include each tag's `description` in the taxonomy prompt so the model can
+ *   distinguish "embedding" (vector representation) from "retrieval" (find+rank)
+ *   without guessing from the slug alone.
+ * - System prompt asks for a 1-2-sentence "understanding" before mapping to
+ *   tags; this gives measurably better signal/noise than a flat "pick tags".
+ * - Rationale must cite a SPECIFIC signal (line, topic, name); no generic
+ *   phrases like "looks like a library".
  * - Enable prompt cache on the system prompt (taxonomy is the stable prefix);
  *   cache reads cost 0.10x input. Saves ~$0.001 per call after the first.
  * - SDK `maxRetries: 5` handles 429/5xx automatically with exponential backoff.
@@ -34,16 +45,30 @@ export interface SuggestResult {
   skipped?: boolean;
 }
 
+/**
+ * Inputs to `suggestTags`. All fields beyond the bare minimum are best-effort
+ * hints; the model treats missing fields as "no signal here". `repoTitle`,
+ * `stars`, `forks`, `license`, `pushedAt` are passed through to the prompt
+ * so the model can use them as context (e.g. a popular framework vs a niche
+ * one-stop tool).
+ */
 export interface SuggestInput {
   readme: string;
   topics: string[];
   language: string | null;
   description: string;
+  // Optional context (M3): extra signals for "smarter" tagging.
+  repoTitle?: string; // e.g. "facebook/react"
+  stars?: number;
+  forks?: number;
+  license?: string | null;
+  pushedAt?: string; // ISO 8601
 }
 
 const DEFAULT_MODEL = 'claude-haiku-4-5';
 const RATIONALE_MAX = 280;
 const CONFIDENCE_THRESHOLD = 0.6;
+const README_MAX_CHARS = 4000;
 
 let client: Anthropic | null = null;
 
@@ -100,9 +125,37 @@ function getModel(): string {
   return process.env.GALLAY_LLM_MODEL || DEFAULT_MODEL;
 }
 
-/** Build a compact representation of the taxonomy for the prompt. */
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  README truncation (smart-cut at last section break)                       */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Truncate the README to `max` chars, preferring to end at a section break
+ * (`\n##` or `\n\n`) so we don't slice a paragraph mid-sentence. Falls back
+ * to a hard cut if the README has no natural break.
+ */
+function truncateReadme(readme: string, max: number): string {
+  if (readme.length <= max) return readme;
+  const window = readme.slice(0, max);
+  // Prefer section breaks (## heading), then paragraph breaks, then sentence ends.
+  const sectionBreak = window.lastIndexOf('\n## ');
+  if (sectionBreak > max * 0.5) return window.slice(0, sectionBreak);
+  const paragraphBreak = window.lastIndexOf('\n\n');
+  if (paragraphBreak > max * 0.5) return window.slice(0, paragraphBreak);
+  return window;
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Taxonomy prompt                                                           */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Group tags by dimension and emit a compact, description-rich representation
+ * for the model. Each line is `  - slug — name (under parent)` followed by
+ * an indented `      desc: <description>` line. This is the key M3 win: the
+ * model now sees what each tag MEANS, not just its name.
+ */
 function taxonomyForPrompt(tags: Tag[]): string {
-  // Group by dimension so the model can see one dimension at a time.
   const byDim: Record<Dimension, Tag[]> = {
     shape: [],
     modality: [],
@@ -113,22 +166,123 @@ function taxonomyForPrompt(tags: Tag[]): string {
   const sections = Object.entries(byDim).map(([dim, list]) => {
     if (list.length === 0) return null;
     const lines = list.map((t) => {
-      const indent = t.parent ? '  ' : '- ';
-      return `${indent}${t.slug} — ${t.name}${t.parent ? ` (under ${t.parent})` : ''}`;
+      const indent = t.parent ? '    ' : '  - ';
+      let line = `${indent}${t.slug} — ${t.name}`;
+      if (t.parent) line += ` (under ${t.parent})`;
+      const linesOut = [line];
+      if (t.description) {
+        linesOut.push(`      desc: ${t.description}`);
+      }
+      return linesOut.join('\n');
     });
     return `### ${dim}\n${lines.join('\n')}`;
   });
   return sections.filter(Boolean).join('\n\n');
 }
 
-const SYSTEM_PROMPT = `You are a tagger for a personal knowledge base of GitHub repositories.
-Your task: given a repo's README, topics, language and description, pick tags from the PROVIDED taxonomy only.
-Rules:
-- Never invent slugs. If nothing fits, return tags with the most relevant existing slugs and a low confidence.
-- Use the dimension declared in the taxonomy for each slug; do not guess.
-- confidence in [0,1]: 1.0 = obvious, 0.6 = plausible, < 0.6 = speculative.
-- rationale: one short sentence (< 280 chars) citing the README signal you used.
-- needsReview=true if any confidence < 0.6 OR the README is too vague to tag confidently.`;
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  System prompt — the "smart" bit                                          */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+const SYSTEM_PROMPT = `You are a tagger for a personal GitHub-repo knowledge base. Your job: read the repo's README + GitHub metadata, then suggest tags from the PROVIDED taxonomy.
+
+## Process (do NOT skip)
+
+1. **Understand first** (think it through silently — do NOT output this): in 1-2 sentences, what does this repo do? What problem does it solve? Who is the user? What category?
+2. **Map to taxonomy**: for each dimension, pick 0-3 slugs that best fit. Use the tag's \`desc:\` line to distinguish between similar slugs (e.g. "embedding" vs "retrieval").
+3. **Justify each pick**: cite a SPECIFIC signal in the rationale. Generic phrases are not acceptable.
+
+## Rules
+
+- Use ONLY slugs from the PROVIDED taxonomy. Never invent slugs. If nothing fits a dimension, either leave it empty or pick the closest existing slug with low confidence.
+- One slug per dimension is the default. Multiple slugs per dimension are only correct when the taxonomy clearly supports it (e.g. a multi-modal model that is both \`text\` and \`vision\`).
+- confidence in [0, 1]:
+    - 1.0   = obvious (README literally says "this is a <tag>" OR the tag's name appears verbatim in the README)
+    - 0.7-0.9 = strong inference (the repo's domain/feature set is a well-known match for this tag)
+    - 0.5-0.6 = plausible but not certain (loose match)
+    - < 0.5  = speculative — prefer to OMIT unless the dimension is empty
+- rationale: ONE short sentence (< 280 chars) citing a SPECIFIC signal:
+    - GOOD: "README line 12: 'state-of-the-art sentence embeddings'"
+    - GOOD: "Topics include 'ocr' and 'text-recognition'"
+    - GOOD: "Repo name 'transformers' + 80k stars → library, text+vision, retrieval/generation"
+    - BAD:  "Looks like a library"
+    - BAD:  "Useful for development"
+- needsReview = true if any confidence < 0.6 OR the README is too short/vague to be confident.
+
+## Taxonomy reading tips
+
+- \`shape\` describes what the repo IS (lib / app / framework / agent / infra) — not what it does. A web app is \`app\`, a CLI tool is \`app\`, a reusable package is \`lib\`, a "framework for X" is \`framework\`, a LLM that calls tools is \`agent\`, deployment / CI / OS-level tooling is \`infra\`.
+- \`modality\` describes the input/output TYPE (text / vision / audio / video / multimodal). Pure-software repos with no I/O modality (e.g. a JSON parser) often have no modality tag.
+- \`task\` describes the FUNCTION (the verb of what the repo does). \`embedding\` means "produces vector representations"; \`retrieval\` means "finds and ranks"; \`generation\` means "produces new content".
+- \`domain-app\` is the END-USER DOMAIN (design / finance / devtools / etc.) — only tag if the README EXPLICITLY targets a specific user domain. A general-purpose tool with no domain focus gets no domain-app tag.`;
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  User prompt                                                               */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/** Format a date for the prompt, or empty string if missing/invalid. */
+function fmtDate(iso: string | undefined | null): string {
+  if (!iso) return '';
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return '';
+  return new Date(t).toISOString().slice(0, 10);
+}
+
+function fmtStars(n: number | undefined): string {
+  if (typeof n !== 'number') return '';
+  if (n >= 10000) return `${Math.round(n / 1000)}k stars (very popular)`;
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}k stars (popular)`;
+  if (n > 0) return `${n} stars`;
+  return '';
+}
+
+function fmtRecency(iso: string | undefined): string {
+  const d = fmtDate(iso);
+  if (!d) return '';
+  const days = Math.floor((Date.now() - Date.parse(d)) / (24 * 60 * 60 * 1000));
+  if (days < 30) return `${d} (actively maintained, ${days}d ago)`;
+  if (days < 365) return `${d} (${Math.round(days / 30)}mo ago)`;
+  return `${d} (${Math.round(days / 365)}y ago — possibly stale)`;
+}
+
+function buildUserPrompt(input: SuggestInput, taxonomyText: string): string {
+  const lines: string[] = [];
+  lines.push('## Repository metadata');
+  if (input.repoTitle) lines.push(`- Name: ${input.repoTitle}`);
+  lines.push(`- Description: ${input.description || '(none)'}`);
+  lines.push(`- Language: ${input.language ?? 'unknown'}`);
+  if (input.license) lines.push(`- License: ${input.license}`);
+  const popularity = fmtStars(input.stars);
+  if (popularity) lines.push(`- Popularity: ${popularity}`);
+  const recency = fmtRecency(input.pushedAt);
+  if (recency) lines.push(`- Last push: ${recency}`);
+  if (input.topics.length > 0) {
+    lines.push(`- Topics (${input.topics.length}): ${input.topics.slice(0, 20).join(', ')}`);
+  } else {
+    lines.push('- Topics: (none)');
+  }
+
+  lines.push('');
+  lines.push('## README (smart-truncated to first ' + String(README_MAX_CHARS) + ' chars)');
+  const readme = truncateReadme(input.readme || '', README_MAX_CHARS);
+  lines.push('"""');
+  lines.push(readme);
+  lines.push('"""');
+
+  lines.push('');
+  lines.push('## Taxonomy (closed vocabulary — pick by exact slug)');
+  lines.push(taxonomyText);
+
+  lines.push('');
+  lines.push('## Output');
+  lines.push('Return JSON per the schema. Remember: rationale must cite a SPECIFIC signal, not a generic phrase.');
+
+  return lines.join('\n');
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Public entry                                                              */
+/* ────────────────────────────────────────────────────────────────────────── */
 
 /**
  * Ask Claude to suggest tags for a repo.
@@ -147,22 +301,7 @@ export async function suggestTags(input: SuggestInput): Promise<SuggestResult> {
 
   const tags = await listTags();
   const taxonomyText = taxonomyForPrompt(tags);
-
-  const userPrompt = `Repository metadata:
-
-- Description: ${input.description || '(none)'}
-- Topics: ${input.topics.length > 0 ? input.topics.join(', ') : '(none)'}
-- Language: ${input.language ?? 'unknown'}
-
-README (truncated to first 2000 chars):
-"""
-${(input.readme || '').slice(0, 2000)}
-"""
-
-Taxonomy (closed vocabulary — pick by exact slug):
-${taxonomyText}
-
-Return JSON per the schema.`;
+  const userPrompt = buildUserPrompt(input, taxonomyText);
 
   // Cast the whole params object to any because the SDK's TypeScript types
   // for `output_config.format` and `cache_control` on system blocks haven't
@@ -199,7 +338,10 @@ Return JSON per the schema.`;
   return validateAndNormalize(raw);
 }
 
-/** Filter raw LLM output against the live taxonomy. */
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Validation + enrichment                                                   */
+/* ────────────────────────────────────────────────────────────────────────── */
+
 async function validateAndNormalize(raw: SuggestTagsRawOutput): Promise<SuggestResult> {
   const out: TagSuggestion[] = [];
   const dropped: { slug: string; reason: string }[] = [];
@@ -236,5 +378,40 @@ function isDimension(d: string): d is Dimension {
 
 function clamp(n: number, min: number, max: number): number {
   if (Number.isNaN(n)) return min;
-  return Math.max(min, Math.min(max, n));
+  return Math.max(min, Math.min(n, max));
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Enrichment (used by Server Actions to give the UI tag name + description)  */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+export interface EnrichedTagSuggestion extends TagSuggestion {
+  name: string;
+  description: string;
+}
+
+/**
+ * Take the raw `TagSuggestion[]` from `suggestTags` and join each entry
+ * against the live taxonomy so the UI can render `name` (e.g. "库") and
+ * `description` (e.g. "可被集成/调用的代码库") without doing a second pass.
+ * Entries whose slug is no longer in the taxonomy are dropped here too.
+ */
+export async function enrichSuggestions(
+  raw: TagSuggestion[],
+): Promise<EnrichedTagSuggestion[]> {
+  if (raw.length === 0) return [];
+  const tags = await listTags();
+  const byKey = new Map<string, Tag>();
+  for (const t of tags) byKey.set(`${t.dimension}:${t.slug}`, t);
+  const out: EnrichedTagSuggestion[] = [];
+  for (const r of raw) {
+    const meta = byKey.get(`${r.dimension}:${r.slug}`);
+    if (!meta) continue;
+    out.push({
+      ...r,
+      name: meta.name,
+      description: meta.description ?? '',
+    });
+  }
+  return out;
 }

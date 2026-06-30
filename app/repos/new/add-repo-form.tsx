@@ -50,9 +50,9 @@ export function AddRepoForm() {
         {result.suggestions.tags.length > 0 ? (
           <div className="mt-4">
             <h3 className="text-sm font-semibold">Suggested tags</h3>
-            <ul className="mt-2 space-y-1 text-sm">
-              {result.suggestions.tags.map((t) => (
-                <li key={`${t.dimension}:${t.slug}`} className="flex items-center gap-2">
+            <ul className="mt-2 space-y-2 text-sm">
+              {result.enriched.map((t) => (
+                <li key={`${t.dimension}:${t.slug}`} className="flex flex-wrap items-baseline gap-2">
                   <span
                     className="rounded-md px-2 py-0.5 text-xs"
                     style={{
@@ -63,11 +63,17 @@ export function AddRepoForm() {
                     {t.dimension}
                   </span>
                   <code>{t.slug}</code>
-                  <span className="text-xs text-muted-foreground">
-                    ({(t.confidence * 100).toFixed(0)}%)
+                  <span className="font-medium">{t.name}</span>
+                  {t.description && (
+                    <span className="text-xs text-muted-foreground">— {t.description}</span>
+                  )}
+                  <span className="ml-auto text-xs text-muted-foreground">
+                    {(t.confidence * 100).toFixed(0)}%
                   </span>
                   {t.rationale && (
-                    <span className="text-xs text-muted-foreground">— {t.rationale}</span>
+                    <span className="basis-full text-xs text-muted-foreground">
+                      — {t.rationale}
+                    </span>
                   )}
                 </li>
               ))}

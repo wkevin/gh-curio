@@ -70,9 +70,47 @@ data/
 - **GitHub 来源字段**在刷新时被覆盖：`stars, forks, watchers, openIssues, defaultBranch, language, languages, license, createdAt, pushedAt, fetchedAt`。
 - **用户字段**在刷新时保留：`title, description, tags, reviewStatus, priority, confidence, personalRating, relatedRepos, references, body`。
 
-## LLM 自动打标
+## LLM 自动打标（"smart tagger"）
 
-`addRepoAction` 会自动调用 Claude（默认使用 Haiku 4.5），传入封闭词表的 taxonomy。服务端会校验建议：丢弃不在 `taxonomy.yml` 中的 slug，低置信度的会标记 `needsReview: true`。在用户跳转至详情页之前，UI 会显示这些建议。
+`addRepoAction` 会自动调用 Claude（默认使用 Haiku 4.5），传入封闭词表的 taxonomy。
+服务端会校验建议：丢弃不在 `taxonomy.yml` 中的 slug，低置信度的会标记
+`needsReview: true`。在用户跳转至详情页之前，UI 会显示这些建议（带 tag 中文名 +
+description，方便快速确认）。
+
+### 输入信号
+
+为了让打标更准，prompt 现在喂给模型这些信号：
+
+| 字段 | 来源 | 作用 |
+| --- | --- | --- |
+| `readme` | GitHub | 主体内容（取前 4000 字符，优先在 `## ` 节处切断） |
+| `topics` | GitHub | 主题列表（最多 20 个） |
+| `language` / `license` | GitHub | 语言 + 许可证 |
+| `description` | GitHub | 简介 |
+| `repoTitle` | `owner/name` | 命名模式（如 `transformers`、`next.js` 自带领域信号） |
+| `stars` / `forks` | GitHub | 流行度（"10k stars 表明是主流库"） |
+| `pushedAt` | GitHub | 活跃度（影响置信度校准） |
+
+### 提示词设计
+
+系统提示词让模型先在脑中用 1-2 句话"理解仓库"（**不输出**这一步），再映射到 tag。
+rationale **必须**引用一个具体信号（README 某行 / topic / 仓库名 + 流行度），禁止
+"looks like a library" 这类泛泛而谈。taxonomy 中每个 tag 的 `description` 字段
+（来自 `data/taxonomy.yml`）也一并塞进 prompt，让模型能区分 `embedding`（产生
+向量表示）和 `retrieval`（查找+排序）这种相近 tag。
+
+### Re-suggest（不改 README、只重打标）
+
+详情页的 `Claude suggested` 卡片右上角新增 **Re-suggest** 按钮：
+- 不打 GitHub（用 MD 文件里已缓存的 `readme` / `topics` / `language` / `description`）
+- 重新跑一遍 LLM
+- 把新建议写回 `llmSuggestedTags` + `llmNeedsReview` frontmatter
+- 触发 `router.refresh()` 重新拉服务端组件
+
+跟现有 `Refresh` 按钮的区别：Refresh 会重新打 GitHub + 重新打标；Re-suggest 只
+重打标，便宜很多，适合"我手动改了 README / 改了 taxonomy"之后快速重打。
+
+### 关闭
 
 在 `.env` 中设置 `GALLAY_LLM_ENABLED=false` 可禁用此功能。
 
