@@ -72,6 +72,24 @@ const RATIONALE_MAX = 280;
 const CONFIDENCE_THRESHOLD = 0.6;
 const README_MAX_CHARS = 4000;
 
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Observability — minimal per-call telemetry (token + duration + cache)      */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Emit one JSON line per `suggestTags()` call to stderr. stderr is preferred
+ * over stdout because Next.js dev server's stdout is dominated by
+ * turbopack/webpack chatter, so JSON-lines on stdout is unreadable.
+ *
+ * Set `GALLAY_LLM_LOG=silent` to suppress (useful in tests / CI).
+ */
+function logLlmCall(record: Record<string, unknown>): void {
+  if (process.env.GALLAY_LLM_LOG === 'silent') return;
+  process.stderr.write(
+    JSON.stringify({ ts: new Date().toISOString(), ...record }) + '\n',
+  );
+}
+
 /**
  * Check whether a provider has the credentials it needs to run a call. We
  * read the env var directly (matching the provider's own check) instead of
@@ -273,36 +291,59 @@ function buildUserPrompt(input: SuggestInput, taxonomyText: string): string {
 export async function suggestTags(input: SuggestInput): Promise<SuggestResult> {
   const model = getModel();
   if (!providerHasKey(model)) {
+    logLlmCall({ status: 'skipped', reason: 'no api key' });
     return { tags: [], needsReview: true, dropped: [], skipped: true };
   }
+  const t0 = performance.now();
   const provider = getProvider(model);
 
   const tags = await listTags();
   const taxonomyText = taxonomyForPrompt(tags);
   const userPrompt = buildUserPrompt(input, taxonomyText);
 
-  // The provider handles structured outputs + (Anthropic) prompt caching.
-  // We pass the JSON Schema as a plain object — Anthropic's SDK accepts it
-  // directly, OpenAI's SDK wraps it under `response_format.json_schema`.
-  const { text } = await provider.structuredCall({
-    model: stripModelPrefix(model),
-    system: SYSTEM_PROMPT,
-    user: userPrompt,
-    maxTokens: 1024,
-    jsonSchema: SUGGEST_TAGS_SCHEMA as unknown as Record<string, unknown>,
-    cacheControl: true,
-  });
+  let usage: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number };
+  let text: string;
+  try {
+    // The provider handles structured outputs + (Anthropic) prompt caching.
+    // We pass the JSON Schema as a plain object — Anthropic's SDK accepts it
+    // directly, OpenAI's SDK wraps it under `response_format.json_schema`.
+    const result = await provider.structuredCall({
+      model: stripModelPrefix(model),
+      system: SYSTEM_PROMPT,
+      user: userPrompt,
+      maxTokens: 1024,
+      jsonSchema: SUGGEST_TAGS_SCHEMA as unknown as Record<string, unknown>,
+      cacheControl: true,
+    });
+    text = result.text;
+    usage = result.usage;
+  } catch (err) {
+    const durationMs = Math.round(performance.now() - t0);
+    const msg = (err as Error)?.message ?? String(err);
+    logLlmCall({ model, durationMs, status: 'error', error: msg });
+    throw err;
+  }
 
   let raw: SuggestTagsRawOutput;
   try {
     raw = JSON.parse(text);
   } catch (err) {
-    throw new Error(
-      `LLM returned invalid JSON despite structured outputs: ${(err as Error).message}\nText: ${text.slice(0, 500)}`,
-    );
+    const durationMs = Math.round(performance.now() - t0);
+    const msg = `LLM returned invalid JSON despite structured outputs: ${(err as Error).message}\nText: ${text.slice(0, 500)}`;
+    logLlmCall({ model, durationMs, status: 'error', error: msg });
+    throw new Error(msg);
   }
 
-  return validateAndNormalize(raw);
+  const result = await validateAndNormalize(raw);
+  logLlmCall({
+    model,
+    inputTokens: usage.inputTokens,
+    outputTokens: usage.outputTokens,
+    cacheReadTokens: usage.cacheReadTokens,
+    durationMs: Math.round(performance.now() - t0),
+    status: 'ok',
+  });
+  return result;
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
