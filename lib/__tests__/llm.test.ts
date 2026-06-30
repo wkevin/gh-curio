@@ -419,6 +419,134 @@ describe('suggestTags', () => {
     expect(userText).not.toContain('topic-21');
     expect(userText).not.toContain('topic-25');
   });
+
+  it('truncates a 100-tag taxonomy to <= 80 tags in the prompt, evenly across dimensions', async () => {
+    // Build a 100-tag taxonomy programmatically: 25 tags per dimension, each
+    // with a unique slug and a kebab-case name. We then rewrite the tmp
+    // taxonomy.yml with this content (setRoot() in beforeEach has already
+    // pointed the loader at the tmp dir, so the live taxonomy reads from
+    // here).
+    const dims = ['shape', 'modality', 'task', 'domain-app'] as const;
+    const tags = [];
+    for (const dim of dims) {
+      for (let i = 0; i < 25; i++) {
+        tags.push({
+          slug: `${dim}-tag-${i.toString().padStart(2, '0')}`,
+          dimension: dim,
+          parent: null,
+          name: `${dim} tag ${i}`,
+          description: `auto-generated ${dim} #${i}`,
+        });
+      }
+    }
+    const bigYaml = `dimensions:
+  - id: shape
+    name: Shape
+    color: blue
+  - id: modality
+    name: Modality
+    color: purple
+  - id: task
+    name: Task
+    color: green
+  - id: domain-app
+    name: Domain
+    color: orange
+tags:
+${tags
+  .map(
+    (t) =>
+      `  - slug: ${t.slug}\n    dimension: ${t.dimension}\n    parent: null\n    name: ${t.name}\n    description: ${t.description}`,
+  )
+  .join('\n')}
+`;
+    await fs.writeFile(path.join(root, 'data', 'taxonomy.yml'), bigYaml, 'utf8');
+    clearTaxonomyCache();
+
+    mockCreate.mockResolvedValue({
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            tags: [
+              {
+                slug: 'shape-tag-00',
+                dimension: 'shape',
+                confidence: 0.9,
+                rationale: 'r',
+              },
+            ],
+            needsReview: false,
+          }),
+        },
+      ],
+    });
+
+    const result = await suggestTags({
+      readme: 'r',
+      topics: [],
+      language: 'TS',
+      description: 'd',
+    });
+    expect(result.skipped).toBeUndefined();
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+
+    const userText: string = mockCreate.mock.calls[0][0].messages[0].content;
+
+    // Extract the taxonomy block (between the heading and the next `## `
+    // heading). Cheap parse: split on the literal heading markers.
+    const taxonomyHeader = '## Taxonomy (closed vocabulary — pick by exact slug)';
+    const start = userText.indexOf(taxonomyHeader);
+    expect(start).toBeGreaterThanOrEqual(0);
+    const afterHeader = userText.slice(start + taxonomyHeader.length);
+    // The next `## ` heading (Output section) terminates the taxonomy block.
+    const end = afterHeader.indexOf('\n## ');
+    const taxonomyBlock = end >= 0 ? afterHeader.slice(0, end) : afterHeader;
+
+    // Count occurrences of each `### <dim>` heading to know which dims made it
+    // into the prompt.
+    const perDim = new Map<string, number>();
+    for (const dim of dims) {
+      // Each tag line is `  - <slug> — <name>` (or `    - <slug> — <name> (under <parent>)`).
+      // Count unique slugs of this dimension that appear in the taxonomy block.
+      const re = new RegExp(`(?:^|\\n)\\s*-?\\s*(${dim}-tag-\\d{2}) — `, 'g');
+      const slugs = new Set<string>();
+      for (let m; (m = re.exec(taxonomyBlock)) !== null; ) slugs.add(m[1]);
+      perDim.set(dim, slugs.size);
+    }
+
+    // Every non-empty dimension in the source taxonomy must contribute >= 1
+    // tag (no dimension dropped entirely).
+    for (const dim of dims) {
+      expect(perDim.get(dim) ?? 0, `dimension ${dim} should be non-empty`).toBeGreaterThan(0);
+    }
+
+    // The total tag count in the prompt must be <= MAX_TAGS_IN_PROMPT (80).
+    let total = 0;
+    for (const v of perDim.values()) total += v;
+    expect(total).toBeLessThanOrEqual(80);
+    // And we should hit the budget exactly (100 tags > 80 ⇒ truncation kicks in).
+    expect(total).toBe(80);
+
+    // Per-dimension quota is proportional: each dim had 25 tags of 100, so the
+    // fair share is 80 * 25/100 = 20. Allow a small margin for rounding / the
+    // leftover-distribution loop.
+    for (const dim of dims) {
+      const got = perDim.get(dim) ?? 0;
+      expect(got, `dim ${dim} should be near its fair share of ~20`).toBeGreaterThanOrEqual(15);
+      expect(got, `dim ${dim} should be near its fair share of ~20`).toBeLessThanOrEqual(25);
+    }
+
+    // The dropped tags should be a real subset (we can detect by sampling:
+    // a slug like `shape-tag-24` exists in the source but should NOT all
+    // necessarily be in the prompt). At minimum, the source has 25 slugs per
+    // dim and the prompt has ~20 ⇒ at least 5 of the original 25 are
+    // missing.
+    const promptHasTag = (slug: string) =>
+      new RegExp(`(?:^|\\n)\\s*-?\\s*${slug} — `).test(taxonomyBlock);
+    const missing = tags.filter((t) => !promptHasTag(t.slug));
+    expect(missing.length).toBeGreaterThan(0);
+  });
 });
 
 describe('enrichSuggestions', () => {

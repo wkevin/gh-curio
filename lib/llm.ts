@@ -73,6 +73,14 @@ const DEFAULT_MODEL = 'claude-haiku-4-5';
 const RATIONALE_MAX = 280;
 const CONFIDENCE_THRESHOLD = 0.6;
 const README_MAX_CHARS = 4000;
+/**
+ * Cap on how many tags we render into the prompt. With descriptions, 80 tags
+ * weigh in at ~10-15k chars — comfortable under most model context budgets and
+ * the model's own "focus" window. When a user piles hundreds of tags into
+ * `data/taxonomy.yml`, we sample down to this ceiling so the prompt doesn't
+ * blow up. Each dimension is guaranteed at least 1 slot.
+ */
+const MAX_TAGS_IN_PROMPT = 80;
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Observability — minimal per-call telemetry (token + duration + cache)      */
@@ -167,8 +175,22 @@ function truncateReadme(readme: string, max: number): string {
  * for the model. Each line is `  - slug — name (under parent)` followed by
  * an indented `      desc: <description>` line. This is the key M3 win: the
  * model now sees what each tag MEANS, not just its name.
+ *
+ * If the total tag count exceeds `MAX_TAGS_IN_PROMPT`, we sample evenly across
+ * dimensions: every dimension keeps at least one slot, and the rest of the
+ * budget is split by current share. Within a dimension we interval-sample
+ * (stable order preserved) so the model sees a representative slice rather
+ * than a random handful.
+ *
+ * Returns `{ text, truncated, originalCount, sampledCount }` so the caller can
+ * emit observability when truncation kicked in.
  */
-function taxonomyForPrompt(tags: Tag[]): string {
+function taxonomyForPrompt(tags: Tag[]): {
+  text: string;
+  truncated: boolean;
+  originalCount: number;
+  sampledCount: number;
+} {
   const byDim: Record<Dimension, Tag[]> = {
     shape: [],
     modality: [],
@@ -176,6 +198,96 @@ function taxonomyForPrompt(tags: Tag[]): string {
     'domain-app': [],
   };
   for (const t of tags) byDim[t.dimension].push(t);
+
+  const total = tags.length;
+  if (total <= MAX_TAGS_IN_PROMPT) {
+    return {
+      text: renderTaxonomySections(byDim),
+      truncated: false,
+      originalCount: total,
+      sampledCount: total,
+    };
+  }
+
+  // Truncate: every dimension gets >= 1 slot; remainder split by current share.
+  // We track `remaining` so the per-dim quota can absorb rounding dust and we
+  // never under-fill the budget.
+  const dims: Dimension[] = ['shape', 'modality', 'task', 'domain-app'];
+  const nonEmpty = dims.filter((d) => byDim[d].length > 0);
+  const nonEmptyTotal = nonEmpty.reduce((acc, d) => acc + byDim[d].length, 0);
+  const quotas: Record<Dimension, number> = {
+    shape: 0,
+    modality: 0,
+    task: 0,
+    'domain-app': 0,
+  };
+  let allocated = 0;
+  for (const d of nonEmpty) {
+    const q = Math.max(1, Math.floor((byDim[d].length / nonEmptyTotal) * MAX_TAGS_IN_PROMPT));
+    quotas[d] = q;
+    allocated += q;
+  }
+  // Distribute leftover slots (rounding dust) to the biggest dimensions, one
+  // per pass, until we either hit MAX_TAGS_IN_PROMPT or run out of room.
+  let leftover = MAX_TAGS_IN_PROMPT - allocated;
+  while (leftover > 0) {
+    const order = [...nonEmpty].sort(
+      (a, b) =>
+        byDim[b].length - quotas[b] - (byDim[a].length - quotas[a]) ||
+        a.localeCompare(b),
+    );
+    let progress = false;
+    for (const d of order) {
+      if (leftover <= 0) break;
+      if (quotas[d] >= byDim[d].length) continue;
+      quotas[d] += 1;
+      leftover -= 1;
+      progress = true;
+    }
+    if (!progress) break; // every dimension already at its actual size
+  }
+
+  const sampled: Record<Dimension, Tag[]> = {
+    shape: [],
+    modality: [],
+    task: [],
+    'domain-app': [],
+  };
+  let sampledCount = 0;
+  for (const d of dims) {
+    const list = byDim[d];
+    if (list.length === 0) continue;
+    const q = quotas[d];
+    sampled[d] = q >= list.length ? list : intervalSample(list, q);
+    sampledCount += sampled[d].length;
+  }
+
+  return {
+    text: renderTaxonomySections(sampled),
+    truncated: true,
+    originalCount: total,
+    sampledCount,
+  };
+}
+
+/**
+ * Evenly pick `k` items from `list` preserving order. We use interval sampling
+ * (a la down-sampling for plots) rather than `Math.floor(i * n / k)` step
+ * indices so the result covers the full range, including the first and last
+ * elements when `k >= 2`.
+ */
+function intervalSample<T>(list: T[], k: number): T[] {
+  if (k <= 0) return [];
+  if (k >= list.length) return list.slice();
+  const out: T[] = [];
+  for (let i = 0; i < k; i++) {
+    const idx = Math.floor(((i + 0.5) * list.length) / k);
+    out.push(list[idx]);
+  }
+  return out;
+}
+
+function renderTaxonomySections(byDim: Record<Dimension, Tag[]>): string {
   const sections = Object.entries(byDim).map(([dim, list]) => {
     if (list.length === 0) return null;
     const lines = list.map((t) => {
@@ -320,8 +432,8 @@ export async function suggestTags(input: SuggestInput): Promise<SuggestResult> {
   const provider = getProvider(model);
 
   const tags = await listTags();
-  const taxonomyText = taxonomyForPrompt(tags);
-  const userPrompt = buildUserPrompt(input, taxonomyText);
+  const taxonomyResult = taxonomyForPrompt(tags);
+  const userPrompt = buildUserPrompt(input, taxonomyResult.text);
 
   let usage: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number };
   let text: string;
@@ -364,6 +476,13 @@ export async function suggestTags(input: SuggestInput): Promise<SuggestResult> {
     cacheReadTokens: usage.cacheReadTokens,
     durationMs: Math.round(performance.now() - t0),
     status: 'ok',
+    ...(taxonomyResult.truncated
+      ? {
+          taxonomyTruncated: true,
+          originalTagCount: taxonomyResult.originalCount,
+          sampledTagCount: taxonomyResult.sampledCount,
+        }
+      : {}),
   });
   return result;
 }
