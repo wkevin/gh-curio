@@ -86,6 +86,18 @@ describe('isLlmEnabled', () => {
 });
 
 describe('suggestTags', () => {
+  it('returns empty result with reason=empty-input when all signals are blank', async () => {
+    const result = await suggestTags({
+      readme: '',
+      topics: [],
+      language: null,
+      description: '',
+    });
+    expect(result.tags).toEqual([]);
+    expect(result.reason).toBe('empty-input');
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
   it('returns skipped result when no API key', async () => {
     delete process.env.ANTHROPIC_API_KEY;
     const result = await suggestTags({
@@ -144,7 +156,7 @@ describe('suggestTags', () => {
         },
       ],
     });
-    const result = await suggestTags({ readme: '', topics: [], language: null, description: '' });
+    const result = await suggestTags({ readme: 'r', topics: [], language: null, description: '' });
     expect(result.tags[0].confidence).toBe(1);
   });
 
@@ -161,7 +173,7 @@ describe('suggestTags', () => {
         },
       ],
     });
-    const result = await suggestTags({ readme: '', topics: [], language: null, description: '' });
+    const result = await suggestTags({ readme: 'r', topics: [], language: null, description: '' });
     expect(result.tags[0].rationale.length).toBe(280);
   });
 
@@ -170,7 +182,7 @@ describe('suggestTags', () => {
       content: [{ type: 'text', text: 'not json' }],
     });
     await expect(
-      suggestTags({ readme: '', topics: [], language: null, description: '' }),
+      suggestTags({ readme: 'r', topics: [], language: null, description: '' }),
     ).rejects.toThrow(/invalid JSON/);
   });
 
@@ -187,7 +199,7 @@ describe('suggestTags', () => {
       ],
     });
 
-    await suggestTags({ readme: '', topics: [], language: null, description: '' });
+    await suggestTags({ readme: 'r', topics: [], language: null, description: '' });
 
     expect(mockCreate).toHaveBeenCalledTimes(1);
     const call = mockCreate.mock.calls[0][0];

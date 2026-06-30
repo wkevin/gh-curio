@@ -45,6 +45,8 @@ export interface SuggestResult {
   dropped: { slug: string; reason: string }[];
   /** True if the LLM call was skipped (no API key configured). */
   skipped?: boolean;
+  /** Why the LLM call was skipped or short-circuited. */
+  reason?: 'empty-input' | 'no-provider';
 }
 
 /**
@@ -87,6 +89,22 @@ function logLlmCall(record: Record<string, unknown>): void {
   if (process.env.GALLAY_LLM_LOG === 'silent') return;
   process.stderr.write(
     JSON.stringify({ ts: new Date().toISOString(), ...record }) + '\n',
+  );
+}
+
+/**
+ * True when every meaningful text signal in the input is blank. Used to
+ * short-circuit `suggestTags()` BEFORE we even check for an API key, so we
+ * don't waste a request (and 1-3s + a few cents) on a repo with literally
+ * nothing to classify — e.g. a manually-imported empty repo, or a scrape
+ * that failed after the repo row was already created.
+ */
+function isEmptyInput(input: SuggestInput): boolean {
+  return (
+    !input.readme?.trim() &&
+    !input.description?.trim() &&
+    (!input.topics || input.topics.length === 0) &&
+    !input.language?.trim()
   );
 }
 
@@ -289,10 +307,14 @@ function buildUserPrompt(input: SuggestInput, taxonomyText: string): string {
  * - `skipped`: true if the LLM is disabled (no API key).
  */
 export async function suggestTags(input: SuggestInput): Promise<SuggestResult> {
+  if (isEmptyInput(input)) {
+    logLlmCall({ status: 'skipped', reason: 'empty-input' });
+    return { tags: [], needsReview: true, dropped: [], skipped: false, reason: 'empty-input' };
+  }
   const model = getModel();
   if (!providerHasKey(model)) {
     logLlmCall({ status: 'skipped', reason: 'no api key' });
-    return { tags: [], needsReview: true, dropped: [], skipped: true };
+    return { tags: [], needsReview: true, dropped: [], skipped: true, reason: 'no-provider' };
   }
   const t0 = performance.now();
   const provider = getProvider(model);
