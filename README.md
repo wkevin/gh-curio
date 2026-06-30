@@ -60,7 +60,7 @@ content/            ★ 数据存放在此（每个仓库/标签一个 .md 文�
 data/
   taxonomy.yml      标签词表（4 个维度 × 带父子层级的标签）
   config.json       UI 偏好配置
-.env.example        ANTHROPIC_API_KEY / GITHUB_TOKEN / GALLAY_LLM_MODEL
+.env.example        ANTHROPIC_API_KEY / GITHUB_TOKEN / GALLAY_LLM_MODEL / GALLAY_FALLBACK_MODEL
 ```
 
 ## 标签约定
@@ -98,6 +98,17 @@ rationale **必须**引用一个具体信号（README 某行 / topic / 仓库名
 "looks like a library" 这类泛泛而谈。taxonomy 中每个 tag 的 `description` 字段
 （来自 `data/taxonomy.yml`）也一并塞进 prompt，让模型能区分 `embedding`（产生
 向量表示）和 `retrieval`（查找+排序）这种相近 tag。
+
+### 模型选择
+
+- 主模型通过 `GALLAY_LLM_MODEL` 配置，默认 `anthropic:claude-haiku-4-5`。
+  可加 `vendor:` 前缀切换 provider（`anthropic:` / `openai:`）。
+  `BUB_MODEL` 作为历史 alias 也支持（chat agent 分支沿用了这个名字）。
+- 主调用因 5xx / 429 / 网络错误失败时，触发器会自动用
+  `GALLAY_FALLBACK_MODEL`（默认 `openai:gpt-4o-mini`）重试一次 —
+  默认走不同 vendor，避免同一家供应商的全局故障连累 fallback。鉴权、
+  上下文超长、结构化输出错误这些**不**是 transient 的问题不会触发 fallback，
+  会直接把真实原因冒泡给用户。
 
 ### Re-suggest（不改 README、只重打标）
 

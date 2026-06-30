@@ -99,9 +99,11 @@ function classifyProviderError(err: unknown): { category: LlmErrorCategory; mess
  * ## Strategy (revised for the M3 "smart tag" milestone)
  *
  * - One model call per repo (or per "AI Suggest" click). No background jobs.
- * - Use `claude-haiku-4-5` by default — cheap, fast, and the right tier for closed-vocabulary
- *   classification. Override with the `GALLAY_LLM_MODEL` env var. The model
- *   string may carry a `vendor:` prefix to pick a provider:
+ * - Use `anthropic:claude-haiku-4-5` by default — cheap, fast, and the right tier for
+ *   closed-vocabulary classification. Override with the `GALLAY_LLM_MODEL` env var
+ *   (the legacy `BUB_MODEL` alias is also accepted, kept for compatibility with the
+ *   chat-agent branch). The model string may carry a `vendor:` prefix to pick a
+ *   provider:
  *     - `anthropic:claude-haiku-4-5`  → AnthropicProvider (default)
  *     - `openai:gpt-4o-mini`           → OpenAiProvider
  * - The provider handles structured outputs (Anthropic's `output_config.format`
@@ -158,7 +160,7 @@ export interface SuggestInput {
   pushedAt?: string; // ISO 8601
 }
 
-const DEFAULT_MODEL = 'claude-haiku-4-5';
+const DEFAULT_MODEL = 'anthropic:claude-haiku-4-5';
 const RATIONALE_MAX = 280;
 const CONFIDENCE_THRESHOLD = 0.6;
 const README_MAX_CHARS = 4000;
@@ -232,7 +234,13 @@ export function isLlmEnabled(): boolean {
 export { isLlmEnabled as isLlmEnabledServerOnly } from './llm-status';
 
 function getModel(): string {
-  return process.env.GALLAY_LLM_MODEL || DEFAULT_MODEL;
+  // Prefer the new `GALLAY_LLM_MODEL`. `BUB_MODEL` is kept as a back-compat
+  // alias for the chat-agent branch's `.env`, which still ships that name.
+  return (
+    process.env.GALLAY_LLM_MODEL ||
+    process.env.BUB_MODEL ||
+    DEFAULT_MODEL
+  );
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
