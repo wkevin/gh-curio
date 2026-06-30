@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2, Sparkles } from 'lucide-react';
+import { AlertTriangle, Loader2, Sparkles } from 'lucide-react';
 import { addRepoAction, type AddRepoResult } from '@/server/actions/repos';
 import { isLlmEnabled } from '@/lib/llm-status';
 
@@ -37,6 +37,24 @@ export function AddRepoForm() {
         <h2 className="text-lg font-semibold">
           Imported <code className="text-sm">{result.slug}</code>
         </h2>
+
+        {result.llmError && (
+          <div
+            className="mt-3 flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+            role="status"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+            <div className="min-w-0">
+              <p className="font-medium">智能打标未完成</p>
+              <p className="mt-0.5 text-amber-800 dark:text-amber-300">
+                {result.llmError.message}
+              </p>
+              <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
+                仓库已成功导入，可稍后在详情页点击「Re-suggest」重试。
+              </p>
+            </div>
+          </div>
+        )}
 
         {!llmEnabled && (
           <p className="mt-2 text-sm text-amber-600 dark:text-amber-400">
@@ -90,7 +108,7 @@ export function AddRepoForm() {
             )}
           </div>
         ) : (
-          !result.suggestions.skipped && (
+          !result.suggestions.skipped && !result.llmError && (
             <p className="mt-2 text-sm text-muted-foreground">
               No tags suggested. The LLM call may have failed or returned an empty result.
             </p>

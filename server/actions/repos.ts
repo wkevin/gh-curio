@@ -12,9 +12,93 @@ import {
   type RepoSummary,
 } from '@/lib/repo-store';
 import { runScraper, isUsingCustomScraper, invalidateScraperCache } from '@/lib/scraper';
-import { suggestTags, enrichSuggestions, type SuggestResult, type EnrichedTagSuggestion } from '@/lib/llm';
+import { suggestTags, enrichSuggestions, LlmError, type SuggestResult, type EnrichedTagSuggestion } from '@/lib/llm';
 import { parseGitHubUrl, repoSlug } from '@/lib/path';
 import { frontmatterToRepoMeta, isMetaFresh } from '@/lib/cache';
+
+/**
+ * User-facing shape of an LLM failure. Lives on the server, gets serialized
+ * over the Server Action boundary, and rendered as a friendly amber card on
+ * the client. We deliberately do NOT pass through the raw SDK error / message
+ * — those leak provider internals (model ids, key fingerprints, response
+ * bodies) and are noisy for end users.
+ *
+ * - `category` — drives icon/colour choice and future analytics
+ * - `message`  — pre-translated, human-readable, in Chinese
+ * - `retryable` — UI hint for whether "click again" is worth a try
+ */
+export interface LlmUserError {
+  category:
+    | 'rate_limit'
+    | 'network'
+    | 'auth'
+    | 'context_too_long'
+    | 'invalid_response'
+    | 'empty_input'
+    | 'unknown';
+  message: string;
+  retryable: boolean;
+}
+
+/**
+ * Translate any thrown error from an LLM-touching code path into a safe
+ * `LlmUserError`. The category drives the user-facing copy; we do NOT trust
+ * the original error message to be a useful thing to show (it can include
+ * status codes, key fingerprints, response bodies, etc.).
+ *
+ * Falls back to `category: 'unknown'` for anything we didn't classify — the
+ * raw `e.message` is shown but `retryable: true` so the user can try again.
+ */
+function llmErrorToUserError(e: unknown): LlmUserError {
+  if (e instanceof LlmError) {
+    switch (e.category) {
+      case 'rate_limit':
+        return {
+          category: 'rate_limit',
+          message: 'Claude 调用太频繁，请稍后再试',
+          retryable: true,
+        };
+      case 'network':
+        return {
+          category: 'network',
+          message: '网络异常，连接 Claude 失败，请检查网络后重试',
+          retryable: true,
+        };
+      case 'auth':
+        return {
+          category: 'auth',
+          message: 'API key 无效或过期，请检查 .env 中的 ANTHROPIC_API_KEY',
+          retryable: false,
+        };
+      case 'context_too_long':
+        return {
+          category: 'context_too_long',
+          message: 'README 太长，超出模型上下文，无法让 Claude 打标',
+          retryable: false,
+        };
+      case 'invalid_response':
+        return {
+          category: 'invalid_response',
+          message: 'Claude 返回了异常结果，请重试或检查提示词',
+          retryable: true,
+        };
+      default:
+        return {
+          category: 'unknown',
+          message: 'Claude 调用出现未知错误，请重试',
+          retryable: true,
+        };
+    }
+  }
+  // Non-LlmError: we still surface something friendly rather than dropping it
+  // on the floor. The user gets a hint, and we keep `retryable: true` because
+  // we don't know whether a retry would help.
+  return {
+    category: 'unknown',
+    message: e instanceof Error ? e.message : 'Claude 调用出现未知错误',
+    retryable: true,
+  };
+}
 
 /**
  * Server Actions for repo lifecycle. Called from client components via
@@ -57,6 +141,10 @@ export interface AddRepoResult {
    *  (within the 7-day TTL). Useful for the UI to show a "loaded from cache"
    *  indicator. */
   cacheHit: boolean;
+  /** Set when `suggestTags()` failed. The repo was still saved (CRUD
+   *  succeeded) — only the LLM step failed. The UI should show a friendly
+   *  amber card with `message`, then proceed to the detail page. */
+  llmError?: LlmUserError;
 }
 
 export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promise<AddRepoResult> {
@@ -101,12 +189,27 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
   // 2. Ask Claude to suggest tags (gracefully degrades if key missing).
   //    Always re-runs even on cache hit — tagging depends on current model
   //    and closed-vocabulary state, both cheap to recompute.
-  const suggestions = await suggestTags({
-    readme: meta.readme,
-    topics: meta.topics,
-    language: meta.language,
-    description: meta.description,
-  });
+  //
+  //    LLM failures here are SOFT — we still want the repo saved and the
+  //    user redirected to the detail page. The repo was successfully fetched
+  //    and is a perfectly good record; only the tag-suggestion step failed.
+  //    We capture the error in `llmError` so the UI can show a friendly
+  //    amber card, and proceed with an empty `SuggestResult` so the file
+  //    write below doesn't break. Scraper / repo CRUD failures above are
+  //    NOT caught here — those are real errors that should still throw.
+  let suggestions: SuggestResult;
+  let llmError: LlmUserError | undefined;
+  try {
+    suggestions = await suggestTags({
+      readme: meta.readme,
+      topics: meta.topics,
+      language: meta.language,
+      description: meta.description,
+    });
+  } catch (e) {
+    suggestions = { tags: [], needsReview: true, dropped: [], skipped: true, reason: 'no-provider' };
+    llmError = llmErrorToUserError(e);
+  }
 
   // 3. Write the repo file. We DO NOT auto-apply the suggested tags — the user
   //    sees the suggestions in the UI and confirms which to keep.
@@ -122,8 +225,9 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
   );
 
   // 4. Persist the raw suggestions + needsReview flag so the UI can show
-  //    the full diff even after a refresh.
-  if (suggestions.tags.length > 0 || llmNeedsReview) {
+  //    the full diff even after a refresh. Skip when the LLM call failed —
+  //    we have nothing to persist and `patchRepo` would just write empties.
+  if (!llmError && (suggestions.tags.length > 0 || llmNeedsReview)) {
     await patchRepo(slug, {
       llmSuggestedTags: suggestions.tags,
       llmNeedsReview,
@@ -139,6 +243,7 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
     enriched: await enrichSuggestions(suggestions.tags),
     usingCustomScraper: isUsingCustomScraper(),
     cacheHit,
+    ...(llmError ? { llmError } : {}),
   };
 }
 
@@ -213,6 +318,10 @@ export async function refreshRepoAction(
 export interface ReSuggestResult {
   suggestions: SuggestResult;
   enriched: EnrichedTagSuggestion[];
+  /** Set when `suggestTags()` failed. The detail page can show a friendly
+   *  amber card with `message`; the existing `llmSuggestedTags` in the MD
+   *  file is left untouched (no destructive overwrites from a failed call). */
+  llmError?: LlmUserError;
 }
 
 export async function reSuggestTagsAction(slug: string): Promise<ReSuggestResult> {
@@ -220,27 +329,40 @@ export async function reSuggestTagsAction(slug: string): Promise<ReSuggestResult
   const doc = await getRepoStore(slug);
   if (!doc) throw new Error(`Repo not found: ${slug}`);
 
-  const suggestions = await suggestTags({
-    readme: doc.readme,
-    topics: doc.topics ?? [],
-    language: doc.language,
-    description: doc.description,
-    repoTitle: doc.title,
-    stars: doc.stars,
-    forks: doc.forks,
-    license: doc.license,
-    pushedAt: doc.pushedAt,
-  });
+  // LLM failures are SOFT — return them as `llmError` so the UI can render
+  // a friendly message and let the user retry. Slug + repo-existence errors
+  // above still throw (those are real bugs / bad input).
+  let suggestions: SuggestResult;
+  let llmError: LlmUserError | undefined;
+  try {
+    suggestions = await suggestTags({
+      readme: doc.readme,
+      topics: doc.topics ?? [],
+      language: doc.language,
+      description: doc.description,
+      repoTitle: doc.title,
+      stars: doc.stars,
+      forks: doc.forks,
+      license: doc.license,
+      pushedAt: doc.pushedAt,
+    });
+  } catch (e) {
+    suggestions = { tags: [], needsReview: true, dropped: [], skipped: true, reason: 'no-provider' };
+    llmError = llmErrorToUserError(e);
+  }
 
-  await patchRepo(slug, {
-    llmSuggestedTags: suggestions.tags,
-    llmNeedsReview: suggestions.needsReview,
-  });
+  if (!llmError) {
+    await patchRepo(slug, {
+      llmSuggestedTags: suggestions.tags,
+      llmNeedsReview: suggestions.needsReview,
+    });
+  }
 
   revalidatePath(`/repos/${slug}`);
   return {
     suggestions,
     enriched: await enrichSuggestions(suggestions.tags),
+    ...(llmError ? { llmError } : {}),
   };
 }
 
