@@ -1,20 +1,23 @@
-import Anthropic from '@anthropic-ai/sdk';
-import { ProxyAgent, fetch as undiciFetch } from 'undici';
 import { SUGGEST_TAGS_SCHEMA, type SuggestTagsRawOutput } from './ai-schemas';
 import { listTags, validateTagExists, type Tag } from './taxonomy';
 import type { Dimension } from './path';
+import { getProvider, stripModelPrefix } from './llm-provider';
 
 /**
- * Anthropic Claude wrapper for repo tagging — the "smart tagger".
+ * Repo tagging — the "smart tagger". Vendor-agnostic; the actual LLM call
+ * is delegated to an `LlmProvider` (see `lib/llm-provider.ts`).
  *
  * ## Strategy (revised for the M3 "smart tag" milestone)
  *
  * - One model call per repo (or per "AI Suggest" click). No background jobs.
  * - Use `claude-haiku-4-5` by default — cheap, fast, and the right tier for closed-vocabulary
- *   classification. Override with the `GALLAY_LLM_MODEL` env var.
- * - Force structured output via `output_config.format` so we never need to
- *   retry-on-parse-fail. The schema enforces enum-closed dimension; the slug
- *   is checked client-side against the live taxonomy.
+ *   classification. Override with the `GALLAY_LLM_MODEL` env var. The model
+ *   string may carry a `vendor:` prefix to pick a provider:
+ *     - `anthropic:claude-haiku-4-5`  → AnthropicProvider (default)
+ *     - `openai:gpt-4o-mini`           → OpenAiProvider
+ * - The provider handles structured outputs (Anthropic's `output_config.format`
+ *   or OpenAI's `response_format.json_schema`) and prompt caching (Anthropic
+ *   only — OpenAI's caching is automatic and we just don't claim a write).
  * - Feed MORE signals than just README + topics: stars/forks (popularity hint),
  *   license (domain hint), repo title (often encodes domain), pushedAt (activity).
  *   Bigger README window (4000 chars, truncated at last section break).
@@ -25,9 +28,8 @@ import type { Dimension } from './path';
  *   tags; this gives measurably better signal/noise than a flat "pick tags".
  * - Rationale must cite a SPECIFIC signal (line, topic, name); no generic
  *   phrases like "looks like a library".
- * - Enable prompt cache on the system prompt (taxonomy is the stable prefix);
- *   cache reads cost 0.10x input. Saves ~$0.001 per call after the first.
- * - SDK `maxRetries: 5` handles 429/5xx automatically with exponential backoff.
+ * - SDK `maxRetries: 5` (in the provider) handles 429/5xx automatically with
+ *   exponential backoff.
  */
 
 export interface TagSuggestion {
@@ -70,51 +72,26 @@ const RATIONALE_MAX = 280;
 const CONFIDENCE_THRESHOLD = 0.6;
 const README_MAX_CHARS = 4000;
 
-let client: Anthropic | null = null;
-
-function getClient(): Anthropic | null {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) return null;
-  if (!client) {
-    // Anthropic SDK on Node uses `node-fetch` which doesn't read HTTPS_PROXY.
-    // But Node 18+ globalThis.fetch is undici, which ignores `agent` and only
-    // accepts `dispatcher`. The safest approach: route ALL fetches through
-    // undici with a ProxyAgent dispatcher — works for both code paths.
-    const proxyUrl = pickProxyUrl();
-    const opts: ConstructorParameters<typeof Anthropic>[0] = {
-      apiKey,
-      maxRetries: 5,
-    };
-    if (proxyUrl) {
-      const dispatcher = new ProxyAgent({ uri: proxyUrl });
-      // The Anthropic SDK's `Fetch` type is a bit stricter than undici's.
-      // Cast through `unknown` so the two slightly different RequestInfo
-      // shapes (Request.duplex property) don't cause a type error.
-      opts.fetch = ((
-        url: Parameters<typeof undiciFetch>[0],
-        init: Parameters<typeof undiciFetch>[1] = {},
-      ) =>
-        undiciFetch(url, { ...(init as object), dispatcher } as never)) as unknown as typeof opts.fetch;
-    }
-    client = new Anthropic(opts);
-  }
-  return client;
+/**
+ * Check whether a provider has the credentials it needs to run a call. We
+ * read the env var directly (matching the provider's own check) instead of
+ * instantiating the SDK client, so this stays a cheap, side-effect-free
+ * predicate that callers can use in hot paths.
+ */
+function providerHasKey(model: string): boolean {
+  const colon = model.indexOf(':');
+  const prefix = colon > 0 ? model.slice(0, colon).toLowerCase() : 'anthropic';
+  if (prefix === 'anthropic') return Boolean(process.env.ANTHROPIC_API_KEY);
+  if (prefix === 'openai') return Boolean(process.env.OPENAI_API_KEY);
+  // Unknown prefix → behave like "enabled" and let `getProvider` throw on
+  // actual use; the calling code surfaces a clear error message.
+  return true;
 }
 
-function pickProxyUrl(): string | null {
-  return (
-    process.env.HTTPS_PROXY ||
-    process.env.https_proxy ||
-    process.env.HTTP_PROXY ||
-    process.env.http_proxy ||
-    null
-  );
-}
-
-/** True when ANTHROPIC_API_KEY is set (or GALLAY_LLM_ENABLED is truthy). */
+/** True when the configured provider has its API key set (or GALLAY_LLM_ENABLED is truthy). */
 export function isLlmEnabled(): boolean {
   if (process.env.GALLAY_LLM_ENABLED === 'false') return false;
-  return Boolean(process.env.ANTHROPIC_API_KEY);
+  return providerHasKey(process.env.GALLAY_LLM_MODEL || DEFAULT_MODEL);
 }
 
 /** Re-export the client-safe variant for back-compat. Prefer importing
@@ -294,38 +271,28 @@ function buildUserPrompt(input: SuggestInput, taxonomyText: string): string {
  * - `skipped`: true if the LLM is disabled (no API key).
  */
 export async function suggestTags(input: SuggestInput): Promise<SuggestResult> {
-  const llm = getClient();
-  if (!llm) {
+  const model = getModel();
+  if (!providerHasKey(model)) {
     return { tags: [], needsReview: true, dropped: [], skipped: true };
   }
+  const provider = getProvider(model);
 
   const tags = await listTags();
   const taxonomyText = taxonomyForPrompt(tags);
   const userPrompt = buildUserPrompt(input, taxonomyText);
 
-  // Cast the whole params object to any because the SDK's TypeScript types
-  // for `output_config.format` and `cache_control` on system blocks haven't
-  // caught up with the runtime; the API accepts both as-is.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const res = await llm.messages.create({
-    model: getModel(),
-    max_tokens: 1024,
-    system: [
-      {
-        type: 'text',
-        text: SYSTEM_PROMPT,
-        cache_control: { type: 'ephemeral' },
-      },
-    ],
-    messages: [{ role: 'user', content: userPrompt }],
-    output_config: { format: SUGGEST_TAGS_SCHEMA },
-  } as any);
+  // The provider handles structured outputs + (Anthropic) prompt caching.
+  // We pass the JSON Schema as a plain object — Anthropic's SDK accepts it
+  // directly, OpenAI's SDK wraps it under `response_format.json_schema`.
+  const { text } = await provider.structuredCall({
+    model: stripModelPrefix(model),
+    system: SYSTEM_PROMPT,
+    user: userPrompt,
+    maxTokens: 1024,
+    jsonSchema: SUGGEST_TAGS_SCHEMA as unknown as Record<string, unknown>,
+    cacheControl: true,
+  });
 
-  // Parse the structured output
-  const text = res.content
-    .map((block) => ('text' in block ? block.text : ''))
-    .join('')
-    .trim();
   let raw: SuggestTagsRawOutput;
   try {
     raw = JSON.parse(text);
