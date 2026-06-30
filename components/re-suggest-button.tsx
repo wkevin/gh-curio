@@ -13,51 +13,107 @@
  * `result.llmError` with a pre-translated Chinese message. We surface that
  * here as a small inline amber tooltip-style indicator next to the button.
  * Repo-level errors (bad slug, repo not found) still throw.
+ *
+ * UX: the underlying Server Action is opaque (one network call, returns
+ * ReSuggestResult). We split the perceived flow into four phases so the user
+ * sees motion and progress instead of one long spinner:
+ *   idle → preparing → asking → saving → done → idle
+ * 200ms gaps between phases give just enough time to register the
+ * transition. When the Server Action is later replaced with a streaming
+ * implementation, only the timing logic here needs to change.
  */
-import { useState, useTransition } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, Loader2, Sparkles } from 'lucide-react';
 import { reSuggestTagsAction } from '@/server/actions/repos';
 
+type Phase = 'idle' | 'preparing' | 'asking' | 'saving' | 'done';
+
+const PHASE_DONE_MS = 800;
+const PHASE_PREP_MS = 200;
+const PHASE_SAVE_MS = 200;
+
 export function ReSuggestButton({ slug }: { slug: string }) {
-  const [isPending, startTransition] = useTransition();
+  const [phase, setPhase] = useState<Phase>('idle');
   const [llmError, setLlmError] = useState<string | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
   const router = useRouter();
 
   function onClick() {
+    if (phase !== 'idle') return;
     setLlmError(null);
     setFatal(null);
-    startTransition(async () => {
+    setPhase('preparing');
+
+    const prepareTimer = setTimeout(() => setPhase('asking'), PHASE_PREP_MS);
+
+    void (async () => {
+      let result;
       try {
-        const result = await reSuggestTagsAction(slug);
-        if (result.llmError) {
-          setLlmError(result.llmError.message);
-        } else {
-          router.refresh();
-        }
+        result = await reSuggestTagsAction(slug);
       } catch (e) {
         // Repo-level errors (bad slug, missing file, …) — not an LLM issue.
+        clearTimeout(prepareTimer);
         setFatal(e instanceof Error ? e.message : String(e));
+        setPhase('idle');
+        return;
       }
-    });
+
+      if (result.llmError) {
+        clearTimeout(prepareTimer);
+        setLlmError(result.llmError.message);
+        setPhase('idle');
+        return;
+      }
+
+      setPhase('saving');
+      const saveTimer = setTimeout(() => {
+        router.refresh();
+        setPhase('done');
+        const doneTimer = setTimeout(() => setPhase('idle'), PHASE_DONE_MS);
+        // Stash on window-less closure: rely on the fact that we don't accept
+        // a second click while in 'done' (early-return above) so a stale
+        // timer firing after a real re-run is impossible in practice.
+        void doneTimer;
+      }, PHASE_SAVE_MS);
+      void saveTimer;
+    })();
   }
+
+  const isBusy = phase !== 'idle' && phase !== 'done';
+  const showSpinner = phase === 'asking';
+
+  const label = (() => {
+    switch (phase) {
+      case 'preparing':
+        return 'Preparing…';
+      case 'asking':
+        return 'Asking Claude…';
+      case 'saving':
+        return 'Saving…';
+      case 'done':
+        return '✓ Done';
+      case 'idle':
+      default:
+        return 'Re-suggest';
+    }
+  })();
 
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       <button
         type="button"
         onClick={onClick}
-        disabled={isPending}
+        disabled={isBusy}
         className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1 text-xs font-medium hover:bg-accent disabled:opacity-50"
         title="Re-run Claude's tag suggestions using the metadata already in the MD file. Does not hit GitHub."
       >
-        {isPending ? (
+        {showSpinner ? (
           <Loader2 className="h-3 w-3 animate-spin" />
         ) : (
           <Sparkles className="h-3 w-3" />
         )}
-        {isPending ? 'Re-suggesting…' : 'Re-suggest'}
+        {label}
       </button>
       {llmError && (
         <span
