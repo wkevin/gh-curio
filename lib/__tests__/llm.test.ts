@@ -200,6 +200,213 @@ describe('suggestTags', () => {
     // output_config.format must be set
     expect(call.output_config.format).toBeDefined();
   });
+
+  it('includes repoTitle in the user prompt when provided', async () => {
+    mockCreate.mockResolvedValue({
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            tags: [{ slug: 'lib', dimension: 'shape', confidence: 0.9, rationale: 'r' }],
+            needsReview: false,
+          }),
+        },
+      ],
+    });
+
+    await suggestTags({
+      readme: 'r',
+      topics: [],
+      language: 'TS',
+      description: 'd',
+      repoTitle: 'facebook/react',
+    });
+
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    const userText = mockCreate.mock.calls[0][0].messages[0].content;
+    expect(userText).toContain('Name: facebook/react');
+  });
+
+  it('includes star count in the user prompt when provided', async () => {
+    mockCreate.mockResolvedValue({
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            tags: [{ slug: 'lib', dimension: 'shape', confidence: 0.9, rationale: 'r' }],
+            needsReview: false,
+          }),
+        },
+      ],
+    });
+
+    await suggestTags({
+      readme: 'r',
+      topics: [],
+      language: 'TS',
+      description: 'd',
+      stars: 7500,
+    });
+
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    const userText = mockCreate.mock.calls[0][0].messages[0].content;
+    expect(userText).toContain('7.5k stars');
+  });
+
+  it('includes license in the user prompt when provided', async () => {
+    mockCreate.mockResolvedValue({
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            tags: [{ slug: 'lib', dimension: 'shape', confidence: 0.9, rationale: 'r' }],
+            needsReview: false,
+          }),
+        },
+      ],
+    });
+
+    await suggestTags({
+      readme: 'r',
+      topics: [],
+      language: 'TS',
+      description: 'd',
+      license: 'MIT',
+    });
+
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    const userText = mockCreate.mock.calls[0][0].messages[0].content;
+    expect(userText).toContain('License: MIT');
+  });
+
+  it('includes recency in the user prompt when pushedAt is recent', async () => {
+    mockCreate.mockResolvedValue({
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            tags: [{ slug: 'lib', dimension: 'shape', confidence: 0.9, rationale: 'r' }],
+            needsReview: false,
+          }),
+        },
+      ],
+    });
+
+    const pushedAt = new Date().toISOString();
+    await suggestTags({
+      readme: 'r',
+      topics: [],
+      language: 'TS',
+      description: 'd',
+      pushedAt,
+    });
+
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    const userText = mockCreate.mock.calls[0][0].messages[0].content;
+    expect(userText).toContain('actively maintained');
+  });
+
+  it('truncates README at section break (not mid-paragraph)', async () => {
+    mockCreate.mockResolvedValue({
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            tags: [{ slug: 'lib', dimension: 'shape', confidence: 0.9, rationale: 'r' }],
+            needsReview: false,
+          }),
+        },
+      ],
+    });
+
+    // Build a README > 4000 chars containing multiple `## ` headings so the
+    // truncation algorithm can find a section break well past the halfway mark.
+    // Each `## ` heading is preceded by a long paragraph so that a "paragraph
+    // break" heuristic would also be available, and we verify the algorithm
+    // picks the section break (ending with `## <something>`) instead of cutting
+    // mid-paragraph.
+    const longParagraph = 'lorem ipsum dolor sit amet. '.repeat(40); // ~1040 chars
+    const headingA = '\n## Overview\nThis is the overview section.\n';
+    const headingB = '\n## Installation\nThis is the installation section.\n';
+    const headingC = '\n## Usage\nThis is the usage section.\n';
+    const headingD = '\n## API\nThis is the API section.\n';
+    const filler = longParagraph + headingA + longParagraph + headingB + longParagraph + headingC + longParagraph + headingD + longParagraph;
+    expect(filler.length).toBeGreaterThan(4000);
+
+    await suggestTags({
+      readme: filler,
+      topics: [],
+      language: 'TS',
+      description: 'd',
+    });
+
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    const userText: string = mockCreate.mock.calls[0][0].messages[0].content;
+
+    // Extract the README block between the """ fences. Use a greedy regex so
+    // we capture the WHOLE block between the first and LAST """ (in case the
+    // README itself contains triple-quotes — though here it doesn't).
+    const match = userText.match(/"""\n([\s\S]*?)\n"""/);
+    expect(match).not.toBeNull();
+    const readmeBlock = match![1];
+
+    // The block must end at a section break (`\n## <something>`), NOT mid-
+    // paragraph. `truncateReadme` finds `lastIndexOf('\n## ')` and slices up
+    // to that index, so the captured block either:
+    //   (a) ends with the paragraph right before a `\n## ` heading, or
+    //   (b) ends with a heading line itself (if the boundary landed on it).
+    //
+    // In either case, the end of the block must coincide with a `\n## `
+    // boundary in the ORIGINAL input — i.e. the block ends with text that is
+    // immediately followed by a `## ` heading in the source.
+    expect(filler.length).toBeGreaterThan(4000);
+    const remainder = filler.slice(readmeBlock.length);
+    // The very next non-empty content after the truncated block must be the
+    // start of a `## ` heading (the section break), not more paragraph text.
+    expect(remainder.startsWith('\n## ')).toBe(true);
+    // And the README must actually be truncated (shorter than the input).
+    expect(readmeBlock.length).toBeLessThan(filler.length);
+    // And it should be a meaningful chunk — well over the 2000-char midpoint
+    // (i.e. the algorithm didn't cut at the first available break; it cut at
+    // the LAST one in the window).
+    expect(readmeBlock.length).toBeGreaterThan(2000);
+  });
+
+  it('shows topic list up to 20 entries', async () => {
+    mockCreate.mockResolvedValue({
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            tags: [{ slug: 'lib', dimension: 'shape', confidence: 0.9, rationale: 'r' }],
+            needsReview: false,
+          }),
+        },
+      ],
+    });
+
+    const topics = Array.from({ length: 25 }, (_, i) => `topic-${i + 1}`);
+    await suggestTags({
+      readme: 'r',
+      topics,
+      language: 'TS',
+      description: 'd',
+    });
+
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    const userText = mockCreate.mock.calls[0][0].messages[0].content;
+
+    // Header reports the full count (25) so the model knows there are more
+    // topics than it sees.
+    expect(userText).toContain('Topics (25):');
+    // First 20 topics are shown …
+    for (let i = 1; i <= 20; i++) {
+      expect(userText).toContain(`topic-${i}`);
+    }
+    // … and topics 21-25 are truncated.
+    expect(userText).not.toContain('topic-21');
+    expect(userText).not.toContain('topic-25');
+  });
 });
 
 describe('enrichSuggestions', () => {
