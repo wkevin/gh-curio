@@ -246,9 +246,12 @@ export class OpenAiProvider implements LlmProvider {
       }
       const proxyUrl = pickProxyUrl();
       if (proxyUrl) {
-        // OpenAI SDK exposes a `fetch` override.
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (opts as any).fetch = buildProxiedFetch(proxyUrl);
+        // The OpenAI SDK (4.x) is built on node-fetch + node's http/https
+        // agents, which do NOT auto-detect HTTPS_PROXY/HTTP_PROXY. We override
+        // `opts.fetch` with an undici-fetch wired to a ProxyAgent dispatcher,
+        // so all requests route through the proxy. Same trick as
+        // `AnthropicProvider` above — kept symmetric.
+        opts.fetch = buildProxiedFetch(proxyUrl) as unknown as typeof opts.fetch;
       }
       this.client = new OpenAI(opts);
     }
