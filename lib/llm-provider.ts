@@ -304,6 +304,121 @@ export class OpenAiProvider implements LlmProvider {
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
+/*  Fallback wrapper                                                          */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Default model used when the primary provider fails on a transient error and
+ * `GALLAY_FALLBACK_MODEL` is unset. Keeping this as `openai:` so a default
+ * Anthropic-primary deployment gets a different vendor on fallback (rather
+ * than just a different Anthropic model).
+ */
+export const DEFAULT_FALLBACK_MODEL = 'openai:gpt-4o-mini';
+
+/**
+ * Wrap two providers so the wrapper tries `primary` first, and if the call
+ * fails with a *transient* error (network / rate limit / 5xx — see
+ * `isTransient()`), the wrapper retries once on `fallback`. Non-transient
+ * errors (auth, context too long, invalid response — i.e. user-config or
+ * data-shape problems) bubble up immediately so we don't paper over real
+ * issues with a quiet retry on a different model.
+ *
+ * The wrapper keeps the `LlmProvider` interface (`name` + `structuredCall`)
+ * so callers stay vendor-agnostic and don't need to know they're going
+ * through a fallback path. `name` reports the *primary* so logs read the
+ * same as before.
+ */
+export class FallbackLlmProvider implements LlmProvider {
+  readonly name: string;
+
+  constructor(
+    private readonly primary: LlmProvider,
+    private readonly fallback: LlmProvider,
+    private readonly primaryName: string,
+    private readonly fallbackName: string,
+  ) {
+    this.name = primaryName;
+  }
+
+  async structuredCall(opts: StructuredCallOptions): Promise<StructuredCallResult> {
+    try {
+      return await this.primary.structuredCall(opts);
+    } catch (err) {
+      if (!isTransient(err)) throw err;
+      // Surface the primary's failure in logs (don't lose it). The fallback
+      // call will either succeed or throw its own error — we let the caller
+      // see that one cleanly.
+      logFallbackTriggered(this.primaryName, err);
+      return await this.fallback.structuredCall(opts);
+    }
+  }
+}
+
+/**
+ * Decide whether an error thrown by a provider's `structuredCall()` is the
+ * kind of failure that justifies a fallback retry on a different vendor.
+ *
+ * Transient (retry on fallback):
+ *   - HTTP 5xx        — provider outage / internal error
+ *   - HTTP 429        — rate-limited (a different vendor's quota is fresh)
+ *   - `ECONNRESET`,
+ *     `ETIMEDOUT`,
+ *     `fetch failed`  — transport failures the next provider may dodge
+ *
+ * NOT transient (let the error bubble up so the caller sees the real cause):
+ *   - `auth`             (401/403)        — wrong key, wrong model access
+ *   - `context_too_long` (413 / `context_length_exceeded`) — wrong model for prompt
+ *   - `invalid_response` (parse failure)  — bug / schema mismatch, not transient
+ */
+export function isTransient(err: unknown): boolean {
+  const e = err as {
+    status?: number;
+    code?: string;
+    error?: { code?: string; type?: string };
+    message?: string;
+  };
+  const status = typeof e?.status === 'number' ? e.status : undefined;
+  const code = e?.code ?? e?.error?.code;
+  const lowerMsg = (e?.message ?? '').toLowerCase();
+
+  if (typeof status === 'number') {
+    if (status >= 500) return true;
+    if (status === 429) return true;
+  }
+  if (code === 'ECONNRESET' || code === 'ETIMEDOUT') return true;
+  if (lowerMsg.includes('fetch failed')) return true;
+  return false;
+}
+
+/**
+ * Emit one JSON line per fallback trigger to stderr. Kept dependency-free
+ * (no shared logger across `lib/llm-provider.ts` and `lib/llm.ts`) because
+ * the wrapper may run before the rest of `llm.ts` is wired up, and the cost
+ * of duplicating the 3-line JSON-line write here is much smaller than the
+ * cost of a module-level cycle.
+ *
+ * Respects `GALLAY_LLM_LOG=silent` for parity with `logLlmCall` in
+ * `lib/llm.ts`.
+ */
+function logFallbackTriggered(primaryName: string, err: unknown): void {
+  if (process.env.GALLAY_LLM_LOG === 'silent') return;
+  const e = err as { status?: number; code?: string; message?: string };
+  process.stderr.write(
+    JSON.stringify({
+      ts: new Date().toISOString(),
+      provider: primaryName,
+      status: 'fallback-triggered',
+      error:
+        e?.message
+          ? `primary failed: ${e.message}${typeof e.status === 'number' ? ` (status=${e.status})` : ''}${
+              e.code ? ` (code=${e.code})` : ''
+            }`
+          : String(err),
+    }) + '\n',
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
 /*  Factory                                                                   */
 /* ────────────────────────────────────────────────────────────────────────── */
 
@@ -316,19 +431,53 @@ export class OpenAiProvider implements LlmProvider {
  *   getProvider('claude-haiku-4-5')            → AnthropicProvider
  *
  * Throws on any other prefix / shape.
+ *
+ * ## Fallback wrapping
+ *
+ * When `OPENAI_API_KEY` is set, the primary is automatically wrapped in a
+ * `FallbackLlmProvider` that retries once on OpenAI for transient failures
+ * (network / 429 / 5xx). The fallback model comes from
+ * `GALLAY_FALLBACK_MODEL` (default `openai:gpt-4o-mini`).
+ *
+ * Rationale: callers want the primary they configured but automatic safety
+ * net on flaky infra. Configuration is opt-in via `OPENAI_API_KEY` (most
+ * devs already have one for evaluation tooling) and only kicks in for
+ * transient errors — auth / context-length / parse failures still surface
+ * immediately so we don't hide real bugs behind a silent retry.
  */
 export function getProvider(model: string): LlmProvider {
   const colon = model.indexOf(':');
+  let primary: LlmProvider;
+  let primaryName: string;
   if (colon > 0) {
     const prefix = model.slice(0, colon).toLowerCase();
-    if (prefix === 'anthropic') return new AnthropicProvider();
-    if (prefix === 'openai') return new OpenAiProvider();
-    throw new Error(
-      `getProvider: unknown model prefix "${prefix}" in "${model}" (expected "anthropic:" or "openai:")`,
-    );
+    if (prefix === 'anthropic') {
+      primary = new AnthropicProvider();
+      primaryName = 'anthropic';
+    } else if (prefix === 'openai') {
+      primary = new OpenAiProvider();
+      primaryName = 'openai';
+    } else {
+      throw new Error(
+        `getProvider: unknown model prefix "${prefix}" in "${model}" (expected "anthropic:" or "openai:")`,
+      );
+    }
+  } else {
+    // No prefix → default to Anthropic (back-compat with `GALLAY_LLM_MODEL=claude-haiku-4-5`).
+    primary = new AnthropicProvider();
+    primaryName = 'anthropic';
   }
-  // No prefix → default to Anthropic (back-compat with `GALLAY_LLM_MODEL=claude-haiku-4-5`).
-  return new AnthropicProvider();
+
+  // Opt-in fallback: only when an OpenAI key is configured, and the primary
+  // is NOT already openai (no point in chaining openai → openai; that would
+  // just hit the same wall twice).
+  if (process.env.OPENAI_API_KEY && primaryName !== 'openai') {
+    const fallbackModel =
+      process.env.GALLAY_FALLBACK_MODEL || DEFAULT_FALLBACK_MODEL;
+    const fallback = getProvider(fallbackModel);
+    return new FallbackLlmProvider(primary, fallback, primaryName, fallback.name);
+  }
+  return primary;
 }
 
 /**
