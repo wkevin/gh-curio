@@ -42,6 +42,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { ProxyAgent, fetch as undiciFetch } from 'undici';
 import OpenAI from 'openai';
+import { getCodexProvider, getCodexProviderKey, listCodexProviders } from './llm-config';
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Public interface                                                          */
@@ -144,15 +145,26 @@ export class AnthropicProvider implements LlmProvider {
   /**
    * Returns the singleton client, or null when no API key is configured.
    * Callers should treat null-client as "LLM disabled".
+   *
+   * API key resolution order:
+   *   1. ANTHROPIC_AUTH_TOKEN  (matches the convention in ~/.claude/settings.json)
+   *   2. ANTHROPIC_API_KEY     (the more common name)
+   *
+   * Optional `ANTHROPIC_BASE_URL` (also from ~/.claude/settings.json) is
+   * forwarded as the SDK's baseURL so users with a private gateway / proxy
+   * don't need to fork the code.
    */
   getClient(): Anthropic | null {
-    const apiKey = process.env.ANTHROPIC_API_KEY;
+    const apiKey = process.env.ANTHROPIC_AUTH_TOKEN || process.env.ANTHROPIC_API_KEY;
     if (!apiKey) return null;
     if (!this.client) {
       const opts: ConstructorParameters<typeof Anthropic>[0] = {
         apiKey,
         maxRetries: 5,
       };
+      if (process.env.ANTHROPIC_BASE_URL) {
+        opts.baseURL = process.env.ANTHROPIC_BASE_URL;
+      }
       const proxyUrl = pickProxyUrl();
       if (proxyUrl) {
         // The Anthropic SDK's `Fetch` type is a bit stricter than undici's.
@@ -226,13 +238,52 @@ export class AnthropicProvider implements LlmProvider {
  *   is ignored — OpenAI's automatic prompt caching has no per-call toggle.
  * - `cached_tokens` is not reliably surfaced by the SDK on chat.completions,
  *   so we report 0 for the cache fields.
+ *
+ * Endpoint resolution:
+ *   1. The `codexProvider` arg passed by `getProvider()` when the user writes
+ *      `GALLAY_LLM_MODEL=openai:<provider>:<model>`. Looked up in
+ *      `~/.codex/config.toml` — gives us `base_url` + the API key from the
+ *      provider's `env_key`.
+ *   2. `OPENAI_BASE_URL` env var (manually set, or derived from the codex
+ *      file's first provider when `getProvider()` couldn't identify a
+ *      specific provider).
+ *   3. SDK default (https://api.openai.com/v1).
+ *
+ * API key resolution:
+ *   1. The codex provider's `env_key` (e.g. `ZTE_API_KEY`).
+ *   2. `OPENAI_API_KEY` env var.
  */
 export class OpenAiProvider implements LlmProvider {
   readonly name = 'openai';
   private client: OpenAI | null = null;
+  private readonly codexProviderName: string | null;
+
+  constructor(opts: { codexProvider?: string } = {}) {
+    this.codexProviderName = opts.codexProvider ?? null;
+  }
 
   getClient(): OpenAI | null {
-    const apiKey = process.env.OPENAI_API_KEY;
+    let apiKey: string | undefined = process.env.OPENAI_API_KEY;
+    let baseURL: string | undefined = process.env.OPENAI_BASE_URL;
+
+    // If constructed with a codex provider name, prefer that endpoint's
+    // base_url + env_key over the loose env vars. The codex file is the
+    // single source of truth for which vendor / URL to hit.
+    if (this.codexProviderName) {
+      const codex = getCodexProvider(this.codexProviderName);
+      if (codex) {
+        baseURL = codex.base_url;
+        const codexKey = getCodexProviderKey(codex);
+        if (codexKey) apiKey = codexKey;
+      } else {
+        const known = listCodexProviders();
+        throw new Error(
+          `OpenAiProvider: codex provider "${this.codexProviderName}" not found in ~/.codex/config.toml ` +
+            `(known: ${known.join(', ') || '<none>'}). Either fix the model string or remove the codex:<name>:`,
+        );
+      }
+    }
+
     if (!apiKey) return null;
     if (!this.client) {
       const opts: ConstructorParameters<typeof OpenAI>[0] = {
@@ -241,8 +292,8 @@ export class OpenAiProvider implements LlmProvider {
       };
       // OPENAI_BASE_URL is supported by the SDK directly, so we set it before
       // proxy overrides.
-      if (process.env.OPENAI_BASE_URL) {
-        opts.baseURL = process.env.OPENAI_BASE_URL;
+      if (baseURL) {
+        opts.baseURL = baseURL;
       }
       const proxyUrl = pickProxyUrl();
       if (proxyUrl) {
@@ -427,13 +478,16 @@ function logFallbackTriggered(primaryName: string, err: unknown): void {
 
 /**
  * Pick a provider for a given model string. The model string may carry a
- * `vendor:` prefix; if absent, defaults to Anthropic (the original provider).
+ * `vendor:` prefix to pick the provider, and for OpenAI an additional
+ * `<provider>:` to pick a specific `~/.codex/config.toml` entry:
  *
- *   getProvider('anthropic:claude-haiku-4-5')  → AnthropicProvider
- *   getProvider('openai:gpt-4o-mini')          → OpenAiProvider
- *   getProvider('claude-haiku-4-5')            → AnthropicProvider
+ *   getProvider('anthropic:claude-haiku-4-5')           → AnthropicProvider
+ *   getProvider('openai:gpt-4o-mini')                   → OpenAiProvider (first codex provider / OPENAI_BASE_URL)
+ *   getProvider('openai:zte:gpt-4o-mini')               → OpenAiProvider (named codex provider `zte`)
+ *   getProvider('claude-haiku-4-5')                     → AnthropicProvider (default)
  *
- * Throws on any other prefix / shape.
+ * Throws on any other prefix / shape, or on `openai:<unknown>:<model>` when
+ * `<unknown>` is not in `~/.codex/config.toml`.
  *
  * ## Fallback wrapping
  *
@@ -449,26 +503,19 @@ function logFallbackTriggered(primaryName: string, err: unknown): void {
  * immediately so we don't hide real bugs behind a silent retry.
  */
 export function getProvider(model: string): LlmProvider {
-  const colon = model.indexOf(':');
+  const { vendor, codexProvider, modelName } = parseModelString(model);
   let primary: LlmProvider;
   let primaryName: string;
-  if (colon > 0) {
-    const prefix = model.slice(0, colon).toLowerCase();
-    if (prefix === 'anthropic') {
-      primary = new AnthropicProvider();
-      primaryName = 'anthropic';
-    } else if (prefix === 'openai') {
-      primary = new OpenAiProvider();
-      primaryName = 'openai';
-    } else {
-      throw new Error(
-        `getProvider: unknown model prefix "${prefix}" in "${model}" (expected "anthropic:" or "openai:")`,
-      );
-    }
-  } else {
-    // No prefix → default to Anthropic (back-compat with `GALLAY_LLM_MODEL=claude-haiku-4-5`).
+  if (vendor === 'anthropic') {
     primary = new AnthropicProvider();
     primaryName = 'anthropic';
+  } else if (vendor === 'openai') {
+    primary = new OpenAiProvider({ codexProvider: codexProvider ?? undefined });
+    primaryName = 'openai';
+  } else {
+    throw new Error(
+      `getProvider: unknown model prefix "${vendor}" in "${model}" (expected "anthropic:" or "openai:")`,
+    );
   }
 
   // Opt-in fallback: only when an OpenAI key is configured, and the primary
@@ -484,11 +531,57 @@ export function getProvider(model: string): LlmProvider {
 }
 
 /**
- * Strip the `vendor:` prefix from a model string so the vendor SDK gets the
- * bare model id.
+ * Parse a model string like `anthropic:claude-haiku-4-5` or
+ * `openai:zte:gpt-4o-mini` into:
+ *   - vendor: 'anthropic' | 'openai'
+ *   - codexProvider: 'zte' | undefined
+ *   - modelName: 'claude-haiku-4-5' | 'gpt-4o-mini'
+ *
+ * Heuristic: if `openai:<x>:<y>` and `<x>` has no slash, treat it as a
+ * codex provider name. Otherwise the whole remainder after `vendor:` is the
+ * model name.
+ *
+ * Examples:
+ *   anthropic:claude-haiku-4-5  → { vendor: 'anthropic', modelName: 'claude-haiku-4-5' }
+ *   openai:gpt-4o-mini          → { vendor: 'openai',    modelName: 'gpt-4o-mini' }
+ *   openai:zte:gpt-4o-mini      → { vendor: 'openai', codexProvider: 'zte', modelName: 'gpt-4o-mini' }
+ *   openai:anthropic/claude-3.5 → { vendor: 'openai',    modelName: 'anthropic/claude-3.5' }
+ *   claude-haiku-4-5            → { vendor: 'anthropic', modelName: 'claude-haiku-4-5' }
+ */
+export function parseModelString(model: string): {
+  vendor: 'anthropic' | 'openai' | string;
+  codexProvider?: string;
+  modelName: string;
+} {
+  const colon = model.indexOf(':');
+  if (colon <= 0) {
+    return { vendor: 'anthropic', modelName: model };
+  }
+  const prefix = model.slice(0, colon).toLowerCase();
+  const rest = model.slice(colon + 1);
+  if (prefix === 'anthropic') {
+    return { vendor: 'anthropic', modelName: rest };
+  }
+  if (prefix === 'openai') {
+    // openai:<provider>:<model>? heuristic: provider has no slash.
+    const firstColon = rest.indexOf(':');
+    if (firstColon > 0 && !rest.slice(0, firstColon).includes('/')) {
+      return {
+        vendor: 'openai',
+        codexProvider: rest.slice(0, firstColon),
+        modelName: rest.slice(firstColon + 1),
+      };
+    }
+    return { vendor: 'openai', modelName: rest };
+  }
+  return { vendor: prefix, modelName: rest };
+}
+
+/**
+ * Strip the `vendor:` (and optional `<provider>:`) prefix from a model string
+ * so the vendor SDK gets the bare model id.
  */
 export function stripModelPrefix(model: string): string {
-  const colon = model.indexOf(':');
-  if (colon > 0) return model.slice(colon + 1);
-  return model;
+  const parsed = parseModelString(model);
+  return parsed.modelName;
 }
