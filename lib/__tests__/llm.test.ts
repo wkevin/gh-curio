@@ -15,7 +15,7 @@ vi.mock('@anthropic-ai/sdk', () => {
   };
 });
 
-import { suggestTags, enrichSuggestions, isLlmEnabled } from '../llm';
+import { suggestTags, enrichSuggestions, isLlmEnabled, LlmError } from '../llm';
 
 const TAXONOMY_YAML = `dimensions:
   - id: shape
@@ -177,13 +177,73 @@ describe('suggestTags', () => {
     expect(result.tags[0].rationale.length).toBe(280);
   });
 
-  it('throws if LLM returns invalid JSON', async () => {
+  it('throws LlmError with category=invalid_response on bad JSON', async () => {
     mockCreate.mockResolvedValue({
       content: [{ type: 'text', text: 'not json' }],
     });
-    await expect(
-      suggestTags({ readme: 'r', topics: [], language: null, description: '' }),
-    ).rejects.toThrow(/invalid JSON/);
+    const err = await suggestTags({
+      readme: 'r',
+      topics: [],
+      language: null,
+      description: '',
+    }).then(
+      () => null,
+      (e) => e as LlmError,
+    );
+    expect(err).toBeInstanceOf(LlmError);
+    expect(err?.category).toBe('invalid_response');
+    expect(err?.message).toMatch(/invalid JSON/);
+  });
+
+  it('throws LlmError with category=rate_limit on 429', async () => {
+    const sdkError = Object.assign(new Error('Rate limit exceeded'), { status: 429 });
+    mockCreate.mockRejectedValue(sdkError);
+    const err = await suggestTags({
+      readme: 'r',
+      topics: [],
+      language: null,
+      description: '',
+    }).then(
+      () => null,
+      (e) => e as LlmError,
+    );
+    expect(err).toBeInstanceOf(LlmError);
+    expect(err?.category).toBe('rate_limit');
+    expect(err?.cause).toBe(sdkError);
+  });
+
+  it('throws LlmError with category=auth on 401', async () => {
+    const sdkError = Object.assign(new Error('Invalid API key'), { status: 401 });
+    mockCreate.mockRejectedValue(sdkError);
+    const err = await suggestTags({
+      readme: 'r',
+      topics: [],
+      language: null,
+      description: '',
+    }).then(
+      () => null,
+      (e) => e as LlmError,
+    );
+    expect(err).toBeInstanceOf(LlmError);
+    expect(err?.category).toBe('auth');
+    expect(err?.cause).toBe(sdkError);
+  });
+
+  it('throws LlmError with category=network on fetch failure', async () => {
+    const netError = Object.assign(new Error('fetch failed'), { code: 'ECONNRESET' });
+    mockCreate.mockRejectedValue(netError);
+    const err = await suggestTags({
+      readme: 'r',
+      topics: [],
+      language: null,
+      description: '',
+    }).then(
+      () => null,
+      (e) => e as LlmError,
+    );
+    expect(err).toBeInstanceOf(LlmError);
+    expect(err?.category).toBe('network');
+    expect(err?.cause).toBe(netError);
   });
 
   it('passes the closed taxonomy to the prompt (enum enforced server-side via validateTagExists)', async () => {

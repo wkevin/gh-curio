@@ -3,6 +3,95 @@ import { listTags, validateTagExists, type Tag } from './taxonomy';
 import type { Dimension } from './path';
 import { getProvider, stripModelPrefix } from './llm-provider';
 
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Error classification                                                       */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Coarse-grained error category for any failure inside `suggestTags()`. We
+ * normalize everything to one of these so callers (the server layer, the UI)
+ * can render a friendly message without re-implementing status-code sniffing.
+ *
+ * - `rate_limit`       — provider said 429; back off and retry.
+ * - `network`          — transport failure (ECONNRESET, ETIMEDOUT, fetch failed).
+ * - `auth`             — 401 / 403 — the API key is missing, wrong, or not
+ *                        authorized for this model. User must fix config.
+ * - `context_too_long` — 413 / `context_length_exceeded` — the prompt blew past
+ *                        the model's context window. Not the user's fault.
+ * - `invalid_response` — provider returned something we couldn't parse.
+ *                        Indicates a structured-outputs bug or a model that
+ *                        ignored the JSON schema.
+ * - `unknown`          — anything else. Log and surface a generic message.
+ */
+export type LlmErrorCategory =
+  | 'rate_limit'
+  | 'network'
+  | 'auth'
+  | 'context_too_long'
+  | 'invalid_response'
+  | 'unknown';
+
+/**
+ * Error thrown by `suggestTags()` with a categorized `category` and the
+ * original SDK error preserved in `cause` for debugging/logging. The
+ * provider's `structuredCall()` is intentionally NOT allowed to throw its own
+ * raw SDK errors here — it lets them bubble up and we classify them in one
+ * place so we never miss a status code.
+ */
+export class LlmError extends Error {
+  constructor(
+    message: string,
+    public readonly category: LlmErrorCategory,
+    public readonly cause: unknown,
+  ) {
+    super(message);
+    this.name = 'LlmError';
+  }
+}
+
+/**
+ * Map a thrown error from the provider to a `(category, message)` pair. We
+ * look at HTTP status first (the Anthropic / OpenAI SDKs both expose
+ * `error.status`), then at `error.code` (Node-style network codes), then fall
+ * back to string-matching the message for `fetch failed` and the
+ * `context_length_exceeded` code that the OpenAI SDK puts on the body.
+ */
+function classifyProviderError(err: unknown): { category: LlmErrorCategory; message: string } {
+  const e = err as {
+    status?: number;
+    code?: string;
+    error?: { code?: string; type?: string };
+    message?: string;
+  };
+  const rawMessage = (e?.message ?? String(err)) as string;
+  const status = typeof e?.status === 'number' ? e.status : undefined;
+  const code = e?.code ?? e?.error?.code;
+  const lowerMsg = rawMessage.toLowerCase();
+
+  if (status === 401 || status === 403) {
+    return { category: 'auth', message: `LLM auth failed (${status}): ${rawMessage}` };
+  }
+  if (status === 429) {
+    return { category: 'rate_limit', message: `LLM rate limited: ${rawMessage}` };
+  }
+  if (status === 413 || code === 'context_length_exceeded' || lowerMsg.includes('context_length_exceeded')) {
+    return {
+      category: 'context_too_long',
+      message: `LLM context too long: ${rawMessage}`,
+    };
+  }
+  if (
+    code === 'ECONNRESET' ||
+    code === 'ETIMEDOUT' ||
+    code === 'ENOTFOUND' ||
+    code === 'EAI_AGAIN' ||
+    lowerMsg.includes('fetch failed')
+  ) {
+    return { category: 'network', message: `LLM network error (${code ?? 'fetch failed'}): ${rawMessage}` };
+  }
+  return { category: 'unknown', message: `LLM call failed: ${rawMessage}` };
+}
+
 /**
  * Repo tagging — the "smart tagger". Vendor-agnostic; the actual LLM call
  * is delegated to an `LlmProvider` (see `lib/llm-provider.ts`).
@@ -453,9 +542,12 @@ export async function suggestTags(input: SuggestInput): Promise<SuggestResult> {
     usage = result.usage;
   } catch (err) {
     const durationMs = Math.round(performance.now() - t0);
-    const msg = (err as Error)?.message ?? String(err);
-    logLlmCall({ model, durationMs, status: 'error', error: msg });
-    throw err;
+    // `provider.structuredCall()` does NOT classify its own errors — it lets
+    // the raw SDK error bubble up. We categorize here so the call site only
+    // ever sees `LlmError`.
+    const { category, message } = classifyProviderError(err);
+    logLlmCall({ model, durationMs, status: 'error', error: message, category });
+    throw new LlmError(message, category, err);
   }
 
   let raw: SuggestTagsRawOutput;
@@ -464,8 +556,8 @@ export async function suggestTags(input: SuggestInput): Promise<SuggestResult> {
   } catch (err) {
     const durationMs = Math.round(performance.now() - t0);
     const msg = `LLM returned invalid JSON despite structured outputs: ${(err as Error).message}\nText: ${text.slice(0, 500)}`;
-    logLlmCall({ model, durationMs, status: 'error', error: msg });
-    throw new Error(msg);
+    logLlmCall({ model, durationMs, status: 'error', error: msg, category: 'invalid_response' });
+    throw new LlmError(msg, 'invalid_response', err);
   }
 
   const result = await validateAndNormalize(raw);
