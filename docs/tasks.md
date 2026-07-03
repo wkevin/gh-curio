@@ -259,8 +259,11 @@
   - `addRepoAction` / `refreshRepoAction` / `updateRepoTagsAction` / `updateRepoNotesAction` / `deleteRepoAction` / `updateTagNoteAction` 单测
   - mock `repo-store.ts` / `tag-store.ts` 写盘
   - happy + 错误路径（lock timeout / 损坏 MD）
-- [ ] **M10-T2** [P2] E2E 覆盖核心流程
-  - Playwright / Vitest browser mode
-  - 添加 repo → 编辑笔记 → 编辑 tag → 跳转 → 删除 → 恢复
+- [x] **M10-T2** [P2] E2E 覆盖核心流程
+  - 装 `@playwright/test` 作为 devDependency（不下载 browser binary，类型 + 配置即可）
+  - `playwright.config.ts` 基础配置：`testDir=e2e` / `baseURL=localhost:3636` / `webServer=pnpm dev` / 单 worker / `trace: retain-on-failure`
+  - `e2e/global-setup.ts`：临时 `CURIO_USER_DIR`（`mkdtempSync`）+ 把 fake scraper 复制到 `scripts/scraper/index.js`，teardown 删 stub + 删 tmpdir；`CURIO_LLM_ENABLED=false` 避免 CI 拨 Anthropic
+  - `e2e/fixtures/scraper-stub.mjs`：fake scraper，emit deterministic `RepoMeta` JSON（含 readme / topics / license 等），让 `addRepo` 流程不依赖真实 GitHub
+  - `e2e/core-flow.spec.ts`：单 test 串 6 个 `test.step`（添加 repo → 编辑笔记（`NOTES_DEBOUNCE_MS=800` 防抖）→ 编辑 tag（`TAGS_DEBOUNCE_MS=300` 防抖）→ 跳转 home + 点 card → soft delete 走 `/trash` → restore）
 - [ ] **M10-T3** [P2] LLM 大词表采样路径有单测
   - `lib/__tests__/llm.test.ts` `MAX_TAGS_IN_PROMPT` 路径
