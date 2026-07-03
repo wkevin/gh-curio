@@ -216,7 +216,15 @@
 
 ## M9+ 增强 (远期)
 
-- [ ] **M9-T1** [P2] 用户能导出整个库到 CSV / JSON
+- [x] **M9-T1** [P2] 用户能导出整个库到 CSV / JSON
+  - 新建 `app/api/export/route.ts` GET 端点
+  - `?format=csv|json` 参数 (缺失 / 非法时默认 `json`)
+  - CSV: slug / title / stars / tags (4 个维度各一列) / 全部其它 frontmatter (RFC 4180 转义：双引号 `""` 、`,` 、换行全部加引号)
+  - JSON: 完整 frontmatter 包一层 `{ exportedAt, format, count, repos }` 便于校验回导
+  - `Content-Disposition: attachment; filename="gh-curio-repos-YYYY-MM-DD.{csv,json}"` 触发下载；`Content-Type` 分别 `text/csv; charset=utf-8` / `application/json; charset=utf-8`
+  - `lib/repo-store.ts` 新增 `readAllFullFrontmatter()` 返回完整 `RepoFrontmatter[]`（不走 `listRepos` 摘要缓存 → 覆盖 `personalRating` / `references` / `relatedRepos` / `llmSuggestedTags` / `topics` / `pushedAt` 等 list 摘要缺失字段）
+  - 抽 `lib/export.ts` 纯函数（`reposToCsv` / `reposToJson` / `parseExportFormat` / `exportFilename`），便于单测；`app/api/export/route.ts` 只读 list + 拼 headers
+  - 加 `lib/__tests__/export.test.ts`：CSV 转义边界（逗号 / 换行 / 双引号 / null / undefined / NaN）、列顺序稳定、tag 4 维度并入、JSON 包装层字段齐全
 - [ ] **M9-T2** [P3] 客户端能增量同步（since 上次时间）
   - `?since=ts` 协议
   - 依赖 M1-T3 SSE / WS 通道

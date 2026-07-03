@@ -180,6 +180,51 @@ export async function listRepos(): Promise<RepoSummary[]> {
 }
 
 /**
+ * Read every `*.md` under `$USER_ROOT/repos/` and return the FULL frontmatter
+ * (not the denormalized `RepoSummary` that `listRepos()` projects). Used by
+ * the whole-library export endpoint (`app/api/export`), which needs to round-
+ * trip `personalRating` / `references` / `relatedRepos` / `llmSuggestedTags` /
+ * `topics` / `pushedAt` — fields that `RepoSummary` (the list view) doesn't
+ * carry.
+ *
+ * Bypasses the `listRepos` result cache: that cache is keyed on the summary
+ * shape, and re-using it would silently drop fields.
+ *
+ * - Missing `repos/` dir → returns `[]` (not an error).
+ * - Corrupt files → skipped with a `repoStoreLog.warn` (single bad file must
+ *   not break the whole export; same fail-soft policy as `listRepos`).
+ * - Sort: `fetchedAt` desc (newest first), matching `listRepos`.
+ */
+export async function readAllFullFrontmatter(): Promise<RepoFrontmatter[]> {
+  const dir = path.join(getUserRoot(), 'repos');
+  let entries: string[];
+  try {
+    entries = await fs.readdir(dir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw err;
+  }
+  const out: RepoFrontmatter[] = [];
+  for (const entry of entries) {
+    if (!entry.endsWith('.md')) continue;
+    const abs = path.join(dir, entry);
+    const raw = await readFileOrNull(abs);
+    if (raw == null) continue;
+    try {
+      const { data } = parseRepoMdOrThrow(raw, abs);
+      out.push(data);
+    } catch (err) {
+      repoStoreLog.warn(
+        { file: abs, err: (err as Error).message },
+        'skipping corrupt file (full frontmatter export)',
+      );
+    }
+  }
+  out.sort((a, b) => (b.fetchedAt || '').localeCompare(a.fetchedAt || ''));
+  return out;
+}
+
+/**
  * Bypass the cache and re-scan the directory. Used internally by the
  * write paths (upsertRepo / patchRepo / deleteRepo / refreshMeta) before
  * they re-populate the cache with fresh data, and exposed for tests that
