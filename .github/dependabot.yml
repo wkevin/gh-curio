@@ -1,0 +1,75 @@
+# Dependabot configuration for gh-curio.
+#
+# Goals:
+# - Weekly cadence so PRs stay reviewable and never pile up.
+# - Patch + minor updates auto-grouped into a single PR per group.
+# - Major PRs left for manual review (separated per package).
+# - Production dependency audit is enforced by .github/workflows/test.yml.
+
+version: 2
+
+updates:
+  # ---------------- npm / pnpm ----------------
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 5
+    versioning-strategy: increase
+    commit-message:
+      prefix: "deps"
+      prefix-development: "deps(dev)"
+      include: "scope"
+    labels:
+      - "dependencies"
+      - "automated"
+    groups:
+      # Lock all patch updates into one PR per group to keep review friction low.
+      production-patch:
+        dependency-type: "production"
+        update-types:
+          - "patch"
+      dev-patch:
+        dependency-type: "development"
+        update-types:
+          - "patch"
+      # Minor updates are kept grouped but separate so the reviewer can spot
+      # behavior changes more easily than in a fully mixed patch+minor batch.
+      production-minor:
+        dependency-type: "production"
+        update-types:
+          - "minor"
+      dev-minor:
+        dependency-type: "development"
+        update-types:
+          - "minor"
+    # Skip next / eslint-config-next pairs — they must move together and are
+    # usually reviewed alongside framework upgrades.
+    ignore:
+      - dependency-name: "next"
+      - dependency-name: "eslint-config-next"
+
+  # ---------------- GitHub Actions ----------------
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "Asia/Shanghai"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    labels:
+      - "dependencies"
+      - "ci"
+      - "automated"
+    groups:
+      actions-minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"

@@ -25,7 +25,7 @@
   - 写 `.eslintrc.json` 启用 `next/core-web-vitals` + `next/typescript`
   - 写 `.prettierrc` 跟 ESLint 集成（无冲突）
   - 补 `.editorconfig` 统一缩进 / 换行
-- [ ] **M1-T2** [P1] PR 合并前自动跑质量门禁
+- [x] **M1-T2** [P1] PR 合并前自动跑质量门禁
   - `.github/workflows/test.yml` 跑 `pnpm typecheck` + `pnpm test` + `pnpm lint`
   - Dependabot / Renovate 配依赖自动更新
   - `pnpm audit` 集成审计依赖漏洞
