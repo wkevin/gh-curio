@@ -67,6 +67,23 @@ export async function listTagNotes(dimension?: Dimension): Promise<TagListEntry[
 /*  Get                                                                       */
 /* ────────────────────────────────────────────────────────────────────────── */
 
+/**
+ * Read a single tag's note MD. Returns `null` if the tag does not exist in
+ * `data/taxonomy.yml` (the source of truth). Returns `{ meta, body: '' }`
+ * when the tag exists but the note file is missing or corrupt — this lets
+ * the editor open with an empty body without a special "create" path.
+ *
+ * @param dimension  One of `'shape' | 'modality' | 'task' | 'domain-app'`.
+ * @param slug       Kebab-case slug as defined in `data/taxonomy.yml`.
+ *
+ * @example
+ *   const note = await getTagNote('task', 'embedding');
+ *   if (!note) {
+ *     // Tag is not in the taxonomy — caller decides (404, redirect, etc.)
+ *     return notFound();
+ *   }
+ *   return <TagNoteEditor initial={note.body} meta={note.meta} />;
+ */
 export async function getTagNote(dimension: Dimension, slug: string): Promise<TagNote | null> {
   const t = await loadTaxonomy();
   const tag = t.tags.find((x) => x.dimension === dimension && x.slug === slug);
@@ -89,6 +106,21 @@ export async function getTagNote(dimension: Dimension, slug: string): Promise<Ta
 /*  Write                                                                     */
 /* ────────────────────────────────────────────────────────────────────────── */
 
+/**
+ * Write the body of a tag's note MD. Creates the file if it doesn't exist.
+ * The frontmatter (`slug` / `dimension` / `name`) is regenerated from the
+ * taxonomy on every write so it stays in sync with `data/taxonomy.yml`.
+ *
+ * Throws if `(dimension, slug)` is not in the taxonomy (prevents orphan
+ * tag files). All writes go through `withFileLock` for cross-process safety.
+ *
+ * @example
+ *   // From `updateTagNoteAction` (server/actions/tags.ts):
+ *   await writeTagNote('task', 'embedding', newBody);
+ *
+ *   // Backing file is at:
+ *   //   $USER_ROOT/tags/task/embedding.md
+ */
 export async function writeTagNote(dimension: Dimension, slug: string, body: string): Promise<void> {
   const tag = await ensureTag(dimension, slug);
   const abs = tagAbsolutePath(dimension, slug);

@@ -117,6 +117,29 @@ export interface RepoPatch {
 /*  List                                                                      */
 /* ────────────────────────────────────────────────────────────────────────── */
 
+/**
+ * Read every `*.md` under `$USER_ROOT/repos/`, parse the frontmatter, and
+ * return a denormalized `RepoSummary[]` (the shape the table UI consumes).
+ *
+ * Behavior:
+ * - Missing `repos/` dir → returns `[]` (not an error).
+ * - Corrupt files → skipped with a `console.warn` (single bad file must not
+ *   break the whole list; see DA-5).
+ * - No caching: re-reads the directory on every call. Acceptable for the
+ *   expected scale (< 5k repos) and matches the "edit MD externally → UI
+ *   reflects on next request" promise.
+ * - Sort: `fetchedAt` desc (newest first); missing/empty `fetchedAt` sorts last.
+ *
+ * @example
+ *   const repos = await listRepos();
+ *   // => [{ slug: 'vercel/next.js', title: 'Next.js', stars: 128000, ... }, ...]
+ *
+ *   // In an RSC page:
+ *   export default async function Page() {
+ *     const repos = await listRepos();
+ *     return <RepoTable data={repos} />;
+ *   }
+ */
 export async function listRepos(): Promise<RepoSummary[]> {
   const dir = path.join(getUserRoot(), 'repos');
   let entries: string[];
@@ -148,6 +171,23 @@ export async function listRepos(): Promise<RepoSummary[]> {
 /*  Get                                                                       */
 /* ────────────────────────────────────────────────────────────────────────── */
 
+/**
+ * Read a single repo's MD file and return the full `RepoDoc` (frontmatter +
+ * body + topics + readme). Returns `null` if the file doesn't exist.
+ *
+ * @param slug  `owner/name` form, e.g. `"facebook/react"`. Owner / name may
+ *              contain `.` / `_` / `-` but NOT `/` (which is the separator).
+ *
+ * @example
+ *   const doc = await getRepo('facebook/react');
+ *   if (doc) {
+ *     console.log(doc.title, doc.body.length, doc.tags.shape);
+ *   }
+ *
+ *   // In a Server Action:
+ *   const doc = await getRepo(slug);
+ *   if (!doc) throw new LlmUserError('NOT_FOUND', `未找到仓库 ${slug}`);
+ */
 export async function getRepo(slug: string): Promise<RepoDoc | null> {
   const id = slugToId(slug);
   const abs = repoAbsolutePath(id);

@@ -22,9 +22,29 @@ const DEFAULT_RETRIES = { retries: 10, minTimeout: 50, maxTimeout: 500 };
 /**
  * Run `fn` while holding an exclusive lock on `targetAbsPath`.
  *
+ * - Lock is per-file (not global), so concurrent reads and unrelated writes
+ *   never block each other.
+ * - Lock files live under `$USER_ROOT/.locks/` — runtime artifacts, must NOT
+ *   be checked into git.
+ * - On timeout (default 5s) throws `LockBusyError` so the caller can show a
+ *   friendly message instead of waiting through the full retry budget.
+ *
  * @param target  Absolute path to the file being protected (lock is keyed off this).
  * @param fn      Critical section.
  * @param timeout Maximum ms to wait for the lock before throwing `LockBusyError`.
+ * @returns       Whatever `fn` returns.
+ *
+ * @example
+ *   // Atomic upsert pattern used by upsertRepo / patchRepo:
+ *   await withFileLock(repoAbsolutePath(id), async () => {
+ *     const raw = await readFileOrNull(abs) ?? '';
+ *     const { data } = parseRepoMdOrThrow(raw, abs);
+ *     const next = { ...data, ...patch };
+ *     await atomicWrite(abs, serializeRepoMd(next, body));
+ *   });
+ *
+ *   // Custom timeout (e.g. for a long scrape):
+ *   await withFileLock(abs, async () => { ... }, 15_000);
  */
 export async function withFileLock<T>(
   target: string,

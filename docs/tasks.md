@@ -36,7 +36,7 @@
 - [x] **M1-T4** [P2] 未捕获错误不让用户看到白屏
   - 写 `app/error.tsx` + `app/global-error.tsx` error boundary
   - 错误同时落到 stderr JSON 便于排查
-- [ ] **M1-T5** [P3] 新贡献者能按文档走通 dev / test / build
+- [x] **M1-T5** [P3] 新贡献者能按文档走通 dev / test / build
   - 写 CONTRIBUTING.md / DEVELOPMENT.md
   - 关键 lib 函数加 JSDoc `@example`（IDE 悬停可见）
 

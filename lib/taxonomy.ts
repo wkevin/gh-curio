@@ -52,7 +52,24 @@ export interface TagNode {
 
 let cache: { mtimeMs: number; data: Taxonomy } | null = null;
 
-/** Load the taxonomy from disk, with mtime-based cache invalidation. */
+/**
+ * Load `data/taxonomy.yml` from disk, with an in-process mtime-based cache.
+ *
+ * - First call (or after the file's mtime changed) → reads + Zod-validates.
+ * - Subsequent calls with the same mtime → returns the cached object (no IO).
+ * - The cache is process-local; tests use `clearTaxonomyCache()` to reset.
+ * - Parent references are validated (orphan → throws, see `validateParentReferences`).
+ *
+ * @example
+ *   const t = await loadTaxonomy();
+ *   for (const tag of t.tags) {
+ *     if (tag.dimension === 'shape') console.log(tag.slug, '→', tag.name);
+ *   }
+ *
+ *   // In tests:
+ *   import { clearTaxonomyCache } from '@/lib/taxonomy';
+ *   beforeEach(() => clearTaxonomyCache());
+ */
 export async function loadTaxonomy(): Promise<Taxonomy> {
   const abs = taxonomyAbsolutePath();
   const stat = await fs.stat(abs);

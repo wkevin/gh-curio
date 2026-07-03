@@ -507,13 +507,41 @@ function buildUserPrompt(input: SuggestInput, taxonomyText: string): string {
 /* ────────────────────────────────────────────────────────────────────────── */
 
 /**
- * Ask Claude to suggest tags for a repo.
+ * Ask Claude (or OpenAI, per `CURIO_LLM_MODEL`) to suggest tags for a repo.
  *
  * Returns a `SuggestResult` with:
  * - `tags`: validated suggestions (every entry is in the live taxonomy).
- * - `dropped`: items the LLM emitted that we couldn't accept.
+ * - `dropped`: items the LLM emitted that we couldn't accept (not in taxonomy,
+ *   invalid dimension, etc.).
  * - `needsReview`: true if any low-confidence suggestion exists.
  * - `skipped`: true if the LLM is disabled (no API key).
+ *
+ * Short-circuits without calling the API when:
+ * - All text signals are empty → `{ skipped: false, reason: 'empty-input' }`
+ * - Provider has no key → `{ skipped: true, reason: 'no-provider' }`
+ *
+ * Throws `LlmError` (categorized: `rate_limit` | `network` | `auth` |
+ * `context_too_long` | `invalid_response` | `unknown`) on real failures —
+ * the caller maps that to a friendly UI message.
+ *
+ * @example
+ *   // Typical call from `addRepoAction` after scraping:
+ *   const result = await suggestTags({
+ *     readme: doc.readme,
+ *     topics: doc.topics,
+ *     language: doc.language,
+ *     description: doc.description,
+ *     repoTitle: 'facebook/react',
+ *     stars: doc.stars,
+ *     license: doc.license,
+ *   });
+ *
+ *   if (result.skipped) {
+ *     console.log('LLM disabled; user picks tags manually.');
+ *   } else {
+ *     const confident = result.tags.filter(t => t.confidence >= 0.6);
+ *     await upsertRepo({ ...input, tags: pickBuckets(confident) });
+ *   }
  */
 export async function suggestTags(input: SuggestInput): Promise<SuggestResult> {
   if (isEmptyInput(input)) {

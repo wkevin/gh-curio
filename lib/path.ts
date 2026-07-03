@@ -82,7 +82,14 @@ export function tagRelativePath(dim: Dimension, slug: string): string {
   return path.join('tags', dim, `${slug}.md`);
 }
 
-/** Absolute path to a repo MD file (under USER_ROOT). */
+/**
+ * Absolute path to a repo MD file (under USER_ROOT).
+ *
+ * @example
+ *   repoAbsolutePath({ owner: 'facebook', name: 'react' });
+ *   // => '/home/user/.gh-curio/repos/facebook__react.md'
+ *   // (or wherever $USER_ROOT points; e.g. $CURIO_USER_DIR override)
+ */
 export function repoAbsolutePath(id: RepoId): string {
   return path.join(USER_ROOT, 'repos', repoFileName(id));
 }
@@ -115,7 +122,24 @@ export function lockPath(targetAbsPath: string): string {
   return path.join(USER_ROOT, '.locks', `${safe}.lock`);
 }
 
-/** Parse a GitHub URL into `{owner, name}`. Tolerates `owner/repo` shorthand. */
+/**
+ * Parse a GitHub URL into `{owner, name}`. Tolerates `owner/repo` shorthand
+ * and the `.git` suffix. Returns `null` for anything that doesn't look like
+ * a GitHub reference (caller decides how to surface that).
+ *
+ * @example
+ *   parseGitHubUrl('facebook/react');
+ *   // => { owner: 'facebook', name: 'react' }
+ *
+ *   parseGitHubUrl('https://github.com/vercel/next.js');
+ *   // => { owner: 'vercel', name: 'next.js' }
+ *
+ *   parseGitHubUrl('  https://github.com/anthropics/claude-code.git  ');
+ *   // => { owner: 'anthropics', name: 'claude-code' }  (trimmed + .git stripped)
+ *
+ *   parseGitHubUrl('not a url');
+ *   // => null
+ */
 export function parseGitHubUrl(input: string): RepoId | null {
   const trimmed = input.trim();
   // Bare `owner/repo`
@@ -129,7 +153,14 @@ export function parseGitHubUrl(input: string): RepoId | null {
   return null;
 }
 
-/** Convert `RepoId` to a `owner/name` slug (used in URLs and frontmatter). */
+/**
+ * Convert `RepoId` to a `owner/name` slug (used in URLs and frontmatter).
+ * Inverse of `parseGitHubUrl` for the bare-form input.
+ *
+ * @example
+ *   repoSlug({ owner: 'facebook', name: 'react' });
+ *   // => 'facebook/react'
+ */
 export function repoSlug(id: RepoId): string {
   return `${id.owner}/${id.name}`;
 }
