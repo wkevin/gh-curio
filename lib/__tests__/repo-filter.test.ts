@@ -1,13 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import {
   parseSelection,
-  serializeSelection,
+  serializeFilterState,
+  serializeTagSelection,
   matchesSelection,
   filterRepos,
-  isEmptySelection,
+  isEmptyFilterState,
+  hasActiveFilter,
+  collectDescendants,
   sortRepos,
-  type Selection,
+  type FilterState,
 } from '../repo-filter';
+import type { Taxonomy } from '../taxonomy';
 import type { RepoSummary } from '../repo-store';
 
 function makeRepo(over: Partial<RepoSummary> = {}): RepoSummary {
@@ -27,100 +31,382 @@ function makeRepo(over: Partial<RepoSummary> = {}): RepoSummary {
   };
 }
 
-describe('parseSelection', () => {
+/**
+ * Tiny taxonomy fixture with a 3-level tree under `task/generation`:
+ *   task/generation
+ *   ├─ task/image-generation
+ *   ├─ task/video-generation
+ *   └─ task/code-generation
+ * Plus a flat tag `task/ocr` (no children) so we can exercise the
+ * "leaf" path. `shape` is empty so default-state and non-hierarchical
+ * tests stay unambiguous.
+ */
+const SAMPLE_TAXONOMY: Taxonomy = {
+  dimensions: [
+    { id: 'shape', name: 'Shape', color: 'blue' },
+    { id: 'task', name: 'Task', color: 'green' },
+  ],
+  tags: [
+    { slug: 'lib', dimension: 'shape', parent: null, name: 'Library' },
+    { slug: 'agent', dimension: 'shape', parent: null, name: 'Agent' },
+    { slug: 'generation', dimension: 'task', parent: null, name: 'Generation' },
+    { slug: 'ocr', dimension: 'task', parent: null, name: 'OCR' },
+    { slug: 'image-generation', dimension: 'task', parent: 'generation', name: 'Image Gen' },
+    { slug: 'video-generation', dimension: 'task', parent: 'generation', name: 'Video Gen' },
+    { slug: 'code-generation', dimension: 'task', parent: 'generation', name: 'Code Gen' },
+  ],
+};
+
+describe('parseSelection (basic — no taxonomy)', () => {
   it('returns empty for undefined', () => {
-    expect(parseSelection(undefined)).toEqual({});
+    const out = parseSelection(undefined);
+    expect(out.tags).toEqual([]);
+    expect(out.state).toEqual({ include: {}, exclude: {} });
   });
 
-  it('parses a single dimension-prefixed tag', () => {
-    expect(parseSelection('shape/lib')).toEqual({ shape: ['lib'] });
+  it('parses a single bare slug as include', () => {
+    const out = parseSelection('shape/lib');
+    expect(out.tags).toEqual([{ dim: 'shape', slug: 'lib', mode: 'include' }]);
+    expect(out.state.include).toEqual({ shape: ['lib'] });
+    expect(out.state.exclude).toEqual({});
   });
 
-  it('parses an array of tags across dimensions', () => {
-    const out = parseSelection(['shape/lib', 'shape/agent', 'task/generation']);
-    expect(out).toEqual({ shape: ['lib', 'agent'], task: ['generation'] });
+  it('parses a `+`-prefixed slug as include (explicit)', () => {
+    const out = parseSelection('+shape/lib');
+    expect(out.tags).toEqual([{ dim: 'shape', slug: 'lib', mode: 'include' }]);
+  });
+
+  it('parses a `=`-prefixed slug as only', () => {
+    const out = parseSelection('=shape/lib');
+    expect(out.tags).toEqual([{ dim: 'shape', slug: 'lib', mode: 'only' }]);
+    // 'only' still lands in include (no expansion) — matchesSelection only
+    // cares about the bag, not the mode label.
+    expect(out.state.include).toEqual({ shape: ['lib'] });
+  });
+
+  it('parses a `-`-prefixed slug as exclude', () => {
+    const out = parseSelection('-shape/lib');
+    expect(out.tags).toEqual([{ dim: 'shape', slug: 'lib', mode: 'exclude' }]);
+    expect(out.state.include).toEqual({});
+    expect(out.state.exclude).toEqual({ shape: ['lib'] });
+  });
+
+  it('parses an array of mixed-prefix tags', () => {
+    const out = parseSelection(['+shape/lib', '=shape/agent', '-task/ocr']);
+    expect(out.tags).toEqual([
+      { dim: 'shape', slug: 'lib', mode: 'include' },
+      { dim: 'shape', slug: 'agent', mode: 'only' },
+      { dim: 'task', slug: 'ocr', mode: 'exclude' },
+    ]);
+    expect(out.state.include).toEqual({ shape: ['lib', 'agent'] });
+    expect(out.state.exclude).toEqual({ task: ['ocr'] });
   });
 
   it('treats an unprefixed slug as a wildcard across all dims', () => {
     const out = parseSelection('lib');
-    expect(out.shape).toContain('lib');
-    expect(out.modality).toContain('lib');
-    expect(out.task).toContain('lib');
-    expect(out['domain-app']).toContain('lib');
+    expect(out.tags.map((t) => t.dim)).toEqual(['shape', 'modality', 'task', 'domain-app']);
+    expect(out.tags.every((t) => t.slug === 'lib' && t.mode === 'include')).toBe(true);
   });
 
   it('decodes URL encoding', () => {
-    expect(parseSelection('task/image-generation')).toEqual({ task: ['image-generation'] });
+    expect(parseSelection('task/image-generation').tags).toEqual([
+      { dim: 'task', slug: 'image-generation', mode: 'include' },
+    ]);
   });
 
-  it('ignores empty strings', () => {
-    expect(parseSelection(['', '  ', 'shape/lib'])).toEqual({ shape: ['lib'] });
-  });
-});
-
-describe('serializeSelection', () => {
-  it('round-trips with parseSelection', () => {
-    const sel: Selection = { shape: ['lib'], task: ['generation'] };
-    const params = serializeSelection(sel);
-    expect(parseSelection(params)).toEqual(sel);
+  it('ignores empty / malformed entries', () => {
+    const out = parseSelection(['', '  ', 'shape/', 'shape/lib']);
+    expect(out.tags).toEqual([{ dim: 'shape', slug: 'lib', mode: 'include' }]);
   });
 });
 
-describe('matchesSelection', () => {
+describe('parseSelection (with taxonomy → children expansion)', () => {
+  it('expands include mode with descendants of the tag', () => {
+    const out = parseSelection('+task/generation', SAMPLE_TAXONOMY);
+    expect(out.state.include.task).toEqual(
+      expect.arrayContaining(['generation', 'image-generation', 'video-generation', 'code-generation']),
+    );
+    expect(out.state.include.task).toHaveLength(4);
+  });
+
+  it('expands exclude mode with descendants of the tag', () => {
+    const out = parseSelection('-task/generation', SAMPLE_TAXONOMY);
+    expect(out.state.exclude.task).toEqual(
+      expect.arrayContaining(['generation', 'image-generation', 'video-generation', 'code-generation']),
+    );
+  });
+
+  it('does NOT expand only-this mode', () => {
+    const out = parseSelection('=task/generation', SAMPLE_TAXONOMY);
+    expect(out.state.include.task).toEqual(['generation']);
+  });
+
+  it('a leaf tag has no expansion (just itself)', () => {
+    const out = parseSelection('+task/ocr', SAMPLE_TAXONOMY);
+    expect(out.state.include.task).toEqual(['ocr']);
+  });
+
+  it('mixes expanded and non-expanded entries in the same dim', () => {
+    const out = parseSelection(['+task/generation', '=task/ocr'], SAMPLE_TAXONOMY);
+    // include.task should contain generation + its 3 children + ocr.
+    expect(out.state.include.task).toEqual(
+      expect.arrayContaining(['generation', 'image-generation', 'video-generation', 'code-generation', 'ocr']),
+    );
+    expect(out.state.include.task).toHaveLength(5);
+  });
+
+  it('without taxonomy, all modes go in verbatim (no expansion)', () => {
+    const out = parseSelection('+task/generation');
+    expect(out.state.include.task).toEqual(['generation']);
+  });
+});
+
+describe('collectDescendants', () => {
+  it('returns self + transitive children', () => {
+    expect(collectDescendants(SAMPLE_TAXONOMY, 'task', 'generation').sort()).toEqual(
+      ['code-generation', 'generation', 'image-generation', 'video-generation'].sort(),
+    );
+  });
+
+  it('returns just the slug for a leaf', () => {
+    expect(collectDescendants(SAMPLE_TAXONOMY, 'task', 'ocr')).toEqual(['ocr']);
+  });
+
+  it('returns empty if the slug is not in the taxonomy', () => {
+    // No 'nope' tag in the fixture; walk emits nothing.
+    expect(collectDescendants(SAMPLE_TAXONOMY, 'task', 'nope')).toEqual([]);
+  });
+});
+
+describe('matchesSelection (include only)', () => {
   it('matches when repo has the selected tag', () => {
     const repo = makeRepo({ tags: { shape: ['lib'], modality: [], task: [], 'domain-app': [] } });
-    expect(matchesSelection(repo, { shape: ['lib'] })).toBe(true);
+    expect(matchesSelection(repo, { include: { shape: ['lib'] }, exclude: {} })).toBe(true);
   });
 
   it('does not match when repo lacks the selected tag', () => {
     const repo = makeRepo({ tags: { shape: ['app'], modality: [], task: [], 'domain-app': [] } });
-    expect(matchesSelection(repo, { shape: ['lib'] })).toBe(false);
+    expect(matchesSelection(repo, { include: { shape: ['lib'] }, exclude: {} })).toBe(false);
   });
 
   it('OR within a dimension', () => {
     const repo = makeRepo({ tags: { shape: ['agent'], modality: [], task: [], 'domain-app': [] } });
-    expect(matchesSelection(repo, { shape: ['lib', 'agent'] })).toBe(true);
+    expect(
+      matchesSelection(repo, { include: { shape: ['lib', 'agent'] }, exclude: {} }),
+    ).toBe(true);
   });
 
   it('AND across dimensions', () => {
     const repo = makeRepo({
       tags: { shape: ['lib'], modality: [], task: ['generation'], 'domain-app': [] },
     });
-    expect(matchesSelection(repo, { shape: ['lib'], task: ['generation'] })).toBe(true);
-    expect(matchesSelection(repo, { shape: ['lib'], task: ['detection'] })).toBe(false);
+    expect(
+      matchesSelection(repo, { include: { shape: ['lib'], task: ['generation'] }, exclude: {} }),
+    ).toBe(true);
+    expect(
+      matchesSelection(repo, { include: { shape: ['lib'], task: ['detection'] }, exclude: {} }),
+    ).toBe(false);
   });
 
-  it('empty selection matches everything', () => {
+  it('empty state matches everything', () => {
     const repo = makeRepo();
-    expect(matchesSelection(repo, {})).toBe(true);
+    expect(matchesSelection(repo, { include: {}, exclude: {} })).toBe(true);
+  });
+});
+
+describe('matchesSelection (children expansion via pre-expanded state)', () => {
+  it('include-with-children: matches a child tag of the parent', () => {
+    // Pre-expanded form of "+task/generation" with taxonomy.
+    const state: FilterState = {
+      include: {
+        task: ['generation', 'image-generation', 'video-generation', 'code-generation'],
+      },
+      exclude: {},
+    };
+    const repo = makeRepo({
+      tags: { shape: [], modality: [], task: ['image-generation'], 'domain-app': [] },
+    });
+    expect(matchesSelection(repo, state)).toBe(true);
+  });
+
+  it('only-this: does NOT match a child of the selected parent', () => {
+    // '=task/generation' is just ['generation'] in the include set.
+    const repo = makeRepo({
+      tags: { shape: [], modality: [], task: ['image-generation'], 'domain-app': [] },
+    });
+    expect(
+      matchesSelection(repo, { include: { task: ['generation'] }, exclude: {} }),
+    ).toBe(false);
+  });
+});
+
+describe('matchesSelection (exclude)', () => {
+  it('excludes repos that have the excluded tag', () => {
+    const repo = makeRepo({
+      tags: { shape: ['lib'], modality: [], task: ['ocr'], 'domain-app': [] },
+    });
+    expect(
+      matchesSelection(repo, { include: { shape: ['lib'] }, exclude: { task: ['ocr'] } }),
+    ).toBe(false);
+  });
+
+  it('passes repos that do not have the excluded tag', () => {
+    const repo = makeRepo({
+      tags: { shape: ['lib'], modality: [], task: ['generation'], 'domain-app': [] },
+    });
+    expect(
+      matchesSelection(repo, { include: { shape: ['lib'] }, exclude: { task: ['ocr'] } }),
+    ).toBe(true);
+  });
+
+  it('exclude with descendants: a child of an excluded parent disqualifies', () => {
+    // -task/generation expanded to [generation, image-generation, video-generation, code-generation].
+    const state: FilterState = {
+      include: {},
+      exclude: {
+        task: ['generation', 'image-generation', 'video-generation', 'code-generation'],
+      },
+    };
+    const childRepo = makeRepo({
+      tags: { shape: [], modality: [], task: ['image-generation'], 'domain-app': [] },
+    });
+    const parentRepo = makeRepo({
+      tags: { shape: [], modality: [], task: ['generation'], 'domain-app': [] },
+    });
+    const unrelated = makeRepo({
+      tags: { shape: [], modality: [], task: ['ocr'], 'domain-app': [] },
+    });
+    expect(matchesSelection(childRepo, state)).toBe(false);
+    expect(matchesSelection(parentRepo, state)).toBe(false);
+    expect(matchesSelection(unrelated, state)).toBe(true);
+  });
+
+  it('include AND exclude can both constrain the same dim', () => {
+    // "shape must be lib, but not app" — a repo tagged only with lib passes;
+    // a repo tagged with both lib and app fails.
+    const state: FilterState = { include: { shape: ['lib'] }, exclude: { shape: ['app'] } };
+    const pass = makeRepo({
+      tags: { shape: ['lib'], modality: [], task: [], 'domain-app': [] },
+    });
+    const fail = makeRepo({
+      tags: { shape: ['lib', 'app'], modality: [], task: [], 'domain-app': [] },
+    });
+    expect(matchesSelection(pass, state)).toBe(true);
+    expect(matchesSelection(fail, state)).toBe(false);
   });
 });
 
 describe('filterRepos', () => {
-  it('returns the same array when selection is empty', () => {
+  it('returns the same array when state is empty', () => {
     const repos = [makeRepo({ slug: 'a/b' }), makeRepo({ slug: 'c/d' })];
-    expect(filterRepos(repos, {})).toBe(repos);
+    expect(filterRepos(repos, { include: {}, exclude: {} })).toBe(repos);
   });
 
-  it('filters down to matches', () => {
+  it('filters down to include matches', () => {
     const repos = [
       makeRepo({ slug: 'a/b', tags: { shape: ['lib'], modality: [], task: [], 'domain-app': [] } }),
       makeRepo({ slug: 'c/d', tags: { shape: ['app'], modality: [], task: [], 'domain-app': [] } }),
     ];
-    const out = filterRepos(repos, { shape: ['lib'] });
+    const out = filterRepos(repos, { include: { shape: ['lib'] }, exclude: {} });
     expect(out.map((r) => r.slug)).toEqual(['a/b']);
+  });
+
+  it('filters with include + exclude', () => {
+    const repos = [
+      // has lib but also ocr → excluded
+      makeRepo({
+        slug: 'a/b',
+        tags: { shape: ['lib'], modality: [], task: ['ocr'], 'domain-app': [] },
+      }),
+      // has lib, no ocr → passes
+      makeRepo({
+        slug: 'c/d',
+        tags: { shape: ['lib'], modality: [], task: ['generation'], 'domain-app': [] },
+      }),
+    ];
+    const out = filterRepos(repos, {
+      include: { shape: ['lib'] },
+      exclude: { task: ['ocr'] },
+    });
+    expect(out.map((r) => r.slug)).toEqual(['c/d']);
   });
 });
 
-describe('isEmptySelection', () => {
-  it('true for {}', () => {
-    expect(isEmptySelection({})).toBe(true);
+describe('isEmptyFilterState / hasActiveFilter', () => {
+  it('true for empty include and exclude', () => {
+    expect(isEmptyFilterState({ include: {}, exclude: {} })).toBe(true);
+    expect(hasActiveFilter({ include: {}, exclude: {} })).toBe(false);
   });
-  it('true when all arrays are empty', () => {
-    expect(isEmptySelection({ shape: [], task: [] })).toBe(true);
+  it('false when include is non-empty', () => {
+    expect(isEmptyFilterState({ include: { shape: ['lib'] }, exclude: {} })).toBe(false);
+    expect(hasActiveFilter({ include: { shape: ['lib'] }, exclude: {} })).toBe(true);
   });
-  it('false when any array is non-empty', () => {
-    expect(isEmptySelection({ shape: ['lib'] })).toBe(false);
+  it('false when exclude is non-empty (even if include is empty)', () => {
+    expect(isEmptyFilterState({ include: {}, exclude: { task: ['ocr'] } })).toBe(false);
+    expect(hasActiveFilter({ include: {}, exclude: { task: ['ocr'] } })).toBe(true);
+  });
+});
+
+describe('serializeFilterState', () => {
+  it('emits include entries with + and exclude entries with -', () => {
+    const out = serializeFilterState({
+      include: { shape: ['lib'] },
+      exclude: { task: ['ocr'] },
+    });
+    expect(out).toEqual(expect.arrayContaining(['+shape/lib', '-task/ocr']));
+    expect(out).toHaveLength(2);
+  });
+
+  it('emits empty array for empty state', () => {
+    expect(serializeFilterState({ include: {}, exclude: {} })).toEqual([]);
+  });
+});
+
+describe('serializeTagSelection', () => {
+  it('preserves the original mode per entry (no expansion)', () => {
+    const out = serializeTagSelection([
+      { dim: 'task', slug: 'generation', mode: 'include' },
+      { dim: 'task', slug: 'ocr', mode: 'only' },
+      { dim: 'shape', slug: 'lib', mode: 'exclude' },
+    ]);
+    expect(out).toEqual(['+task/generation', '=task/ocr', '-shape/lib']);
+  });
+});
+
+describe('parseSelection / serialize round-trip', () => {
+  it('preserves mode through serializeTagSelection → parseSelection (tags side)', () => {
+    const original: import('../repo-filter').TagSelection = [
+      { dim: 'task', slug: 'generation', mode: 'include' },
+      { dim: 'shape', slug: 'lib', mode: 'only' },
+      { dim: 'shape', slug: 'agent', mode: 'exclude' },
+    ];
+    const params = serializeTagSelection(original);
+    const { tags } = parseSelection(params);
+    // Order and mode are preserved. (The dim/slug pair may also differ when
+    // taxonomy-less round-tripping with prefix differences, but here all
+    // params are dim-prefixed so it's exact.)
+    expect(tags).toEqual(original);
+  });
+
+  it('serializeFilterState → parseSelection reproduces include + exclude sets', () => {
+    const original: FilterState = {
+      include: { shape: ['lib', 'agent'] },
+      exclude: { task: ['ocr'] },
+    };
+    const params = serializeFilterState(original);
+    const { state } = parseSelection(params);
+    expect(state.include).toEqual(original.include);
+    expect(state.exclude).toEqual(original.exclude);
+  });
+
+  it('serializeTagSelection → parseSelection(state) expands include with children when taxonomy is provided', () => {
+    // +task/generation on the wire should expand to all descendants in the
+    // include set when taxonomy is passed in.
+    const params = serializeTagSelection([{ dim: 'task', slug: 'generation', mode: 'include' }]);
+    const { state } = parseSelection(params, SAMPLE_TAXONOMY);
+    expect(state.include.task).toEqual(
+      expect.arrayContaining(['generation', 'image-generation', 'video-generation', 'code-generation']),
+    );
   });
 });
 

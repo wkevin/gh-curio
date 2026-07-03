@@ -7,7 +7,6 @@ import {
   filterRepos,
   parseSelection,
   parseSort,
-  type Selection,
 } from '@/lib/repo-filter';
 import { RepoExplorer } from '@/components/repo-explorer';
 import { TagFilterBar } from '@/components/tag-filter-bar';
@@ -26,15 +25,10 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
     getRepoSearchDocs(),
   ]);
 
-  const selection: Selection = parseSelection(sp.tag);
-  const filtered = filterRepos(repos, selection);
-
-  // Tags from taxonomy (excludes any malformed entries)
-  const tagList = taxonomy.tags.map((t) => ({
-    slug: t.slug,
-    dimension: t.dimension,
-    name: t.name,
-  }));
+  // Pass taxonomy so parseSelection can expand 'include' / 'exclude' entries
+  // to include their descendants at parse time.
+  const { tags: tagSelection, state: filterState } = parseSelection(sp.tag, taxonomy);
+  const filtered = filterRepos(repos, filterState);
 
   // Preserve tag filter when toggling between card and list views.
   const linkWith = (next: Partial<{ view: ViewMode }>) => {
@@ -78,8 +72,8 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
           {/* Sidebar — sticky on lg+. Sticky depends on no ancestor having overflow: hidden. */}
           <aside className="lg:sticky lg:top-16 lg:self-start">
             <TagFilterBar
-              tags={tagList}
-              selection={selection}
+              tags={taxonomy.tags}
+              selection={tagSelection}
               totalCount={repos.length}
               filteredCount={filtered.length}
             />

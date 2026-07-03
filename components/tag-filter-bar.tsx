@@ -2,29 +2,51 @@
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useMemo, useState, useTransition } from 'react';
-import { X } from 'lucide-react';
+import { Check, Circle, CircleDot, X, XCircle } from 'lucide-react';
 import { TagChip } from './tag-chip';
-import { type Selection, parseSelection, serializeSelection } from '@/lib/repo-filter';
+import {
+  type TagEntry,
+  type TagMode,
+  type TagSelection,
+  type FilterState,
+  serializeTagSelection,
+  hasActiveFilter,
+} from '@/lib/repo-filter';
+import type { Tag } from '@/lib/taxonomy';
+import { buildTagTree, type TagNode } from '@/lib/taxonomy';
 import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
 import { cn } from '@/lib/utils';
 
-interface TagDefinition {
-  slug: string;
-  dimension: Dimension;
-  name: string;
-}
-
 interface TagFilterBarProps {
-  tags: TagDefinition[];
-  selection: Selection;
+  /** The full taxonomy (all tags across all dims). Used to build the tree
+   *  and the per-dimension sections. */
+  tags: Tag[];
+  /** The user's current per-tag selections (click order preserved, mode
+   *  intact). The bar cycles a tag's mode on click and pushes the
+   *  serialized form back to the URL. */
+  selection: TagSelection;
   totalCount: number;
   filteredCount: number;
 }
 
 /**
- * URL-synced tag filter. Click a tag to add/remove it from the URL `?tag=...`
- * query params. Multi-dimensional: selections within a dim are OR, across dims
- * are AND. See `lib/repo-filter.ts` for the full semantics.
+ * URL-synced tag filter. Click a tag to cycle it through:
+ *
+ *  off  →  include (self + descendants)  →  only this  →  exclude  →  off
+ *
+ * Multi-dimensional: within a dim the tags are OR, across dims they are AND.
+ * Excludes also live in a per-dim OR bag and short-circuit matches.
+ * See `lib/repo-filter.ts` for the full semantics.
+ *
+ * Rendering: tags are grouped by dimension and laid out as a tree (parents
+ * appear before children, with children indented). The tree comes from
+ * `buildTagTree(taxonomy)`. The current mode of a tag is shown as a small
+ * icon on the right of the chip:
+ *
+ *   - `Check`       include (self + descendants)
+ *   - `CircleDot`   only this
+ *   - `XCircle`     exclude
+ *   - (nothing)     off
  */
 export function TagFilterBar({ tags, selection, totalCount, filteredCount }: TagFilterBarProps) {
   const router = useRouter();
@@ -32,11 +54,20 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount }: Tag
   const [isPending, startTransition] = useTransition();
   const [query, setQuery] = useState('');
 
+  // Index selection by `dim/slug` for O(1) mode lookup. Order preserved in
+  // `selection` so the URL round-trips click-order; we don't depend on it
+  // for filtering (OR within dim).
+  const modeByKey = useMemo(() => {
+    const map = new Map<string, TagMode>();
+    for (const e of selection) map.set(`${e.dim}/${e.slug}`, e.mode);
+    return map;
+  }, [selection]);
+
   const updateUrl = useCallback(
-    (next: Selection) => {
+    (next: TagSelection) => {
       const sp = new URLSearchParams(params.toString());
       sp.delete('tag');
-      for (const t of serializeSelection(next)) sp.append('tag', t);
+      for (const t of serializeTagSelection(next)) sp.append('tag', t);
       const qs = sp.toString();
       startTransition(() => {
         router.replace(qs ? `/?${qs}` : '/', { scroll: false });
@@ -45,41 +76,72 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount }: Tag
     [params, router],
   );
 
-  const toggle = useCallback(
+  const cycle = useCallback(
     (dim: Dimension, slug: string) => {
-      const current = selection[dim] ?? [];
-      const next: Selection = { ...selection };
-      if (current.includes(slug)) {
-        const filtered = current.filter((s) => s !== slug);
-        if (filtered.length === 0) delete next[dim];
-        else next[dim] = filtered;
-      } else {
-        next[dim] = [...current, slug];
-      }
+      const key = `${dim}/${slug}`;
+      const current = modeByKey.get(key);
+      const next: TagSelection = selection.filter(
+        (e) => `${e.dim}/${e.slug}` !== key,
+      );
+      const advanced = advanceMode(current);
+      if (advanced != null) next.push({ dim, slug, mode: advanced });
       updateUrl(next);
     },
-    [selection, updateUrl],
+    [modeByKey, selection, updateUrl],
   );
 
-  const clear = useCallback(() => updateUrl({}), [updateUrl]);
+  const clear = useCallback(() => updateUrl([]), [updateUrl]);
 
-  // Group tags by dimension for the UI
-  const grouped = useMemo(() => {
-    const byDim: Record<Dimension, TagDefinition[]> = {
+  // Build the per-dim tree once; reuse across renders. Cheap for our
+  // taxonomy sizes (a few hundred tags max).
+  const treesByDim = useMemo(() => {
+    const out: Record<Dimension, TagNode[]> = {
       shape: [],
       modality: [],
       task: [],
       'domain-app': [],
     };
-    const q = query.toLowerCase();
-    for (const t of tags) {
-      if (q && !t.slug.includes(q) && !t.name.toLowerCase().includes(q)) continue;
-      byDim[t.dimension].push(t);
+    for (const dim of ALL_DIMS) {
+      out[dim] = buildTagTree({ dimensions: [], tags }, dim);
     }
-    return byDim;
-  }, [tags, query]);
+    return out;
+  }, [tags]);
 
-  const hasActiveFilter = Object.values(selection).some((arr) => arr && arr.length > 0);
+  // Apply the local search filter to each tree. We filter both the root
+  // and any descendants of a kept root so a query for a child still shows
+  // its parent (so the indentation context isn't lost).
+  const filteredTrees = useMemo(() => {
+    const q = query.toLowerCase();
+    const out: Record<Dimension, TagNode[]> = {
+      shape: [],
+      modality: [],
+      task: [],
+      'domain-app': [],
+    };
+    for (const dim of ALL_DIMS) {
+      if (!q) {
+        out[dim] = treesByDim[dim];
+        continue;
+      }
+      const matches = (n: TagNode): boolean =>
+        n.tag.slug.includes(q) || n.tag.name.toLowerCase().includes(q);
+      const filterTree = (n: TagNode): TagNode | null => {
+        const keptChildren = n.children
+          .map(filterTree)
+          .filter((c): c is TagNode => c != null);
+        if (matches(n) || keptChildren.length > 0) {
+          return { tag: n.tag, children: keptChildren };
+        }
+        return null;
+      };
+      out[dim] = treesByDim[dim]
+        .map(filterTree)
+        .filter((n): n is TagNode => n != null);
+    }
+    return out;
+  }, [treesByDim, query]);
+
+  const hasAnyActive = hasActiveFilter(toFilterState(selection));
 
   return (
     <div className="rounded-xl border bg-card p-4 space-y-3" aria-label="Tag filters">
@@ -99,7 +161,7 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount }: Tag
             ? `${totalCount} ${totalCount === 1 ? 'repo' : 'repos'}`
             : `${filteredCount} of ${totalCount}`}
         </span>
-        {hasActiveFilter && (
+        {hasAnyActive && (
           <button
             type="button"
             onClick={clear}
@@ -114,37 +176,23 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount }: Tag
       {/* Dimension sections — vertical stack, each dim gets its own block */}
       <div className={cn('space-y-2.5', isPending && 'opacity-60 transition-opacity')}>
         {ALL_DIMS.map((dim) => {
-          const list = grouped[dim];
-          if (list.length === 0) return null;
+          const tree = filteredTrees[dim];
+          if (tree.length === 0) return null;
           return (
             <div key={dim} className="space-y-1.5">
               <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 {dim}
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {list.map((t) => {
-                  const active = (selection[dim] ?? []).includes(t.slug);
-                  return (
-                    <button
-                      key={`${t.dimension}:${t.slug}`}
-                      type="button"
-                      onClick={() => toggle(t.dimension, t.slug)}
-                      className={cn(
-                        'rounded-md px-2 py-0.5 text-xs transition-all',
-                        active
-                          ? 'ring-2 ring-foreground/30 ring-offset-1 ring-offset-background'
-                          : 'opacity-60 hover:opacity-100',
-                      )}
-                      style={{
-                        background: `hsl(var(--tag-${t.dimension}) / 0.15)`,
-                        color: `hsl(var(--tag-${t.dimension}))`,
-                      }}
-                      title={t.name}
-                    >
-                      {t.slug}
-                    </button>
-                  );
-                })}
+              <div className="space-y-1">
+                {tree.map((node) => (
+                  <TagRow
+                    key={`${node.tag.dimension}:${node.tag.slug}`}
+                    node={node}
+                    depth={0}
+                    modeByKey={modeByKey}
+                    onCycle={cycle}
+                  />
+                ))}
               </div>
             </div>
           );
@@ -152,21 +200,130 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount }: Tag
       </div>
 
       {/* Active filter chips with × */}
-      {hasActiveFilter && (
+      {hasAnyActive && (
         <div className="flex flex-wrap items-center gap-1.5 border-t pt-3">
           <span className="text-xs text-muted-foreground">Active:</span>
-          {Object.entries(selection).flatMap(([dim, slugs]) =>
-            (slugs ?? []).map((slug) => (
-              <TagChip
-                key={`active-${dim}-${slug}`}
-                dimension={dim as Dimension}
-                slug={slug}
-                onRemove={() => toggle(dim as Dimension, slug)}
-              />
-            )),
-          )}
+          {selection.map((entry) => (
+            <TagChip
+              key={`active-${entry.dim}-${entry.slug}-${entry.mode}`}
+              dimension={entry.dim}
+              slug={entry.slug}
+              mode={entry.mode}
+              onRemove={() => cycle(entry.dim, entry.slug)}
+            />
+          ))}
         </div>
       )}
     </div>
   );
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Sub-components                                                             */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+interface TagRowProps {
+  node: TagNode;
+  depth: number;
+  modeByKey: Map<string, TagMode>;
+  onCycle: (dim: Dimension, slug: string) => void;
+}
+
+/** Recursive tree row. Renders the tag at this node, then any children with
+ *  one extra indent level. */
+function TagRow({ node, depth, modeByKey, onCycle }: TagRowProps) {
+  const { tag } = node;
+  const mode = modeByKey.get(`${tag.dimension}/${tag.slug}`);
+  return (
+    <>
+      <TagPill
+        tag={tag}
+        depth={depth}
+        mode={mode}
+        onCycle={onCycle}
+      />
+      {node.children.map((child) => (
+        <TagRow
+          key={`${child.tag.dimension}:${child.tag.slug}`}
+          node={child}
+          depth={depth + 1}
+          modeByKey={modeByKey}
+          onCycle={onCycle}
+        />
+      ))}
+    </>
+  );
+}
+
+interface TagPillProps {
+  tag: Tag;
+  depth: number;
+  mode: TagMode | undefined;
+  onCycle: (dim: Dimension, slug: string) => void;
+}
+
+function TagPill({ tag, depth, mode, onCycle }: TagPillProps) {
+  const active = mode != null;
+  return (
+    <div
+      className="flex items-center gap-1.5"
+      style={{ paddingLeft: `${depth * 0.85}rem` }}
+    >
+      <button
+        type="button"
+        onClick={() => onCycle(tag.dimension, tag.slug)}
+        className={cn(
+          'flex flex-1 items-center justify-between gap-1.5 rounded-md px-2 py-0.5 text-xs transition-all',
+          active
+            ? 'ring-2 ring-foreground/30 ring-offset-1 ring-offset-background'
+            : 'opacity-60 hover:opacity-100',
+        )}
+        style={{
+          background: `hsl(var(--tag-${tag.dimension}) / 0.15)`,
+          color: `hsl(var(--tag-${tag.dimension}))`,
+        }}
+        title={tag.name}
+        aria-pressed={active}
+        aria-label={`${tag.slug} (${mode ?? 'off'})`}
+      >
+        <span className="truncate">{tag.slug}</span>
+        <ModeIcon mode={mode} />
+      </button>
+    </div>
+  );
+}
+
+function ModeIcon({ mode }: { mode: TagMode | undefined }) {
+  if (mode === 'include') return <Check className="h-3 w-3 shrink-0" aria-hidden="true" />;
+  if (mode === 'only') return <CircleDot className="h-3 w-3 shrink-0" aria-hidden="true" />;
+  if (mode === 'exclude') return <XCircle className="h-3 w-3 shrink-0" aria-hidden="true" />;
+  return <Circle className="h-3 w-3 shrink-0 opacity-40" aria-hidden="true" />;
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Helpers                                                                   */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/** Cycle: off → include → only → exclude → off. */
+function advanceMode(current: TagMode | undefined): TagMode | null {
+  if (current == null) return 'include';
+  if (current === 'include') return 'only';
+  if (current === 'only') return 'exclude';
+  return null; // 'exclude' → off
+}
+
+/**
+ * Build a synthetic `FilterState` view of the user's `TagSelection` so we
+ * can use the existing `hasActiveFilter` predicate. The expansion (children)
+ * is only relevant for filtering, which the page does server-side; the bar
+ * just needs to know "are any tags active at all?".
+ */
+function toFilterState(sel: TagSelection): FilterState {
+  const include: FilterState['include'] = {};
+  const exclude: FilterState['exclude'] = {};
+  for (const e of sel) {
+    const bag = e.mode === 'exclude' ? exclude : include;
+    (bag[e.dim] ??= []).push(e.slug);
+  }
+  return { include, exclude };
 }

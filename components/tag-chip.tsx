@@ -1,5 +1,7 @@
 import Link from 'next/link';
+import { Check, CircleDot, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import type { TagMode } from '@/lib/repo-filter';
 import type { Dimension } from '@/lib/tag-types';
 
 interface TagChipProps {
@@ -17,6 +19,10 @@ interface TagChipProps {
   removeLabel?: string;
   className?: string;
   size?: 'sm' | 'md';
+  /** Filter mode — when set, a small mode icon appears before the slug
+   *  (`Check` / `CircleDot` / `XCircle`). Used by `TagFilterBar` to surface
+   *  the three-state selection in the "Active:" pill row. */
+  mode?: TagMode;
 }
 
 /**
@@ -36,14 +42,18 @@ export function TagChip({
   removeLabel,
   className,
   size = 'sm',
+  mode,
 }: TagChipProps) {
   const sizeClass = size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-sm';
   const style = {
     background: `hsl(var(--tag-${dimension}) / 0.15)`,
     color: `hsl(var(--tag-${dimension}))`,
   };
+  const ModeIcon =
+    mode === 'include' ? Check : mode === 'only' ? CircleDot : mode === 'exclude' ? XCircle : null;
   const inner = (
     <>
+      {ModeIcon && <ModeIcon className="h-3 w-3 shrink-0" aria-hidden="true" />}
       <span className="opacity-70">{dimension}:</span>
       <code className="font-mono">{slug}</code>
     </>

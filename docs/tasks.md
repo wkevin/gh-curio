@@ -125,9 +125,10 @@
   - 卡片视图改为 client 渲染（接收 filtered repos）；列表视图 `RepoListTable` 移除内置 global filter，复用 `RepoExplorer` 的搜索态
   - 高亮命中片段：用 MiniSearch `match.terms` 在 title / description 上做 substring 高亮（`components/highlight.tsx`）
   - 单测：`lib/__tests__/search.test.ts` 覆盖 buildIndex / search / 字段权重 / 空 query / 无匹配 / 跨字段
-- [ ] **M4-T4** [P2] 选父 tag 时自动包含子 tag + tag 按 hierarchy 分层显示
-  - 三态 checkbox（include children / only / exclude）
-  - 按 taxonomy tree 分层渲染
+- [x] **M4-T4** [P2] 选父 tag 时自动包含子 tag + tag 按 hierarchy 分层显示
+  - 三态 checkbox（include children / only this / exclude）应用到 `components/tag-filter-bar.tsx`，点击循环 off → include → only → exclude → off
+  - filter 逻辑更新（`lib/repo-filter.ts` `matchesSelection` 加 children 处理 + exclude 集合；URL 用 `+`/`=`/`-` 前缀编码三态；`parseSelection` 接受 taxonomy 做 children 展开）
+  - 按 taxonomy tree 分层渲染（`lib/taxonomy.ts:buildTagTree` 已在，子 tag 缩进显示，parents 排前）
 - [ ] **M4-T5** [P2] 详情页打开时先显示框架再加载数据（体感更快）
   - 走 Suspense 流式渲染
 - [ ] **M4-T6** [P2] Toggle / 焦点 / 对比度达 a11y 标准
