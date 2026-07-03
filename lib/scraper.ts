@@ -29,7 +29,7 @@ import {
  * Cache strategy (matches `github.repo.compare.sh`):
  *   - in-memory Map keyed by `owner/name`, 7-day TTL — protects against
  *     concurrent calls within one process.
- *   - on-disk JSON in `~/.cache/repo-gallay/github/<owner>_<name>.json`,
+ *   - on-disk JSON in `~/.cache/gh-curio/github/<owner>_<name>.json`,
  *     7-day TTL — survives dev-server restarts.
  *   - expired entries are actively deleted (see `lib/cache.ts:readCache`).
  *   - on GitHub API errors (rate limit / 404) we DO NOT cache the failure

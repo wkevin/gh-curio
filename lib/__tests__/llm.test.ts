@@ -54,17 +54,17 @@ beforeEach(async () => {
   clearTaxonomyCache();
   mockCreate.mockReset();
   prevKey = process.env.ANTHROPIC_API_KEY;
-  prevEnabled = process.env.GALLAY_LLM_ENABLED;
+  prevEnabled = process.env.CURIO_LLM_ENABLED;
   process.env.ANTHROPIC_API_KEY = 'test-key';
-  delete process.env.GALLAY_LLM_ENABLED;
+  delete process.env.CURIO_LLM_ENABLED;
 });
 
 afterEach(async () => {
   await fs.rm(root, { recursive: true, force: true });
   if (prevKey === undefined) delete process.env.ANTHROPIC_API_KEY;
   else process.env.ANTHROPIC_API_KEY = prevKey;
-  if (prevEnabled === undefined) delete process.env.GALLAY_LLM_ENABLED;
-  else process.env.GALLAY_LLM_ENABLED = prevEnabled;
+  if (prevEnabled === undefined) delete process.env.CURIO_LLM_ENABLED;
+  else process.env.CURIO_LLM_ENABLED = prevEnabled;
 });
 
 describe('isLlmEnabled', () => {
@@ -80,7 +80,7 @@ describe('isLlmEnabled', () => {
 
   it('returns false when explicitly disabled', () => {
     process.env.ANTHROPIC_API_KEY = 'k';
-    process.env.GALLAY_LLM_ENABLED = 'false';
+    process.env.CURIO_LLM_ENABLED = 'false';
     expect(isLlmEnabled()).toBe(false);
   });
 });

@@ -9,8 +9,8 @@ import os from 'node:os';
  *   `data/taxonomy.yml`, `data/config.json`. Anything checked into git lives
  *   here.
  * - **USER_ROOT** (user data, must NOT be checked into git): per-repo MDs,
- *   per-tag note MDs, lock files, trash. Defaults to `~/.repo-gallay` and can
- *   be overridden with the `GALLAY_USER_DIR` env var.
+ *   per-tag note MDs, lock files, trash. Defaults to `~/.gh-curio` and can
+ *   be overridden with the `CURIO_USER_DIR` env var.
  *
  *   Layout under USER_ROOT:
  *   - `repos/<owner>__<name>.md`     — one file per tracked repo
@@ -25,7 +25,7 @@ import os from 'node:os';
 let ROOT = process.cwd();
 
 function defaultUserRoot(): string {
-  return process.env.GALLAY_USER_DIR ?? path.join(os.homedir(), '.repo-gallay');
+  return process.env.CURIO_USER_DIR ?? path.join(os.homedir(), '.gh-curio');
 }
 
 let USER_ROOT = defaultUserRoot();

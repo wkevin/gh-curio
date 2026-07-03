@@ -4,7 +4,7 @@ import { Github, Library, Plus, Tags } from 'lucide-react';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'repo-gallay',
+  title: 'gh-curio',
   description:
     'Personal GitHub repo knowledge base — multi-dimensional tags + private Markdown notes.',
 };
@@ -17,7 +17,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <div className="mx-auto flex h-14 max-w-screen-2xl items-center gap-6 px-6">
             <Link href="/" className="flex items-center gap-2 font-semibold">
               <Library className="h-5 w-5" />
-              <span>repo-gallay</span>
+              <span>gh-curio</span>
             </Link>
 
             <nav className="flex items-center gap-1 text-sm text-muted-foreground">
@@ -60,7 +60,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <main className="flex-1">{children}</main>
 
         <footer className="border-t py-4 text-center text-xs text-muted-foreground">
-          <p>repo-gallay · local-first knowledge base</p>
+          <p>gh-curio · a personal cabinet of GitHub curiosities</p>
         </footer>
       </body>
     </html>

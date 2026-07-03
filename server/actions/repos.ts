@@ -174,7 +174,7 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
     // 1. Fetch metadata (in-memory → on-disk → GitHub). When the MD file is
     //    stale or absent, we still benefit from the disk cache: `runScraper`
     //    returns the cached `RepoMeta` without touching the network if a
-    //    fresh copy exists in `~/.cache/repo-gallay/github/`.
+    //    fresh copy exists in `~/.cache/gh-curio/github/`.
     meta = await runScraper(url);
 
     // If we DID hit the network for a pre-existing MD file (cache miss on

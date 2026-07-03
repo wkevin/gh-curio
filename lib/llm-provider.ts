@@ -16,7 +16,7 @@
  *
  * Anything else throws. This keeps the routing decision in one place — the
  * caller only passes the model string it already gets from
- * `process.env.GALLAY_LLM_MODEL` (or a hard-coded default).
+ * `process.env.CURIO_LLM_MODEL` (or a hard-coded default).
  *
  * ## Structured outputs
  *
@@ -241,7 +241,7 @@ export class AnthropicProvider implements LlmProvider {
  *
  * Endpoint resolution:
  *   1. The `codexProvider` arg passed by `getProvider()` when the user writes
- *      `GALLAY_LLM_MODEL=openai:<provider>:<model>`. Looked up in
+ *      `CURIO_LLM_MODEL=openai:<provider>:<model>`. Looked up in
  *      `~/.codex/config.toml` — gives us `base_url` + the API key from the
  *      provider's `env_key`.
  *   2. `OPENAI_BASE_URL` env var (manually set, or derived from the codex
@@ -363,7 +363,7 @@ export class OpenAiProvider implements LlmProvider {
 
 /**
  * Default model used when the primary provider fails on a transient error and
- * `GALLAY_FALLBACK_MODEL` is unset. Keeping this as `openai:` so a default
+ * `CURIO_FALLBACK_MODEL` is unset. Keeping this as `openai:` so a default
  * Anthropic-primary deployment gets a different vendor on fallback (rather
  * than just a different Anthropic model).
  */
@@ -451,11 +451,11 @@ export function isTransient(err: unknown): boolean {
  * of duplicating the 3-line JSON-line write here is much smaller than the
  * cost of a module-level cycle.
  *
- * Respects `GALLAY_LLM_LOG=silent` for parity with `logLlmCall` in
+ * Respects `CURIO_LLM_LOG=silent` for parity with `logLlmCall` in
  * `lib/llm.ts`.
  */
 function logFallbackTriggered(primaryName: string, err: unknown): void {
-  if (process.env.GALLAY_LLM_LOG === 'silent') return;
+  if (process.env.CURIO_LLM_LOG === 'silent') return;
   const e = err as { status?: number; code?: string; message?: string };
   process.stderr.write(
     JSON.stringify({
@@ -494,7 +494,7 @@ function logFallbackTriggered(primaryName: string, err: unknown): void {
  * When `OPENAI_API_KEY` is set, the primary is automatically wrapped in a
  * `FallbackLlmProvider` that retries once on OpenAI for transient failures
  * (network / 429 / 5xx). The fallback model comes from
- * `GALLAY_FALLBACK_MODEL` (default `openai:gpt-4o-mini`).
+ * `CURIO_FALLBACK_MODEL` (default `openai:gpt-4o-mini`).
  *
  * Rationale: callers want the primary they configured but automatic safety
  * net on flaky infra. Configuration is opt-in via `OPENAI_API_KEY` (most
@@ -523,7 +523,7 @@ export function getProvider(model: string): LlmProvider {
   // just hit the same wall twice).
   if (process.env.OPENAI_API_KEY && primaryName !== 'openai') {
     const fallbackModel =
-      process.env.GALLAY_FALLBACK_MODEL || DEFAULT_FALLBACK_MODEL;
+      process.env.CURIO_FALLBACK_MODEL || DEFAULT_FALLBACK_MODEL;
     const fallback = getProvider(fallbackModel);
     return new FallbackLlmProvider(primary, fallback, primaryName, fallback.name);
   }

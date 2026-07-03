@@ -1,4 +1,4 @@
-# repo-gallay taxonomy
+# gh-curio taxonomy
 # 4 维度 × 若干 tag × 可选 parent（最多 3 级）
 # 此文件为 tag 的权威定义；新 tag 在前端表单提交时自动写入
 

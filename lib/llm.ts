@@ -100,7 +100,7 @@ function classifyProviderError(err: unknown): { category: LlmErrorCategory; mess
  *
  * - One model call per repo (or per "AI Suggest" click). No background jobs.
  * - Use `anthropic:claude-haiku-4-5` by default — cheap, fast, and the right tier for
- *   closed-vocabulary classification. Override with the `GALLAY_LLM_MODEL` env var
+ *   closed-vocabulary classification. Override with the `CURIO_LLM_MODEL` env var
  *   (the legacy `BUB_MODEL` alias is also accepted, kept for compatibility with the
  *   chat-agent branch). The model string may carry a `vendor:` prefix to pick a
  *   provider:
@@ -182,10 +182,10 @@ const MAX_TAGS_IN_PROMPT = 80;
  * over stdout because Next.js dev server's stdout is dominated by
  * turbopack/webpack chatter, so JSON-lines on stdout is unreadable.
  *
- * Set `GALLAY_LLM_LOG=silent` to suppress (useful in tests / CI).
+ * Set `CURIO_LLM_LOG=silent` to suppress (useful in tests / CI).
  */
 function logLlmCall(record: Record<string, unknown>): void {
-  if (process.env.GALLAY_LLM_LOG === 'silent') return;
+  if (process.env.CURIO_LLM_LOG === 'silent') return;
   process.stderr.write(
     JSON.stringify({ ts: new Date().toISOString(), ...record }) + '\n',
   );
@@ -223,10 +223,10 @@ function providerHasKey(model: string): boolean {
   return true;
 }
 
-/** True when the configured provider has its API key set (or GALLAY_LLM_ENABLED is truthy). */
+/** True when the configured provider has its API key set (or CURIO_LLM_ENABLED is truthy). */
 export function isLlmEnabled(): boolean {
-  if (process.env.GALLAY_LLM_ENABLED === 'false') return false;
-  return providerHasKey(process.env.GALLAY_LLM_MODEL || DEFAULT_MODEL);
+  if (process.env.CURIO_LLM_ENABLED === 'false') return false;
+  return providerHasKey(process.env.CURIO_LLM_MODEL || DEFAULT_MODEL);
 }
 
 /** Re-export the client-safe variant for back-compat. Prefer importing
@@ -234,10 +234,10 @@ export function isLlmEnabled(): boolean {
 export { isLlmEnabled as isLlmEnabledServerOnly } from './llm-status';
 
 function getModel(): string {
-  // Prefer the new `GALLAY_LLM_MODEL`. `BUB_MODEL` is kept as a back-compat
+  // Prefer the new `CURIO_LLM_MODEL`. `BUB_MODEL` is kept as a back-compat
   // alias for the chat-agent branch's `.env`, which still ships that name.
   return (
-    process.env.GALLAY_LLM_MODEL ||
+    process.env.CURIO_LLM_MODEL ||
     process.env.BUB_MODEL ||
     DEFAULT_MODEL
   );

@@ -5,7 +5,7 @@ import { lockPath, getUserRoot } from './path';
  * File-level mutex using `proper-lockfile`. We lock per-file (not globally)
  * so concurrent reads and unrelated writes don't block each other.
  *
- * Lock files live under the user-data root (`~/.repo-gallay/.locks/` by
+ * Lock files live under the user-data root (`~/.gh-curio/.locks/` by
  * default) — they're runtime artifacts and must not end up in the repo.
  */
 

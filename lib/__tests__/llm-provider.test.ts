@@ -230,10 +230,10 @@ describe('FallbackLlmProvider.structuredCall', () => {
 describe('FallbackLlmProvider logging', () => {
   beforeEach(() => {
     // Ensure logs are emitted.
-    delete process.env.GALLAY_LLM_LOG;
+    delete process.env.CURIO_LLM_LOG;
     delete process.env.ANTHROPIC_API_KEY;
     delete process.env.OPENAI_API_KEY;
-    delete process.env.GALLAY_FALLBACK_MODEL;
+    delete process.env.CURIO_FALLBACK_MODEL;
   });
 
   it('writes a "fallback-triggered" JSON line to stderr on transient failure', async () => {
@@ -287,8 +287,8 @@ describe('FallbackLlmProvider logging', () => {
     }
   });
 
-  it('does NOT log when GALLAY_LLM_LOG=silent', async () => {
-    process.env.GALLAY_LLM_LOG = 'silent';
+  it('does NOT log when CURIO_LLM_LOG=silent', async () => {
+    process.env.CURIO_LLM_LOG = 'silent';
 
     const writes: string[] = [];
     const origWrite = process.stderr.write.bind(process.stderr);
@@ -337,7 +337,7 @@ describe('getProvider auto-wrap', () => {
   beforeEach(() => {
     savedOpenAi = process.env.OPENAI_API_KEY;
     savedAnthropic = process.env.ANTHROPIC_API_KEY;
-    savedFallback = process.env.GALLAY_FALLBACK_MODEL;
+    savedFallback = process.env.CURIO_FALLBACK_MODEL;
     // Force-anthropic by default in case the host env has OPENAI_API_KEY.
     process.env.ANTHROPIC_API_KEY = 'test-anthropic';
   });
@@ -347,8 +347,8 @@ describe('getProvider auto-wrap', () => {
     else process.env.OPENAI_API_KEY = savedOpenAi;
     if (savedAnthropic === undefined) delete process.env.ANTHROPIC_API_KEY;
     else process.env.ANTHROPIC_API_KEY = savedAnthropic;
-    if (savedFallback === undefined) delete process.env.GALLAY_FALLBACK_MODEL;
-    else process.env.GALLAY_FALLBACK_MODEL = savedFallback;
+    if (savedFallback === undefined) delete process.env.CURIO_FALLBACK_MODEL;
+    else process.env.CURIO_FALLBACK_MODEL = savedFallback;
   });
 
   it('returns a plain AnthropicProvider when OPENAI_API_KEY is unset', () => {
@@ -373,9 +373,9 @@ describe('getProvider auto-wrap', () => {
     expect(p.name).toBe('openai');
   });
 
-  it('honors GALLAY_FALLBACK_MODEL (a non-default model string)', () => {
+  it('honors CURIO_FALLBACK_MODEL (a non-default model string)', () => {
     process.env.OPENAI_API_KEY = 'test-openai';
-    process.env.GALLAY_FALLBACK_MODEL = 'openai:gpt-4o';
+    process.env.CURIO_FALLBACK_MODEL = 'openai:gpt-4o';
     const p = getProvider('anthropic:claude-haiku-4-5');
     expect(p).toBeInstanceOf(FallbackLlmProvider);
     // The wrapper's internal fallback should be the OpenAI provider.

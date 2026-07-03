@@ -1,4 +1,4 @@
-# repo-gallay
+# gh-curio
 
 个人 GitHub 仓库知识库 —— 多维度标签 + 私有 Markdown 笔记，配合 Claude 驱动的自动打标。
 
@@ -60,7 +60,7 @@ content/            ★ 数据存放在此（每个仓库/标签一个 .md 文�
 data/
   taxonomy.yml      标签词表（4 个维度 × 带父子层级的标签）
   config.json       UI 偏好配置
-.env.example        ANTHROPIC_API_KEY / GITHUB_TOKEN / GALLAY_LLM_MODEL / GALLAY_FALLBACK_MODEL
+.env.example        ANTHROPIC_API_KEY / GITHUB_TOKEN / CURIO_LLM_MODEL / CURIO_FALLBACK_MODEL
 ```
 
 ## 标签约定
@@ -101,11 +101,11 @@ rationale **必须**引用一个具体信号（README 某行 / topic / 仓库名
 
 ### 模型选择
 
-- 主模型通过 `GALLAY_LLM_MODEL` 配置，默认 `anthropic:claude-haiku-4-5`。
+- 主模型通过 `CURIO_LLM_MODEL` 配置，默认 `anthropic:claude-haiku-4-5`。
   可加 `vendor:` 前缀切换 provider（`anthropic:` / `openai:`）。
   `BUB_MODEL` 作为历史 alias 也支持（chat agent 分支沿用了这个名字）。
 - 主调用因 5xx / 429 / 网络错误失败时，触发器会自动用
-  `GALLAY_FALLBACK_MODEL`（默认 `openai:gpt-4o-mini`）重试一次 —
+  `CURIO_FALLBACK_MODEL`（默认 `openai:gpt-4o-mini`）重试一次 —
   默认走不同 vendor，避免同一家供应商的全局故障连累 fallback。鉴权、
   上下文超长、结构化输出错误这些**不**是 transient 的问题不会触发 fallback，
   会直接把真实原因冒泡给用户。
@@ -123,7 +123,7 @@ rationale **必须**引用一个具体信号（README 某行 / topic / 仓库名
 
 ### 关闭
 
-在 `.env` 中设置 `GALLAY_LLM_ENABLED=false` 可禁用此功能。
+在 `.env` 中设置 `CURIO_LLM_ENABLED=false` 可禁用此功能。
 
 ## 许可证
 

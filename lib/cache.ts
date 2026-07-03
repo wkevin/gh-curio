@@ -16,7 +16,7 @@ import type { RepoMeta } from './github';
  * - Atomic writes (tmp + rename) — same pattern as `lib/frontmatter.ts`.
  *
  * Two cache locations cooperate:
- * - **on-disk**: `~/.cache/repo-gallay/github/<owner>_<name>.json` — survives
+ * - **on-disk**: `~/.cache/gh-curio/github/<owner>_<name>.json` — survives
  *   process restarts and dev-server reloads.
  * - **in-memory**: a `Map` in `lib/scraper.ts` keyed by `owner/name` — fast,
  *   bounded to one process, defends against concurrent calls within a single
@@ -30,13 +30,13 @@ export const META_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days, matches github.re
 /**
  * Resolve the on-disk cache directory.
  *
- * Override with `GALLAY_CACHE_DIR` (useful for tests and CI). Default follows
- * XDG-ish convention: `<homedir>/.cache/repo-gallay/github`. Cross-platform —
+ * Override with `CURIO_CACHE_DIR` (useful for tests and CI). Default follows
+ * XDG-ish convention: `<homedir>/.cache/gh-curio/github`. Cross-platform —
  * on macOS this is non-idiomatic (`~/Library/Caches/...` would be), but
  * keeping one path avoids forking behaviour on a developer laptop.
  */
 export function getCacheDir(): string {
-  return process.env.GALLAY_CACHE_DIR ?? path.join(os.homedir(), '.cache', 'repo-gallay', 'github');
+  return process.env.CURIO_CACHE_DIR ?? path.join(os.homedir(), '.cache', 'gh-curio', 'github');
 }
 
 /** Owner/name → on-disk filename (`facebook_react.json`). Matches the shell
