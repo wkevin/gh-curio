@@ -25,6 +25,7 @@ import { updateRepoTagsAction } from '@/server/actions/repos';
 import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
 import type { TagBuckets } from '@/lib/frontmatter';
 import type { Tag } from '@/lib/taxonomy';
+import { friendlyActionError } from '@/lib/friendly-error';
 
 export interface TagEditorProps {
   slug: string;
@@ -80,7 +81,9 @@ export function TagEditor({
         router.refresh();
       } catch (e) {
         if (cancelledRef.current || my !== seqRef.current) return;
-        setError(e instanceof Error ? e.message : String(e));
+        // Translate raw Server Action throws (e.g. "Repo not found: …") into
+        // a Chinese message so the user doesn't see English stack-trace text.
+        setError(friendlyActionError(e));
       } finally {
         if (cancelledRef.current || my !== seqRef.current) return;
         setSaving(false);

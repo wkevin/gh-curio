@@ -78,7 +78,7 @@
   - 说明 `NEXT_PUBLIC_LLM_ENABLED` 的来龙去脉：server 端 `next.config.mjs` 从 `ANTHROPIC_API_KEY` 派生，inline 到 client bundle 供 `lib/llm-status.ts:isLlmEnabled()` 用
   - `isLlmEnabled()` server (`lib/llm.ts`) vs client (`lib/llm-status.ts`) 双实现差异 + UI 上"自动打标"按钮何时隐藏 README 化
   - fallback model 触发条件文档化（5xx / 429 / `ECONNRESET` / `ETIMEDOUT` / `fetch failed`） + `CURIO_FALLBACK_MODEL=disabled` 关掉 fallback 的用法
-- [ ] **M3-T2** [P2] 用户在任何错误场景下都看到友好中文消息
+- [x] **M3-T2** [P2] 用户在任何错误场景下都看到友好中文消息
   - `LlmUserError` 推广到鉴权错误
   - 推广到 scraper 404
   - 推广到 scraper 网络错误

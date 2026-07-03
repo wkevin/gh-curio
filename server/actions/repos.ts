@@ -15,17 +15,22 @@ import { runScraper, isUsingCustomScraper, invalidateScraperCache } from '@/lib/
 import { suggestTags, enrichSuggestions, LlmError, type SuggestResult, type EnrichedTagSuggestion } from '@/lib/llm';
 import { parseGitHubUrl, repoSlug } from '@/lib/path';
 import { getCachedRepoMeta } from '@/lib/cache';
+import { GitHubNotFoundError, GitHubRateLimitError } from '@/lib/github';
 
 /**
- * User-facing shape of an LLM failure. Lives on the server, gets serialized
- * over the Server Action boundary, and rendered as a friendly amber card on
- * the client. We deliberately do NOT pass through the raw SDK error / message
- * — those leak provider internals (model ids, key fingerprints, response
- * bodies) and are noisy for end users.
+ * User-facing shape of any failure inside a Server Action. Lives on the
+ * server, gets serialized over the Server Action boundary, and rendered as a
+ * friendly amber/red card on the client. We deliberately do NOT pass through
+ * raw SDK / GitHub error messages — those leak provider internals (model ids,
+ * key fingerprints, response bodies, headers) and are noisy for end users.
  *
- * - `category` — drives icon/colour choice and future analytics
- * - `message`  — pre-translated, human-readable, in Chinese
- * - `retryable` — UI hint for whether "click again" is worth a try
+ * - `category`   — drives icon/colour choice and future analytics
+ * - `message`    — pre-translated, human-readable, in Chinese
+ * - `retryable`  — UI hint for whether "click again" is worth a try
+ *
+ * `category` covers BOTH LLM failures (`auth`, `rate_limit`, `context_too_long`,
+ * `invalid_response`) and scraper failures (`not_found`, `github_rate_limit`,
+ * `network`) so the client only has to render one card type.
  */
 export interface LlmUserError {
   category:
@@ -35,6 +40,8 @@ export interface LlmUserError {
     | 'context_too_long'
     | 'invalid_response'
     | 'empty_input'
+    | 'not_found'
+    | 'github_rate_limit'
     | 'unknown';
   message: string;
   retryable: boolean;
@@ -101,6 +108,65 @@ function llmErrorToUserError(e: unknown): LlmUserError {
 }
 
 /**
+ * Translate any thrown error from the scraper / GitHub fetch path into a
+ * safe `LlmUserError`. Mirrors the `llmErrorToUserError` shape so the UI
+ * renders all errors through one card component.
+ *
+ * Recognises:
+ *   - `GitHubNotFoundError`       → `not_found` (404)
+ *   - `GitHubRateLimitError`      → `github_rate_limit` (403/429)
+ *   - Network-style throws        → `network` (ECONNRESET, ETIMEDOUT, ENOTFOUND,
+ *                                    EAI_AGAIN, or message contains "fetch failed")
+ *   - Anything else               → `unknown` with `retryable: true`
+ *
+ * Custom CLI scraper errors are wrapped by `runCustomScraper()` with the
+ * underlying `code` / `message` from Node, so the same network-code checks
+ * below apply uniformly.
+ */
+function scraperErrorToUserError(e: unknown): LlmUserError {
+  if (e instanceof GitHubNotFoundError) {
+    return {
+      category: 'not_found',
+      message: `未在 GitHub 上找到仓库 ${e.id.owner}/${e.id.name}，请检查 URL 是否正确或仓库是否已删除 / 私有`,
+      retryable: false,
+    };
+  }
+  if (e instanceof GitHubRateLimitError) {
+    const mins = Math.max(1, Math.round((e.resetAt.getTime() - Date.now()) / 60_000));
+    return {
+      category: 'github_rate_limit',
+      message: `GitHub API 调用太频繁，请 ${mins} 分钟后再试（或在 .env 中设置 GITHUB_TOKEN 提高限额）`,
+      retryable: true,
+    };
+  }
+  // Network errors from @octokit/rest, undici, or custom-CLI `spawn` failures.
+  const raw = e as {
+    code?: string;
+    message?: string;
+  };
+  const code = raw?.code;
+  const lower = (raw?.message ?? '').toLowerCase();
+  if (
+    code === 'ECONNRESET' ||
+    code === 'ETIMEDOUT' ||
+    code === 'ENOTFOUND' ||
+    code === 'EAI_AGAIN' ||
+    lower.includes('fetch failed')
+  ) {
+    return {
+      category: 'network',
+      message: '网络异常，连接 GitHub 失败，请检查网络或代理后重试',
+      retryable: true,
+    };
+  }
+  return {
+    category: 'unknown',
+    message: '获取仓库信息失败，请稍后重试',
+    retryable: true,
+  };
+}
+
+/**
  * Server Actions for repo lifecycle. Called from client components via
  * `useTransition()` / `useFormState()`. All write paths call `revalidatePath`
  * so Next.js App Router re-fetches dependent server components.
@@ -145,6 +211,11 @@ export interface AddRepoResult {
    *  succeeded) — only the LLM step failed. The UI should show a friendly
    *  amber card with `message`, then proceed to the detail page. */
   llmError?: LlmUserError;
+  /** Set when the GitHub scraper failed (404, rate limit, network). The repo
+   *  was NOT saved — the user must fix the URL or wait and retry. The UI
+   *  should show a red card with `message` and stay on the form so the user
+   *  can edit the URL. */
+  githubError?: LlmUserError;
 }
 
 export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promise<AddRepoResult> {
@@ -172,25 +243,45 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
 
   // 1. Decide `meta` + `cacheHit` in one place so the compiler can see
   //    that exactly one branch assigns `meta`.
+  //
+  //    Scraper failures here are SOFT — we return them as `githubError` so
+  //    the UI can show a friendly red card and let the user fix the URL
+  //    without losing what they typed. We do NOT write a half-broken MD
+  //    file: a repo we couldn't fetch shouldn't be tracked.
   let meta: import('@/lib/github').RepoMeta;
   let cacheHit: boolean;
-  if (frontmatterLike) {
-    const cached = await getCachedRepoMeta(id.owner, id.name, frontmatterLike);
-    if (cached) {
-      meta = cached;
-      cacheHit = true;
+  let githubError: LlmUserError | undefined;
+  try {
+    if (frontmatterLike) {
+      const cached = await getCachedRepoMeta(id.owner, id.name, frontmatterLike);
+      if (cached) {
+        meta = cached;
+        cacheHit = true;
+      } else {
+        // Cold path — fetch metadata (in-memory → on-disk → GitHub).
+        // `runScraper` itself checks both cache layers before touching
+        // the network, so this still honours the 7-day TTL even on a
+        // brand-new MD file.
+        meta = await runScraper(url);
+        cacheHit = false;
+      }
     } else {
-      // Cold path — fetch metadata (in-memory → on-disk → GitHub).
-      // `runScraper` itself checks both cache layers before touching
-      // the network, so this still honours the 7-day TTL even on a
-      // brand-new MD file.
+      // No existing MD file — must scrape (or hit the cold-path cache).
       meta = await runScraper(url);
       cacheHit = false;
     }
-  } else {
-    // No existing MD file — must scrape (or hit the cold-path cache).
-    meta = await runScraper(url);
-    cacheHit = false;
+  } catch (e) {
+    githubError = scraperErrorToUserError(e);
+    // Empty SuggestResult so the UI can render without throwing NPEs.
+    const empty: SuggestResult = { tags: [], needsReview: true, dropped: [], skipped: true, reason: 'no-provider' };
+    return {
+      slug,
+      suggestions: empty,
+      enriched: [],
+      usingCustomScraper: isUsingCustomScraper(),
+      cacheHit: false,
+      ...(githubError ? { githubError } : {}),
+    };
   }
 
   // 2. Ask Claude to suggest tags (gracefully degrades if key missing).
@@ -202,8 +293,7 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
   //    and is a perfectly good record; only the tag-suggestion step failed.
   //    We capture the error in `llmError` so the UI can show a friendly
   //    amber card, and proceed with an empty `SuggestResult` so the file
-  //    write below doesn't break. Scraper / repo CRUD failures above are
-  //    NOT caught here — those are real errors that should still throw.
+  //    write below doesn't break.
   let suggestions: SuggestResult;
   let llmError: LlmUserError | undefined;
   try {
@@ -251,6 +341,7 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
     usingCustomScraper: isUsingCustomScraper(),
     cacheHit,
     ...(llmError ? { llmError } : {}),
+    ...(githubError ? { githubError } : {}),
   };
 }
 
@@ -258,10 +349,24 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
 /*  Refresh (re-fetch GitHub data, re-suggest tags)                           */
 /* ────────────────────────────────────────────────────────────────────────── */
 
+export interface RefreshRepoResult {
+  changed: boolean;
+  cacheHit: boolean;
+  /** Set when the GitHub fetch failed (404, rate limit, network). The MD
+   *  file is left untouched so the user keeps their existing notes / tags.
+   *  The UI should show a friendly red card with `message` and offer to
+   *  retry once the underlying issue is resolved. */
+  githubError?: LlmUserError;
+  /** Set when the LLM tagger failed (rate limit, auth, …). The MD file's
+   *  `llmSuggestedTags` is left untouched — no destructive overwrites from
+   *  a failed call. The UI shows a friendly amber card. */
+  llmError?: LlmUserError;
+}
+
 export async function refreshRepoAction(
   slug: string,
   options: { force?: boolean } = {},
-): Promise<{ changed: boolean; cacheHit: boolean }> {
+): Promise<RefreshRepoResult> {
   const doc = await getRepoStore(slug);
   if (!doc) throw new Error(`Repo not found: ${slug}`);
 
@@ -285,46 +390,79 @@ export async function refreshRepoAction(
 
   // 1. Decide `meta` + `cacheHit` in one place so the compiler can see
   //    that exactly one branch assigns `meta`.
+  //
+  //    Scraper failures are SOFT — we return them as `githubError` so the
+  //    user can see their existing notes / tags unchanged and decide
+  //    whether to retry. We do NOT throw, because a transient network
+  //    blip should not blow away the user's data.
   let meta: import('@/lib/github').RepoMeta;
   let cacheHit: boolean;
-  if (!options.force) {
-    const cached = await getCachedRepoMeta(id.owner, id.name, frontmatterLike);
-    if (cached) {
-      meta = cached;
-      cacheHit = true;
+  let githubError: LlmUserError | undefined;
+  try {
+    if (!options.force) {
+      const cached = await getCachedRepoMeta(id.owner, id.name, frontmatterLike);
+      if (cached) {
+        meta = cached;
+        cacheHit = true;
+      } else {
+        // Single fetch — previously this action called `runScraper` twice
+        // (once inside `refreshMetaStore`, once directly here). We now reuse
+        // the meta returned by `refreshMetaStore`.
+        const result = await refreshMetaStore(slug);
+        meta = result.meta;
+        cacheHit = false;
+      }
     } else {
-      // Single fetch — previously this action called `runScraper` twice
-      // (once inside `refreshMetaStore`, once directly here). We now reuse
-      // the meta returned by `refreshMetaStore`.
+      // Forced: invalidate first so even a stale on-disk entry cannot
+      // short-circuit the refresh, then re-fetch.
+      await invalidateScraperCache(slug);
       const result = await refreshMetaStore(slug);
       meta = result.meta;
       cacheHit = false;
     }
-  } else {
-    // Forced: invalidate first so even a stale on-disk entry cannot
-    // short-circuit the refresh, then re-fetch.
-    await invalidateScraperCache(slug);
-    const result = await refreshMetaStore(slug);
-    meta = result.meta;
-    cacheHit = false;
+  } catch (e) {
+    githubError = scraperErrorToUserError(e);
+    revalidatePath(`/repos/${slug}`);
+    return {
+      changed: false,
+      cacheHit: false,
+      ...(githubError ? { githubError } : {}),
+    };
   }
 
   // 2. Re-suggest tags using whatever meta we ended up with (cached or fresh).
-  const suggestions = await suggestTags({
-    readme: meta.readme,
-    topics: meta.topics,
-    language: meta.language,
-    description: meta.description,
-  });
-  await patchRepo(slug, {
-    llmSuggestedTags: suggestions.tags,
-    llmNeedsReview: suggestions.needsReview,
-  });
+  //
+  //    LLM failures are SOFT — return them as `llmError` so the UI can show
+  //    a friendly amber card. The existing `llmSuggestedTags` in the MD is
+  //    left untouched (no destructive overwrites from a failed call).
+  let suggestions: SuggestResult | undefined;
+  let llmError: LlmUserError | undefined;
+  try {
+    suggestions = await suggestTags({
+      readme: meta.readme,
+      topics: meta.topics,
+      language: meta.language,
+      description: meta.description,
+    });
+  } catch (e) {
+    llmError = llmErrorToUserError(e);
+  }
+
+  if (suggestions) {
+    await patchRepo(slug, {
+      llmSuggestedTags: suggestions.tags,
+      llmNeedsReview: suggestions.needsReview,
+    });
+  }
 
   revalidatePath('/');
   revalidatePath('/repos');
   revalidatePath(`/repos/${slug}`);
-  return { changed: !cacheHit, cacheHit };
+  return {
+    changed: !cacheHit,
+    cacheHit,
+    ...(llmError ? { llmError } : {}),
+  };
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */

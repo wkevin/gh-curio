@@ -37,6 +37,7 @@ import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useDebouncedCallback, NOTES_DEBOUNCE_MS } from '@/lib/debounce';
+import { friendlyActionError } from '@/lib/friendly-error';
 
 export interface NoteEditorProps {
   initialValue: string;
@@ -100,7 +101,9 @@ export function NoteEditor({
         setDirty(false);
       } catch (e) {
         if (cancelledRef.current || my !== seqRef.current) return;
-        setError(e instanceof Error ? e.message : String(e));
+        // Translate raw Server Action throws (e.g. "Repo not found: …") into
+        // a Chinese message so the user doesn't see English stack-trace text.
+        setError(friendlyActionError(e));
       } finally {
         if (cancelledRef.current || my !== seqRef.current) return;
         setSaving(false);

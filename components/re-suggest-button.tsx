@@ -26,6 +26,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, Loader2, Sparkles } from 'lucide-react';
 import { reSuggestTagsAction } from '@/server/actions/repos';
+import { friendlyActionError } from '@/lib/friendly-error';
 
 type Phase = 'idle' | 'preparing' | 'asking' | 'saving' | 'done';
 
@@ -53,8 +54,9 @@ export function ReSuggestButton({ slug }: { slug: string }) {
         result = await reSuggestTagsAction(slug);
       } catch (e) {
         // Repo-level errors (bad slug, missing file, …) — not an LLM issue.
+        // Translate to Chinese so the user doesn't see raw English.
         clearTimeout(prepareTimer);
-        setFatal(e instanceof Error ? e.message : String(e));
+        setFatal(friendlyActionError(e));
         setPhase('idle');
         return;
       }

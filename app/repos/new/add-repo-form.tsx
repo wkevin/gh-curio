@@ -2,9 +2,10 @@
 
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, Loader2, Sparkles } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Loader2, Sparkles } from 'lucide-react';
 import { addRepoAction, type AddRepoResult } from '@/server/actions/repos';
 import { isLlmEnabled } from '@/lib/llm-status';
+import { friendlyActionError } from '@/lib/friendly-error';
 
 export function AddRepoForm() {
   const [url, setUrl] = useState('');
@@ -22,11 +23,20 @@ export function AddRepoForm() {
     startTransition(async () => {
       try {
         const res = await addRepoAction({ url });
+        // If the GitHub scraper itself failed (404 / rate limit / network),
+        // `res.githubError` is set and we stay on the form so the user can
+        // edit the URL — we don't redirect to a half-broken detail page.
+        if (res.githubError) {
+          setError(res.githubError.message);
+          return;
+        }
         setResult(res);
         // Jump to detail page after a short delay so the user can see the suggestions
         setTimeout(() => router.push(`/repos/${res.slug}`), 1500);
       } catch (err) {
-        setError((err as Error).message);
+        // Genuine throw (e.g. invalid URL, zod parse failure) — translate to
+        // a Chinese message so the user isn't reading stack-trace English.
+        setError(friendlyActionError(err));
       }
     });
   }
@@ -140,8 +150,12 @@ export function AddRepoForm() {
       </div>
 
       {error && (
-        <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
-          {error}
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+          <span className="min-w-0">{error}</span>
         </div>
       )}
 

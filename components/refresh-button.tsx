@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, RefreshCw } from 'lucide-react';
 import { refreshRepoAction } from '@/server/actions/repos';
+import { friendlyActionError } from '@/lib/friendly-error';
 
 interface RefreshButtonProps {
   slug: string;
@@ -12,6 +13,12 @@ interface RefreshButtonProps {
 /**
  * Calls `refreshRepoAction` and re-fetches the page data on success.
  * Used on the repo detail page header.
+ *
+ * Both scraper failures (`githubError`) and LLM failures (`llmError`) come
+ * back as data, not throws — we surface them as a small inline error so
+ * the user can see WHY the refresh didn't fully apply. Truly fatal throws
+ * (bad slug, missing MD file) still bubble up via `catch`, and we run them
+ * through `friendlyActionError` to translate the raw English message.
  */
 export function RefreshButton({ slug }: RefreshButtonProps) {
   const router = useRouter();
@@ -22,16 +29,24 @@ export function RefreshButton({ slug }: RefreshButtonProps) {
     setError(null);
     startTransition(async () => {
       try {
-        await refreshRepoAction(slug);
+        const res = await refreshRepoAction(slug);
+        if (res.githubError) {
+          setError(res.githubError.message);
+          return;
+        }
+        if (res.llmError) {
+          setError(res.llmError.message);
+          return;
+        }
         router.refresh();
       } catch (err) {
-        setError((err as Error).message);
+        setError(friendlyActionError(err));
       }
     });
   }
 
   return (
-    <div className="inline-flex items-center gap-2">
+    <div className="inline-flex flex-wrap items-center gap-2">
       <button
         type="button"
         onClick={onClick}
