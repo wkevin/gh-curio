@@ -231,8 +231,13 @@
   - 响应带 `serverTime`（ISO）作为下次 `since` 游标 + `count`，`Cache-Control: no-store`
   - 抽 `lib/repos-sync.ts` 纯函数（`parseSince` / `filterReposSince` / `buildReposSyncResponse`），route 只做薄壳；加 `lib/__tests__/repos-sync.test.ts`
   - SSE 通道已有（M1-T3），本项只补 REST 兜底（客户端断线重连后拉增量）
-- [ ] **M9-T3** [P3] 历史 repo 能批量补打标
-  - Anthropic Batch API
+- [x] **M9-T3** [P3] 历史 repo 能批量补打标
+  - 新建 `lib/llm-batch.ts` 包装 Anthropic Message Batches API：构建 batch request（每条 `custom_id` 唯一）、`messages.batches.create` 提交、`messages.batches.retrieve` 轮询到 `processing_status === 'ended'`、`messages.batches.results` 流式 jsonl 解码
+  - 复用 `lib/llm.ts` 的 system prompt + 闭词表渲染（`taxonomyForPrompt`）+ `SUGGEST_TAGS_SCHEMA`（Batch API 支持 `output_config.format`）；cache_control 在 batch 里无效，跳过
+  - 新建 `scripts/batch-retag.ts` CLI：`tsx scripts/batch-retag.ts [--dry-run] [--limit N]` 扫 `$USER_ROOT/repos/`，跳过 `tags` 已非空 或 `llmNeedsReview=false` 已有建议 的 repo，调 `submitBatch()` 拿到 `batch_id` 后台轮询，结果回来后用 `patchRepo()` 写 `llmSuggestedTags` + `llmNeedsReview`
+  - `--dry-run` 模式只打"将提交 N 条 / 已跳过 M 条"统计，不实际调 API
+  - 进度日志走 `childLogger('llm-batch')`，token 用量走 `recordUsage`（累加每个 succeeded 行的 usage）
+  - 单测：`lib/__tests__/llm-batch.test.ts` mock Anthropic SDK：build requests 形状（每个 request 含 `custom_id` slug、`params` 走 Messages API shape）、轮询到 `in_progress` → `ended` 才解析、单个 request 失败/取消/过期不抛整体（容错标记 `dropped`）、results.jsonl 解析对齐 custom_id；CLI 行为测试聚焦 `selectTargetsToRetag()` 纯函数（已打满 / 已有建议 / 空 readme 的 repo 是否被跳过）
 - [ ] **M9-T4** [P3] UI 文案中英混杂统一为中文
 - [ ] **M9-T5** [P3] 日期格式固定 `zh-CN`
 

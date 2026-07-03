@@ -669,6 +669,50 @@ export async function suggestTags(input: SuggestInput): Promise<SuggestResult> {
 /*  Validation + enrichment                                                   */
 /* ────────────────────────────────────────────────────────────────────────── */
 
+/**
+ * Pure prompt assembly — exported for the Batch API wrapper
+ * (`lib/llm-batch.ts`) so we don't ship two divergent copies of the user
+ * prompt or the taxonomy rendering. Both single-call `suggestTags()` and
+ * the batch path funnel through this one function.
+ *
+ * Returns the same `{ text, truncated, ... }` shape that
+ * `taxonomyForPrompt` returns, so a caller can log truncation statistics
+ * uniformly across both paths.
+ *
+ * @internal
+ */
+export async function buildSuggestPrompt(input: SuggestInput): Promise<{
+  system: string;
+  user: string;
+  taxonomyTruncated: boolean;
+  originalTagCount: number;
+  sampledTagCount: number;
+}> {
+  const tags = await listTags();
+  const taxonomyResult = taxonomyForPrompt(tags);
+  return {
+    system: SYSTEM_PROMPT,
+    user: buildUserPrompt(input, taxonomyResult.text),
+    taxonomyTruncated: taxonomyResult.truncated,
+    originalTagCount: taxonomyResult.originalCount,
+    sampledTagCount: taxonomyResult.sampledCount,
+  };
+}
+
+/**
+ * Validate and normalize the raw JSON returned by the tagger (single-call
+ * or batch path). Exported so the batch wrapper can apply the same
+ * closed-vocabulary filter the single-call path uses — without diverging
+ * rules across the two surfaces.
+ *
+ * @internal
+ */
+export async function validateSuggestTagsOutput(
+  raw: SuggestTagsRawOutput,
+): Promise<SuggestResult> {
+  return validateAndNormalize(raw);
+}
+
 async function validateAndNormalize(raw: SuggestTagsRawOutput): Promise<SuggestResult> {
   const out: TagSuggestion[] = [];
   const dropped: { slug: string; reason: string }[] = [];
@@ -703,10 +747,22 @@ function isDimension(d: string): d is Dimension {
   return d === 'shape' || d === 'modality' || d === 'task' || d === 'domain-app';
 }
 
-function clamp(n: number, min: number, max: number): number {
+/** Exported so the batch wrapper can apply the same per-item filter the
+ *  single-call `suggestTags()` does. */
+export function isValidDimension(d: string): d is Dimension {
+  return isDimension(d);
+}
+
+/** Clamp `n` into `[min, max]`. NaN → `min`. Pure. */
+export function clampConfidence(n: number, min = 0, max = 1): number {
   if (Number.isNaN(n)) return min;
   return Math.max(min, Math.min(n, max));
 }
+
+// `clamp` is kept as a thin alias for callers that already imported it
+// historically; the body just delegates to `clampConfidence` so there's
+// one source of truth.
+const clamp = clampConfidence;
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Enrichment (used by Server Actions to give the UI tag name + description)  */
