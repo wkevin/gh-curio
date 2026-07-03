@@ -645,6 +645,229 @@ ${tags
     const missing = tags.filter((t) => !promptHasTag(t.slug));
     expect(missing.length).toBeGreaterThan(0);
   });
+
+  /* ────────────────────────────────────────────────────────────────────── */
+  /*  MAX_TAGS_IN_PROMPT (M3-T5) sampling boundary coverage                 */
+  /* ────────────────────────────────────────────────────────────────────── */
+  //
+  // The private `taxonomyForPrompt()` in `lib/llm.ts` keeps the prompt under
+  // `MAX_TAGS_IN_PROMPT = 80` by sampling evenly across dimensions. The test
+  // above covers the headline "100 → 80" case; the tests below pin down the
+  // boundary, the small-vocab pass-through, the empty-dim path, and the
+  // heavy-imbalance path. We assert on the rendered user prompt because
+  // `taxonomyForPrompt` is intentionally not exported.
+
+  /**
+   * Build a programmatic taxonomy YAML for a given per-dimension tag count map
+   * and write it to the test root's `data/taxonomy.yml`, then clear the loader
+   * cache so the next `listTags()` sees the new file.
+   */
+  async function writeTaxonomy(
+    counts: Record<'shape' | 'modality' | 'task' | 'domain-app', number>,
+  ): Promise<void> {
+    const dims = Object.keys(counts) as Array<keyof typeof counts>;
+    const tagLines: string[] = [];
+    for (const dim of dims) {
+      for (let i = 0; i < counts[dim]; i++) {
+        tagLines.push(
+          `  - slug: ${dim}-${i}\n    dimension: ${dim}\n    parent: null\n    name: ${dim} ${i}`,
+        );
+      }
+    }
+    const yaml = `dimensions:
+  - id: shape
+    name: Shape
+    color: blue
+  - id: modality
+    name: Modality
+    color: purple
+  - id: task
+    name: Task
+    color: green
+  - id: domain-app
+    name: Domain
+    color: orange
+tags:
+${tagLines.join('\n')}
+`;
+    await fs.writeFile(path.join(root, 'data', 'taxonomy.yml'), yaml, 'utf8');
+    clearTaxonomyCache();
+  }
+
+  /** Extract the taxonomy block from the rendered user prompt. */
+  function extractTaxonomyBlock(userText: string): string {
+    const header = '## Taxonomy (closed vocabulary — pick by exact slug)';
+    const start = userText.indexOf(header);
+    expect(start, 'taxonomy header must be present').toBeGreaterThanOrEqual(0);
+    const afterHeader = userText.slice(start + header.length);
+    const end = afterHeader.indexOf('\n## ');
+    return end >= 0 ? afterHeader.slice(0, end) : afterHeader;
+  }
+
+  /** Count distinct slugs of a given dimension that appear in the taxonomy block. */
+  function countDimSlugs(block: string, dim: string): number {
+    const re = new RegExp(`(?:^|\\n)\\s*-?\\s*(${dim}-\\d+) — `, 'g');
+    const slugs = new Set<string>();
+    for (let m; (m = re.exec(block)) !== null; ) slugs.add(m[1]);
+    return slugs.size;
+  }
+
+  /** Stub the LLM call so `suggestTags()` reaches the prompt-assembly branch. */
+  function stubSuccessfulLlm(): void {
+    mockCreate.mockResolvedValue({
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            tags: [{ slug: 'shape-0', dimension: 'shape', confidence: 0.9, rationale: 'r' }],
+            needsReview: false,
+          }),
+        },
+      ],
+    });
+  }
+
+  it('passes through a small taxonomy (< 80 tags) without sampling', async () => {
+    // 4 tags total — one per dimension. The whole taxonomy should land in the
+    // prompt verbatim (no sampling, no quota math).
+    await writeTaxonomy({ shape: 1, modality: 1, task: 1, 'domain-app': 1 });
+    stubSuccessfulLlm();
+
+    await suggestTags({ readme: 'r', topics: [], language: 'TS', description: 'd' });
+
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    const userText: string = mockCreate.mock.calls[0][0].messages[0].content;
+    for (const slug of ['shape-0', 'modality-0', 'task-0', 'domain-app-0']) {
+      expect(userText, `slug ${slug} should appear in the prompt`).toContain(`${slug} —`);
+    }
+  });
+
+  it('passes through 79 tags (just under threshold) without sampling', async () => {
+    // 79 = MAX_TAGS_IN_PROMPT - 1. The `<= MAX_TAGS_IN_PROMPT` branch should
+    // hand every tag to the prompt unchanged.
+    await writeTaxonomy({ shape: 20, modality: 20, task: 20, 'domain-app': 19 });
+    stubSuccessfulLlm();
+
+    await suggestTags({ readme: 'r', topics: [], language: 'TS', description: 'd' });
+
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    const userText: string = mockCreate.mock.calls[0][0].messages[0].content;
+    const block = extractTaxonomyBlock(userText);
+
+    expect(countDimSlugs(block, 'shape')).toBe(20);
+    expect(countDimSlugs(block, 'modality')).toBe(20);
+    expect(countDimSlugs(block, 'task')).toBe(20);
+    expect(countDimSlugs(block, 'domain-app')).toBe(19);
+  });
+
+  it('does not sample at exactly 80 tags (boundary inclusive)', async () => {
+    // The branch is `if (total <= MAX_TAGS_IN_PROMPT)`, so 80 is a pass-through.
+    // Pin this down so a future off-by-one (e.g. `<` instead of `<=`) shows up.
+    await writeTaxonomy({ shape: 20, modality: 20, task: 20, 'domain-app': 20 });
+    stubSuccessfulLlm();
+
+    await suggestTags({ readme: 'r', topics: [], language: 'TS', description: 'd' });
+
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    const userText: string = mockCreate.mock.calls[0][0].messages[0].content;
+    const block = extractTaxonomyBlock(userText);
+
+    expect(countDimSlugs(block, 'shape')).toBe(20);
+    expect(countDimSlugs(block, 'modality')).toBe(20);
+    expect(countDimSlugs(block, 'task')).toBe(20);
+    expect(countDimSlugs(block, 'domain-app')).toBe(20);
+  });
+
+  it('samples to <= 80 for 81 tags (just over threshold)', async () => {
+    // 81 triggers the sampling path. Per-dim quotas are computed via
+    // `floor((dim_size / total) * 80)` then leftover is distributed.
+    await writeTaxonomy({ shape: 21, modality: 20, task: 20, 'domain-app': 20 });
+    stubSuccessfulLlm();
+
+    await suggestTags({ readme: 'r', topics: [], language: 'TS', description: 'd' });
+
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    const userText: string = mockCreate.mock.calls[0][0].messages[0].content;
+    const block = extractTaxonomyBlock(userText);
+
+    let total = 0;
+    for (const dim of ['shape', 'modality', 'task', 'domain-app'] as const) {
+      const got = countDimSlugs(block, dim);
+      total += got;
+      expect(got, `dim ${dim} should be non-empty`).toBeGreaterThan(0);
+    }
+    // Cap honored.
+    expect(total).toBeLessThanOrEqual(80);
+    // No dim swallows the budget alone (the "minimum 1" rule combined with the
+    // share-based initial quota keeps the per-dim slice bounded).
+    for (const dim of ['shape', 'modality', 'task', 'domain-app'] as const) {
+      expect(countDimSlugs(block, dim)).toBeLessThanOrEqual(80);
+    }
+  });
+
+  it('skips empty dimensions (no slot allocated, dim absent from prompt)', async () => {
+    // shape has 0 tags. The nonEmpty filter must drop it before quota math
+    // runs, so its section is never rendered (renderTaxonomySections returns
+    // `null` for empty dim lists and `filter(Boolean)` drops them).
+    await writeTaxonomy({ shape: 0, modality: 30, task: 30, 'domain-app': 30 });
+    stubSuccessfulLlm();
+
+    await suggestTags({ readme: 'r', topics: [], language: 'TS', description: 'd' });
+
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    const userText: string = mockCreate.mock.calls[0][0].messages[0].content;
+    const block = extractTaxonomyBlock(userText);
+
+    // No `shape-N` slug should appear — neither as a tag line nor as a section.
+    expect(countDimSlugs(block, 'shape')).toBe(0);
+    // And the empty-dim heading itself must not be rendered.
+    expect(block).not.toMatch(/^### shape\s*$/m);
+
+    // The other three dims absorb the whole 80-slot budget.
+    let total = 0;
+    for (const dim of ['modality', 'task', 'domain-app'] as const) {
+      const got = countDimSlugs(block, dim);
+      total += got;
+      expect(got, `dim ${dim} should be non-empty`).toBeGreaterThan(0);
+    }
+    expect(total).toBeLessThanOrEqual(80);
+  });
+
+  it('caps per-dimension quota under heavy imbalance (one dim dominates)', async () => {
+    // shape has 70 of 90 tags. shape should get the largest slice, but
+    // sampling must keep the cap (≤ 70 — its own source size) and the global
+    // cap (≤ 80). All four dims must still be represented so the model has
+    // coverage across the taxonomy.
+    await writeTaxonomy({ shape: 70, modality: 10, task: 5, 'domain-app': 5 });
+    stubSuccessfulLlm();
+
+    await suggestTags({ readme: 'r', topics: [], language: 'TS', description: 'd' });
+
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    const userText: string = mockCreate.mock.calls[0][0].messages[0].content;
+    const block = extractTaxonomyBlock(userText);
+
+    const perDim = {
+      shape: countDimSlugs(block, 'shape'),
+      modality: countDimSlugs(block, 'modality'),
+      task: countDimSlugs(block, 'task'),
+      'domain-app': countDimSlugs(block, 'domain-app'),
+    };
+
+    // shape is dominant in source (70/90 ≈ 78%) so it must dominate the prompt
+    // too — but bounded by its own source size and the global 80-slot cap.
+    expect(perDim.shape).toBeGreaterThan(50);
+    expect(perDim.shape).toBeLessThanOrEqual(70);
+
+    // No dim gets zero — sampling must keep every non-empty dim represented.
+    for (const dim of ['shape', 'modality', 'task', 'domain-app'] as const) {
+      expect(perDim[dim], `dim ${dim} should be non-empty`).toBeGreaterThan(0);
+    }
+
+    // Global cap honored.
+    const total = perDim.shape + perDim.modality + perDim.task + perDim['domain-app'];
+    expect(total).toBeLessThanOrEqual(80);
+  });
 });
 
 describe('enrichSuggestions', () => {

@@ -99,8 +99,11 @@
   - `app/api/llm-stats/route.ts` 返回当月 + 上月 + 30 天总量 + cache 命中率（`?month=YYYY-MM` 可指定月份）
   - `app/settings/page.tsx` + `components/llm-stats-panel.tsx` 展示，`app/layout.tsx` nav 加 Settings 入口
   - 单测：recordUsage 聚合 / 月份切换 / cacheHitRate 边界（空调用 / 全 cache / 全 input）/ 损坏 JSON 容错 / 并发 lock 不丢更新
-- [ ] **M3-T5** [P2] 大词表采样行为有单测保障
-  - `MAX_TAGS_IN_PROMPT` 大词表路径补单测
+- [x] **M3-T5** [P2] 大词表采样行为有单测保障
+  - `MAX_TAGS_IN_PROMPT=80` 大词表路径补单测
+  - 验证采样后 ≤ 80、按维度均匀分布
+  - 小词表路径也覆盖（< 80 直接用）
+  - 边界场景：80 / 81 tag 阈值、某维度为 0、各维度 size 悬殊（1 dim 占大头）
 
 ## M4 仓库列表
 
