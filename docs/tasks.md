@@ -147,7 +147,7 @@
 - [x] **M5-T2** 用户能增删当前 repo 的 tag（带防抖 / aria-pressed）
   - `components/tag-editor.tsx`
   - 调 `server/actions/repos.ts:392` `updateRepoTagsAction`（复用 M5-T1 的 debounce）
-- [ ] **M5-T3** [P0] 修复 "Saving…" 状态卡死不消失的 bug
+- [x] **M5-T3** [P0] 修复 "Saving…" 状态卡死不消失的 bug
   - effect body 开头重置 `cancelledRef.current = false`（StrictMode 双 mount 兼容）
   - JSX `Not saved yet` 在 value 非空时改为 `Saved`（避免误报）
   - 加回归测试覆盖 StrictMode 双 mount 路径
