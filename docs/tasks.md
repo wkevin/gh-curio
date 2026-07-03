@@ -205,7 +205,7 @@
   - `<main>` 加 `id="main" tabIndex={-1}"` 作为 skip 落点；`outline-none` 仅针对它去掉默认 focus ring（避免双重 outline）
   - 新增 `components/keyboard-shortcuts.tsx`（client，含 shortcut listener + cheat sheet dialog）
   - `app/globals.css` 加 `.skip-link` 与 `.sr-only-focusable` 工具样式
-- [ ] **M8-T4** [P2] 屏幕阅读器能正确识别页面语言
+- [x] **M8-T4** [P2] 屏幕阅读器能正确识别页面语言
   - `<html lang="en">` → `zh-CN`
 - [ ] **M8-T5** [P3] 新用户首次访问有引导
   - Onboarding 首次启动 banner（3 步引导）

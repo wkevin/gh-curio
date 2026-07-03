@@ -38,7 +38,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const htmlClass = config.theme === 'dark' ? 'dark' : undefined;
   const bootstrap = themeBootstrap.replace('__THEME__', JSON.stringify(config.theme));
   return (
-    <html lang="en" suppressHydrationWarning className={htmlClass}>
+    <html lang="zh-CN" suppressHydrationWarning className={htmlClass}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: bootstrap }} />
       </head>
