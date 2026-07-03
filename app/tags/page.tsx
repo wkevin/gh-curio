@@ -4,6 +4,8 @@ import { listTagNotesAction } from '@/server/actions/tags';
 import { listDimensions } from '@/lib/taxonomy';
 import { buildTagTree } from '@/lib/taxonomy';
 import { loadTaxonomy } from '@/lib/taxonomy';
+import { TaxonomyManager } from '@/components/taxonomy-manager';
+import type { Dimension } from '@/lib/tag-types';
 
 export default async function TagsPage() {
   const [taxonomy, allNotes, dimensions] = await Promise.all([
@@ -14,13 +16,28 @@ export default async function TagsPage() {
 
   const tree = buildTagTree(taxonomy);
 
+  // Pre-shape the dimension name lookup so the client component doesn't
+  // need to receive the raw `dimensions` array (avoids an unused import in
+  // the bundle). Falls back to the dimension id if a label is missing.
+  const dimensionNames: Record<Dimension, string> = {
+    shape: dimensions.find((d) => d.id === 'shape')?.name ?? 'shape',
+    modality: dimensions.find((d) => d.id === 'modality')?.name ?? 'modality',
+    task: dimensions.find((d) => d.id === 'task')?.name ?? 'task',
+    'domain-app': dimensions.find((d) => d.id === 'domain-app')?.name ?? 'domain-app',
+  };
+
   return (
     <div className="mx-auto max-w-screen-2xl px-6 py-12">
-      <h1 className="text-3xl font-bold tracking-tight">Tags</h1>
-      <p className="mt-2 text-sm text-muted-foreground">
-        {taxonomy.tags.length} tags across {dimensions.length} dimensions. Tag details (M6)
-        coming soon — for now this is a read-only tree.
-      </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Tags</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {taxonomy.tags.length} tags across {dimensions.length} dimensions. Click a tag chip
+            for details, or open the manager to add / remove tags.
+          </p>
+        </div>
+        <TaxonomyManager taxonomy={taxonomy.tags} dimensionNames={dimensionNames} />
+      </div>
 
       <div className="mt-8 grid gap-8 md:grid-cols-2">
         {tree.map((root) => {

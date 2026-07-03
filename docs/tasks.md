@@ -163,9 +163,11 @@
   - 反向链接列表（使用此 tag 的所有 repo）
   - 复用 M5-T1 的 `note-editor` 做 tag 笔记编辑
   - `TagChip` 全站接通 `href`，点击跳详情页
-- [ ] **M6-T2** [P2] 用户能手动添加 / 删除 tag
-  - `TaxonomyManager` 抽屉 UI
-  - 调 `addTagAction` / `deleteTagAction`
+- [x] **M6-T2** [P2] 用户能手动添加 / 删除 tag
+  - 新建 `components/taxonomy-manager.tsx` 抽屉 UI（client component，slide-over 面板，列表 + 表单）
+  - 抽屉含 "添加 tag" 表单（slug / dimension / name / description / parent 可选），调 `addTagAction`
+  - 抽屉列出现有 tag（按 dimension 分组），每行 × 按钮调 `deleteTagAction`（带二次确认，复用 native `confirm()`）
+  - 在 `app/tags/page.tsx` 顶部加 "Manage tags" 按钮触发抽屉
 - [ ] **M6-T3** [P2] tag 详情页有组件测试
 
 ## M7 添加仓库表单
