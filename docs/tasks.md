@@ -265,5 +265,8 @@
   - `e2e/global-setup.ts`：临时 `CURIO_USER_DIR`（`mkdtempSync`）+ 把 fake scraper 复制到 `scripts/scraper/index.js`，teardown 删 stub + 删 tmpdir；`CURIO_LLM_ENABLED=false` 避免 CI 拨 Anthropic
   - `e2e/fixtures/scraper-stub.mjs`：fake scraper，emit deterministic `RepoMeta` JSON（含 readme / topics / license 等），让 `addRepo` 流程不依赖真实 GitHub
   - `e2e/core-flow.spec.ts`：单 test 串 6 个 `test.step`（添加 repo → 编辑笔记（`NOTES_DEBOUNCE_MS=800` 防抖）→ 编辑 tag（`TAGS_DEBOUNCE_MS=300` 防抖）→ 跳转 home + 点 card → soft delete 走 `/trash` → restore）
-- [ ] **M10-T3** [P2] LLM 大词表采样路径有单测
-  - `lib/__tests__/llm.test.ts` `MAX_TAGS_IN_PROMPT` 路径
+- [x] **M10-T3** [P2] LLM 大词表采样路径有单测
+  - `lib/__tests__/llm.test.ts` 加 `MAX_TAGS_IN_PROMPT` 路径测试（assert 渲染后的 user prompt）
+  - 验证 100-tag 大词表采样后 ≤ 80、按维度均匀分布（per-dim fair share）
+  - 小词表路径也覆盖（4 tag、79 tag 直通，零采样）
+  - 边界场景：80 / 81 tag 阈值、某维度为 0（空 dim）、各维度 size 悬殊（1 dim 占大头）
