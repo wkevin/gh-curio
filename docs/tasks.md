@@ -50,10 +50,11 @@
   - on-disk cache 在 `frontmatterToRepoMeta` 路径打通（`lib/cache.ts` JSDoc 自承）：当 MD frontmatter 的 `readme` 为空时（如 pre-M2 的旧文件），新 helper `getCachedRepoMeta()` 应回退读 on-disk JSON cache；`addRepoAction` / `refreshRepoAction` 接通
   - 7d TTL + 过期清理（cache.ts 已有 `META_TTL_MS` / `readCache` 主动 unlink 框架）
   - 加 cache 核心路径单测：TTL 命中 / 过期穿透 / 损坏 JSON 容错 / frontmatter 缺 readme 走 on-disk 兜底
-- [ ] **M2-T3** [P2] 开发模式下改缓存 / scraper / lib 代码立即生效 + 大库运行稳定
-  - LLM 模块级缓存在 `next dev` HMR 时失效机制
-  - `scraper.memCache` size bound 监控
-  - `listRepos()` 加 LRU 缓存（1000+ repos 准备）
+- [x] **M2-T3** [P2] 开发模式下改缓存 / scraper / lib 代码立即生效 + 大库运行稳定
+  - `getProvider()` 用 `globalThis` 缓存（HMR 不漏 SDK 客户端）+ `module.hot.dispose` 主动失效
+  - `scraper.memCache` 改为 LRU（手写 Map-based，2000 条上限），过期与淘汰都要触发
+  - `listRepos()` 加 5s TTL + 全局 LRU；upsert / patch / delete / refresh 时显式失效
+  - 三个改动各自加单测：HMR 失效、LRU 淘汰、TTL 命中 / 写后失效
 - [ ] **M2-T4** [P3] `data/config.json` 字段实际生效
   - `configAbsolutePath` 调用链补全（已有路径函数但无 caller）
   - 应用 `theme` 字段（为 M8-T2 dark mode toggle 铺路）

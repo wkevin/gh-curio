@@ -24,6 +24,7 @@ import {
 } from './path';
 import { runScraper, hasUserScraper } from './scraper';
 import type { RepoMeta } from './github';
+import { Lru } from './lru';
 
 /**
  * High-level CRUD for repo MD files. The user-facing `RepoSummary` / `RepoDoc`
@@ -125,9 +126,15 @@ export interface RepoPatch {
  * - Missing `repos/` dir → returns `[]` (not an error).
  * - Corrupt files → skipped with a `console.warn` (single bad file must not
  *   break the whole list; see DA-5).
- * - No caching: re-reads the directory on every call. Acceptable for the
- *   expected scale (< 5k repos) and matches the "edit MD externally → UI
- *   reflects on next request" promise.
+ * - 5-second TTL + LRU (size 1) cache. The cache is invalidated explicitly
+ *   by `upsertRepo` / `patchRepo` / `deleteRepo` / `refreshMeta` so writes
+ *   are visible immediately on the next call; the TTL is a backstop for
+ *   edits made OUTSIDE the API (vim, our chokidar-style watcher in
+ *   `lib/fs-watcher.ts`, etc.). 5s is short enough that a typing user
+ *   won't notice staleness, long enough that a page-load storm (Next.js
+ *   RSC re-render, table sort, filter change) collapses to one filesystem
+ *   scan. The "edit MD externally → UI reflects" promise is preserved by
+ *   the SSE bridge invalidating on the fs event — see `app/api/events`.
  * - Sort: `fetchedAt` desc (newest first); missing/empty `fetchedAt` sorts last.
  *
  * @example
@@ -140,7 +147,30 @@ export interface RepoPatch {
  *     return <RepoTable data={repos} />;
  *   }
  */
+/** TTL for the listRepos result cache. Short by design — see JSDoc above. */
+const LIST_REPOS_TTL_MS = 5_000;
+/** Single-slot cache. We never need more than one "full list" at a time. */
+const listReposCache = new Lru<RepoSummary[]>({ max: 1, ttlMs: LIST_REPOS_TTL_MS });
+const LIST_REPOS_KEY = 'default';
+
 export async function listRepos(): Promise<RepoSummary[]> {
+  const cached = listReposCache.get(LIST_REPOS_KEY);
+  if (cached) return cached;
+  const fresh = await readAllReposFromDisk();
+  listReposCache.set(LIST_REPOS_KEY, fresh);
+  return fresh;
+}
+
+/**
+ * Bypass the cache and re-scan the directory. Used internally by the
+ * write paths (upsertRepo / patchRepo / deleteRepo / refreshMeta) before
+ * they re-populate the cache with fresh data, and exposed for tests that
+ * need to assert on disk state without going through `listRepos`.
+ *
+ * Reads every `.md` under `$USER_ROOT/repos/`, parses frontmatter, sorts by
+ * `fetchedAt` desc. Missing dir → `[]`; corrupt files are warned-and-skipped.
+ */
+export async function readAllReposFromDisk(): Promise<RepoSummary[]> {
   const dir = path.join(getUserRoot(), 'repos');
   let entries: string[];
   try {
@@ -165,6 +195,22 @@ export async function listRepos(): Promise<RepoSummary[]> {
   }
   out.sort((a, b) => (b.fetchedAt || '').localeCompare(a.fetchedAt || ''));
   return out;
+}
+
+/**
+ * Invalidate the listRepos result cache. Called by every write path
+ * (upsertRepo / patchRepo / deleteRepo / refreshMeta) so the next
+ * `listRepos()` call sees the new state. Also exported so the SSE bridge
+ * in `app/api/events` can invalidate on externally-detected fs events
+ * (vim saves, Git-side renames, etc.) without waiting for the TTL.
+ */
+export function invalidateRepoListCache(): void {
+  listReposCache.delete(LIST_REPOS_KEY);
+}
+
+/** Test-only: read the cache size (0 or 1) without modifying it. */
+export function repoListCacheSize(): number {
+  return listReposCache.size;
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -217,7 +263,7 @@ export async function upsertRepo(input: NewRepoInput, body: string = ''): Promis
   if (!id) throw new Error(`Invalid GitHub URL: ${input.url}`);
   const slug = repoSlug(id);
 
-  return withFileLock(repoAbsolutePath(id), async () => {
+  const result = await withFileLock(repoAbsolutePath(id), async () => {
     // Try to preserve any existing user fields on re-import.
     const existing = await getRepo(slug);
     const front: RepoFrontmatter = existing
@@ -228,6 +274,8 @@ export async function upsertRepo(input: NewRepoInput, body: string = ''): Promis
     await atomicWrite(repoAbsolutePath(id), serializeRepoMd(front, content));
     return { slug };
   });
+  invalidateRepoListCache();
+  return result;
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -258,6 +306,7 @@ export async function patchRepo(slug: string, patch: RepoPatch): Promise<void> {
     const newBody = patch.body ?? content;
     await atomicWrite(abs, serializeRepoMd(updated, newBody));
   });
+  invalidateRepoListCache();
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -277,6 +326,7 @@ export async function deleteRepo(slug: string, opts: { hard?: boolean } = {}): P
       await fs.rename(abs, trashPath(abs));
     }
   });
+  invalidateRepoListCache();
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -299,7 +349,7 @@ export interface RefreshMetaResult {
 
 export async function refreshMeta(slug: string): Promise<RefreshMetaResult> {
   const id = slugToId(slug);
-  return withFileLock(repoAbsolutePath(id), async () => {
+  const result = await withFileLock(repoAbsolutePath(id), async () => {
     const oldAbs = repoAbsolutePath(id);
     const raw = await readFileOrNull(oldAbs);
     if (raw == null) throw new Error(`Repo not found: ${slug}`);
@@ -368,6 +418,8 @@ export async function refreshMeta(slug: string): Promise<RefreshMetaResult> {
       ...(renamed ? { renamedFrom: repoSlug(id) } : {}),
     };
   });
+  invalidateRepoListCache();
+  return result;
 }
 
 /** True if the active scraper is a user-supplied CLI script. */

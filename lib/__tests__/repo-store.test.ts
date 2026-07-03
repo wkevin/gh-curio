@@ -21,6 +21,9 @@ import {
   patchRepo,
   deleteRepo,
   refreshMeta,
+  invalidateRepoListCache,
+  repoListCacheSize,
+  readAllReposFromDisk,
   repoFileName,
   parseRepoFileName,
 } from '../repo-store';
@@ -56,6 +59,8 @@ beforeEach(async () => {
   setRoot(root);
   clearTaxonomyCache();
   vi.mocked(runScraper).mockReset();
+  // Drop the listRepos result cache so prior tests don't pollute this one.
+  invalidateRepoListCache();
 });
 
 afterEach(async () => {
@@ -104,6 +109,152 @@ describe('parseRepoFileName', () => {
     expect(parseRepoFileName('too__many__parts.md')).toBeNull();
   });
 });
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  listRepos result cache (M2-T3)                                            */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+describe('listRepos cache (M2-T3)', () => {
+  it('caches the list result so a second call is served from memory', async () => {
+    await upsertRepo({ url: 'a/one', scraped: mockMeta({ title: 'a/one' }) });
+    invalidateRepoListCache(); // first call should miss
+    expect(repoListCacheSize()).toBe(0);
+
+    const first = await listRepos();
+    expect(first).toHaveLength(1);
+    expect(repoListCacheSize()).toBe(1);
+
+    // Mutate the file directly under the cache's nose — a real external
+    // edit (vim) that bypasses our write APIs. The cache should NOT pick
+    // it up because TTL hasn't elapsed and no invalidation fired.
+    await new Promise((r) => setTimeout(r, 5));
+    await fs.writeFile(
+      path.join(root, 'repos', 'b__two.md'),
+      serializeMetaForCache(mockMeta({ title: 'b/two' })),
+      'utf8',
+    );
+
+    const cached = await listRepos();
+    expect(cached).toHaveLength(1); // still 1: cache served the old result
+    expect(cached[0].slug).toBe('a/one');
+  });
+
+  it('upsertRepo invalidates the cache so the new repo is visible', async () => {
+    await upsertRepo({ url: 'a/one', scraped: mockMeta({ title: 'a/one' }) });
+    await listRepos(); // populate cache
+    expect(repoListCacheSize()).toBe(1);
+
+    await upsertRepo({ url: 'b/two', scraped: mockMeta({ title: 'b/two' }) });
+
+    // The cache should have been invalidated by the upsert, so the next
+    // call sees both repos.
+    const all = await listRepos();
+    expect(all.map((r) => r.slug).sort()).toEqual(['a/one', 'b/two']);
+  });
+
+  it('patchRepo invalidates the cache', async () => {
+    await upsertRepo({ url: 'a/one', scraped: mockMeta({ title: 'a/one' }) });
+    await listRepos();
+    expect(repoListCacheSize()).toBe(1);
+
+    await patchRepo('a/one', { personalRating: 5 });
+    expect(repoListCacheSize()).toBe(0);
+
+    const all = await listRepos();
+    expect(all).toHaveLength(1);
+  });
+
+  it('deleteRepo invalidates the cache', async () => {
+    await upsertRepo({ url: 'a/one', scraped: mockMeta({ title: 'a/one' }) });
+    await upsertRepo({ url: 'b/two', scraped: mockMeta({ title: 'b/two' }) });
+    await listRepos();
+    expect(repoListCacheSize()).toBe(1);
+
+    await deleteRepo('a/one');
+
+    const all = await listRepos();
+    expect(all.map((r) => r.slug)).toEqual(['b/two']);
+  });
+
+  it('refreshMeta invalidates the cache', async () => {
+    await upsertRepo({ url: 'a/one', scraped: mockMeta({ title: 'a/one' }) });
+    await listRepos();
+    expect(repoListCacheSize()).toBe(1);
+
+    vi.mocked(runScraper).mockResolvedValue(mockMeta({ stars: 5000 }));
+    await refreshMeta('a/one');
+
+    const all = await listRepos();
+    expect(all).toHaveLength(1);
+  });
+
+  it('readAllReposFromDisk bypasses the cache', async () => {
+    await upsertRepo({ url: 'a/one', scraped: mockMeta({ title: 'a/one' }) });
+    await listRepos(); // warm cache (size=1)
+
+    // Drop a second file on disk; cache would hide it for `listRepos()`,
+    // but `readAllReposFromDisk()` always re-scans.
+    await fs.writeFile(
+      path.join(root, 'repos', 'b__two.md'),
+      serializeMetaForCache(mockMeta({ title: 'b/two' })),
+      'utf8',
+    );
+    const fresh = await readAllReposFromDisk();
+    expect(fresh).toHaveLength(2);
+    // The cache must still be populated.
+    expect(repoListCacheSize()).toBe(1);
+  });
+
+  it('invalidateRepoListCache clears the cache manually', async () => {
+    await upsertRepo({ url: 'a/one', scraped: mockMeta({ title: 'a/one' }) });
+    await listRepos();
+    expect(repoListCacheSize()).toBe(1);
+
+    invalidateRepoListCache();
+    expect(repoListCacheSize()).toBe(0);
+  });
+});
+
+/* Tiny frontmatter helper for tests that need to drop a `.md` file onto
+ * disk without going through `upsertRepo` (i.e. simulate a vim-style
+ * external edit that the cache doesn't see). */
+function serializeMetaForCache(meta: {
+  title: string;
+  url?: string;
+  description?: string;
+}): string {
+  const slug = meta.title;
+  return [
+    '---',
+    `slug: ${slug}`,
+    `url: ${meta.url ?? `https://github.com/${slug}`}`,
+    `title: ${meta.title}`,
+    `description: ${meta.description ?? ''}`,
+    'stars: 0',
+    'forks: 0',
+    'watchers: 0',
+    'openIssues: 0',
+    'defaultBranch: main',
+    'language: null',
+    'languages: {}',
+    'license: null',
+    'createdAt: ""',
+    'pushedAt: ""',
+    `fetchedAt: "${new Date().toISOString()}"`,
+    'sizeKB: 0',
+    'topics: []',
+    'readme: ""',
+    'tags: { shape: [], modality: [], task: [], "domain-app": [] }',
+    'reviewStatus: new',
+    'priority: P2',
+    'confidence: low',
+    'personalRating: null',
+    'relatedRepos: []',
+    'references: []',
+    '---',
+    '',
+  ].join('\n');
+}
 
 describe('upsertRepo + getRepo + listRepos', () => {
   it('creates a repo file and reads it back', async () => {

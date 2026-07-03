@@ -4,6 +4,7 @@ import {
   isTransient,
   getProvider,
   DEFAULT_FALLBACK_MODEL,
+  __resetLlmProviderCache,
   type LlmProvider,
   type StructuredCallOptions,
   type StructuredCallResult,
@@ -340,6 +341,9 @@ describe('getProvider auto-wrap', () => {
     savedFallback = process.env.CURIO_FALLBACK_MODEL;
     // Force-anthropic by default in case the host env has OPENAI_API_KEY.
     process.env.ANTHROPIC_API_KEY = 'test-anthropic';
+    // `getProvider()` caches per-model on globalThis; drop the cache so a
+    // previous test's OPENAI_API_KEY state doesn't leak in (or out).
+    __resetLlmProviderCache();
   });
 
   afterEach(() => {
@@ -386,5 +390,35 @@ describe('getProvider auto-wrap', () => {
 
   it('default fallback model constant matches openai:gpt-4o-mini', () => {
     expect(DEFAULT_FALLBACK_MODEL).toBe('openai:gpt-4o-mini');
+  });
+
+  it('caches the provider per-model string and returns the SAME instance on repeat calls', () => {
+    // Caching is the whole point of the globalThis-backed cache: a fresh
+    // request (and a fresh module load after HMR) gets a stable, reusable
+    // provider instance keyed by model string.
+    process.env.OPENAI_API_KEY = 'test-openai';
+    const p1 = getProvider('anthropic:claude-haiku-4-5');
+    const p2 = getProvider('anthropic:claude-haiku-4-5');
+    expect(p1).toBe(p2);
+  });
+
+  it('different model strings produce different cached instances', () => {
+    process.env.OPENAI_API_KEY = 'test-openai';
+    const anthropic = getProvider('anthropic:claude-haiku-4-5');
+    process.env.CURIO_FALLBACK_MODEL = 'anthropic:claude-haiku-4-5';
+    // Without a real API key for the fallback we'd normally throw, so
+    // just compare two distinct keys that both produce the anthropic wrap.
+    const fallback = getProvider('openai:gpt-4o-mini');
+    expect(anthropic).not.toBe(fallback);
+    expect(fallback.name).toBe('openai');
+  });
+
+  it('__resetLlmProviderCache forces a fresh provider on the next call', () => {
+    process.env.OPENAI_API_KEY = 'test-openai';
+    const before = getProvider('anthropic:claude-haiku-4-5');
+    __resetLlmProviderCache();
+    const after = getProvider('anthropic:claude-haiku-4-5');
+    expect(before).not.toBe(after);
+    expect(before.name).toBe(after.name);
   });
 });

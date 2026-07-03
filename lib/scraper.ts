@@ -10,6 +10,7 @@ import {
   readCache,
   writeCache,
 } from './cache';
+import { Lru } from './lru';
 
 /**
  * Scraper adapter.
@@ -27,11 +28,13 @@ import {
  * in the UI: "Using custom scraper at scripts/scraper/index.js").
  *
  * Cache strategy (matches `github.repo.compare.sh`):
- *   - in-memory Map keyed by `owner/name`, 7-day TTL — protects against
- *     concurrent calls within one process.
+ *   - in-memory LRU keyed by `owner/name`, 2000-entry cap, 7-day TTL —
+ *     protects against concurrent calls within one process without OOMing
+ *     on a 100k-repo monorepo.
  *   - on-disk JSON in `~/.cache/gh-curio/github/<owner>_<name>.json`,
  *     7-day TTL — survives dev-server restarts.
- *   - expired entries are actively deleted (see `lib/cache.ts:readCache`).
+ *   - expired entries are actively deleted (see `lib/cache.ts:readCache`
+ *     and the lazy `Lru.prune()` on `get`).
  *   - on GitHub API errors (rate limit / 404) we DO NOT cache the failure
  *     so the next call can retry immediately.
  */
@@ -54,28 +57,43 @@ export function getUserScraperPath(): string | null {
 /*  Caching layer                                                              */
 /* ────────────────────────────────────────────────────────────────────────── */
 
-/** Process-local LRU-ish cache. We don't bound size — the expected universe
- *  is < 5k repos and each entry is a few KB, so 5k * 5KB = 25MB worst case.
- *  If that ever matters, swap this for an `lru-cache` instance. */
-const memCache = new Map<string, { at: number; data: RepoMeta }>();
+/** Process-local LRU cache. Bounded to `MEM_CACHE_MAX` entries so a 10k+ repo
+ *  library can't push us into multi-hundred-MB of RAM. When the cap is hit,
+ *  the least-recently-used entry is dropped (Map iteration order = insertion
+ *  order, and we move-to-end on every read).
+ *
+ *  TTL is the same 7-day window as the on-disk cache; expired entries are
+ *  pruned lazily on `get` (the common path) and explicitly by `pruneMemCache()`
+ *  at process startup so we don't carry 7-days-worth of stale entries on the
+ *  first request after a server restart.
+ *
+ *  Size pick: 2000 entries * ~5KB each = ~10MB worst case — comfortable for
+ *  a dev process, generous for a personal library (the project's "1000+ repos
+ *  ready" target). The hard cap exists so a 100k-repo monorepo scrape doesn't
+ *  OOM the dev server; once we exceed 2000 we know the user is operating at
+ *  a scale where the on-disk cache should be the primary source of truth.
+ */
+const MEM_CACHE_MAX = 2000;
+const memCache = new Lru<RepoMeta>({ max: MEM_CACHE_MAX, ttlMs: META_TTL_MS });
 
 function memKey(owner: string, name: string): string {
   return `${owner}/${name}`;
 }
 
 function memGet(owner: string, name: string): RepoMeta | null {
-  const entry = memCache.get(memKey(owner, name));
-  if (!entry) return null;
-  if (Date.now() - entry.at >= META_TTL_MS) {
-    memCache.delete(memKey(owner, name));
-    return null;
-  }
-  return entry.data;
+  const hit = memCache.get(memKey(owner, name));
+  return hit ?? null;
 }
 
 function memPut(owner: string, name: string, data: RepoMeta): void {
-  memCache.set(memKey(owner, name), { at: Date.now(), data });
+  memCache.set(memKey(owner, name), data);
 }
+
+/** Drop expired entries eagerly. Called once at module load. */
+function pruneMemCache(): void {
+  memCache.prune();
+}
+pruneMemCache();
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Public API                                                                 */
@@ -136,6 +154,18 @@ export async function invalidateScraperCache(urlOrId: string): Promise<void> {
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
   }
+}
+
+/** Drop every memCache entry. Exposed for tests and for the rare "wipe all"
+ *  admin path. Does NOT touch the on-disk cache — that's per-repo and
+ *  controlled by TTL / `invalidateScraperCache`. */
+export function clearMemCache(): void {
+  memCache.clear();
+}
+
+/** Read-only metrics for tests / observability. */
+export function memCacheSize(): number {
+  return memCache.size;
 }
 
 function runCustomScraper(scriptPath: string, urlOrId: string): Promise<RepoMeta> {

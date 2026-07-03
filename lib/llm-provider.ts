@@ -477,6 +477,65 @@ function logFallbackTriggered(primaryName: string, err: unknown): void {
 /* ────────────────────────────────────────────────────────────────────────── */
 
 /**
+ * Module-level provider cache, attached to `globalThis` so it survives
+ * `next dev` HMR module reloads.
+ *
+ * Why this matters: in `next dev`, server modules are re-evaluated when the
+ * developer edits `lib/llm-provider.ts` (or anything it transitively
+ * imports). If `getProvider()` created a fresh `AnthropicProvider` /
+ * `OpenAiProvider` on every call, the OLD provider instance — already
+ * holding a connected SDK client from before the edit — would keep being
+ * referenced by code that imported the OLD `getProvider` and the new code
+ * would see a new provider with no client. That split state is the source
+ * of the "改了代码怎么旧行为还在跑" confusion.
+ *
+ * The fix: one shared cache on `globalThis`, keyed by the model string. On
+ * HMR we register a `module.hot.dispose()` hook that clears the cache, so
+ * the next `getProvider()` call rebuilds the providers from the freshly-
+ * edited module. The HMR hook is a no-op in production builds (where
+ * webpack doesn't expose `module.hot`).
+ *
+ * We also expose `__resetLlmProviderCache()` so tests can force a clean
+ * slate without depending on the HMR runtime.
+ */
+interface ProviderGlobalCache {
+  __curioLlmProviders?: Map<string, LlmProvider>;
+}
+const providerG = globalThis as unknown as ProviderGlobalCache;
+
+function getProviderCache(): Map<string, LlmProvider> {
+  if (!providerG.__curioLlmProviders) {
+    providerG.__curioLlmProviders = new Map();
+  }
+  return providerG.__curioLlmProviders;
+}
+
+/**
+ * Drop every cached provider. The next `getProvider()` call rebuilds the
+ * SDK clients from current env. Tests call this between cases; the HMR
+ * hook calls it on module dispose.
+ */
+export function __resetLlmProviderCache(): void {
+  providerG.__curioLlmProviders?.clear();
+}
+
+// HMR integration: when webpack/turbopack reloads this module in `next dev`,
+// drop the stale provider cache so the new code's `getProvider()` rebuilds
+// fresh SDK clients (which pick up the new `process.env` / proxy / etc.).
+// No-op in production where `module.hot` is undefined.
+// Use a typed check via `globalThis`-style property access to keep the
+// `import.meta`-vs-`module`-vs-CJS paths compatible with Next.js' bundler.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const hot = (typeof (globalThis as any).module !== 'undefined' ? (globalThis as any).module?.hot : undefined) as
+  | { dispose: (cb: () => void) => void }
+  | undefined;
+if (hot) {
+  hot.dispose(() => {
+    __resetLlmProviderCache();
+  });
+}
+
+/**
  * Pick a provider for a given model string. The model string may carry a
  * `vendor:` prefix to pick the provider, and for OpenAI an additional
  * `<provider>:` to pick a specific `~/.codex/config.toml` entry:
@@ -503,6 +562,10 @@ function logFallbackTriggered(primaryName: string, err: unknown): void {
  * immediately so we don't hide real bugs behind a silent retry.
  */
 export function getProvider(model: string): LlmProvider {
+  const cache = getProviderCache();
+  const hit = cache.get(model);
+  if (hit) return hit;
+
   const { vendor, codexProvider, modelName } = parseModelString(model);
   let primary: LlmProvider;
   let primaryName: string;
@@ -521,13 +584,16 @@ export function getProvider(model: string): LlmProvider {
   // Opt-in fallback: only when an OpenAI key is configured, and the primary
   // is NOT already openai (no point in chaining openai → openai; that would
   // just hit the same wall twice).
+  let final: LlmProvider = primary;
   if (process.env.OPENAI_API_KEY && primaryName !== 'openai') {
     const fallbackModel =
       process.env.CURIO_FALLBACK_MODEL || DEFAULT_FALLBACK_MODEL;
     const fallback = getProvider(fallbackModel);
-    return new FallbackLlmProvider(primary, fallback, primaryName, fallback.name);
+    final = new FallbackLlmProvider(primary, fallback, primaryName, fallback.name);
   }
-  return primary;
+
+  cache.set(model, final);
+  return final;
 }
 
 /**
