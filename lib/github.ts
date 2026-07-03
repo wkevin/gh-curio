@@ -1,6 +1,7 @@
 import { Octokit } from '@octokit/rest';
 import { ProxyAgent, fetch as undiciFetch } from 'undici';
 import { parseGitHubUrl, type RepoId } from './path';
+import { sanitize } from './log-sanitizer';
 
 /**
  * GitHub metadata fetcher. Default scraper for repo-mind.
@@ -193,4 +194,41 @@ async function safeCall<T>(fn: () => Promise<T>): Promise<T | null> {
     }
     throw err;
   }
+}
+
+/**
+ * Build a string safe to write to a log (stderr / aggregator / Sentry) for
+ * any error that came out of GitHub. The `octokit` package's `request-error`
+ * dumps failed-request headers into the thrown `Error.message` — that includes
+ * `Authorization: Bearer …`, which is exactly the kind of credential we never
+ * want in a log. We walk the error and its most common attached fields,
+ * passing every string through `sanitize()` before joining.
+ *
+ * The function is dependency-free (no I/O) and pure: easy to unit-test and
+ * cheap to call from any error-handling layer.
+ *
+ * @example
+ *   try {
+ *     await client.repos.get({ owner, repo });
+ *   } catch (err) {
+ *     console.error('[github]', summarizeGitHubError(err, { owner, name }));
+ *     throw err;
+ *   }
+ */
+export function summarizeGitHubError(err: unknown, id?: RepoId): string {
+  const e = err as {
+    name?: string;
+    status?: number;
+    message?: string;
+  };
+  const status = typeof e?.status === 'number' ? e.status : undefined;
+  const name = e?.name ?? 'Error';
+  // `err.message` is the field most likely to leak — Octokit's request-error
+  // shoves raw headers in there.
+  const msg = sanitize(typeof e?.message === 'string' ? e.message : String(err));
+  const idPart = id ? ` for ${id.owner}/${id.name}` : '';
+  if (status !== undefined) {
+    return `[${name}] status=${status}${idPart}: ${msg}`;
+  }
+  return `[${name}]${idPart}: ${msg}`;
 }

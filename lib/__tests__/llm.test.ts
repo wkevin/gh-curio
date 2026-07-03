@@ -229,6 +229,44 @@ describe('suggestTags', () => {
     expect(err?.cause).toBe(sdkError);
   });
 
+  it('scrubs tokens from the stderr JSON log when an LLM error is logged', async () => {
+    // Capture whatever logLlmCall writes to stderr and assert no credential
+    // leaks. We use a real-looking token-shaped string to make the assertion
+    // obvious.
+    const captured: string[] = [];
+    const origWrite = process.stderr.write.bind(process.stderr);
+    // The Node.js type of `process.stderr.write` overloads on string vs
+    // Uint8Array; in practice the dev-server log path uses strings. We type
+    // our capture function as accepting strings only and stub the assignment
+    // without the secondary Uint8Array overload — TS otherwise narrows the
+    // declaration to the zero-arg form because we're overriding via the
+    // bound `origWrite` reference (see lib/__tests__/llm-provider.test.ts
+    // for the same pattern).
+    process.stderr.write = ((chunk: string) => {
+      captured.push(chunk);
+      return true;
+    }) as unknown as typeof process.stderr.write;
+    try {
+      const secret = 'sk-myrealtokenvalue1234567890abcdefgh';
+      const sdkError = Object.assign(
+        new Error(`Bad credentials at ${secret}`),
+        { status: 401 },
+      );
+      mockCreate.mockRejectedValue(sdkError);
+      await suggestTags({
+        readme: 'r',
+        topics: [],
+        language: null,
+        description: '',
+      }).catch(() => {});
+      const combined = captured.join('');
+      expect(combined).toContain('[REDACTED:TOKEN]');
+      expect(combined).not.toContain(secret);
+    } finally {
+      process.stderr.write = origWrite;
+    }
+  });
+
   it('throws LlmError with category=network on fetch failure', async () => {
     const netError = Object.assign(new Error('fetch failed'), { code: 'ECONNRESET' });
     mockCreate.mockRejectedValue(netError);

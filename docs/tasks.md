@@ -62,11 +62,14 @@
   - 加单测：缺失文件、损坏 JSON、未知 theme 值
 - [x] **M2-T5** [P1] GitHub API 请求被识别为本工具（gh-curio），不是老的 repo-mind
   - `lib/github.ts:75` userAgent 字符串从 `repo-mind` 改为 `gh-curio`
-- [ ] **M2-T6** [P2] GitHub / LLM 错误路径有单测 + 鉴权日志不泄露 token
-  - `lib/github.ts` `fetchRepoMeta` 404 路径单测
-  - 429 路径单测
-  - `lib/repo-filter.ts:147` `sortRepos` 单测
-  - 鉴权错误日志脱敏
+- [x] **M2-T6** [P2] GitHub / LLM 错误路径有单测 + 鉴权日志不泄露 token / API key
+  - `lib/github.ts` `fetchRepoMetaById` 404 路径单测（抛 `GitHubNotFoundError`，含 `x-ratelimit-remaining` reset 兜底分支）
+  - 403/429 路径单测（抛 `GitHubRateLimitError`，含"无 reset header"兜底分支）
+  - `lib/repo-filter.ts` `sortRepos` 全 8 字段单测（numeric / text / 日期）+ asc/desc + 空值永远末位
+  - `lib/log-sanitizer.ts`：`sanitize(s)` 抹掉 GitHub PAT 前缀（`ghp_/gho_/ghs_/ghu_/ghr_/github_pat_`）、OpenAI/Anthropic `sk-…` 前缀、`Authorization: …` & `Bearer …`、`api_key=…` / `token=…` / `"apiKey":"…"` 等键值对
+  - `sanitize` 单测覆盖以上所有 pattern + 嵌套 record 递归 + 不破坏正常文本
+  - `lib/llm.ts` `logLlmCall` 走 `sanitize`（error message + 整个 record 递归抹）
+  - `lib/github.ts` 错误路径帮手 `summarizeGitHubError(err)` 走 `sanitize`（供上层 log 用，本身 throw 不变）
 
 ## M3 LLM 智能打标
 

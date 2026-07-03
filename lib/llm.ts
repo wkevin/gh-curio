@@ -2,6 +2,7 @@ import { SUGGEST_TAGS_SCHEMA, type SuggestTagsRawOutput } from './ai-schemas';
 import { listTags, validateTagExists, type Tag } from './taxonomy';
 import type { Dimension } from './path';
 import { getProvider, stripModelPrefix } from './llm-provider';
+import { sanitizeForLog } from './log-sanitizer';
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Error classification                                                       */
@@ -182,12 +183,17 @@ const MAX_TAGS_IN_PROMPT = 80;
  * over stdout because Next.js dev server's stdout is dominated by
  * turbopack/webpack chatter, so JSON-lines on stdout is unreadable.
  *
+ * The payload is run through `sanitizeForLog()` before serialization so a
+ * provider SDK error that includes `Authorization: …` headers (a common
+ * Octokit / Anthropic behavior) never leaks tokens into the log stream.
+ *
  * Set `CURIO_LLM_LOG=silent` to suppress (useful in tests / CI).
  */
 function logLlmCall(record: Record<string, unknown>): void {
   if (process.env.CURIO_LLM_LOG === 'silent') return;
+  const safe = sanitizeForLog(record);
   process.stderr.write(
-    JSON.stringify({ ts: new Date().toISOString(), ...record }) + '\n',
+    JSON.stringify({ ts: new Date().toISOString(), ...safe }) + '\n',
   );
 }
 
