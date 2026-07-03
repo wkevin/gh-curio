@@ -207,9 +207,12 @@
   - `app/globals.css` 加 `.skip-link` 与 `.sr-only-focusable` 工具样式
 - [x] **M8-T4** [P2] 屏幕阅读器能正确识别页面语言
   - `<html lang="en">` → `zh-CN`
-- [ ] **M8-T5** [P3] 新用户首次访问有引导
-  - Onboarding 首次启动 banner（3 步引导）
-  - EmptyState 增强（列表为空时引导添加）
+- [x] **M8-T5** [P3] 新用户首次访问有引导
+  - 新建 `components/onboarding-banner.tsx`（client，可关闭）
+  - 仓库列表为空时显示
+  - 3 步：1. 配置 GitHub token（链接 README / `.env` 文档，token 不走 UI）/ 2. 添加第一个 repo（CTA → `/repos/new`）/ 3. 试试 tag 筛选
+  - localStorage 记已显示，避免重复（key: `gh-curio-onboarding-dismissed`）
+  - EmptyState 增强：现有 "Add your first repo" CTA 之外，再加 "查看 3 步引导" 链接，并加一段更详细的引导文案
 
 ## M9+ 增强 (远期)
 

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, Sparkles, LayoutGrid, List } from 'lucide-react';
+import { ArrowRight, Sparkles, LayoutGrid, List, BookOpen } from 'lucide-react';
 import { listReposAction } from '@/server/actions/repos';
 import { getRepoSearchDocs } from '@/lib/repo-store';
 import { loadTaxonomy } from '@/lib/taxonomy';
@@ -10,6 +10,7 @@ import {
 } from '@/lib/repo-filter';
 import { RepoExplorer } from '@/components/repo-explorer';
 import { TagFilterBar } from '@/components/tag-filter-bar';
+import { OnboardingBanner } from '@/components/onboarding-banner';
 import { cn } from '@/lib/utils';
 
 type SearchParams = Promise<{ tag?: string | string[]; view?: string; sort?: string }>;
@@ -66,7 +67,10 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
       </header>
 
       {repos.length === 0 ? (
-        <EmptyState />
+        <>
+          <OnboardingBanner />
+          <EmptyState />
+        </>
       ) : (
         <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
           {/* Sidebar — sticky on lg+. Sticky depends on no ancestor having overflow: hidden. */}
@@ -152,14 +156,26 @@ function EmptyState() {
         Add your first repo to get started. We&apos;ll fetch metadata from GitHub and ask Claude to
         suggest tags.
       </p>
-      <Link
-        href="/repos/new"
-        className="mt-6 inline-flex items-center gap-1.5 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background hover:opacity-90 focus:outline-none"
-      >
-        <Sparkles className="h-4 w-4" />
-        Add your first repo
-        <ArrowRight className="h-4 w-4" />
-      </Link>
+      <p className="mt-1 text-xs text-muted-foreground">
+        如果是首次使用，先看上方 3 步引导，把 <code className="rounded bg-muted px-1 font-mono text-[10px]">GITHUB_TOKEN</code> 配好。
+      </p>
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+        <Link
+          href="/repos/new"
+          className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background hover:opacity-90 focus:outline-none"
+        >
+          <Sparkles className="h-4 w-4" />
+          Add your first repo
+          <ArrowRight className="h-4 w-4" />
+        </Link>
+        <Link
+          href="#onboarding"
+          className="inline-flex items-center gap-1.5 rounded-md border px-4 py-2 text-sm font-medium text-foreground hover:bg-accent focus:outline-none"
+        >
+          <BookOpen className="h-4 w-4" />
+          查看 3 步引导
+        </Link>
+      </div>
     </div>
   );
 }
