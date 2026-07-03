@@ -225,9 +225,12 @@
   - `lib/repo-store.ts` 新增 `readAllFullFrontmatter()` 返回完整 `RepoFrontmatter[]`（不走 `listRepos` 摘要缓存 → 覆盖 `personalRating` / `references` / `relatedRepos` / `llmSuggestedTags` / `topics` / `pushedAt` 等 list 摘要缺失字段）
   - 抽 `lib/export.ts` 纯函数（`reposToCsv` / `reposToJson` / `parseExportFormat` / `exportFilename`），便于单测；`app/api/export/route.ts` 只读 list + 拼 headers
   - 加 `lib/__tests__/export.test.ts`：CSV 转义边界（逗号 / 换行 / 双引号 / null / undefined / NaN）、列顺序稳定、tag 4 维度并入、JSON 包装层字段齐全
-- [ ] **M9-T2** [P3] 客户端能增量同步（since 上次时间）
-  - `?since=ts` 协议
-  - 依赖 M1-T3 SSE / WS 通道
+- [x] **M9-T2** [P3] 客户端能增量同步（since 上次时间）
+  - 新建 `app/api/repos/route.ts` GET 端点，支持 `?since=ISO_DATETIME`
+  - 返回 `listRepos()` 中 `fetchedAt > since` 的项；`since` 缺失 / 非法时回退为全量（首次 bootstrap）
+  - 响应带 `serverTime`（ISO）作为下次 `since` 游标 + `count`，`Cache-Control: no-store`
+  - 抽 `lib/repos-sync.ts` 纯函数（`parseSince` / `filterReposSince` / `buildReposSyncResponse`），route 只做薄壳；加 `lib/__tests__/repos-sync.test.ts`
+  - SSE 通道已有（M1-T3），本项只补 REST 兜底（客户端断线重连后拉增量）
 - [ ] **M9-T3** [P3] 历史 repo 能批量补打标
   - Anthropic Batch API
 - [ ] **M9-T4** [P3] UI 文案中英混杂统一为中文
