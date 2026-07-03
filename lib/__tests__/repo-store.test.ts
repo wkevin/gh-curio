@@ -208,4 +208,101 @@ describe('refreshMeta', () => {
     // Description should NOT be overwritten on refresh (it's user-editable).
     expect(doc!.description).not.toBe('NEW DESC');
   });
+
+  it('moves the file + updates frontmatter when GitHub reports a new owner/name', async () => {
+    // Local file lives at facebook/react — but the scraper (after following
+    // GitHub's 301 redirect, or any other redirect-aware lookup) now reports
+    // the canonical html_url as `https://github.com/meta/react`.
+    await upsertRepo({ url: 'facebook/react', scraped: mockMeta() });
+    await patchRepo('facebook/react', {
+      tags: { shape: ['lib'], modality: [], task: [], 'domain-app': [] },
+      personalRating: 5,
+      body: '## Notes\nImportant context',
+    });
+
+    const newReadme = '# React (now under meta)\nRenamed org';
+    vi.mocked(runScraper).mockResolvedValue(
+      mockMeta({
+        title: 'react',
+        url: 'https://github.com/meta/react',
+        readme: newReadme,
+        stars: 12345,
+      }),
+    );
+
+    const result = await refreshMeta('facebook/react');
+    expect(result.changed).toBe(true);
+    expect(result.renamedFrom).toBe('facebook/react');
+
+    // Old path is gone; new path exists.
+    const reposDir = path.join(root, 'repos');
+    const files = (await fs.readdir(reposDir)).filter((f) => f.endsWith('.md'));
+    expect(files).toEqual(['meta__react.md']);
+    expect(await getRepo('facebook/react')).toBeNull();
+
+    // The new file carries the user-owned fields forward and has the
+    // refreshed slug / url / readme.
+    const doc = await getRepo('meta/react');
+    expect(doc).not.toBeNull();
+    expect(doc!.slug).toBe('meta/react');
+    expect(doc!.url).toBe('https://github.com/meta/react');
+    expect(doc!.readme).toBe(newReadme);
+    expect(doc!.personalRating).toBe(5);
+    expect(doc!.tags.shape).toContain('lib');
+    expect(doc!.body).toContain('Important context');
+    expect(doc!.stars).toBe(12345);
+  });
+
+  it('updates only the name when only the repo name changed', async () => {
+    await upsertRepo({ url: 'facebook/react', scraped: mockMeta() });
+    vi.mocked(runScraper).mockResolvedValue(
+      mockMeta({
+        title: 'react-fork',
+        url: 'https://github.com/facebook/react-fork',
+      }),
+    );
+    const result = await refreshMeta('facebook/react');
+    expect(result.changed).toBe(true);
+    expect(result.renamedFrom).toBe('facebook/react');
+    expect(await getRepo('facebook/react')).toBeNull();
+    const doc = await getRepo('facebook/react-fork');
+    expect(doc).not.toBeNull();
+    expect(doc!.slug).toBe('facebook/react-fork');
+    expect(doc!.url).toBe('https://github.com/facebook/react-fork');
+  });
+
+  it('does not move or return renamedFrom when owner/name are unchanged', async () => {
+    await upsertRepo({ url: 'facebook/react', scraped: mockMeta() });
+    vi.mocked(runScraper).mockResolvedValue(
+      mockMeta({ stars: 5000, url: 'https://github.com/facebook/react' }),
+    );
+    const result = await refreshMeta('facebook/react');
+    expect(result.changed).toBe(true);
+    expect(result.renamedFrom).toBeUndefined();
+    const doc = await getRepo('facebook/react');
+    expect(doc).not.toBeNull();
+    expect(doc!.stars).toBe(5000);
+    const reposDir = path.join(root, 'repos');
+    const files = (await fs.readdir(reposDir)).filter((f) => f.endsWith('.md'));
+    expect(files).toEqual(['facebook__react.md']);
+  });
+
+  it('refuses to clobber a pre-existing file at the rename target', async () => {
+    // Two tracked repos. The scraper reports the FIRST one was renamed
+    // to the same owner/name as the SECOND — collision.
+    await upsertRepo({ url: 'facebook/react', scraped: mockMeta() });
+    await upsertRepo({ url: 'meta/react', scraped: mockMeta({ title: 'meta/react' }) });
+
+    vi.mocked(runScraper).mockResolvedValue(
+      mockMeta({ url: 'https://github.com/meta/react' }),
+    );
+
+    await expect(refreshMeta('facebook/react')).rejects.toThrow(/target file already exists/);
+
+    // Both originals are still on disk, untouched.
+    const doc1 = await getRepo('facebook/react');
+    const doc2 = await getRepo('meta/react');
+    expect(doc1).not.toBeNull();
+    expect(doc2).not.toBeNull();
+  });
 });

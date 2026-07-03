@@ -42,10 +42,10 @@
 
 ## M2 数据层
 
-- [ ] **M2-T1** [P0] GitHub repo 改名后本地数据仍能正常访问
-  - `lib/repo-store.ts:refreshMeta` 检测 owner/name 跟本地不一致
-  - 不一致则 `git mv` 文件 + 改 frontmatter `slug` / `url`
-  - 加 rename 检测单测
+- [x] **M2-T1** [P0] GitHub repo 改名后本地数据仍能正常访问
+  - `lib/repo-store.ts:refreshMeta` 检测 GitHub 实际 owner/name 跟本地 slug 不一致
+  - 不一致则 `fs.rename` 文件到新位置 + 改 frontmatter `slug` / `url` / `readme`
+  - 加 rename 检测单测：mock GitHub 返回不同 owner/name，验证文件被 mv 且 frontmatter 更新
 - [ ] **M2-T2** [P2] 用户在 7 天内重复访问同一 repo 不重复打 GitHub
   - on-disk cache 在 `frontmatterToRepoMeta` 路径打通（`lib/cache.ts:50` 注释自承）
   - 7d TTL + 过期清理（cache.ts 已有框架）

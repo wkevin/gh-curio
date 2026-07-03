@@ -283,20 +283,90 @@ export async function deleteRepo(slug: string, opts: { hard?: boolean } = {}): P
 /*  Refresh (re-fetch GitHub data, preserve user fields)                     */
 /* ────────────────────────────────────────────────────────────────────────── */
 
-export async function refreshMeta(slug: string): Promise<{ changed: boolean; meta: RepoMeta }> {
+/**
+ * Refresh result. `renamedFrom` is set when the GitHub metadata indicates
+ * the repo was renamed/transferred since the last refresh — the file has
+ * been moved to the new slug and the frontmatter updated. Callers can use
+ * it to navigate the UI to the new location.
+ */
+export interface RefreshMetaResult {
+  changed: boolean;
+  meta: RepoMeta;
+  /** The OLD `owner/name` slug, set only when a rename was detected and
+   *  the file was moved. Absent on a normal in-place refresh. */
+  renamedFrom?: string;
+}
+
+export async function refreshMeta(slug: string): Promise<RefreshMetaResult> {
   const id = slugToId(slug);
   return withFileLock(repoAbsolutePath(id), async () => {
-    const abs = repoAbsolutePath(id);
-    const raw = await readFileOrNull(abs);
+    const oldAbs = repoAbsolutePath(id);
+    const raw = await readFileOrNull(oldAbs);
     if (raw == null) throw new Error(`Repo not found: ${slug}`);
-    const { data, content } = parseRepoMdOrThrow(raw, abs);
+    const { data, content } = parseRepoMdOrThrow(raw, oldAbs);
     const meta = await runScraper(repoSlug(id));
+
+    // Detect rename: GitHub returns the canonical html_url in `meta.url`.
+    // If the owner/name there doesn't match the current local slug, the
+    // repo was renamed (or transferred) since the last refresh and the
+    // local file should follow. In production this is most commonly hit
+    // when the GitHub API follows a 301 redirect from the old `repos.get`
+    // URL — the scraper then returns metadata for the new owner/name.
+    const newId = parseGitHubUrl(meta.url);
+    if (!newId) {
+      throw new Error(`Scraper returned invalid url: ${meta.url}`);
+    }
+    const renamed = newId.owner !== id.owner || newId.name !== id.name;
+    const targetAbs = repoAbsolutePath(newId);
+
     const merged = mergeGitHubMeta(data, meta);
-    if (JSON.stringify(merged) === JSON.stringify(data)) {
+    if (renamed) {
+      // Override the user-owned identity fields so the file points to
+      // the new location. `readme` is GitHub-sourced but we set it
+      // explicitly here to make the rename intent obvious (and to write
+      // the new repo's README into the moved file).
+      merged.slug = repoSlug(newId);
+      merged.url = meta.url;
+      merged.readme = meta.readme;
+    }
+
+    if (!renamed && JSON.stringify(merged) === JSON.stringify(data)) {
       return { changed: false, meta };
     }
-    await atomicWrite(abs, serializeRepoMd(merged, content));
-    return { changed: true, meta };
+
+    // If renamed, refuse to clobber a pre-existing file at the target
+    // path — it might be a different repo the user is already tracking
+    // (e.g. the same name re-forked under a new owner).
+    if (renamed) {
+      try {
+        await fs.access(targetAbs);
+        throw new Error(
+          `Cannot rename ${repoSlug(id)} → ${repoSlug(newId)}: ` +
+            `target file already exists at ${targetAbs}`,
+        );
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      }
+    }
+
+    // Write to the new path first, then unlink the old path. The window
+    // where both files exist is microseconds; the file lock on the OLD
+    // path prevents concurrent writers from clobbering us mid-move.
+    await atomicWrite(targetAbs, serializeRepoMd(merged, content));
+
+    if (renamed) {
+      try {
+        await fs.unlink(oldAbs);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      }
+    }
+
+    return {
+      changed: true,
+      meta,
+      ...(renamed ? { renamedFrom: repoSlug(id) } : {}),
+    };
   });
 }
 
