@@ -309,13 +309,18 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
   }
 
   // 3. Write the repo file. We DO NOT auto-apply the suggested tags — the user
-  //    sees the suggestions in the UI and confirms which to keep.
+  //    sees the suggestions in the UI and confirms which to keep. The raw
+  //    suggestions are persisted to `llmSuggestedTags` (step 4) so the user
+  //    can still see the LLM's full pick on the detail page even if they
+  //    decline to apply any of them.
   const llmNeedsReview = suggestions.needsReview || suggestions.tags.length === 0;
   await upsertRepo(
     {
       url,
       scraped: meta,
-      tags: suggestions.tags.length > 0 ? tagsToBuckets(suggestions) : undefined,
+      // Intentionally omit `tags` — the AddRepo form will call
+      // `updateRepoTagsAction` with the user's selected subset after they
+      // confirm. See M7-T1.
       // Leave reviewStatus/priority/confidence at defaults.
     },
     '',
@@ -612,16 +617,3 @@ export async function deleteRepoAction(input: z.infer<typeof DeleteInput>): Prom
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Helpers                                                                   */
 /* ────────────────────────────────────────────────────────────────────────── */
-
-function tagsToBuckets(result: SuggestResult): {
-  shape: string[];
-  modality: string[];
-  task: string[];
-  'domain-app': string[];
-} {
-  const out = { shape: [] as string[], modality: [] as string[], task: [] as string[], 'domain-app': [] as string[] };
-  for (const t of result.tags) {
-    out[t.dimension].push(t.slug);
-  }
-  return out;
-}

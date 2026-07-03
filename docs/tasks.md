@@ -177,9 +177,12 @@
 
 ## M7 添加仓库表单
 
-- [ ] **M7-T1** [P3] 添加 repo 时用户能挑选 LLM 建议的 tag（而不是自动写）
-  - 建议 tag 改为可勾选 list UI
+- [x] **M7-T1** [P3] 添加 repo 时用户能挑选 LLM 建议的 tag（而不是自动写）
+  - 建议 tag 改为可勾选 list UI（带 confidence 显示）
   - 默认仍选 confidence≥0.6 的，用户可调整
+  - 提交时只传选中的 tag
+  - `addRepoAction` 不再 auto-apply 建议 tag 到 `tags`（仅写入 `llmSuggestedTags`），由表单在用户确认后调 `updateRepoTagsAction` 写入
+  - 提供「跳过打标」入口，未勾选任何 tag 也允许直接进入详情页
 
 ## M8 暗黑 / 快捷键 / 回收站 / 可访问性
 
