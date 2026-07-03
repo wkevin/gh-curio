@@ -53,8 +53,7 @@ export type RepoId = { owner: string; name: string };
 
 /** Convert an `owner/name` to its MD filename (`facebook__react.md`). */
 export { ALL_DIMS, isDimension, type Dimension } from './tag-types';
-import type { Dimension as _D } from './tag-types';
-type Dimension = _D;
+import type { Dimension } from './tag-types';
 
 export function repoFileName(id: RepoId): string {
   return `${id.owner}__${id.name}.md`;

@@ -16,9 +16,13 @@ import { getRepoAction } from '@/server/actions/repos';
 import { TagChip } from '@/components/tag-chip';
 import { RefreshButton } from '@/components/refresh-button';
 import { ReSuggestButton } from '@/components/re-suggest-button';
+import { NoteEditor } from '@/components/note-editor';
+import { TagEditor } from '@/components/tag-editor';
 import { ALL_DIMS, type Dimension } from '@/lib/path';
 import { listTags, type Tag } from '@/lib/taxonomy';
 import { cn } from '@/lib/utils';
+import { StatCard, Stat } from '@/components/stat-card';
+import { updateRepoNotesAction } from '@/server/actions/repos';
 
 type Params = { slug: string[] };
 
@@ -103,35 +107,7 @@ export default async function RepoDetailPage({ params }: { params: Promise<Param
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_280px]">
         <main className="space-y-6">
           {/* Tags by dimension */}
-          <section className="rounded-xl border bg-card p-5">
-            <h2 className="text-sm font-semibold">Tags</h2>
-            {ALL_DIMS.every((d) => (doc.tags[d] ?? []).length === 0) ? (
-              <p className="mt-2 text-sm text-muted-foreground">
-                No tags yet. Add some from the tag picker, or click{' '}
-                <span className="rounded bg-muted px-1 text-xs">Refresh</span> to re-run Claude
-                suggestions.
-              </p>
-            ) : (
-              <div className="mt-3 space-y-3">
-                {ALL_DIMS.map((dim) => {
-                  const slugs = doc.tags[dim] ?? [];
-                  if (slugs.length === 0) return null;
-                  return (
-                    <div key={dim}>
-                      <div className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                        {dim}
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {slugs.map((slug) => (
-                          <TagChip key={`${dim}:${slug}`} dimension={dim} slug={slug} size="md" />
-                        ))}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+          <TagEditor slug={doc.slug} initialTags={doc.tags} taxonomy={tagMeta} />
 
           {/* LLM suggestions */}
           {doc.llmSuggestedTags && doc.llmSuggestedTags.length > 0 && (
@@ -148,7 +124,11 @@ export default async function RepoDetailPage({ params }: { params: Promise<Param
                       key={`${t.dimension}:${t.slug}`}
                       className="flex flex-wrap items-baseline gap-2"
                     >
-                      <TagChip dimension={t.dimension as Dimension} slug={t.slug} />
+                      <TagChip
+                        dimension={t.dimension as Dimension}
+                        slug={t.slug}
+                        href={`/tags/${t.dimension}/${t.slug}`}
+                      />
                       {meta && (
                         <span className="font-medium">
                           {meta.name}
@@ -189,20 +169,14 @@ export default async function RepoDetailPage({ params }: { params: Promise<Param
           )}
 
           {/* Notes */}
-          <section className="rounded-xl border bg-card p-5">
-            <h2 className="text-sm font-semibold">Notes</h2>
-            <div className="mt-3">
-              {doc.body.trim() ? (
-                <pre className="whitespace-pre-wrap rounded-md bg-muted/40 p-3 font-sans text-sm">
-                  {doc.body}
-                </pre>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  No notes yet. (Markdown editor coming in M5.)
-                </p>
-              )}
-            </div>
-          </section>
+          <NoteEditor
+            initialValue={doc.body}
+            heading="Notes"
+            save={async (body) => {
+              'use server';
+              await updateRepoNotesAction({ slug: doc.slug, body });
+            }}
+          />
         </main>
 
         {/* Sidebar stats */}
@@ -312,37 +286,6 @@ export default async function RepoDetailPage({ params }: { params: Promise<Param
           )}
         </aside>
       </div>
-    </div>
-  );
-}
-
-function StatCard({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="rounded-xl border bg-card p-4">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {title}
-      </h3>
-      <div className="mt-3 space-y-2">{children}</div>
-    </div>
-  );
-}
-
-function Stat({
-  icon,
-  label,
-  value,
-}: {
-  icon?: React.ReactNode;
-  label: string;
-  value: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-center justify-between text-sm">
-      <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-        {icon}
-        {label}
-      </span>
-      <span className="font-medium">{value}</span>
     </div>
   );
 }
