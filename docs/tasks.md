@@ -21,7 +21,7 @@
 
 ## M1 项目骨架
 
-- [ ] **M1-T1** [P1] 开发者保存代码时编辑器即时提示 + 自动格式化
+- [x] **M1-T1** [P1] 开发者保存代码时编辑器即时提示 + 自动格式化
   - 写 `.eslintrc.json` 启用 `next/core-web-vitals` + `next/typescript`
   - 写 `.prettierrc` 跟 ESLint 集成（无冲突）
   - 补 `.editorconfig` 统一缩进 / 换行
