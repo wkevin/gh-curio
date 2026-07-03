@@ -107,11 +107,14 @@
 
 ## M4 仓库列表
 
-- [ ] **M4-T1** [P1] 列表支持表头排序 / 筛选 / 键盘导航
-  - `app/page.tsx` 接 `useReactTable` + `@tanstack/react-table`
-  - 用 `getCoreRowModel` / `getSortedRowModel` / `getFilteredRowModel`
-  - WAI-ARIA grid pattern (`role="grid"` / `row` / `gridcell`)
-  - 键盘导航（arrow keys / Home / End / PageUp / PageDown）
+- [x] **M4-T1** [P1] 列表支持表头排序 / 筛选 / 键盘导航
+  - 抽 client component `components/repo-list-table.tsx` 接 `useReactTable` + `@tanstack/react-table`（`app/page.tsx` 是 server component，hook 不能在里面用）
+  - 用 `getCoreRowModel` / `getSortedRowModel` / `getFilteredRowModel` + 列定义（name / stars / forks / language / size / license / createdAt）
+  - 列头点击排序 + 表头 `?sort=` URL 参数双向同步；保留 `defaultOrderFor` 语义
+  - 全局 filter input（按 name / language / license 文本匹配，作为 M4-T3 全文搜索前的过渡）
+  - WAI-ARIA grid pattern：`role="grid"` / `row` / `gridcell` / `columnheader` + `aria-sort` + `aria-rowcount` / `aria-colcount`
+  - 键盘导航：roving tabindex + Arrow / Home / End / PageUp / PageDown + Enter 触发行链接；visible focus 样式
+  - 保留 card / list 双视图（list 用 TanStack Table，card 维持现状）
 - [ ] **M4-T2** [P1] 1000+ repos 下横向 / 纵向滚动都流畅
   - name 列 column pinning（永远最左）
   - TanStack Virtual 虚拟滚动

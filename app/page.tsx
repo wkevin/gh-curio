@@ -3,17 +3,15 @@ import { ArrowRight, Sparkles, LayoutGrid, List } from 'lucide-react';
 import { listReposAction } from '@/server/actions/repos';
 import { loadTaxonomy } from '@/lib/taxonomy';
 import {
-  defaultOrderFor,
   filterRepos,
   parseSelection,
   parseSort,
   sortRepos,
   type Selection,
-  type SortBy,
 } from '@/lib/repo-filter';
 import { RepoCard } from '@/components/repo-card';
 import { TagFilterBar } from '@/components/tag-filter-bar';
-import { RepoListHeader } from '@/components/repo-list-header';
+import { RepoListTable } from '@/components/repo-list-table';
 import { cn } from '@/lib/utils';
 
 type SearchParams = Promise<{ tag?: string | string[]; view?: string; sort?: string }>;
@@ -36,24 +34,16 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
     name: t.name,
   }));
 
-  // Preserve tag filter + view when switching sort modes.
-  const linkWith = (next: Partial<{ view: ViewMode; sort: string }>) => {
+  // Preserve tag filter when toggling between card and list views.
+  const linkWith = (next: Partial<{ view: ViewMode }>) => {
     const params = new URLSearchParams();
     if (sp.tag) {
       const tags = Array.isArray(sp.tag) ? sp.tag : [sp.tag];
       for (const t of tags) params.append('tag', t);
     }
     if (next.view && next.view !== 'card') params.set('view', next.view);
-    if (next.sort) params.set('sort', next.sort);
     const qs = params.toString();
     return qs ? `/?${qs}` : '/';
-  };
-
-  // Build a sort URL for the given field. Clicking the active field toggles
-  // direction; clicking a new field uses the field's default order.
-  const buildSortHref = (by: SortBy): string => {
-    const order = by === sort.by ? (sort.order === 'desc' ? 'asc' : 'desc') : defaultOrderFor(by);
-    return linkWith({ view, sort: `${by}:${order}` });
   };
 
   return (
@@ -97,18 +87,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
             {filtered.length === 0 ? (
               <NoMatchState onClear={selection} />
             ) : view === 'list' ? (
-              <div>
-                <RepoListHeader
-                  current={sort.by}
-                  order={sort.order}
-                  buildHref={buildSortHref}
-                />
-                <div className="divide-y divide-border/60">
-                  {sorted.map((repo) => (
-                    <RepoCard key={repo.slug} repo={repo} variant="list" />
-                  ))}
-                </div>
-              </div>
+              <RepoListTable repos={sorted} sortBy={sort.by} sortOrder={sort.order} />
             ) : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
                 {sorted.map((repo) => (
