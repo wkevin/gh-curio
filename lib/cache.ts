@@ -142,7 +142,8 @@ export async function invalidateRepoCache(owner: string, name: string): Promise<
  *
  * Important: callers that need `readme` for LLM input should prefer the
  * on-disk JSON cache when the frontmatter's `readme` is empty (which is the
- * case for repos imported before `topics`/`readme` were persisted).
+ * case for repos imported before `topics`/`readme` were persisted). Use
+ * `getCachedRepoMeta` below — it implements that fallback in one call.
  */
 export function frontmatterToRepoMeta(data: RepoFrontmatter): RepoMeta {
   return {
@@ -163,4 +164,51 @@ export function frontmatterToRepoMeta(data: RepoFrontmatter): RepoMeta {
     sizeKB: data.sizeKB,
     readme: data.readme ?? '',
   };
+}
+
+/**
+ * Smart cache lookup for `RepoMeta`. Prefers the in-file frontmatter when
+ * it's fresh AND has the LLM inputs (`readme`); otherwise falls back to the
+ * on-disk JSON cache. Returns `null` when neither has a usable payload within
+ * the 7-day TTL — the caller should then fall through to the cold path
+ * (`runScraper`, which in turn checks the in-memory + on-disk cache layers
+ * before hitting GitHub).
+ *
+ * This is the helper `addRepoAction` / `refreshRepoAction` use to honour
+ * the user-visible "7 days no refetch" contract. The pre-M2 gap (old MD
+ * files with empty `readme` / `topics`) is now closed: when the frontmatter
+ * is incomplete but the on-disk cache has the real README, we use the
+ * on-disk payload instead of forcing a re-fetch.
+ *
+ * @example
+ *   const meta = await getCachedRepoMeta('facebook', 'react', doc);
+ *   if (!meta) {
+ *     const fresh = await runScraper('facebook/react');
+ *     // ...
+ *   }
+ */
+export async function getCachedRepoMeta(
+  owner: string,
+  name: string,
+  frontmatter: RepoFrontmatter | null | undefined,
+): Promise<RepoMeta | null> {
+  // 1. Frontmatter is the freshest source — it was written by the most
+  //    recent `runScraper` / `mergeGitHubMeta` call. If `fetchedAt` is
+  //    within TTL AND the LLM inputs (`readme`) are populated, we can
+  //    synthesize a `RepoMeta` without touching the filesystem at all.
+  if (frontmatter && isMetaFresh(frontmatter.fetchedAt) && frontmatter.readme !== '') {
+    return frontmatterToRepoMeta(frontmatter);
+  }
+
+  // 2. Frontmatter is stale, missing, or missing `readme` (e.g. repos
+  //    imported before `topics` / `readme` were persisted to the MD
+  //    file). Try the on-disk JSON cache next — same 7-day TTL as the
+  //    in-memory layer in `scraper.ts`, but survives dev-server restarts.
+  //    `readCache` actively deletes expired / corrupt files, so a hit
+  //    here is always within the project's "no GitHub fetch" budget.
+  const diskKey = fileCacheKey(owner, name);
+  const diskHit = await readCache<RepoMeta>(diskKey);
+  if (diskHit) return diskHit;
+
+  return null;
 }

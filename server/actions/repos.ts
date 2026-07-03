@@ -14,7 +14,7 @@ import {
 import { runScraper, isUsingCustomScraper, invalidateScraperCache } from '@/lib/scraper';
 import { suggestTags, enrichSuggestions, LlmError, type SuggestResult, type EnrichedTagSuggestion } from '@/lib/llm';
 import { parseGitHubUrl, repoSlug } from '@/lib/path';
-import { frontmatterToRepoMeta, isMetaFresh } from '@/lib/cache';
+import { getCachedRepoMeta } from '@/lib/cache';
 
 /**
  * User-facing shape of an LLM failure. Lives on the server, gets serialized
@@ -155,35 +155,42 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
   }
   const slug = repoSlug(id);
 
-  // 0. Check the MD file's `fetchedAt`. If the user is re-adding a repo we
-  //    already track AND the TTL is fresh AND we have the LLM inputs cached
-  //    (topics + readme), we skip GitHub entirely. `runScraper` would still
-  //    hit its on-disk / in-memory cache, so even cold MD files benefit
-  //    from those layers — this check is the second line of defence.
+  // 0. Check the cache layers (frontmatter → on-disk) BEFORE the network.
+  //    `getCachedRepoMeta` is the smart helper: it prefers the fresh
+  //    frontmatter, but falls back to the on-disk JSON cache when the
+  //    frontmatter's `readme` is empty (e.g. pre-M2 MD files that
+  //    predate `topics` / `readme` being persisted). A non-null return
+  //    here means we can skip the GitHub fetch entirely.
   const existing = await getRepoStore(slug);
+
+  // `sizeKB` is optional on `RepoDoc` but required by the `RepoFrontmatter`
+  // shape that `getCachedRepoMeta` accepts. Older MD files (pre-M2) won't
+  // have it, so coalesce to 0 — same pattern as `refreshRepoAction`.
+  const frontmatterLike = existing
+    ? { ...existing, sizeKB: existing.sizeKB ?? 0 }
+    : null;
+
+  // 1. Decide `meta` + `cacheHit` in one place so the compiler can see
+  //    that exactly one branch assigns `meta`.
   let meta: import('@/lib/github').RepoMeta;
-  let cacheHit = false;
-
-  if (existing && isMetaFresh(existing.fetchedAt) && existing.readme !== '') {
-    // `sizeKB` is optional on RepoDoc but required by the RepoMeta shape
-    // that `frontmatterToRepoMeta` returns. Older MD files (pre-M2) won't
-    // have it, so coalesce to 0.
-    meta = frontmatterToRepoMeta({ ...existing, sizeKB: existing.sizeKB ?? 0 });
-    cacheHit = true;
-  } else {
-    // 1. Fetch metadata (in-memory → on-disk → GitHub). When the MD file is
-    //    stale or absent, we still benefit from the disk cache: `runScraper`
-    //    returns the cached `RepoMeta` without touching the network if a
-    //    fresh copy exists in `~/.cache/gh-curio/github/`.
-    meta = await runScraper(url);
-
-    // If we DID hit the network for a pre-existing MD file (cache miss on
-    // disk but file present), write back the fresh meta via `upsertRepo`
-    // so future calls hit the TTL path.
-    if (existing) {
-      // Touch fetchedAt to mark "fresh" — upsertRepo will handle the merge.
-      meta = { ...meta };
+  let cacheHit: boolean;
+  if (frontmatterLike) {
+    const cached = await getCachedRepoMeta(id.owner, id.name, frontmatterLike);
+    if (cached) {
+      meta = cached;
+      cacheHit = true;
+    } else {
+      // Cold path — fetch metadata (in-memory → on-disk → GitHub).
+      // `runScraper` itself checks both cache layers before touching
+      // the network, so this still honours the 7-day TTL even on a
+      // brand-new MD file.
+      meta = await runScraper(url);
+      cacheHit = false;
     }
+  } else {
+    // No existing MD file — must scrape (or hit the cold-path cache).
+    meta = await runScraper(url);
+    cacheHit = false;
   }
 
   // 2. Ask Claude to suggest tags (gracefully degrades if key missing).
@@ -262,23 +269,44 @@ export async function refreshRepoAction(
   //    7-day rule from `github.repo.compare.sh`. When forced, we always
   //    invalidate the cache first so even a stale on-disk entry cannot
   //    short-circuit the refresh.
-  const cacheHit = !options.force && isMetaFresh(doc.fetchedAt);
-  let meta: import('@/lib/github').RepoMeta;
+  //
+  //    `getCachedRepoMeta` is the smart cache helper: it prefers the
+  //    fresh frontmatter, but falls back to the on-disk JSON cache when
+  //    the frontmatter's `readme` is empty (e.g. pre-M2 MD files that
+  //    predate `topics` / `readme` being persisted). This closes the
+  //    gap that previously forced a re-fetch on every refresh for
+  //    legacy repos.
+  const id = parseGitHubUrl(slug);
+  if (!id) throw new Error(`Invalid slug: ${slug}`);
+  // `sizeKB` is optional on `RepoDoc` but required by the `RepoFrontmatter`
+  // shape that `getCachedRepoMeta` accepts. Older MD files (pre-M2) won't
+  // have it, so coalesce to 0.
+  const frontmatterLike = { ...doc, sizeKB: doc.sizeKB ?? 0 };
 
-  if (cacheHit) {
-    // `sizeKB` is optional on RepoDoc but required by the RepoMeta shape
-    // that `frontmatterToRepoMeta` returns. Older MD files (pre-M2) won't
-    // have it, so coalesce to 0.
-    meta = frontmatterToRepoMeta({ ...doc, sizeKB: doc.sizeKB ?? 0 });
-  } else {
-    if (options.force) {
-      await invalidateScraperCache(slug);
+  // 1. Decide `meta` + `cacheHit` in one place so the compiler can see
+  //    that exactly one branch assigns `meta`.
+  let meta: import('@/lib/github').RepoMeta;
+  let cacheHit: boolean;
+  if (!options.force) {
+    const cached = await getCachedRepoMeta(id.owner, id.name, frontmatterLike);
+    if (cached) {
+      meta = cached;
+      cacheHit = true;
+    } else {
+      // Single fetch — previously this action called `runScraper` twice
+      // (once inside `refreshMetaStore`, once directly here). We now reuse
+      // the meta returned by `refreshMetaStore`.
+      const result = await refreshMetaStore(slug);
+      meta = result.meta;
+      cacheHit = false;
     }
-    // Single fetch — previously this action called `runScraper` twice
-    // (once inside `refreshMetaStore`, once directly here). We now reuse
-    // the meta returned by `refreshMetaStore`.
+  } else {
+    // Forced: invalidate first so even a stale on-disk entry cannot
+    // short-circuit the refresh, then re-fetch.
+    await invalidateScraperCache(slug);
     const result = await refreshMetaStore(slug);
     meta = result.meta;
+    cacheHit = false;
   }
 
   // 2. Re-suggest tags using whatever meta we ended up with (cached or fresh).

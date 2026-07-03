@@ -46,10 +46,10 @@
   - `lib/repo-store.ts:refreshMeta` 检测 GitHub 实际 owner/name 跟本地 slug 不一致
   - 不一致则 `fs.rename` 文件到新位置 + 改 frontmatter `slug` / `url` / `readme`
   - 加 rename 检测单测：mock GitHub 返回不同 owner/name，验证文件被 mv 且 frontmatter 更新
-- [ ] **M2-T2** [P2] 用户在 7 天内重复访问同一 repo 不重复打 GitHub
-  - on-disk cache 在 `frontmatterToRepoMeta` 路径打通（`lib/cache.ts:50` 注释自承）
-  - 7d TTL + 过期清理（cache.ts 已有框架）
-  - 加 cache 核心路径单测（TTL、过期、损坏 JSON 容错）
+- [x] **M2-T2** [P2] 用户在 7 天内重复访问同一 repo 不重复打 GitHub
+  - on-disk cache 在 `frontmatterToRepoMeta` 路径打通（`lib/cache.ts` JSDoc 自承）：当 MD frontmatter 的 `readme` 为空时（如 pre-M2 的旧文件），新 helper `getCachedRepoMeta()` 应回退读 on-disk JSON cache；`addRepoAction` / `refreshRepoAction` 接通
+  - 7d TTL + 过期清理（cache.ts 已有 `META_TTL_MS` / `readCache` 主动 unlink 框架）
+  - 加 cache 核心路径单测：TTL 命中 / 过期穿透 / 损坏 JSON 容错 / frontmatter 缺 readme 走 on-disk 兜底
 - [ ] **M2-T3** [P2] 开发模式下改缓存 / scraper / lib 代码立即生效 + 大库运行稳定
   - LLM 模块级缓存在 `next dev` HMR 时失效机制
   - `scraper.memCache` size bound 监控
