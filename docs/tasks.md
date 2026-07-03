@@ -129,8 +129,10 @@
   - 三态 checkbox（include children / only this / exclude）应用到 `components/tag-filter-bar.tsx`，点击循环 off → include → only → exclude → off
   - filter 逻辑更新（`lib/repo-filter.ts` `matchesSelection` 加 children 处理 + exclude 集合；URL 用 `+`/`=`/`-` 前缀编码三态；`parseSelection` 接受 taxonomy 做 children 展开）
   - 按 taxonomy tree 分层渲染（`lib/taxonomy.ts:buildTagTree` 已在，子 tag 缩进显示，parents 排前）
-- [ ] **M4-T5** [P2] 详情页打开时先显示框架再加载数据（体感更快）
-  - 走 Suspense 流式渲染
+- [x] **M4-T5** [P2] 详情页打开时先显示框架再加载数据（体感更快）
+  - `app/repos/[...slug]/page.tsx` 拆壳：page 自身只 await `params` + 渲染静态外壳（返回链接 + slug 占位），把 `getRepoAction` / `listTags` 等慢数据 await 抽到子 async server component（如 `repo-detail-body.tsx`），用 `<Suspense>` 包住子组件
+  - `app/tags/[dim]/[slug]/page.tsx` 同样拆壳：page 自身只 await `params` + 渲染 dim/slug 占位，把 `getTag` / `getTagNoteAction` / `listReposAction` 抽到子 async server component（如 `tag-detail-body.tsx`），用 `<Suspense>` 包住
+  - 新增 `app/repos/[...slug]/loading.tsx` + `app/tags/[dim]/[slug]/loading.tsx` 骨架屏（路由级导航 fallback，与 `<Suspense fallback>` 共用同一形状）
 - [ ] **M4-T6** [P2] Toggle / 焦点 / 对比度达 a11y 标准
   - `TagFilterBar` Toggle 加 `aria-pressed`
   - 键盘焦点样式
