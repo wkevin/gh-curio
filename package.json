@@ -4,7 +4,7 @@
   "private": true,
   "description": "Personal GitHub repo knowledge base — multi-dimensional tags + private Markdown notes. See idea.md and RESEARCH.md for context.",
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -p 3636",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
