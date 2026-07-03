@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Github, Library, Plus, Tags } from 'lucide-react';
 import { FsEventListener } from '@/components/fs-event-listener';
+import { loadConfig } from '@/lib/config';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -10,9 +11,21 @@ export const metadata: Metadata = {
     'Personal GitHub repo knowledge base — multi-dimensional tags + private Markdown notes.',
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+// Inline script that runs before paint to align <html class="dark"> with
+// the user's `theme` setting. The `system` value defers to OS preference via
+// `prefers-color-scheme`. Kept tiny on purpose — the full FOUC-safe story
+// (localStorage persistence, toggle UI) lives in M8-T2.
+const themeBootstrap = `(function(){try{var t=__THEME__;var d=t==='dark'||(t==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d){document.documentElement.classList.add('dark');}}catch(e){}})();`;
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const config = await loadConfig();
+  const htmlClass = config.theme === 'dark' ? 'dark' : undefined;
+  const bootstrap = themeBootstrap.replace('__THEME__', JSON.stringify(config.theme));
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning className={htmlClass}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: bootstrap }} />
+      </head>
       <body className="min-h-screen flex flex-col">
         {/* Subscribes to /api/events (SSE); router.refresh()es on file changes
             so external edits (vim, etc.) flow back into the server-rendered

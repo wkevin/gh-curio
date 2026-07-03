@@ -55,9 +55,11 @@
   - `scraper.memCache` 改为 LRU（手写 Map-based，2000 条上限），过期与淘汰都要触发
   - `listRepos()` 加 5s TTL + 全局 LRU；upsert / patch / delete / refresh 时显式失效
   - 三个改动各自加单测：HMR 失效、LRU 淘汰、TTL 命中 / 写后失效
-- [ ] **M2-T4** [P3] `data/config.json` 字段实际生效
-  - `configAbsolutePath` 调用链补全（已有路径函数但无 caller）
-  - 应用 `theme` 字段（为 M8-T2 dark mode toggle 铺路）
+- [x] **M2-T4** [P3] `data/config.json` 字段实际生效
+  - 写 `lib/config.ts` loader（zod schema 校验 + mtime 缓存 + `configAbsolutePath` caller）
+  - 缺失文件返回 `DEFAULT_CONFIG`；损坏 JSON 或 schema 不匹配 → 报错
+  - 应用 `theme` 字段：root layout 读 config，`theme === 'dark'` 给 `<html>` 加 `dark` class；`system` 走 inline script 读 `prefers-color-scheme`（FOUC 全套留给 M8-T2）
+  - 加单测：缺失文件、损坏 JSON、未知 theme 值
 - [ ] **M2-T5** [P1] GitHub API 请求被识别为本工具（gh-curio），不是老的 repo-mind
   - `lib/github.ts:69` userAgent 字符串修复
 - [ ] **M2-T6** [P2] GitHub / LLM 错误路径有单测 + 鉴权日志不泄露 token
