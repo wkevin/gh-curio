@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 
 /**
- * Regression tests for M5-T3 — "Saving…" status getting stuck on.
+ * Component tests for `NoteEditor` (M5-T3 regression + M5-T4 coverage).
+ *
+ * M5-T3 — "Saving…" status getting stuck on.
  *
  * Background: in production the editor never gets stuck, but in React 19
  * StrictMode (default ON in Next.js dev) effects intentionally run twice on
@@ -186,5 +188,124 @@ describe('NoteEditor (M5-T3 regression)', () => {
 
     expect(queryAllByText('Saving…')).toHaveLength(0);
     expect(queryAllByText(/Failed to save: disk full/).length).toBeGreaterThan(0);
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  M5-T4 — mount render / debounce / retry                                   */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+describe('NoteEditor (M5-T4 behaviour)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    cleanup();
+  });
+
+  it('mount: initialValue lands in the textarea and the preview pane', () => {
+    // The textarea is a controlled input — its DOM `.value` must mirror
+    // `initialValue` on first render. Same for the preview: non-empty
+    // markdown produces a rendered <p>/<h1>/etc. so the "Nothing to
+    // preview yet." placeholder stays hidden.
+    const initial = '# Title\n\nbody';
+    const { getByLabelText, queryByText } = render(
+      <NoteEditor initialValue={initial} save={async () => {}} />,
+    );
+    const ta = getByLabelText('Markdown notes') as HTMLTextAreaElement;
+    // We compare normalized strings — `<textarea>.value` in jsdom normalizes
+    // line endings, so the exact byte-for-byte round-trip is environment-
+    // specific. The contract is "whatever the user wrote is on screen".
+    expect(ta.value.replace(/\r\n/g, '\n')).toBe(initial);
+    expect(queryByText('Nothing to preview yet.')).toBeNull();
+  });
+
+  it('mount: empty initialValue shows the "Not saved yet." placeholder', () => {
+    // Inverse of the above — empty input + no save yet should fall through
+    // to the "Not saved yet." copy (and the preview pane should show its
+    // own placeholder so the layout doesn't collapse to blank).
+    const { getByLabelText, getByText, queryByText } = render(
+      <NoteEditor initialValue="" save={async () => {}} />,
+    );
+    expect((getByLabelText('Markdown notes') as HTMLTextAreaElement).value).toBe('');
+    expect(getByText('Not saved yet.')).toBeTruthy();
+    expect(getByText('Nothing to preview yet.')).toBeTruthy();
+  });
+
+  it('input: typing fires save once after the debounce window with the latest value', async () => {
+    // 800ms trailing-edge debounce — keystrokes inside the window coalesce
+    // into a single save call carrying the LAST value. Without the debounce
+    // this would be 5 save calls, which would hammer the Server Action.
+    const save = vi.fn(async () => {});
+    const { getByLabelText } = render(
+      <NoteEditor initialValue="" save={save} />,
+    );
+    const ta = getByLabelText('Markdown notes') as HTMLTextAreaElement;
+
+    // Five keystrokes spread across 200ms each — well inside the 800ms
+    // debounce window so the trailing edge hasn't fired yet.
+    await act(async () => {
+      fireEvent.change(ta, { target: { value: 'h' } });
+      await vi.advanceTimersByTimeAsync(200);
+      fireEvent.change(ta, { target: { value: 'he' } });
+      await vi.advanceTimersByTimeAsync(200);
+      fireEvent.change(ta, { target: { value: 'hel' } });
+      await vi.advanceTimersByTimeAsync(200);
+      fireEvent.change(ta, { target: { value: 'hell' } });
+      await vi.advanceTimersByTimeAsync(200);
+      fireEvent.change(ta, { target: { value: 'hello' } });
+    });
+
+    // Nothing fired yet — we're still inside the 800ms trailing window.
+    expect(save).not.toHaveBeenCalled();
+
+    // Cross the debounce boundary.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(800);
+    });
+
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith('hello');
+  });
+
+  it('retry: clicking Retry after a failed save re-invokes save with the current value', async () => {
+    // First save rejects → inline error appears. User clicks Retry → the
+    // same value is re-sent. On the second attempt the mock resolves and
+    // the UI returns to the "Saved" state.
+    let attempts = 0;
+    const save = vi.fn(async (_body: string) => {
+      attempts += 1;
+      if (attempts === 1) throw new Error('transient');
+    });
+
+    const { getByLabelText, getByText, queryByText } = render(
+      <NoteEditor initialValue="draft" save={save} />,
+    );
+    const ta = getByLabelText('Markdown notes') as HTMLTextAreaElement;
+
+    // Edit → debounce → first attempt fails.
+    await act(async () => {
+      fireEvent.change(ta, { target: { value: 'draft v2' } });
+      await vi.advanceTimersByTimeAsync(800);
+    });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenLastCalledWith('draft v2');
+
+    // Error UI is now showing.
+    expect(getByText(/Failed to save: /)).toBeTruthy();
+    const retryBtn = getByText('Retry');
+
+    // Click Retry — second attempt should succeed.
+    await act(async () => {
+      fireEvent.click(retryBtn);
+      await vi.advanceTimersByTimeAsync(800);
+    });
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenLastCalledWith('draft v2');
+
+    // Error is cleared on success; "Saved" status replaces the alert row.
+    expect(queryByText(/Failed to save: /)).toBeNull();
+    expect(queryByText(/Saved/)).toBeTruthy();
   });
 });

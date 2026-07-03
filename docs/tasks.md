@@ -151,10 +151,10 @@
   - effect body 开头重置 `cancelledRef.current = false`（StrictMode 双 mount 兼容）
   - JSX `Not saved yet` 在 value 非空时改为 `Saved`（避免误报）
   - 加回归测试覆盖 StrictMode 双 mount 路径
-- [ ] **M5-T4** [P1] note-editor + tag-editor 有组件测试
-  - React Testing Library + jsdom
-  - 防抖 + 取消 + 错误重试路径
-  - mount 后 value / dirty 状态正确性
+- [x] **M5-T4** [P1] note-editor + tag-editor 有组件测试
+  - `components/__tests__/note-editor.test.tsx`：mount 渲染（initialValue 落到 textarea / 预览区）、输入触发防抖（连续键入 coalesce 成一次 save）、错误后点 Retry 重发
+  - `components/__tests__/tag-editor.test.tsx`：mount 渲染（current chips + 可加 list + 搜索）、点 addable 按钮加 tag 触发防抖 save、点 chip × 删 tag 触发防抖 save
+  - 用现有 `@testing-library/react` + `jsdom`（dep 已就绪，vitest.config.ts 已带 jsdom include）
 
 ## M6 标签详情页 (M6-T1 已完成)
 
