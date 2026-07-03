@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Star, GitFork, HardDrive, Scale, Calendar, AlertCircle } from 'lucide-react';
 import { TagChip } from './tag-chip';
+import { Highlight } from './highlight';
 import { cn } from '@/lib/utils';
 import type { RepoSummary } from '@/lib/repo-store';
 import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
@@ -22,10 +23,15 @@ export function RepoCard({
   repo,
   className,
   variant = 'card',
+  highlightTerms,
 }: {
   repo: RepoSummary;
   className?: string;
   variant?: 'card' | 'list';
+  /** Optional list of query terms that hit the search index for this
+   *  repo. When provided, the title and (card variant only) description
+   *  wrap matches in a `<mark>` to show the user what they hit. */
+  highlightTerms?: readonly string[];
 }) {
   const allTags: { dim: Dimension; slug: string }[] = [];
   for (const dim of ALL_DIMS) {
@@ -144,7 +150,7 @@ export function RepoCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
             <h3 className="truncate font-mono text-base font-semibold text-foreground group-hover:text-foreground">
-              {repo.title}
+              <Highlight text={repo.title} terms={highlightTerms} />
             </h3>
             {owner && (
               <span className="shrink-0 truncate font-mono text-xs text-muted-foreground">
@@ -153,7 +159,9 @@ export function RepoCard({
             )}
           </div>
           {repo.description && (
-            <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{repo.description}</p>
+            <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
+              <Highlight text={repo.description} terms={highlightTerms} />
+            </p>
           )}
         </div>
         {repo.needsReview && (

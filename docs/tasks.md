@@ -118,8 +118,13 @@
 - [x] **M4-T2** [P1] 1000+ repos 下横向 / 纵向滚动都流畅
   - name 列 column pinning（永远最左），横向滚动时不被遮
   - 行虚拟滚动（仅渲染可视区行 + buffer，滚动条仍按全表高度），不引入新 npm 依赖
-- [ ] **M4-T3** [P2] 用户能跨 title / description / note 全文搜索
-  - MiniSearch 客户端索引（< 5k docs 够用）
+- [x] **M4-T3** [P2] 用户能跨 title / description / note 全文搜索
+  - 装 `minisearch`（~5KB gzip，零原生依赖；做 < 5k docs 的客户端索引合适）
+  - `lib/repo-store.ts` 加 `getRepoSearchDocs()` 返回 `{slug, title, description, body}` 全量；带 TTL 缓存
+  - 抽 client `components/repo-explorer.tsx`：接 `repos`（已 tag 过滤）+ `searchDocs`，建 MiniSearch 索引，渲染搜索框，按 slug 实时过滤；跟 tag 过滤取交集
+  - 卡片视图改为 client 渲染（接收 filtered repos）；列表视图 `RepoListTable` 移除内置 global filter，复用 `RepoExplorer` 的搜索态
+  - 高亮命中片段：用 MiniSearch `match.terms` 在 title / description 上做 substring 高亮（`components/highlight.tsx`）
+  - 单测：`lib/__tests__/search.test.ts` 覆盖 buildIndex / search / 字段权重 / 空 query / 无匹配 / 跨字段
 - [ ] **M4-T4** [P2] 选父 tag 时自动包含子 tag + tag 按 hierarchy 分层显示
   - 三态 checkbox（include children / only / exclude）
   - 按 taxonomy tree 分层渲染

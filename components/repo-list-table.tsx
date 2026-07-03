@@ -14,7 +14,6 @@ import {
 import {
   flexRender,
   getCoreRowModel,
-  getFilteredRowModel,
   getSortedRowModel,
   useReactTable,
   type ColumnDef,
@@ -29,23 +28,28 @@ import {
   GitFork,
   HardDrive,
   Scale,
-  Search,
   Star,
-  X,
 } from 'lucide-react';
 import { TagChip } from './tag-chip';
+import { Highlight } from './highlight';
 import { cn } from '@/lib/utils';
 import type { RepoSummary } from '@/lib/repo-store';
 import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
 import { defaultOrderFor, type SortBy, type SortOrder } from '@/lib/repo-filter';
 
 interface RepoListTableProps {
-  /** Repos already filtered by tags server-side. The table applies only
-   *  text-filter + client-side sort on top. */
+  /** Repos already filtered by tags (server) AND full-text search
+   *  (`components/repo-explorer.tsx`). The table only applies
+   *  client-side sort. */
   repos: RepoSummary[];
   /** Current sort from `?sort=` URL param — used as the initial SortingState. */
   sortBy: SortBy;
   sortOrder: SortOrder;
+  /** Map of slug → query terms that matched this row in the search
+   *  index. Used to render `<mark>` highlights on the Name cell. The
+   *  table doesn't show description / body, so highlighting elsewhere
+   *  would be invisible. */
+  highlightTermsBySlug?: Map<string, string[]>;
 }
 
 /** Columns exposed to the WAI-ARIA grid. Tags is NOT a column (multi-value
@@ -135,12 +139,14 @@ const PINNED: Record<ColumnKey, 'left' | 'right' | false> = {
   createdAt: false,
 };
 
-export function RepoListTable({ repos, sortBy, sortOrder }: RepoListTableProps) {
+export function RepoListTable({
+  repos,
+  sortBy,
+  sortOrder,
+  highlightTermsBySlug,
+}: RepoListTableProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-
-  /* ── Filter (text search) ─────────────────────────────────────────── */
-  const [globalFilter, setGlobalFilter] = useState('');
 
   /* ── Sort (URL-synced) ────────────────────────────────────────────── */
   const initialSorting = useMemo<SortingState>(
@@ -209,6 +215,7 @@ export function RepoListTable({ repos, sortBy, sortOrder }: RepoListTableProps) 
         sortingFn: 'alphanumeric',
         cell: ({ row }) => {
           const owner = row.original.slug.split('/')[0] ?? '';
+          const terms = highlightTermsBySlug?.get(row.original.slug);
           return (
             <div className="flex min-w-0 items-center gap-2">
               {row.original.needsReview && (
@@ -218,7 +225,7 @@ export function RepoListTable({ repos, sortBy, sortOrder }: RepoListTableProps) 
                 />
               )}
               <span className="min-w-0 flex-1 truncate font-mono text-sm font-semibold">
-                {row.original.title}
+                <Highlight text={row.original.title} terms={terms} />
               </span>
               {owner && (
                 <span className="hidden shrink-0 truncate font-mono text-xs text-muted-foreground md:inline">
@@ -324,19 +331,10 @@ export function RepoListTable({ repos, sortBy, sortOrder }: RepoListTableProps) 
   const table = useReactTable({
     data: repos,
     columns,
-    state: { sorting, globalFilter },
+    state: { sorting },
     onSortingChange: setSorting,
-    onGlobalFilterChange: setGlobalFilter,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    globalFilterFn: (row, _columnId, filterValue) => {
-      const q = String(filterValue ?? '').trim().toLowerCase();
-      if (!q) return true;
-      const r = row.original;
-      const haystack = [r.title, r.language ?? '', r.license ?? ''].join(' ').toLowerCase();
-      return haystack.includes(q);
-    },
   });
 
   const rows = table.getRowModel().rows;
@@ -529,41 +527,6 @@ export function RepoListTable({ repos, sortBy, sortOrder }: RepoListTableProps) 
   /* ── Render ───────────────────────────────────────────────────────── */
   return (
     <div>
-      {/* Filter bar */}
-      <div className="mb-3 flex items-center gap-2">
-        <div className="relative flex-1">
-          <Search
-            className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-            aria-hidden
-          />
-          <input
-            type="text"
-            value={globalFilter}
-            onChange={(e) => setGlobalFilter(e.target.value)}
-            placeholder="Filter by name, language, license…"
-            aria-label="Filter rows by name, language, or license"
-            aria-controls="repo-list-grid"
-            className="w-full rounded-md border border-input bg-background py-1.5 pl-7 pr-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-foreground/20"
-          />
-        </div>
-        {globalFilter && (
-          <button
-            type="button"
-            onClick={() => setGlobalFilter('')}
-            className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs hover:bg-accent"
-            aria-label="Clear filter"
-          >
-            <X className="h-3 w-3" />
-            Clear
-          </button>
-        )}
-        <span className="text-xs text-muted-foreground" role="status" aria-live="polite">
-          {rows.length === repos.length
-            ? `${repos.length} ${repos.length === 1 ? 'row' : 'rows'}`
-            : `${rows.length} of ${repos.length}`}
-        </span>
-      </div>
-
       <div
         id="repo-list-grid"
         ref={scrollRef}

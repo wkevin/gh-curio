@@ -1,17 +1,16 @@
 import Link from 'next/link';
 import { ArrowRight, Sparkles, LayoutGrid, List } from 'lucide-react';
 import { listReposAction } from '@/server/actions/repos';
+import { getRepoSearchDocs } from '@/lib/repo-store';
 import { loadTaxonomy } from '@/lib/taxonomy';
 import {
   filterRepos,
   parseSelection,
   parseSort,
-  sortRepos,
   type Selection,
 } from '@/lib/repo-filter';
-import { RepoCard } from '@/components/repo-card';
+import { RepoExplorer } from '@/components/repo-explorer';
 import { TagFilterBar } from '@/components/tag-filter-bar';
-import { RepoListTable } from '@/components/repo-list-table';
 import { cn } from '@/lib/utils';
 
 type SearchParams = Promise<{ tag?: string | string[]; view?: string; sort?: string }>;
@@ -21,11 +20,14 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
   const sp = await searchParams;
   const view: ViewMode = sp.view === 'list' ? 'list' : 'card';
   const sort = parseSort(sp.sort);
-  const [repos, taxonomy] = await Promise.all([listReposAction(), loadTaxonomy()]);
+  const [repos, taxonomy, searchDocs] = await Promise.all([
+    listReposAction(),
+    loadTaxonomy(),
+    getRepoSearchDocs(),
+  ]);
 
   const selection: Selection = parseSelection(sp.tag);
   const filtered = filterRepos(repos, selection);
-  const sorted = sortRepos(filtered, sort.by, sort.order);
 
   // Tags from taxonomy (excludes any malformed entries)
   const tagList = taxonomy.tags.map((t) => ({
@@ -84,17 +86,13 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
           </aside>
 
           <section>
-            {filtered.length === 0 ? (
-              <NoMatchState onClear={selection} />
-            ) : view === 'list' ? (
-              <RepoListTable repos={sorted} sortBy={sort.by} sortOrder={sort.order} />
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
-                {sorted.map((repo) => (
-                  <RepoCard key={repo.slug} repo={repo} variant="card" />
-                ))}
-              </div>
-            )}
+            <RepoExplorer
+              repos={filtered}
+              searchDocs={searchDocs}
+              view={view}
+              sortBy={sort.by}
+              sortOrder={sort.order}
+            />
           </section>
         </div>
       )}
@@ -166,25 +164,6 @@ function EmptyState() {
         Add your first repo
         <ArrowRight className="h-4 w-4" />
       </Link>
-    </div>
-  );
-}
-
-function NoMatchState({ onClear }: { onClear: Selection }) {
-  return (
-    <div className="rounded-xl border bg-card p-12 text-center">
-      <h2 className="text-lg font-semibold">No matches</h2>
-      <p className="mt-2 text-sm text-muted-foreground">
-        No repos match the current tag filter. Try removing some filters.
-      </p>
-      {Object.keys(onClear).length > 0 && (
-        <Link
-          href="/"
-          className="mt-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-        >
-          Clear filters
-        </Link>
-      )}
     </div>
   );
 }

@@ -118,6 +118,20 @@ export interface RepoPatch {
   llmSuggestedTags?: RepoFrontmatter['llmSuggestedTags'];
 }
 
+/** Minimal document shape fed to the full-text search index (see
+ *  `lib/search.ts`). Kept intentionally tiny — it gets serialized to the
+ *  client and re-indexed on every page load. The list view never displays
+ *  the body, so we only carry it on the client to support matching; the
+ *  rendered title/description still come from `RepoSummary`. */
+export interface RepoSearchDoc {
+  slug: string;
+  title: string;
+  description: string;
+  /** Markdown note (a.k.a. body) — included so the user can find a repo by
+   *  text they wrote in the note editor. */
+  body: string;
+}
+
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  List                                                                      */
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -221,6 +235,81 @@ export function repoListCacheSize(): number {
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
+/*  Search docs                                                                */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/** Single-slot cache for `getRepoSearchDocs()`. Mirrors `listReposCache`'s
+ *  TTL + invalidation contract so write paths can blow both away together. */
+const searchDocsCache = new Lru<RepoSearchDoc[]>({ max: 1, ttlMs: LIST_REPOS_TTL_MS });
+const SEARCH_DOCS_KEY = 'default';
+
+/**
+ * Read every `*.md` under `$USER_ROOT/repos/` and return the minimal
+ * `{slug, title, description, body}` shape the full-text search index needs.
+ * Body is the markdown note (everything after the frontmatter).
+ *
+ * Kept separate from `listRepos()` because the list view does not need the
+ * note text (and ships a much larger payload if it did). The two functions
+ * are invalidated together by the write paths, so the search index stays
+ * in sync with the displayed list.
+ *
+ * - Missing `repos/` dir → `[]`.
+ * - Corrupt files → skipped (same fail-soft policy as `listRepos`).
+ */
+export async function getRepoSearchDocs(): Promise<RepoSearchDoc[]> {
+  const cached = searchDocsCache.get(SEARCH_DOCS_KEY);
+  if (cached) return cached;
+  const fresh = await readAllSearchDocsFromDisk();
+  searchDocsCache.set(SEARCH_DOCS_KEY, fresh);
+  return fresh;
+}
+
+/** Invalidate the search-docs cache. Paired with `invalidateRepoListCache`
+ *  by every write path so a single file edit refreshes both the list and
+ *  the search index. */
+export function invalidateSearchDocsCache(): void {
+  searchDocsCache.delete(SEARCH_DOCS_KEY);
+}
+
+/** Test-only: read the search-docs cache size without modifying it. */
+export function searchDocsCacheSize(): number {
+  return searchDocsCache.size;
+}
+
+async function readAllSearchDocsFromDisk(): Promise<RepoSearchDoc[]> {
+  const dir = path.join(getUserRoot(), 'repos');
+  let entries: string[];
+  try {
+    entries = await fs.readdir(dir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw err;
+  }
+  const out: RepoSearchDoc[] = [];
+  for (const entry of entries) {
+    if (!entry.endsWith('.md')) continue;
+    const abs = path.join(dir, entry);
+    const raw = await readFileOrNull(abs);
+    if (raw == null) continue;
+    try {
+      const { data, content } = parseRepoMdOrThrow(raw, abs);
+      out.push({
+        slug: data.slug,
+        title: data.title ?? '',
+        description: data.description ?? '',
+        body: content ?? '',
+      });
+    } catch (err) {
+      repoStoreLog.warn(
+        { file: abs, err: (err as Error).message },
+        'skipping corrupt file (search docs)',
+      );
+    }
+  }
+  return out;
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
 /*  Get                                                                       */
 /* ────────────────────────────────────────────────────────────────────────── */
 
@@ -282,6 +371,7 @@ export async function upsertRepo(input: NewRepoInput, body: string = ''): Promis
     return { slug };
   });
   invalidateRepoListCache();
+  invalidateSearchDocsCache();
   return result;
 }
 
@@ -314,6 +404,7 @@ export async function patchRepo(slug: string, patch: RepoPatch): Promise<void> {
     await atomicWrite(abs, serializeRepoMd(updated, newBody));
   });
   invalidateRepoListCache();
+  invalidateSearchDocsCache();
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -334,6 +425,7 @@ export async function deleteRepo(slug: string, opts: { hard?: boolean } = {}): P
     }
   });
   invalidateRepoListCache();
+  invalidateSearchDocsCache();
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -426,6 +518,7 @@ export async function refreshMeta(slug: string): Promise<RefreshMetaResult> {
     };
   });
   invalidateRepoListCache();
+  invalidateSearchDocsCache();
   return result;
 }
 
