@@ -60,8 +60,8 @@
   - 缺失文件返回 `DEFAULT_CONFIG`；损坏 JSON 或 schema 不匹配 → 报错
   - 应用 `theme` 字段：root layout 读 config，`theme === 'dark'` 给 `<html>` 加 `dark` class；`system` 走 inline script 读 `prefers-color-scheme`（FOUC 全套留给 M8-T2）
   - 加单测：缺失文件、损坏 JSON、未知 theme 值
-- [ ] **M2-T5** [P1] GitHub API 请求被识别为本工具（gh-curio），不是老的 repo-mind
-  - `lib/github.ts:69` userAgent 字符串修复
+- [x] **M2-T5** [P1] GitHub API 请求被识别为本工具（gh-curio），不是老的 repo-mind
+  - `lib/github.ts:75` userAgent 字符串从 `repo-mind` 改为 `gh-curio`
 - [ ] **M2-T6** [P2] GitHub / LLM 错误路径有单测 + 鉴权日志不泄露 token
   - `lib/github.ts` `fetchRepoMeta` 404 路径单测
   - 429 路径单测

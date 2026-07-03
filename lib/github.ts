@@ -72,7 +72,7 @@ function makeClient(): Octokit {
   }
   return new Octokit({
     auth,
-    userAgent: 'repo-mind',
+    userAgent: 'gh-curio',
     request: requestOpts,
   });
 }
