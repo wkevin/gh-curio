@@ -29,7 +29,7 @@
   - `.github/workflows/test.yml` 跑 `pnpm typecheck` + `pnpm test` + `pnpm lint`
   - Dependabot / Renovate 配依赖自动更新
   - `pnpm audit` 集成审计依赖漏洞
-- [ ] **M1-T3** [P1] 用户在外部编辑器（vim 等）修改 MD 后 UI 自动 reflect
+- [x] **M1-T3** [P1] 用户在外部编辑器（vim 等）修改 MD 后 UI 自动 reflect
   - Chokidar 监听 `$USER_ROOT/repos/` + `tags/`
   - SSE 通道推到客户端
   - 触发 `router.refresh()` 自动重拉

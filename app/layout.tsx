@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Github, Library, Plus, Tags } from 'lucide-react';
+import { FsEventListener } from '@/components/fs-event-listener';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -13,6 +14,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" suppressHydrationWarning>
       <body className="min-h-screen flex flex-col">
+        {/* Subscribes to /api/events (SSE); router.refresh()es on file changes
+            so external edits (vim, etc.) flow back into the server-rendered
+            tree without a manual reload. Renders nothing. */}
+        <FsEventListener />
         <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60">
           <div className="mx-auto flex h-14 max-w-screen-2xl items-center gap-6 px-6">
             <Link href="/" className="flex items-center gap-2 font-semibold">
