@@ -27,7 +27,7 @@ export default async function RepoDetailPage({ params }: { params: Promise<Param
         className="inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground hover:text-foreground focus:outline-none"
       >
         <ArrowLeft className="h-4 w-4" />
-        All repos
+        返回仓库列表
       </Link>
 
       {/* Slug placeholder — visible from first paint; gets replaced by the

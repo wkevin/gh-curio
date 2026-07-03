@@ -70,28 +70,28 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 href="/"
                 className="rounded-md px-3 py-1.5 hover:bg-accent hover:text-accent-foreground focus:outline-none transition-colors"
               >
-                Repos
+                仓库
               </Link>
               <Link
                 href="/tags"
                 className="flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent hover:text-accent-foreground focus:outline-none transition-colors"
               >
                 <Tags className="h-3.5 w-3.5" />
-                Tags
+                标签
               </Link>
               <Link
                 href="/settings"
                 className="flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent hover:text-accent-foreground focus:outline-none transition-colors"
               >
                 <SettingsIcon className="h-3.5 w-3.5" />
-                Settings
+                设置
               </Link>
               <Link
                 href="/trash"
                 className="flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent hover:text-accent-foreground focus:outline-none transition-colors"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                Trash
+                回收站
               </Link>
             </nav>
 
@@ -111,7 +111,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none transition-opacity"
               >
                 <Plus className="h-4 w-4" />
-                Add Repo
+                添加 repo
               </Link>
             </div>
           </div>
@@ -128,7 +128,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         </main>
 
         <footer className="border-t py-4 text-center text-xs text-muted-foreground">
-          <p>gh-curio · a personal cabinet of GitHub curiosities</p>
+          <p>gh-curio · 个人 GitHub 仓库知识库</p>
         </footer>
       </body>
     </html>

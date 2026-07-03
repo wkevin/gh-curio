@@ -66,7 +66,7 @@ describe('DeleteTagButton (M6-T3)', () => {
 
   it('mount: renders a "Delete tag" button', () => {
     const { getByRole } = renderButton();
-    const btn = getByRole('button', { name: /Delete tag/ });
+    const btn = getByRole('button', { name: /删除 tag/ });
     expect(btn).toBeTruthy();
     // Default state — not pending, so the spinner should NOT be in the DOM.
     expect(btn.hasAttribute('disabled')).toBe(false);
@@ -77,7 +77,7 @@ describe('DeleteTagButton (M6-T3)', () => {
     const { getByRole } = renderButton();
 
     await act(async () => {
-      fireEvent.click(getByRole('button', { name: /Delete tag/ }));
+      fireEvent.click(getByRole('button', { name: /删除 tag/ }));
     });
 
     // The prompt must include the human-readable tag name so the user
@@ -104,7 +104,7 @@ describe('DeleteTagButton (M6-T3)', () => {
     const { getByRole } = renderButton('CLI');
 
     await act(async () => {
-      fireEvent.click(getByRole('button', { name: /Delete tag/ }));
+      fireEvent.click(getByRole('button', { name: /删除 tag/ }));
     });
 
     // Action was invoked with the right payload — cascade is mandatory
@@ -120,7 +120,7 @@ describe('DeleteTagButton (M6-T3)', () => {
     // user can't double-click and fire a second deletion mid-flight.
     await waitFor(() => {
       expect(
-        (getByRole('button', { name: /Delete tag/ }) as HTMLButtonElement).disabled,
+        (getByRole('button', { name: /删除 tag/ }) as HTMLButtonElement).disabled,
       ).toBe(true);
     });
 
@@ -139,7 +139,7 @@ describe('DeleteTagButton (M6-T3)', () => {
     const { getByRole, getByRole: role } = renderButton('CLI');
 
     await act(async () => {
-      fireEvent.click(getByRole('button', { name: /Delete tag/ }));
+      fireEvent.click(getByRole('button', { name: /删除 tag/ }));
     });
 
     // Wait for the inline error to appear (role="alert", per the
@@ -157,7 +157,7 @@ describe('DeleteTagButton (M6-T3)', () => {
     // flow is possible (the user can click again).
     await waitFor(() => {
       expect(
-        (getByRole('button', { name: /Delete tag/ }) as HTMLButtonElement).disabled,
+        (getByRole('button', { name: /删除 tag/ }) as HTMLButtonElement).disabled,
       ).toBe(false);
     });
   });

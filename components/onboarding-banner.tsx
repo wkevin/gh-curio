@@ -121,7 +121,7 @@ export function OnboardingBanner() {
     <section
       id="onboarding"
       role="region"
-      aria-label="Onboarding 引导"
+      aria-label="新手引导"
       className="relative mb-8 overflow-hidden rounded-xl border bg-card p-6"
     >
       <div className="flex items-start justify-between gap-4">

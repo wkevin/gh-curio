@@ -114,8 +114,8 @@ function SearchBar({
           type="text"
           value={query}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="Search title, description, notes…"
-          aria-label="Full-text search across title, description, and notes"
+          placeholder="搜索标题、描述、笔记…"
+          aria-label="跨标题、描述、笔记的全文本搜索"
           className="w-full rounded-md border border-input bg-background py-1.5 pl-7 pr-2 text-sm placeholder:text-muted-foreground focus:outline-none"
         />
       </div>
@@ -124,10 +124,10 @@ function SearchBar({
           type="button"
           onClick={() => onChange('')}
           className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs hover:bg-accent focus:outline-none"
-          aria-label="Clear search"
+          aria-label="清空搜索"
         >
           <X className="h-3 w-3" />
-          Clear
+          清空
         </button>
       )}
       <span
@@ -136,8 +136,8 @@ function SearchBar({
         aria-live="polite"
       >
         {query.trim()
-          ? `${visibleCount} of ${totalCount}`
-          : `${totalCount} ${totalCount === 1 ? 'repo' : 'repos'}`}
+          ? `${visibleCount} / ${totalCount}`
+          : `共 ${totalCount} 个仓库`}
       </span>
     </div>
   );
@@ -146,11 +146,11 @@ function SearchBar({
 function NoSearchHits({ hasQuery }: { hasQuery: boolean }) {
   return (
     <div className="rounded-xl border bg-card p-12 text-center">
-      <h2 className="text-lg font-semibold">No matches</h2>
+      <h2 className="text-lg font-semibold">没有匹配的仓库</h2>
       <p className="mt-2 text-sm text-muted-foreground">
         {hasQuery
-          ? 'No repos match the current search. Try a different keyword or clear the search box.'
-          : 'No repos match the current tag filter. Try removing some filters.'}
+          ? '没有仓库匹配当前搜索。换个关键词或清空搜索框试试。'
+          : '没有仓库匹配当前 tag 筛选。可以去掉一些筛选条件再试。'}
       </p>
     </div>
   );

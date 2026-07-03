@@ -52,8 +52,8 @@ describe('ThemeToggle (M8-T2)', () => {
     // light. After the mount effect runs, the toggle should still read
     // "Switch to dark mode" — the Moon icon advertises the destination.
     const { getByRole, queryByText } = render(<ThemeToggle />);
-    expect(getByRole('button', { name: 'Switch to dark mode' })).toBeTruthy();
-    expect(queryByText('Switch to light mode')).toBeNull();
+    expect(getByRole('button', { name: '切换到深色模式' })).toBeTruthy();
+    expect(queryByText('切换到浅色模式')).toBeNull();
   });
 
   it('mount: shows the Sun icon and "Switch to light mode" label when already in dark mode', () => {
@@ -63,8 +63,8 @@ describe('ThemeToggle (M8-T2)', () => {
     document.documentElement.classList.add('dark');
 
     const { getByRole, queryByText } = render(<ThemeToggle />);
-    expect(getByRole('button', { name: 'Switch to light mode' })).toBeTruthy();
-    expect(queryByText('Switch to dark mode')).toBeNull();
+    expect(getByRole('button', { name: '切换到浅色模式' })).toBeTruthy();
+    expect(queryByText('切换到深色模式')).toBeNull();
   });
 
   it('click: toggles documentElement.classList.dark and writes the new value to localStorage', () => {
@@ -79,21 +79,21 @@ describe('ThemeToggle (M8-T2)', () => {
     // must land in sync so the next paint's inline bootstrap reads the
     // same value the user just chose.
     act(() => {
-      fireEvent.click(getByRole('button', { name: 'Switch to dark mode' }));
+      fireEvent.click(getByRole('button', { name: '切换到深色模式' }));
     });
     expect(document.documentElement.classList.contains('dark')).toBe(true);
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
-    expect(getByRole('button', { name: 'Switch to light mode' })).toBeTruthy();
+    expect(getByRole('button', { name: '切换到浅色模式' })).toBeTruthy();
 
     // Second click — round-trip back to light. Storage tracks again so
     // an explicit light choice persists across reloads even if the
     // server-rendered class would otherwise be dark.
     act(() => {
-      fireEvent.click(getByRole('button', { name: 'Switch to light mode' }));
+      fireEvent.click(getByRole('button', { name: '切换到浅色模式' }));
     });
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
-    expect(getByRole('button', { name: 'Switch to dark mode' })).toBeTruthy();
+    expect(getByRole('button', { name: '切换到深色模式' })).toBeTruthy();
   });
 
   it('click: does not throw when localStorage.setItem throws (private mode / quota)', () => {
@@ -109,7 +109,7 @@ describe('ThemeToggle (M8-T2)', () => {
     const { getByRole } = render(<ThemeToggle />);
 
     act(() => {
-      fireEvent.click(getByRole('button', { name: 'Switch to dark mode' }));
+      fireEvent.click(getByRole('button', { name: '切换到深色模式' }));
     });
 
     // The class still flipped — the user sees the change immediately —

@@ -153,7 +153,7 @@ describe('TagDetailBody (M6-T3)', () => {
     // description paragraph.
     expect(document.body.textContent).toContain('Tools that run in a terminal.');
     // 0 repos — plural "repos" (the ternary only picks singular for exactly 1).
-    expect(document.body.textContent).toContain('0 repos use this tag');
+    expect(document.body.textContent).toContain('0 个仓库使用此 tag');
   });
 
   it('shows "{n} repos use this tag" with plural copy when more than one repo matches', async () => {
@@ -167,7 +167,7 @@ describe('TagDetailBody (M6-T3)', () => {
 
     await renderBody();
 
-    expect(document.body.textContent).toContain('2 repos use this tag');
+    expect(document.body.textContent).toContain('2 个仓库使用此 tag');
     // The unmatched repo's slug must NOT appear in the "Repos using
     // this tag" list.
     expect(document.body.textContent).not.toContain('o/c');
@@ -192,7 +192,7 @@ describe('TagDetailBody (M6-T3)', () => {
     // need to assert the body lands on the DOM, not the full debounce
     // behaviour (covered separately in `note-editor.test.tsx`).
     const ta = document.querySelector(
-      'textarea[aria-label="Markdown notes"]',
+      'textarea[aria-label="Markdown 笔记"]',
     ) as HTMLTextAreaElement | null;
     expect(ta).not.toBeNull();
     expect(ta!.value).toBe('my existing note');
@@ -204,7 +204,7 @@ describe('TagDetailBody (M6-T3)', () => {
     await renderBody();
 
     const ta = document.querySelector(
-      'textarea[aria-label="Markdown notes"]',
+      'textarea[aria-label="Markdown 笔记"]',
     ) as HTMLTextAreaElement | null;
     expect(ta).not.toBeNull();
     expect(ta!.value).toBe('');
@@ -215,9 +215,9 @@ describe('TagDetailBody (M6-T3)', () => {
 
     await renderBody();
 
-    expect(document.body.textContent).toContain('Repos using this tag');
+    expect(document.body.textContent).toContain('使用此 tag 的仓库');
     expect(document.body.textContent).toContain(
-      'No repos are tagged with this yet.',
+      '还没有仓库使用此 tag。',
     );
   });
 
@@ -253,13 +253,13 @@ describe('TagDetailBody (M6-T3)', () => {
     await renderBody();
 
     // StatCard titles.
-    expect(document.body.textContent).toContain('Tag metadata');
-    expect(document.body.textContent).toContain('Links');
+    expect(document.body.textContent).toContain('Tag 元数据');
+    expect(document.body.textContent).toContain('链接');
     // Stat labels.
     expect(document.body.textContent).toContain('Slug');
-    expect(document.body.textContent).toContain('Dimension');
-    expect(document.body.textContent).toContain('Parent');
-    expect(document.body.textContent).toContain('Color');
+    expect(document.body.textContent).toContain('维度');
+    expect(document.body.textContent).toContain('父 tag');
+    expect(document.body.textContent).toContain('颜色');
     // Slug value is shown in a <code>.
     expect(document.body.textContent).toContain('image-generation');
     // Parent is rendered as a navigable link to its detail page.
@@ -316,8 +316,8 @@ describe('TagDetailBody (M6-T3)', () => {
     await renderBody();
 
     expect(document.body.textContent).toContain('Description should still render.');
-    expect(document.body.textContent).toContain('0 repos use this tag');
-    expect(document.body.textContent).toContain('No repos are tagged with this yet.');
+    expect(document.body.textContent).toContain('0 个仓库使用此 tag');
+    expect(document.body.textContent).toContain('还没有仓库使用此 tag。');
   });
 
   it('notFound: aborts via notFound() when the tag does not exist', async () => {

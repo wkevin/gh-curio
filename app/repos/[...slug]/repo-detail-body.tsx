@@ -53,10 +53,10 @@ export async function RepoDetailBody({ slug }: { slug: string }) {
             {doc.needsReview && (
               <span
                 className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200"
-                title="Claude was not confident about the suggested tags"
+                title="Claude 对建议的 tag 信心不足"
               >
                 <AlertCircle className="h-3 w-3" />
-                Needs review
+                需要复核
               </span>
             )}
             {doc.reviewStatus !== 'new' && (
@@ -90,7 +90,7 @@ export async function RepoDetailBody({ slug }: { slug: string }) {
             className="inline-flex items-center gap-1.5 rounded-md border bg-background px-3 py-1.5 text-sm font-medium hover:bg-accent focus:outline-none"
           >
             <Github className="h-3.5 w-3.5" />
-            Open on GitHub
+            在 GitHub 打开
             <ExternalLink className="h-3 w-3 opacity-60" />
           </a>
           <DeleteRepoButton slug={doc.slug} title={doc.title} />
@@ -107,7 +107,7 @@ export async function RepoDetailBody({ slug }: { slug: string }) {
           {doc.llmSuggestedTags && doc.llmSuggestedTags.length > 0 && (
             <section className="rounded-xl border bg-card p-5">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold">Claude suggested</h2>
+                <h2 className="text-sm font-semibold">Claude 建议的 tag</h2>
                 <ReSuggestButton slug={doc.slug} />
               </div>
               <ul className="mt-3 space-y-2 text-sm">
@@ -153,11 +153,11 @@ export async function RepoDetailBody({ slug }: { slug: string }) {
           {(!doc.llmSuggestedTags || doc.llmSuggestedTags.length === 0) && (
             <section className="rounded-xl border bg-card p-5">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold">Claude suggested</h2>
+                <h2 className="text-sm font-semibold">Claude 建议的 tag</h2>
                 <ReSuggestButton slug={doc.slug} />
               </div>
               <p className="mt-3 text-sm text-muted-foreground">
-                No suggestions yet. Click <span className="rounded bg-muted px-1 text-xs">Re-suggest</span> to ask Claude based on the metadata already in the MD file.
+                暂无建议。点击 <span className="rounded bg-muted px-1 text-xs">重新建议</span> 即可让 Claude 基于 MD 文件中已有的元数据再算一遍。
               </p>
             </section>
           )}
@@ -175,7 +175,7 @@ export async function RepoDetailBody({ slug }: { slug: string }) {
 
         {/* Sidebar stats */}
         <aside className="space-y-3">
-          <StatCard title="GitHub metrics">
+          <StatCard title="GitHub 数据">
             <Stat
               icon={<Star className="h-3.5 w-3.5" />}
               label="Stars"
@@ -198,11 +198,11 @@ export async function RepoDetailBody({ slug }: { slug: string }) {
             />
           </StatCard>
 
-          <StatCard title="Repository">
+          <StatCard title="仓库">
             {doc.sizeKB != null && doc.sizeKB > 0 && (
               <Stat
                 icon={<HardDrive className="h-3.5 w-3.5" />}
-                label="Size"
+                label="大小"
                 value={`${(doc.sizeKB / 1024).toFixed(1)} MB`}
               />
             )}
@@ -213,20 +213,20 @@ export async function RepoDetailBody({ slug }: { slug: string }) {
             />
             <Stat
               icon={<Github className="h-3.5 w-3.5" />}
-              label="Default branch"
+              label="默认分支"
               value={<code className="rounded bg-muted px-1 text-xs">{doc.defaultBranch}</code>}
             />
             {primaryLang && (
               <Stat
                 icon={<span className="text-xs">●</span>}
-                label="Primary language"
+                label="主语言"
                 value={primaryLang}
               />
             )}
           </StatCard>
 
           {Object.keys(doc.languages ?? {}).length > 0 && (
-            <StatCard title="Languages">
+            <StatCard title="语言分布">
               <div className="space-y-1.5">
                 {Object.entries(doc.languages)
                   .sort(([, a], [, b]) => b - a)
@@ -252,26 +252,26 @@ export async function RepoDetailBody({ slug }: { slug: string }) {
             </StatCard>
           )}
 
-          <StatCard title="Activity">
+          <StatCard title="活跃度">
             <Stat
               icon={<Calendar className="h-3.5 w-3.5" />}
-              label="Created"
+              label="创建时间"
               value={doc.createdAt ? new Date(doc.createdAt).toLocaleDateString() : '—'}
             />
             <Stat
               icon={<Calendar className="h-3.5 w-3.5" />}
-              label="Last push"
+              label="最近推送"
               value={doc.pushedAt ? new Date(doc.pushedAt).toLocaleDateString() : '—'}
             />
             <Stat
               icon={<Calendar className="h-3.5 w-3.5" />}
-              label="Fetched"
+              label="抓取时间"
               value={doc.fetchedAt ? new Date(doc.fetchedAt).toLocaleString() : '—'}
             />
           </StatCard>
 
           {doc.personalRating != null && (
-            <StatCard title="My rating">
+            <StatCard title="我的评分">
               <div className="text-2xl font-bold text-amber-500">
                 {'★'.repeat(doc.personalRating)}
                 <span className="text-muted-foreground/30">{'★'.repeat(5 - doc.personalRating)}</span>

@@ -83,33 +83,33 @@ export function LlmStatsPanel({ current, previous, recent, serverTime }: LlmStat
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <HeadlineCard
           icon={<Activity className="h-4 w-4" />}
-          label="LLM calls"
+          label="LLM 调用次数"
           value={formatNumber(current.callCount)}
           delta={previous ? <Delta curr={current.callCount} prev={previous.callCount} /> : null}
         />
         <HeadlineCard
           icon={<TrendingUp className="h-4 w-4" />}
-          label="Input tokens"
+          label="输入 token"
           value={formatNumber(current.inputTokens)}
           delta={previous ? <Delta curr={current.inputTokens} prev={previous.inputTokens} /> : null}
-          hint={current.cacheReadTokens > 0 ? `incl. ${formatCompact(current.cacheReadTokens)} from cache` : null}
+          hint={current.cacheReadTokens > 0 ? `其中 ${formatCompact(current.cacheReadTokens)} 来自缓存` : null}
         />
         <HeadlineCard
           icon={<Zap className="h-4 w-4" />}
-          label="Output tokens"
+          label="输出 token"
           value={formatNumber(current.outputTokens)}
           delta={previous ? <Delta curr={current.outputTokens} prev={previous.outputTokens} /> : null}
         />
         <HeadlineCard
           icon={<Gauge className="h-4 w-4" />}
-          label="Cache hit rate"
+          label="缓存命中率"
           value={formatPercent(current.cacheHitRate)}
           delta={
             previous ? (
               <Delta curr={current.cacheHitRate} prev={previous.cacheHitRate} invert />
             ) : null
           }
-          hint={current.cacheHitRate === 0 ? 'No cache reads yet' : null}
+          hint={current.cacheHitRate === 0 ? '暂无缓存读取' : null}
         />
       </div>
 
@@ -118,21 +118,21 @@ export function LlmStatsPanel({ current, previous, recent, serverTime }: LlmStat
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-sm font-semibold">
-              Token breakdown <span className="font-normal text-muted-foreground">— {current.month}</span>
+              Token 分布 <span className="font-normal text-muted-foreground">— {current.month}</span>
             </h2>
-            <p className="text-xs text-muted-foreground">Total {formatNumber(totalTokens)} tokens across {formatNumber(current.callCount)} calls</p>
+            <p className="text-xs text-muted-foreground">合计 {formatNumber(totalTokens)} tokens，{formatNumber(current.callCount)} 次调用</p>
           </div>
           {serverTime && (
             <p className="text-xs text-muted-foreground" title={serverTime}>
-              refreshed {new Date(serverTime).toLocaleTimeString()}
+              刷新于 {new Date(serverTime).toLocaleTimeString()}
             </p>
           )}
         </div>
         <div className="mt-4 space-y-2">
-          <Bar label="Input (paid)" value={current.inputTokens - current.cacheReadTokens} total={totalTokens} tone="foreground" />
-          <Bar label="Cache read (0.10x)" value={current.cacheReadTokens} total={totalTokens} tone="emerald" />
-          <Bar label="Cache write" value={current.cacheWriteTokens} total={totalTokens} tone="amber" />
-          <Bar label="Output" value={current.outputTokens} total={totalTokens} tone="blue" />
+          <Bar label="输入（计费）" value={current.inputTokens - current.cacheReadTokens} total={totalTokens} tone="foreground" />
+          <Bar label="缓存读取（0.10x）" value={current.cacheReadTokens} total={totalTokens} tone="emerald" />
+          <Bar label="缓存写入" value={current.cacheWriteTokens} total={totalTokens} tone="amber" />
+          <Bar label="输出" value={current.outputTokens} total={totalTokens} tone="blue" />
         </div>
       </div>
 
@@ -140,8 +140,8 @@ export function LlmStatsPanel({ current, previous, recent, serverTime }: LlmStat
           Kept to last 3 by default so the panel fits without scrolling. */}
       {recent.length > 0 && (
         <div className="rounded-xl border bg-card p-5">
-          <h2 className="text-sm font-semibold">Recent months</h2>
-          <p className="text-xs text-muted-foreground">Total tokens per calendar month (UTC).</p>
+          <h2 className="text-sm font-semibold">最近月份</h2>
+          <p className="text-xs text-muted-foreground">按 UTC 自然月统计的总 token 数。</p>
           <div className="mt-4 space-y-2">
             {recent.map((r) => {
               const total = r.inputTokens + r.outputTokens;
@@ -164,15 +164,15 @@ export function LlmStatsPanel({ current, previous, recent, serverTime }: LlmStat
             })}
           </div>
           <div className="mt-3 flex justify-end gap-6 text-[10px] uppercase tracking-wide text-muted-foreground">
-            <span>total tokens</span>
-            <span>cache hit</span>
+            <span>总 token</span>
+            <span>缓存命中率</span>
           </div>
         </div>
       )}
 
       <p className="flex items-center gap-1 text-xs text-muted-foreground">
         <Database className="h-3 w-3" />
-        Stats persist in <code className="font-mono">$USER_ROOT/.llm-stats.json</code> and are updated after every successful LLM call.
+        统计持久化在 <code className="font-mono">$USER_ROOT/.llm-stats.json</code>，每次成功调用 LLM 后更新。
       </p>
     </div>
   );

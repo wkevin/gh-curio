@@ -144,13 +144,13 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount }: Tag
   const hasAnyActive = hasActiveFilter(toFilterState(selection));
 
   return (
-    <div className="rounded-xl border bg-card p-4 space-y-3" aria-label="Tag filters">
+    <div className="rounded-xl border bg-card p-4 space-y-3" aria-label="标签筛选">
       {/* Search input — full width of the sidebar */}
       <input
         type="text"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder="Filter tags…"
+        placeholder="筛选标签…"
         className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none"
       />
 
@@ -158,8 +158,8 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount }: Tag
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-muted-foreground">
           {filteredCount === totalCount
-            ? `${totalCount} ${totalCount === 1 ? 'repo' : 'repos'}`
-            : `${filteredCount} of ${totalCount}`}
+            ? `共 ${totalCount} 个仓库`
+            : `${filteredCount} / ${totalCount}`}
         </span>
         {hasAnyActive && (
           <button
@@ -168,7 +168,7 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount }: Tag
             className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs hover:bg-accent focus:outline-none"
           >
             <X className="h-3 w-3" />
-            Clear all
+            清空全部
           </button>
         )}
       </div>
@@ -287,7 +287,7 @@ function TagPill({ tag, depth, mode, onCycle }: TagPillProps) {
         }}
         title={tag.name}
         aria-pressed={active}
-        aria-label={`${tag.slug} (${mode ?? 'off'})`}
+        aria-label={`${tag.slug}（${mode ?? '未选'}）`}
       >
         <span className="truncate">{tag.slug}</span>
         <ModeIcon mode={mode} />

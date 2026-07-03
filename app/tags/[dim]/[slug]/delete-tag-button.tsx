@@ -28,7 +28,7 @@ export function DeleteTagButton({ dimension, slug, name }: DeleteTagButtonProps)
   function onClick() {
     if (
       !confirm(
-        `Delete tag "${name}" (${dimension}:${slug}) and remove it from all repos? This cannot be undone.`,
+        `删除 tag "${name}" (${dimension}:${slug}) 并从所有仓库移除？此操作不可撤销。`,
       )
     ) {
       return;
@@ -51,14 +51,14 @@ export function DeleteTagButton({ dimension, slug, name }: DeleteTagButtonProps)
         onClick={onClick}
         disabled={isPending}
         className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-background px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 focus:outline-none disabled:opacity-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950"
-        title={`Delete tag "${name}" and strip it from every repo that references it`}
+        title={`删除 tag "${name}" 并从所有引用它的仓库中移除`}
       >
         {isPending ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
         ) : (
           <Trash2 className="h-3.5 w-3.5" />
         )}
-        Delete tag
+        删除 tag
       </button>
       {error && (
         <span className="text-xs text-red-600 dark:text-red-400" role="alert">

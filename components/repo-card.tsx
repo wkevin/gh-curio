@@ -63,7 +63,7 @@ export function RepoCard({
           {repo.needsReview && (
             <AlertCircle
               className="h-3.5 w-3.5 shrink-0 text-amber-500"
-              aria-label="Needs review"
+              aria-label="需要复核"
             />
           )}
           <span className="min-w-0 flex-1 truncate font-mono text-sm font-semibold">
@@ -122,8 +122,8 @@ export function RepoCard({
           className="whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground"
           title={
             repo.fetchedAt
-              ? `Created ${formatDate(repo.createdAt)} · Fetched ${formatDate(repo.fetchedAt)}`
-              : `Created ${repo.createdAt ? formatDate(repo.createdAt) : 'unknown'}`
+              ? `创建 ${formatDate(repo.createdAt)} · 抓取 ${formatDate(repo.fetchedAt)}`
+              : `创建 ${repo.createdAt ? formatDate(repo.createdAt) : '未知'}`
           }
         >
           {repo.createdAt ? formatDate(repo.createdAt) : '—'}
@@ -166,7 +166,7 @@ export function RepoCard({
         </div>
         {repo.needsReview && (
           <span className="shrink-0 rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">
-            review
+            复核
           </span>
         )}
       </div>
@@ -232,15 +232,15 @@ export function RepoCard({
           {repo.createdAt && (
             <span
               className="inline-flex items-center gap-1"
-              title={`Created ${formatDate(repo.createdAt)}`}
+              title={`创建于 ${formatDate(repo.createdAt)}`}
             >
               <Calendar className="h-3 w-3" />
-              created {formatDate(repo.createdAt)}
+              创建 {formatDate(repo.createdAt)}
             </span>
           )}
           {repo.fetchedAt && (
-            <span title={`Fetched ${formatDate(repo.fetchedAt)}`}>
-              fetched {formatDate(repo.fetchedAt)}
+            <span title={`抓取于 ${formatDate(repo.fetchedAt)}`}>
+              抓取 {formatDate(repo.fetchedAt)}
             </span>
           )}
         </span>

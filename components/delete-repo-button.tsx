@@ -32,7 +32,7 @@ export function DeleteRepoButton({ slug, title }: DeleteRepoButtonProps) {
   function onClick() {
     if (
       !confirm(
-        `Delete "${title}" (${slug})? The file moves to the trash and can be restored from /trash.`,
+        `删除 "${title}" (${slug})？文件会移动到回收站，可在 /trash 恢复。`,
       )
     ) {
       return;
@@ -55,14 +55,14 @@ export function DeleteRepoButton({ slug, title }: DeleteRepoButtonProps) {
         onClick={onClick}
         disabled={isPending}
         className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-background px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 focus:outline-none disabled:opacity-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950"
-        title={`Move "${title}" to the trash (recoverable from /trash)`}
+        title={`将 "${title}" 移入回收站（可从 /trash 恢复）`}
       >
         {isPending ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
         ) : (
           <Trash2 className="h-3.5 w-3.5" />
         )}
-        Delete
+        删除
       </button>
       {error && (
         <span className="text-xs text-red-600 dark:text-red-400" role="alert">

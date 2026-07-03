@@ -52,14 +52,14 @@ export function RefreshButton({ slug }: RefreshButtonProps) {
         onClick={onClick}
         disabled={isPending}
         className="inline-flex items-center gap-1.5 rounded-md border bg-background px-3 py-1.5 text-sm font-medium hover:bg-accent focus:outline-none disabled:opacity-50"
-        title="Re-fetch metadata from GitHub and re-run Claude tag suggestions"
+        title="从 GitHub 重新抓取元数据，并重跑 Claude tag 建议"
       >
         {isPending ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
         ) : (
           <RefreshCw className="h-3.5 w-3.5" />
         )}
-        Refresh
+        刷新
       </button>
       {error && (
         <span className="text-xs text-red-600 dark:text-red-400" role="alert">

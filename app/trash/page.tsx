@@ -23,19 +23,19 @@ export default async function TrashPage() {
         className="inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground hover:text-foreground focus:outline-none"
       >
         <ArrowLeft className="h-4 w-4" />
-        All repos
+        返回仓库列表
       </Link>
 
       <header className="mt-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold">
             <Trash2 className="h-5 w-5 text-muted-foreground" />
-            Trash
+            回收站
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {trashed.length === 0
-              ? 'No deleted repos. Soft-deleted files from /repos land here so you can undo mistakes.'
-              : `${trashed.length} soft-deleted repo${trashed.length === 1 ? '' : 's'}. Restore brings the file back to the live list; permanently delete is irreversible.`}
+              ? '回收站是空的。从 /repos 软删除的文件会落在这里，便于撤销误操作。'
+              : `共 ${trashed.length} 个软删除的仓库。恢复会把文件放回仓库列表；永久删除不可撤销。`}
           </p>
         </div>
       </header>
@@ -43,12 +43,11 @@ export default async function TrashPage() {
       {trashed.length === 0 ? (
         <div className="mt-10 rounded-xl border bg-card p-12 text-center">
           <Trash2 className="mx-auto h-10 w-10 text-muted-foreground" />
-          <h2 className="mt-4 text-lg font-semibold">Trash is empty</h2>
+          <h2 className="mt-4 text-lg font-semibold">回收站为空</h2>
           <p className="mt-2 text-sm text-muted-foreground">
-            When you delete a repo from its detail page, the file moves here. Use{' '}
-            <span className="rounded bg-muted px-1 text-xs">Restore</span> to bring it back, or{' '}
-            <span className="rounded bg-muted px-1 text-xs">Permanently delete</span> to remove it
-            for good.
+            从仓库详情页删除后，文件会移动到这里。点击{' '}
+            <span className="rounded bg-muted px-1 text-xs">恢复</span> 可放回列表，点击{' '}
+            <span className="rounded bg-muted px-1 text-xs">永久删除</span> 则彻底移除。
           </p>
         </div>
       ) : (
@@ -84,14 +83,14 @@ function TrashRow({ trashed }: { trashed: Awaited<ReturnType<typeof listTrashedR
           {isCorrupt && (
             <span
               className="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200"
-              title="The MD file's frontmatter could not be parsed. You can still purge it."
+              title="MD 文件的 frontmatter 无法解析，但仍可永久删除。"
             >
-              Corrupt file
+              文件已损坏
             </span>
           )}
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          <span>Deleted {deletedAt}</span>
+          <span>删除于 {deletedAt}</span>
         </div>
       </div>
       <TrashRowActions slug={slug} title={title} />

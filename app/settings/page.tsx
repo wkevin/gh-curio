@@ -39,26 +39,25 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
         className="inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground hover:text-foreground focus:outline-none"
       >
         <ArrowLeft className="h-4 w-4" />
-        All repos
+        返回仓库列表
       </Link>
 
       <header className="mt-4 flex items-center gap-3">
         <SettingsIcon className="h-6 w-6 text-muted-foreground" />
         <div>
-          <h1 className="text-2xl font-bold">Settings</h1>
+          <h1 className="text-2xl font-bold">设置</h1>
           <p className="text-sm text-muted-foreground">
-            Token usage, cache hit rate, and other per-app configuration live here.
+            Token 用量、缓存命中率以及其他应用配置都在这里。
           </p>
         </div>
       </header>
 
       <section className="mt-8">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          LLM usage
+          LLM 用量
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Counters reset at the start of each UTC month. Cache reads are billed at 10% of
-          the regular input rate on Anthropic, so a higher hit rate directly lowers cost.
+          计数器在每个 UTC 月初清零。在 Anthropic 上，缓存读取按常规输入费用的 10% 计费，命中率越高成本越低。
         </p>
         <div className="mt-4">
           <LlmStatsPanel current={current} previous={previous} recent={recent} serverTime={new Date().toISOString()} />

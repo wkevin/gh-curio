@@ -151,7 +151,7 @@ export function AddRepoForm() {
       <div className="space-y-4">
         <div className="rounded-lg border bg-card p-6">
           <h2 className="text-lg font-semibold">
-            Imported <code className="text-sm">{result.slug}</code>
+            已导入 <code className="text-sm">{result.slug}</code>
           </h2>
 
           {result.llmError && (
@@ -166,7 +166,7 @@ export function AddRepoForm() {
                   {result.llmError.message}
                 </p>
                 <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
-                  仓库已成功导入，可稍后在详情页点击「Re-suggest」重试。
+                  仓库已成功导入，可稍后在详情页点击「重新建议」重试。
                 </p>
               </div>
             </div>
@@ -174,14 +174,14 @@ export function AddRepoForm() {
 
           {!llmEnabled && (
             <p className="mt-2 text-sm text-amber-600 dark:text-amber-400">
-              <Sparkles className="inline h-4 w-4" /> LLM auto-tagging is disabled (no{' '}
-              <code>ANTHROPIC_API_KEY</code>). Add one to <code>.env</code> to enable suggestions.
+              <Sparkles className="inline h-4 w-4" /> LLM 智能打标未启用（缺少{' '}
+              <code>ANTHROPIC_API_KEY</code>）。在 <code>.env</code> 填入即可启用。
             </p>
           )}
 
           {result.suggestions.dropped.length > 0 && (
             <p className="mt-2 text-xs text-muted-foreground">
-              Dropped {result.suggestions.dropped.length} suggestion(s) (not in taxonomy).
+              已丢弃 {result.suggestions.dropped.length} 条建议（不在词表中）。
             </p>
           )}
         </div>
@@ -192,30 +192,30 @@ export function AddRepoForm() {
         {result.enriched.length > 0 ? (
           <div className="rounded-lg border bg-card p-6">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="text-sm font-semibold">Pick tags to apply</h3>
+              <h3 className="text-sm font-semibold">选择要应用的 tag</h3>
               <div className="flex items-center gap-3 text-xs text-muted-foreground">
                 <span>
-                  Pre-selected at ≥{(DEFAULT_CONFIDENCE_THRESHOLD * 100).toFixed(0)}% confidence
+                  置信度 ≥{(DEFAULT_CONFIDENCE_THRESHOLD * 100).toFixed(0)}% 的已预选
                 </span>
                 <button
                   type="button"
                   onClick={selectAll}
                   className="rounded border px-2 py-0.5 text-xs hover:bg-muted"
                 >
-                  Select all
+                  全选
                 </button>
                 <button
                   type="button"
                   onClick={clearAll}
                   className="rounded border px-2 py-0.5 text-xs hover:bg-muted"
                 >
-                  Clear
+                  清空
                 </button>
               </div>
             </div>
             {result.suggestions.needsReview && (
               <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
-                Low confidence — review carefully.
+                部分建议置信度较低，请仔细确认。
               </p>
             )}
             <ul className="mt-3 space-y-2 text-sm">
@@ -233,7 +233,7 @@ export function AddRepoForm() {
                         className="sr-only"
                         checked={checked}
                         onChange={() => toggle(key)}
-                        aria-label={`Apply ${t.dimension} tag ${t.slug}`}
+                        aria-label={`应用 ${t.dimension} 标签 ${t.slug}`}
                       />
                       <span aria-hidden="true" className="inline-flex h-4 w-4 flex-shrink-0 items-center justify-center">
                         {checked ? (
@@ -290,12 +290,12 @@ export function AddRepoForm() {
                 {isApplying ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
-                    Applying…
+                    正在应用…
                   </>
                 ) : (
                   <>
                     <Check className="h-4 w-4" />
-                    Apply {selected?.size ?? 0} tag{(selected?.size ?? 0) === 1 ? '' : 's'} &amp; open
+                    应用 {selected?.size ?? 0} 个 tag 并打开
                   </>
                 )}
               </button>
@@ -305,7 +305,7 @@ export function AddRepoForm() {
                 disabled={isApplying}
                 className="inline-flex items-center gap-2 rounded-md border px-4 py-2 text-sm font-medium hover:bg-muted focus:outline-none disabled:opacity-50"
               >
-                Skip tagging
+                暂不打标
               </button>
             </div>
           </div>
@@ -313,14 +313,14 @@ export function AddRepoForm() {
           !result.suggestions.skipped &&
           !result.llmError && (
             <div className="rounded-lg border bg-card p-6 text-sm text-muted-foreground">
-              No tags suggested. The LLM call may have failed or returned an empty result.
+              未获得 tag 建议（LLM 调用可能失败或返回空）。
               <div className="mt-3">
                 <button
                   type="button"
                   onClick={skipAndGo}
                   className="inline-flex items-center gap-2 rounded-md border px-4 py-2 text-sm font-medium hover:bg-muted focus:outline-none"
                 >
-                  Open detail page
+                  打开详情页
                 </button>
               </div>
             </div>
@@ -343,7 +343,7 @@ export function AddRepoForm() {
           required
           value={url}
           onChange={(e) => setUrl(e.target.value)}
-          placeholder="https://github.com/facebook/react  or  owner/name"
+          placeholder="https://github.com/facebook/react  或  owner/name"
           className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none"
           disabled={isPending}
         />
@@ -367,20 +367,19 @@ export function AddRepoForm() {
         {isPending ? (
           <>
             <Loader2 className="h-4 w-4 animate-spin" />
-            Fetching & tagging…
+            抓取并打标中…
           </>
         ) : (
           <>
             <Sparkles className="h-4 w-4" />
-            Import & suggest tags
+            导入并建议 tag
           </>
         )}
       </button>
 
       {!llmEnabled && (
         <p className="text-xs text-muted-foreground">
-          Tip: set <code>ANTHROPIC_API_KEY</code> in <code>.env</code> to enable AI tag
-          suggestions.
+          提示：在 <code>.env</code> 设置 <code>ANTHROPIC_API_KEY</code> 即可启用 AI tag 建议。
         </p>
       )}
     </form>

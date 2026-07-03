@@ -51,8 +51,8 @@ export interface NoteEditorProps {
 export function NoteEditor({
   initialValue,
   save,
-  placeholder = 'Write your notes in Markdown…',
-  heading = 'Notes',
+  placeholder = '用 Markdown 写下你的笔记…',
+  heading = '笔记',
 }: NoteEditorProps) {
   const router = useRouter();
   const [value, setValue] = useState(initialValue);
@@ -166,17 +166,17 @@ export function NoteEditor({
           onClick={() => setPreviewOpen((p) => !p)}
           className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs hover:bg-accent focus:outline-none"
           aria-pressed={previewOpen}
-          aria-label={previewOpen ? 'Hide preview' : 'Show preview'}
+          aria-label={previewOpen ? '隐藏预览' : '显示预览'}
         >
           {previewOpen ? (
             <>
               <EyeOff className="h-3 w-3" />
-              Hide preview
+              隐藏预览
             </>
           ) : (
             <>
               <Eye className="h-3 w-3" />
-              Show preview
+              显示预览
             </>
           )}
         </button>
@@ -187,7 +187,7 @@ export function NoteEditor({
           value={value}
           onChange={onChange}
           placeholder={placeholder}
-          aria-label="Markdown notes"
+          aria-label="Markdown 笔记"
           spellCheck={false}
           className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none min-h-[12rem] resize-y font-mono"
         />
@@ -202,7 +202,7 @@ export function NoteEditor({
                 {value}
               </ReactMarkdown>
             ) : (
-              <p className="text-sm text-muted-foreground">Nothing to preview yet.</p>
+              <p className="text-sm text-muted-foreground">暂无内容可预览。</p>
             )}
           </div>
         )}
@@ -212,27 +212,27 @@ export function NoteEditor({
         {saving && (
           <span className="inline-flex items-center gap-1" role="status">
             <Loader2 className="h-3 w-3 animate-spin" />
-            Saving…
+            正在保存…
           </span>
         )}
         {!saving && !error && lastSavedAt && (
-          <span role="status">Saved {formatRelative(lastSavedAt)}</span>
+          <span role="status">已保存 {formatRelative(lastSavedAt)}</span>
         )}
         {!saving && !error && !lastSavedAt && value.trim() !== '' && (
-          <span>Saved</span>
+          <span>已保存</span>
         )}
         {!saving && !error && !lastSavedAt && value.trim() === '' && (
-          <span>Not saved yet.</span>
+          <span>尚未保存。</span>
         )}
         {error && (
           <span
             role="alert"
             className="inline-flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
           >
-            Failed to save: {error}
+            保存失败：{error}
             {lastSavedAt && (
               <span className="text-[10px] opacity-70">
-                (last saved {formatRelative(lastSavedAt)})
+                （上次保存于 {formatRelative(lastSavedAt)}）
               </span>
             )}
             <button
@@ -240,7 +240,7 @@ export function NoteEditor({
               onClick={retry}
               className="rounded border border-current px-1.5 py-0.5 text-[10px] font-medium hover:bg-red-100 focus:outline-none dark:hover:bg-red-900"
             >
-              Retry
+              重试
             </button>
           </span>
         )}
@@ -249,11 +249,11 @@ export function NoteEditor({
   );
 }
 
-/** Compact "Xs ago" / "Xm ago" formatter. */
+/** Compact "刚刚" / "X 分钟前" formatter. */
 function formatRelative(d: Date): string {
   const ms = Date.now() - d.getTime();
-  if (ms < 5_000) return 'just now';
-  if (ms < 60_000) return `${Math.round(ms / 1000)}s ago`;
-  if (ms < 3_600_000) return `${Math.round(ms / 60_000)}m ago`;
-  return `${Math.round(ms / 3_600_000)}h ago`;
+  if (ms < 5_000) return '刚刚';
+  if (ms < 60_000) return `${Math.round(ms / 1000)} 秒前`;
+  if (ms < 3_600_000) return `${Math.round(ms / 60_000)} 分钟前`;
+  return `${Math.round(ms / 3_600_000)} 小时前`;
 }

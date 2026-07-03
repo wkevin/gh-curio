@@ -46,7 +46,7 @@ describe('OnboardingBanner (M8-T5)', () => {
     const { getByRole, getAllByRole } = render(<OnboardingBanner />);
 
     // Region labelled "Onboarding 引导" is the page-level wrapper.
-    expect(getByRole('region', { name: 'Onboarding 引导' })).toBeTruthy();
+    expect(getByRole('region', { name: '新手引导' })).toBeTruthy();
 
     // Each step gets its own heading; we expect 3 steps.
     const stepHeadings = getAllByRole('heading', { level: 3 });
@@ -70,7 +70,7 @@ describe('OnboardingBanner (M8-T5)', () => {
     const { queryByRole } = render(<OnboardingBanner />);
 
     // The region shouldn't exist at all — early return, no skeleton.
-    expect(queryByRole('region', { name: 'Onboarding 引导' })).toBeNull();
+    expect(queryByRole('region', { name: '新手引导' })).toBeNull();
   });
 
   it('clicking dismiss: writes the flag AND removes the banner', () => {
@@ -86,7 +86,7 @@ describe('OnboardingBanner (M8-T5)', () => {
     // Persistence written.
     expect(window.localStorage.getItem(ONBOARDING_STORAGE_KEY)).toBe('1');
     // Banner unmounted.
-    expect(queryByRole('region', { name: 'Onboarding 引导' })).toBeNull();
+    expect(queryByRole('region', { name: '新手引导' })).toBeNull();
   });
 
   it('localStorage read throwing: still renders the banner (fail-open)', () => {
@@ -101,7 +101,7 @@ describe('OnboardingBanner (M8-T5)', () => {
 
     // Better to show onboarding to someone who can't persist than to
     // silently hide it from a first-time user.
-    expect(getByRole('region', { name: 'Onboarding 引导' })).toBeTruthy();
+    expect(getByRole('region', { name: '新手引导' })).toBeTruthy();
     expect(queryByRole('button', { name: '关闭引导' })).toBeTruthy();
 
     getItem.mockRestore();
@@ -122,7 +122,7 @@ describe('OnboardingBanner (M8-T5)', () => {
     });
 
     // Visual dismiss succeeded even though persistence failed.
-    expect(queryByRole('region', { name: 'Onboarding 引导' })).toBeNull();
+    expect(queryByRole('region', { name: '新手引导' })).toBeNull();
     expect(setItem).toHaveBeenCalledWith(ONBOARDING_STORAGE_KEY, '1');
 
     setItem.mockRestore();

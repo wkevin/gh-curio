@@ -30,10 +30,10 @@ export default async function TagsPage() {
     <div className="mx-auto max-w-screen-2xl px-6 py-12">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Tags</h1>
+          <h1 className="text-3xl font-bold tracking-tight">标签</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            {taxonomy.tags.length} tags across {dimensions.length} dimensions. Click a tag chip
-            for details, or open the manager to add / remove tags.
+            共 {taxonomy.tags.length} 个 tag，分布在 {dimensions.length} 个维度。点击 tag chip
+            查看详情，或打开管理器新增 / 删除 tag。
           </p>
         </div>
         <TaxonomyManager taxonomy={taxonomy.tags} dimensionNames={dimensionNames} />
@@ -70,11 +70,11 @@ export default async function TagsPage() {
           href="/"
           className="inline-flex items-center gap-1 rounded-sm font-medium text-foreground hover:underline focus:outline-none"
         >
-          Back to repos
+          返回仓库列表
           <ArrowRight className="h-4 w-4" />
         </Link>
         <p className="mt-2">
-          Note: {allNotes.filter((n) => n.hasNote).length} tag(s) have user-written notes.
+          备注：{allNotes.filter((n) => n.hasNote).length} 个 tag 有用户写的笔记。
         </p>
       </section>
     </div>

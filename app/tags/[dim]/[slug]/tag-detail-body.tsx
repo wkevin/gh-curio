@@ -58,7 +58,7 @@ export async function TagDetailBody({ dim, slug }: { dim: string; slug: string }
             <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{tag.description}</p>
           )}
           <p className="mt-2 text-sm text-muted-foreground">
-            {repos.length} {repos.length === 1 ? 'repo' : 'repos'} use this tag
+            {repos.length} 个仓库使用此 tag
           </p>
         </div>
 
@@ -69,8 +69,8 @@ export async function TagDetailBody({ dim, slug }: { dim: string; slug: string }
         <main className="space-y-6">
           <NoteEditor
             initialValue={note?.body ?? ''}
-            heading="Tag note"
-            placeholder="Write your study notes for this tag in Markdown…"
+            heading="Tag 笔记"
+            placeholder="用 Markdown 写下该 tag 的学习笔记…"
             save={async (body) => {
               'use server';
               await updateTagNoteAction({ dimension, slug, body });
@@ -78,10 +78,10 @@ export async function TagDetailBody({ dim, slug }: { dim: string; slug: string }
           />
 
           <section className="rounded-xl border bg-card p-5">
-            <h2 className="text-sm font-semibold">Repos using this tag</h2>
+            <h2 className="text-sm font-semibold">使用此 tag 的仓库</h2>
             {repos.length === 0 ? (
               <p className="mt-3 text-sm text-muted-foreground">
-                No repos are tagged with this yet.
+                还没有仓库使用此 tag。
               </p>
             ) : (
               <ul className="mt-3 divide-y rounded-md border bg-background">
@@ -96,12 +96,12 @@ export async function TagDetailBody({ dim, slug }: { dim: string; slug: string }
         </main>
 
         <aside className="space-y-3">
-          <StatCard title="Tag metadata">
+          <StatCard title="Tag 元数据">
             <Stat label="Slug" value={<code className="rounded bg-muted px-1 text-xs">{tag.slug}</code>} />
-            <Stat label="Dimension" value={<span className="capitalize">{tag.dimension}</span>} />
+            <Stat label="维度" value={<span className="capitalize">{tag.dimension}</span>} />
             {tag.parent ? (
               <Stat
-                label="Parent"
+                label="父 tag"
                 value={
                   <Link
                     href={`/tags/${dimension}/${tag.parent}`}
@@ -112,10 +112,10 @@ export async function TagDetailBody({ dim, slug }: { dim: string; slug: string }
                 }
               />
             ) : (
-              <Stat label="Parent" value={<span className="text-muted-foreground">—</span>} />
+              <Stat label="父 tag" value={<span className="text-muted-foreground">—</span>} />
             )}
             <Stat
-              label="Color"
+              label="颜色"
               value={
                 <span className="inline-flex items-center gap-1.5">
                   <span
@@ -129,13 +129,13 @@ export async function TagDetailBody({ dim, slug }: { dim: string; slug: string }
             />
           </StatCard>
 
-          <StatCard title="Links">
+          <StatCard title="链接">
             <Link
               href="/tags"
               className="inline-flex items-center gap-1 rounded-sm text-sm hover:underline focus:outline-none"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              All tags
+              返回标签页
             </Link>
             <a
               href={`https://github.com/search?q=${encodeURIComponent(slug)}&type=repositories`}
@@ -143,7 +143,7 @@ export async function TagDetailBody({ dim, slug }: { dim: string; slug: string }
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 rounded-sm text-sm hover:underline focus:outline-none"
             >
-              Search on GitHub
+              在 GitHub 搜索
               <ExternalLink className="h-3 w-3 opacity-60" />
             </a>
           </StatCard>

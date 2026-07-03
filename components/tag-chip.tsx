@@ -67,7 +67,7 @@ export function TagChip({
         onRemove();
       }}
       className="ml-0.5 rounded-sm opacity-60 hover:opacity-100 focus:outline-none"
-      aria-label={removeLabel ?? `Remove ${slug} filter`}
+      aria-label={removeLabel ?? `移除 ${slug} 筛选`}
     >
       ×
     </button>

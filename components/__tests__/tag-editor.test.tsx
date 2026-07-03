@@ -66,18 +66,18 @@ describe('TagEditor (M5-T4)', () => {
 
     // Current chip — has a × to remove.
     expect(
-      getByLabelText('Remove cli tag from this repo'),
+      getByLabelText('从该仓库移除 cli 标签'),
     ).toBeTruthy();
 
     // Addable buttons for the still-available taxonomy tags. The `cli` tag
     // must NOT appear as addable because it's already applied.
-    expect(getByLabelText('Add library tag to this repo')).toBeTruthy();
-    expect(getByLabelText('Add text tag to this repo')).toBeTruthy();
-    expect(getByLabelText('Add classify tag to this repo')).toBeTruthy();
-    expect(queryByText('Add cli tag to this repo')).toBeNull();
+    expect(getByLabelText('为该仓库添加 library 标签')).toBeTruthy();
+    expect(getByLabelText('为该仓库添加 text 标签')).toBeTruthy();
+    expect(getByLabelText('为该仓库添加 classify 标签')).toBeTruthy();
+    expect(queryByText('为该仓库添加 cli 标签')).toBeNull();
 
     // Search input is rendered.
-    expect(getByLabelText('Filter addable tags')).toBeTruthy();
+    expect(getByLabelText('筛选可添加的 tag')).toBeTruthy();
   });
 
   it('add: clicking an addable tag moves it to current and debounces a save with the merged bucket', async () => {
@@ -92,8 +92,8 @@ describe('TagEditor (M5-T4)', () => {
     );
 
     // Pre-condition: `library` is addable, no chip for it yet.
-    expect(queryByLabelText('Remove library tag from this repo')).toBeNull();
-    const addBtn = getByLabelText('Add library tag to this repo');
+    expect(queryByLabelText('从该仓库移除 library 标签')).toBeNull();
+    const addBtn = getByLabelText('为该仓库添加 library 标签');
 
     await act(async () => {
       fireEvent.click(addBtn);
@@ -103,9 +103,9 @@ describe('TagEditor (M5-T4)', () => {
     expect(save).not.toHaveBeenCalled();
 
     // The new chip appears immediately (optimistic local state)…
-    expect(getByLabelText('Remove library tag from this repo')).toBeTruthy();
+    expect(getByLabelText('从该仓库移除 library 标签')).toBeTruthy();
     // …and the add button is gone (no longer addable).
-    expect(queryByLabelText('Add library tag to this repo')).toBeNull();
+    expect(queryByLabelText('为该仓库添加 library 标签')).toBeNull();
 
     // Cross the debounce window.
     await act(async () => {
@@ -118,10 +118,10 @@ describe('TagEditor (M5-T4)', () => {
       tags: { ...EMPTY, shape: ['cli', 'library'] },
     });
     // The "Saving…" label is no longer visible after the promise resolves.
-    expect(queryByLabelText('Saving…') == null || true).toBe(true);
+    expect(queryByLabelText('正在保存…') == null || true).toBe(true);
 
     // The tags heading still says "Tags" — sanity that the tree didn't blow up.
-    expect(getByText('Tags')).toBeTruthy();
+    expect(getByText('标签')).toBeTruthy();
   });
 
   it('remove: clicking × on a current chip drops it and debounces a save with the trimmed bucket', async () => {
@@ -135,10 +135,10 @@ describe('TagEditor (M5-T4)', () => {
       />,
     );
 
-    expect(getByLabelText('Remove cli tag from this repo')).toBeTruthy();
-    expect(getByLabelText('Remove library tag from this repo')).toBeTruthy();
+    expect(getByLabelText('从该仓库移除 cli 标签')).toBeTruthy();
+    expect(getByLabelText('从该仓库移除 library 标签')).toBeTruthy();
 
-    const removeCli = getByLabelText('Remove cli tag from this repo');
+    const removeCli = getByLabelText('从该仓库移除 cli 标签');
     await act(async () => {
       fireEvent.click(removeCli);
     });
@@ -147,11 +147,11 @@ describe('TagEditor (M5-T4)', () => {
     expect(save).not.toHaveBeenCalled();
 
     // Optimistic: chip gone, add button for `cli` re-appears.
-    expect(queryByLabelText('Remove cli tag from this repo')).toBeNull();
-    expect(ql('Add cli tag to this repo')).toBeTruthy();
+    expect(queryByLabelText('从该仓库移除 cli 标签')).toBeNull();
+    expect(ql('为该仓库添加 cli 标签')).toBeTruthy();
 
     // The OTHER chip stays put.
-    expect(ql('Remove library tag from this repo')).toBeTruthy();
+    expect(ql('从该仓库移除 library 标签')).toBeTruthy();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(300);
@@ -176,8 +176,8 @@ describe('TagEditor (M5-T4)', () => {
     // Capture both addable buttons BEFORE any clicks — once `library` is
     // added, the "Add library" button vanishes from the DOM. We must
     // resolve `addText` while it's still in the tree.
-    const addLibrary = getByLabelText('Add library tag to this repo');
-    const addText = getByLabelText('Add text tag to this repo');
+    const addLibrary = getByLabelText('为该仓库添加 library 标签');
+    const addText = getByLabelText('为该仓库添加 text 标签');
 
     // Each click gets its own act() so React flushes state between them —
     // otherwise the second click happens on a stale DOM and the
@@ -190,7 +190,7 @@ describe('TagEditor (M5-T4)', () => {
       fireEvent.click(addText);
     });
     await act(async () => {
-      const removeLibrary = getByLabelText('Remove library tag from this repo');
+      const removeLibrary = getByLabelText('从该仓库移除 library 标签');
       fireEvent.click(removeLibrary);
     });
 
@@ -212,26 +212,26 @@ describe('TagEditor (M5-T4)', () => {
     const { getByLabelText, queryByLabelText } = render(
       <TagEditor slug="o/r" initialTags={EMPTY} taxonomy={TAXONOMY} />,
     );
-    const search = getByLabelText('Filter addable tags');
+    const search = getByLabelText('筛选可添加的 tag');
 
     // All addable tags visible at first.
-    expect(getByLabelText('Add cli tag to this repo')).toBeTruthy();
-    expect(getByLabelText('Add text tag to this repo')).toBeTruthy();
+    expect(getByLabelText('为该仓库添加 cli 标签')).toBeTruthy();
+    expect(getByLabelText('为该仓库添加 text 标签')).toBeTruthy();
 
     await act(async () => {
       fireEvent.change(search, { target: { value: 'tex' } });
     });
 
     // `text` (slug) and `Image` etc that don't match are filtered out.
-    expect(getByLabelText('Add text tag to this repo')).toBeTruthy();
-    expect(queryByLabelText('Add cli tag to this repo')).toBeNull();
-    expect(queryByLabelText('Add classify tag to this repo')).toBeNull();
+    expect(getByLabelText('为该仓库添加 text 标签')).toBeTruthy();
+    expect(queryByLabelText('为该仓库添加 cli 标签')).toBeNull();
+    expect(queryByLabelText('为该仓库添加 classify 标签')).toBeNull();
 
     // Clearing the search brings everything back.
     await act(async () => {
       fireEvent.change(search, { target: { value: '' } });
     });
-    expect(getByLabelText('Add cli tag to this repo')).toBeTruthy();
-    expect(getByLabelText('Add text tag to this repo')).toBeTruthy();
+    expect(getByLabelText('为该仓库添加 cli 标签')).toBeTruthy();
+    expect(getByLabelText('为该仓库添加 text 标签')).toBeTruthy();
   });
 });

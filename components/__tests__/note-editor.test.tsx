@@ -60,8 +60,8 @@ describe('NoteEditor (M5-T3 regression)', () => {
     const { getByText, queryByText } = render(
       <NoteEditor initialValue="preloaded notes" save={async () => {}} />,
     );
-    expect(getByText('Saved')).toBeTruthy();
-    expect(queryByText('Not saved yet.')).toBeNull();
+    expect(getByText('已保存')).toBeTruthy();
+    expect(queryByText('尚未保存。')).toBeNull();
   });
 
   it('shows "Not saved yet." when initial value is empty', () => {
@@ -70,8 +70,8 @@ describe('NoteEditor (M5-T3 regression)', () => {
     const { getByText, queryByText } = render(
       <NoteEditor initialValue="" save={async () => {}} />,
     );
-    expect(getByText('Not saved yet.')).toBeTruthy();
-    expect(queryByText('Saved')).toBeNull();
+    expect(getByText('尚未保存。')).toBeTruthy();
+    expect(queryByText('已保存')).toBeNull();
   });
 
   it('clears the "Saving…" label after the save resolves under StrictMode double mount', async () => {
@@ -99,7 +99,7 @@ describe('NoteEditor (M5-T3 regression)', () => {
     // instance independently exercises the mount → cleanup → mount cycle
     // we care about, so we fire the change on all of them and check the
     // status row across both.
-    const textareas = getAllByLabelText('Markdown notes') as HTMLTextAreaElement[];
+    const textareas = getAllByLabelText('Markdown 笔记') as HTMLTextAreaElement[];
     expect(textareas.length).toBeGreaterThanOrEqual(1);
 
     // Kick off a save via a controlled keystroke. StrictMode will run this
@@ -123,7 +123,7 @@ describe('NoteEditor (M5-T3 regression)', () => {
 
     // While the save promise is still pending, the spinner label MUST be
     // visible — otherwise we've lost the "in flight" feedback.
-    expect(queryAllByText('Saving…').length).toBeGreaterThan(0);
+    expect(queryAllByText('正在保存…').length).toBeGreaterThan(0);
 
     // Resolve the save and let the await chain run to completion. We
     // resolve the most-recent save call (and any prior pending ones) so
@@ -141,13 +141,13 @@ describe('NoteEditor (M5-T3 regression)', () => {
     // Regression assertion: the saving flag MUST be back to false in
     // every instance. Before the M5-T3 fix this stays truthy because the
     // StrictMode cleanup kept `cancelledRef.current` at true.
-    expect(queryAllByText('Saving…')).toHaveLength(0);
+    expect(queryAllByText('正在保存…')).toHaveLength(0);
 
     // And the "Saved" status (relative time or plain "Saved") should now
     // be visible, confirming setLastSavedAt ran too. We use the
     // synchronous queryByText because the test runs under fake timers and
     // `findByText` polls via real setTimeout, which never fires.
-    expect(queryAllByText(/Saved/).length).toBeGreaterThan(0);
+    expect(queryAllByText(/已保存/).length).toBeGreaterThan(0);
   });
 
   it('surfaces a save error without sticking on "Saving…" under StrictMode', async () => {
@@ -167,7 +167,7 @@ describe('NoteEditor (M5-T3 regression)', () => {
       </StrictMode>,
     );
 
-    const textareas = getAllByLabelText('Markdown notes') as HTMLTextAreaElement[];
+    const textareas = getAllByLabelText('Markdown 笔记') as HTMLTextAreaElement[];
     await act(async () => {
       for (const ta of textareas) {
         fireEvent.change(ta, { target: { value: 'oops' } });
@@ -186,8 +186,8 @@ describe('NoteEditor (M5-T3 regression)', () => {
       }
     });
 
-    expect(queryAllByText('Saving…')).toHaveLength(0);
-    expect(queryAllByText(/Failed to save: disk full/).length).toBeGreaterThan(0);
+    expect(queryAllByText('正在保存…')).toHaveLength(0);
+    expect(queryAllByText(/保存失败：disk full/).length).toBeGreaterThan(0);
   });
 });
 
@@ -213,12 +213,12 @@ describe('NoteEditor (M5-T4 behaviour)', () => {
     const { getByLabelText, queryByText } = render(
       <NoteEditor initialValue={initial} save={async () => {}} />,
     );
-    const ta = getByLabelText('Markdown notes') as HTMLTextAreaElement;
+    const ta = getByLabelText('Markdown 笔记') as HTMLTextAreaElement;
     // We compare normalized strings — `<textarea>.value` in jsdom normalizes
     // line endings, so the exact byte-for-byte round-trip is environment-
     // specific. The contract is "whatever the user wrote is on screen".
     expect(ta.value.replace(/\r\n/g, '\n')).toBe(initial);
-    expect(queryByText('Nothing to preview yet.')).toBeNull();
+    expect(queryByText('暂无内容可预览。')).toBeNull();
   });
 
   it('mount: empty initialValue shows the "Not saved yet." placeholder', () => {
@@ -228,9 +228,9 @@ describe('NoteEditor (M5-T4 behaviour)', () => {
     const { getByLabelText, getByText, queryByText } = render(
       <NoteEditor initialValue="" save={async () => {}} />,
     );
-    expect((getByLabelText('Markdown notes') as HTMLTextAreaElement).value).toBe('');
-    expect(getByText('Not saved yet.')).toBeTruthy();
-    expect(getByText('Nothing to preview yet.')).toBeTruthy();
+    expect((getByLabelText('Markdown 笔记') as HTMLTextAreaElement).value).toBe('');
+    expect(getByText('尚未保存。')).toBeTruthy();
+    expect(getByText('暂无内容可预览。')).toBeTruthy();
   });
 
   it('input: typing fires save once after the debounce window with the latest value', async () => {
@@ -241,7 +241,7 @@ describe('NoteEditor (M5-T4 behaviour)', () => {
     const { getByLabelText } = render(
       <NoteEditor initialValue="" save={save} />,
     );
-    const ta = getByLabelText('Markdown notes') as HTMLTextAreaElement;
+    const ta = getByLabelText('Markdown 笔记') as HTMLTextAreaElement;
 
     // Five keystrokes spread across 200ms each — well inside the 800ms
     // debounce window so the trailing edge hasn't fired yet.
@@ -282,7 +282,7 @@ describe('NoteEditor (M5-T4 behaviour)', () => {
     const { getByLabelText, getByText, queryByText } = render(
       <NoteEditor initialValue="draft" save={save} />,
     );
-    const ta = getByLabelText('Markdown notes') as HTMLTextAreaElement;
+    const ta = getByLabelText('Markdown 笔记') as HTMLTextAreaElement;
 
     // Edit → debounce → first attempt fails.
     await act(async () => {
@@ -293,8 +293,8 @@ describe('NoteEditor (M5-T4 behaviour)', () => {
     expect(save).toHaveBeenLastCalledWith('draft v2');
 
     // Error UI is now showing.
-    expect(getByText(/Failed to save: /)).toBeTruthy();
-    const retryBtn = getByText('Retry');
+    expect(getByText(/保存失败：/)).toBeTruthy();
+    const retryBtn = getByText('重试');
 
     // Click Retry — second attempt should succeed.
     await act(async () => {
@@ -305,7 +305,7 @@ describe('NoteEditor (M5-T4 behaviour)', () => {
     expect(save).toHaveBeenLastCalledWith('draft v2');
 
     // Error is cleared on success; "Saved" status replaces the alert row.
-    expect(queryByText(/Failed to save: /)).toBeNull();
-    expect(queryByText(/Saved/)).toBeTruthy();
+    expect(queryByText(/保存失败：/)).toBeNull();
+    expect(queryByText(/已保存/)).toBeTruthy();
   });
 });

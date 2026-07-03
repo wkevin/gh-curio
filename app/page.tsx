@@ -47,11 +47,11 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
     <div className="mx-auto max-w-screen-2xl px-6 py-10">
       <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Repos</h1>
+          <h1 className="text-3xl font-bold tracking-tight">仓库</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {repos.length === 0
-              ? 'Your knowledge base is empty.'
-              : `${repos.length} tracked repo${repos.length === 1 ? '' : 's'} across 4 tag dimensions.`}
+              ? '知识库还是空的，先添加一个 repo 吧。'
+              : `共 ${repos.length} 个仓库，分布在 4 个 tag 维度。`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -61,7 +61,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
             className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none"
           >
             <Sparkles className="h-4 w-4" />
-            Add a repo
+            添加 repo
           </Link>
         </div>
       </header>
@@ -110,7 +110,7 @@ function ViewToggle({
   return (
     <div
       role="group"
-      aria-label="View mode"
+      aria-label="视图切换"
       className="inline-flex rounded-md border bg-card p-0.5"
     >
       <Link
@@ -123,10 +123,10 @@ function ViewToggle({
             ? 'bg-foreground text-background'
             : 'text-muted-foreground hover:text-foreground',
         )}
-        title="Card view"
+        title="卡片视图"
       >
         <LayoutGrid className="h-3.5 w-3.5" />
-        Cards
+        卡片
       </Link>
       <Link
         href={listHref}
@@ -138,10 +138,10 @@ function ViewToggle({
             ? 'bg-foreground text-background'
             : 'text-muted-foreground hover:text-foreground',
         )}
-        title="List view"
+        title="列表视图"
       >
         <List className="h-3.5 w-3.5" />
-        List
+        列表
       </Link>
     </div>
   );
@@ -151,10 +151,9 @@ function EmptyState() {
   return (
     <div className="rounded-xl border bg-card p-12 text-center">
       <Sparkles className="mx-auto h-10 w-10 text-muted-foreground" />
-      <h2 className="mt-4 text-lg font-semibold">No repos tracked yet</h2>
+      <h2 className="mt-4 text-lg font-semibold">还没有添加任何仓库</h2>
       <p className="mt-2 text-sm text-muted-foreground">
-        Add your first repo to get started. We&apos;ll fetch metadata from GitHub and ask Claude to
-        suggest tags.
+        添加第一个 repo 开始使用。我们会从 GitHub 抓取元数据，并让 Claude 推荐 tag，确认后才落盘。
       </p>
       <p className="mt-1 text-xs text-muted-foreground">
         如果是首次使用，先看上方 3 步引导，把 <code className="rounded bg-muted px-1 font-mono text-[10px]">GITHUB_TOKEN</code> 配好。
@@ -165,7 +164,7 @@ function EmptyState() {
           className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background hover:opacity-90 focus:outline-none"
         >
           <Sparkles className="h-4 w-4" />
-          Add your first repo
+          添加第一个 repo
           <ArrowRight className="h-4 w-4" />
         </Link>
         <Link

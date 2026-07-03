@@ -156,17 +156,17 @@ export function TagEditor({
   return (
     <section className="rounded-xl border bg-card p-5">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">Tags</h2>
+        <h2 className="text-sm font-semibold">标签</h2>
         {saving && (
           <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" role="status">
             <Loader2 className="h-3 w-3 animate-spin" />
-            Saving…
+            正在保存…
           </span>
         )}
       </div>
 
       {!hasAnyCurrent ? (
-        <p className="mt-2 text-sm text-muted-foreground">No tags yet. Pick from the list below.</p>
+        <p className="mt-2 text-sm text-muted-foreground">还没有 tag，从下方列表里选一些吧。</p>
       ) : (
         <div className="mt-3 space-y-3">
           {ALL_DIMS.map((dim) => {
@@ -186,7 +186,7 @@ export function TagEditor({
                       size="md"
                       href={`/tags/${dim}/${s}`}
                       onRemove={() => removeTag(dim, s)}
-                      removeLabel={`Remove ${s} tag from this repo`}
+                      removeLabel={`从该仓库移除 ${s} 标签`}
                     />
                   ))}
                 </div>
@@ -199,7 +199,7 @@ export function TagEditor({
       {/* Add section */}
       <div className="mt-5 border-t pt-4">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Add tags
+          添加 tag
         </h3>
         <div className="relative mt-2">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -207,17 +207,17 @@ export function TagEditor({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter addable tags…"
+            placeholder="筛选可添加的 tag…"
             className="w-full rounded-md border border-input bg-background pl-7 pr-2.5 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none"
-            aria-label="Filter addable tags"
+            aria-label="筛选可添加的 tag"
           />
         </div>
 
         {!hasAnyAddable ? (
           <p className="mt-3 text-sm text-muted-foreground">
             {q
-              ? 'No addable tags match your search.'
-              : 'Every taxonomy tag is already applied to this repo.'}
+              ? '没有可添加的 tag 匹配你的搜索。'
+              : '该仓库已应用了词表里的所有 tag。'}
           </p>
         ) : (
           <div className="mt-3 space-y-3">
@@ -235,7 +235,7 @@ export function TagEditor({
                         key={`add-${dim}:${t.slug}`}
                         type="button"
                         aria-pressed={false}
-                        aria-label={`Add ${t.slug} tag to this repo`}
+                        aria-label={`为该仓库添加 ${t.slug} 标签`}
                         title={t.name + (t.description ? ` — ${t.description}` : '')}
                         onClick={() => addTag(dim, t.slug)}
                         className="rounded-md px-2 py-0.5 text-xs transition-all opacity-60 hover:opacity-100 focus:outline-none focus-visible:opacity-100"
@@ -261,7 +261,7 @@ export function TagEditor({
           role="alert"
           className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
         >
-          Failed to save tags: {error}
+          保存 tag 失败：{error}
         </div>
       )}
     </section>

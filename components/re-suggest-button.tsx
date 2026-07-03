@@ -88,16 +88,16 @@ export function ReSuggestButton({ slug }: { slug: string }) {
   const label = (() => {
     switch (phase) {
       case 'preparing':
-        return 'Preparing…';
+        return '准备中…';
       case 'asking':
-        return 'Asking Claude…';
+        return '询问 Claude 中…';
       case 'saving':
-        return 'Saving…';
+        return '保存中…';
       case 'done':
-        return '✓ Done';
+        return '✓ 完成';
       case 'idle':
       default:
-        return 'Re-suggest';
+        return '重新建议';
     }
   })();
 
@@ -108,7 +108,7 @@ export function ReSuggestButton({ slug }: { slug: string }) {
         onClick={onClick}
         disabled={isBusy}
         className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1 text-xs font-medium hover:bg-accent focus:outline-none disabled:opacity-50"
-        title="Re-run Claude's tag suggestions using the metadata already in the MD file. Does not hit GitHub."
+        title="基于 MD 文件中已有的元数据，让 Claude 重新跑一遍 tag 建议，不打 GitHub。"
       >
         {showSpinner ? (
           <Loader2 className="h-3 w-3 animate-spin" />

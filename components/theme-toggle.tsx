@@ -62,7 +62,7 @@ export function ThemeToggle() {
     }
   }
 
-  const label = isDark ? 'Switch to light mode' : 'Switch to dark mode';
+  const label = isDark ? '切换到浅色模式' : '切换到深色模式';
 
   return (
     <button

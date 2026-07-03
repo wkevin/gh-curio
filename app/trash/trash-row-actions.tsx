@@ -27,7 +27,7 @@ export function TrashRowActions({ slug, title }: TrashRowActionsProps) {
   const [error, setError] = useState<string | null>(null);
 
   function onRestore() {
-    if (!confirm(`Restore "${title}" (${slug}) to the repo list?`)) return;
+    if (!confirm(`将 "${title}" (${slug}) 恢复到仓库列表？`)) return;
     setError(null);
     setBusy('restore');
     startTransition(async () => {
@@ -45,7 +45,7 @@ export function TrashRowActions({ slug, title }: TrashRowActionsProps) {
   function onPurge() {
     if (
       !confirm(
-        `Permanently delete "${title}" (${slug})? This cannot be undone — the file is removed from disk immediately.`,
+        `永久删除 "${title}" (${slug})？此操作不可撤销——文件会立即从磁盘移除。`,
       )
     ) {
       return;
@@ -71,28 +71,28 @@ export function TrashRowActions({ slug, title }: TrashRowActionsProps) {
         onClick={onRestore}
         disabled={isPending}
         className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1 text-xs font-medium hover:bg-accent focus:outline-none disabled:opacity-50"
-        title={`Move "${title}" back to the live repo list`}
+        title={`将 "${title}" 恢复回仓库列表`}
       >
         {busy === 'restore' ? (
           <Loader2 className="h-3 w-3 animate-spin" />
         ) : (
           <RotateCcw className="h-3 w-3" />
         )}
-        Restore
+        恢复
       </button>
       <button
         type="button"
         onClick={onPurge}
         disabled={isPending}
         className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-background px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 focus:outline-none disabled:opacity-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950"
-        title={`Permanently delete "${title}" (irreversible)`}
+        title={`永久删除 "${title}"（不可撤销）`}
       >
         {busy === 'purge' ? (
           <Loader2 className="h-3 w-3 animate-spin" />
         ) : (
           <Trash2 className="h-3 w-3" />
         )}
-        Permanently delete
+        永久删除
       </button>
       {error && (
         <span className="basis-full text-right text-xs text-red-600 dark:text-red-400" role="alert">

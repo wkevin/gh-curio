@@ -10,13 +10,12 @@ export default function NewRepoPage() {
         className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
-        Back
+        返回
       </Link>
 
-      <h1 className="mt-4 text-2xl font-bold">Add a repo</h1>
+      <h1 className="mt-4 text-2xl font-bold">添加 repo</h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        Paste a GitHub URL (or <code>owner/name</code>). We&apos;ll fetch metadata, then ask
-        Claude to suggest tags from your taxonomy. You confirm before anything is saved.
+        粘贴一个 GitHub URL（或 <code>owner/name</code>）。我们会抓取元数据，并让 Claude 从你的词表中推荐 tag，确认后才落盘。
       </p>
 
       <div className="mt-8">

@@ -103,7 +103,7 @@ export function TaxonomyManager({ taxonomy, dimensionNames }: TaxonomyManagerPro
         className="inline-flex items-center gap-1.5 rounded-md border bg-background px-3 py-1.5 text-sm font-medium hover:bg-accent focus:outline-none"
       >
         <Plus className="h-4 w-4" />
-        Manage tags
+        管理标签
       </button>
 
       {open && (
@@ -147,14 +147,14 @@ function TaxonomyDrawer({ tags, setTags, dimensionNames, onClose, onAfterChange 
       className="fixed inset-0 z-50"
       role="dialog"
       aria-modal="true"
-      aria-label="Manage tags"
+      aria-label="管理标签"
     >
       {/* Backdrop — clicking it closes the drawer. Using a real <button> so
           the click target is keyboard-focusable; aria-hidden is wrong here
           because the backdrop IS part of the dialog. */}
       <button
         type="button"
-        aria-label="Close manage tags"
+        aria-label="关闭管理标签"
         onClick={onClose}
         className="absolute inset-0 h-full w-full cursor-default bg-black/50"
       />
@@ -166,12 +166,12 @@ function TaxonomyDrawer({ tags, setTags, dimensionNames, onClose, onAfterChange 
         className="absolute inset-y-0 right-0 flex w-full max-w-xl flex-col border-l bg-background shadow-xl"
       >
         <header className="flex items-center justify-between gap-2 border-b px-5 py-3">
-          <h2 className="text-base font-semibold">Manage tags</h2>
+          <h2 className="text-base font-semibold">管理标签</h2>
           <button
             ref={closeBtnRef}
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label="关闭"
             className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus:outline-none"
           >
             <X className="h-4 w-4" />
@@ -188,7 +188,7 @@ function TaxonomyDrawer({ tags, setTags, dimensionNames, onClose, onAfterChange 
 
           <div className="mt-6 border-t pt-4">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Existing tags ({tags.length})
+              已有标签（{tags.length}）
             </h3>
             <TagList
               tags={tags}
@@ -278,11 +278,11 @@ function AddTagForm({ tags, setTags, dimensionNames, onAfterChange }: AddFormPro
   return (
     <form id={formId} onSubmit={onSubmit} className="space-y-3" noValidate>
       <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Add a new tag
+        新增 tag
       </h3>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Slug" hint="kebab-case, e.g. audio-classification">
+        <Field label="Slug" hint="kebab-case，如 audio-classification">
           <input
             type="text"
             value={form.slug}
@@ -294,7 +294,7 @@ function AddTagForm({ tags, setTags, dimensionNames, onAfterChange }: AddFormPro
           />
         </Field>
 
-        <Field label="Dimension">
+        <Field label="维度">
           <select
             value={form.dimension}
             onChange={(e) => update('dimension', e.target.value as Dimension)}
@@ -309,33 +309,33 @@ function AddTagForm({ tags, setTags, dimensionNames, onAfterChange }: AddFormPro
         </Field>
       </div>
 
-      <Field label="Name" hint="显示名（中文 / 英文均可）">
+      <Field label="名称" hint="显示名（中文 / 英文均可）">
         <input
           type="text"
           value={form.name}
           onChange={(e) => update('name', e.target.value)}
-          placeholder="My new tag"
+          placeholder="我的新 tag"
           className="block w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:outline-none"
         />
       </Field>
 
-      <Field label="Description" hint="可选，会显示在 tag 详情页">
+      <Field label="描述" hint="可选，会显示在 tag 详情页">
         <textarea
           value={form.description}
           onChange={(e) => update('description', e.target.value)}
           rows={2}
-          placeholder="What does this tag mean? When should it be applied?"
+          placeholder="这个 tag 代表什么？什么场景下应该使用？"
           className="block w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:outline-none"
         />
       </Field>
 
-      <Field label="Parent" hint="可选 — 同 dimension 的父 tag">
+      <Field label="父 tag" hint="可选 — 同维度的父 tag">
         <select
           value={form.parent}
           onChange={(e) => update('parent', e.target.value)}
           className="block w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:outline-none"
         >
-          <option value="">— None (top-level) —</option>
+          <option value="">— 无（顶层）—</option>
           {parentOptions.map((p) => (
             <option key={`${p.dimension}:${p.slug}`} value={p.slug}>
               {p.slug} {p.name !== p.slug ? `· ${p.name}` : ''}
@@ -360,7 +360,7 @@ function AddTagForm({ tags, setTags, dimensionNames, onAfterChange }: AddFormPro
           className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none disabled:opacity-50"
         >
           {pending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
-          Add tag
+          添加 tag
         </button>
         <button
           type="button"
@@ -368,12 +368,12 @@ function AddTagForm({ tags, setTags, dimensionNames, onAfterChange }: AddFormPro
           disabled={pending}
           className="rounded-md border px-3 py-1.5 text-sm hover:bg-accent focus:outline-none disabled:opacity-50"
         >
-          Reset
+          重置
         </button>
         {pending && (
           <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" role="status">
             <Loader2 className="h-3 w-3 animate-spin" />
-            Saving…
+            正在保存…
           </span>
         )}
       </div>
@@ -413,7 +413,7 @@ function TagList({ tags, setTags, dimensionNames, onAfterChange }: ListProps) {
   async function onDelete(tag: Tag) {
     if (
       !confirm(
-        `Delete tag "${tag.name}" (${tag.dimension}:${tag.slug}) and remove it from all repos? This cannot be undone.`,
+        `删除 tag "${tag.name}" (${tag.dimension}:${tag.slug}) 并从所有仓库移除？此操作不可撤销。`,
       )
     ) {
       return;
@@ -448,7 +448,7 @@ function TagList({ tags, setTags, dimensionNames, onAfterChange }: ListProps) {
               >
                 {dimensionNames[dim]}
               </span>
-              <span className="text-xs text-muted-foreground">{list.length} tags</span>
+              <span className="text-xs text-muted-foreground">{list.length} 个 tag</span>
             </div>
             <ul className="divide-y rounded-md border bg-card">
               {list.map((t) => {
@@ -480,8 +480,8 @@ function TagList({ tags, setTags, dimensionNames, onAfterChange }: ListProps) {
                       type="button"
                       onClick={() => onDelete(t)}
                       disabled={isPending}
-                      title={`Delete ${t.slug}`}
-                      aria-label={`Delete ${t.dimension} tag ${t.slug}`}
+                      title={`删除 ${t.slug}`}
+                      aria-label={`删除 ${t.dimension} 标签 ${t.slug}`}
                       className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-red-50 hover:text-red-700 focus:outline-none disabled:opacity-50 dark:hover:bg-red-950 dark:hover:text-red-300"
                     >
                       {isPending ? (
@@ -500,7 +500,7 @@ function TagList({ tags, setTags, dimensionNames, onAfterChange }: ListProps) {
 
       {tags.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          No tags yet. Use the form above to add the first one.
+          还没有 tag。用上面的表单新增第一个吧。
         </p>
       )}
 

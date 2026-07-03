@@ -210,7 +210,7 @@ export function RepoListTable({
       {
         id: 'name',
         accessorFn: (r) => r.title,
-        header: 'Name',
+        header: '名称',
         enableSorting: true,
         sortingFn: 'alphanumeric',
         cell: ({ row }) => {
@@ -221,7 +221,7 @@ export function RepoListTable({
               {row.original.needsReview && (
                 <AlertCircle
                   className="h-3.5 w-3.5 shrink-0 text-amber-500"
-                  aria-label="Needs review"
+                  aria-label="需要复核"
                 />
               )}
               <span className="min-w-0 flex-1 truncate font-mono text-sm font-semibold">
@@ -265,7 +265,7 @@ export function RepoListTable({
       {
         id: 'language',
         accessorFn: (r) => (r.language ?? '').toLowerCase(),
-        header: 'Language',
+        header: '语言',
         enableSorting: true,
         sortingFn: 'alphanumeric',
         cell: ({ getValue }) => (
@@ -277,7 +277,7 @@ export function RepoListTable({
       {
         id: 'size',
         accessorFn: (r) => r.sizeKB ?? 0,
-        header: 'Size',
+        header: '大小',
         enableSorting: true,
         sortingFn: 'basic',
         cell: ({ row }) => {
@@ -305,7 +305,7 @@ export function RepoListTable({
       {
         id: 'createdAt',
         accessorFn: (r) => r.createdAt ?? '',
-        header: 'Created',
+        header: '创建时间',
         enableSorting: true,
         sortingFn: 'alphanumeric',
         cell: ({ row }) => {
@@ -315,8 +315,8 @@ export function RepoListTable({
               className="whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground"
               title={
                 row.original.fetchedAt
-                  ? `Created ${formatDate(ca)} · Fetched ${formatDate(row.original.fetchedAt)}`
-                  : `Created ${ca ? formatDate(ca) : 'unknown'}`
+                  ? `创建 ${formatDate(ca)} · 抓取 ${formatDate(row.original.fetchedAt)}`
+                  : `创建 ${ca ? formatDate(ca) : '未知'}`
               }
             >
               {ca ? formatDate(ca) : '—'}
@@ -531,7 +531,7 @@ export function RepoListTable({
         id="repo-list-grid"
         ref={scrollRef}
         role="grid"
-        aria-label="Repositories"
+        aria-label="仓库列表"
         aria-rowcount={rowCount}
         aria-colcount={colCount}
         onKeyDown={onTableKeyDown}
@@ -582,7 +582,7 @@ export function RepoListTable({
                     onHeaderActivate(id);
                   }
                 }}
-                title={`Sort by ${LABELS[id]}${order ? ` (${order})` : ''}`}
+                title={`按 ${LABELS[id]} 排序${order ? `（${order === 'asc' ? '升序' : '降序'}）` : ''}`}
                 className={cn(
                   VISIBILITY[id],
                   align === 'end' ? 'justify-end' : 'justify-start',
@@ -610,7 +610,7 @@ export function RepoListTable({
             aria-colindex={COLUMN_IDS.length + 1}
             className="hidden justify-end bg-card opacity-60 lg:flex"
           >
-            Tags
+            标签
           </div>
         </div>
 
@@ -619,7 +619,7 @@ export function RepoListTable({
             them. */}
         {rows.length === 0 ? (
           <div className="px-4 py-8 text-center text-sm text-muted-foreground" role="row">
-            <span role="gridcell">No rows match the current filter.</span>
+            <span role="gridcell">没有仓库匹配当前筛选条件。</span>
           </div>
         ) : (
           <>
@@ -723,13 +723,13 @@ export function RepoListTable({
 }
 
 const LABELS: Record<ColumnKey, string> = {
-  name: 'Name',
+  name: '名称',
   stars: 'Stars',
   forks: 'Forks',
-  language: 'Language',
-  size: 'Size',
+  language: '语言',
+  size: '大小',
   license: 'License',
-  createdAt: 'Created',
+  createdAt: '创建时间',
 };
 
 function formatCount(n: number): string {
