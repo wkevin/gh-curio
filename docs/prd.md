@@ -207,7 +207,7 @@ body 为自由 Markdown（M6 编辑器目标）。
 | 风险                             | 影响                | 缓解                             |
 | -------------------------------- | ------------------- | -------------------------------- |
 | GitHub repo rename 后本地不同步  | 数据"失踪"          | M2-T1 rename 同步（tasks P0）    |
-| next dev HMR 不监听 .md 文件变动 | 外部编辑不实时反映  | M1-T5 chokidar + SSE             |
+| next dev HMR 不监听 .md 文件变动 | 外部编辑不实时反映  | M1-T3 chokidar + SSE             |
 | gray-matter 历史 CVE             | prototype pollution | Zod schema 剥离未声明字段        |
 | LLM 闭集被绕过                   | 标签污染            | JSON Schema enum + 二次 Zod 校验 |
 | `$USER_ROOT` 误删                | 数据全失            | Git 备份 + 软删除 + `.trash/`    |

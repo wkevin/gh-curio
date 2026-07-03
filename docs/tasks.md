@@ -1,8 +1,13 @@
-# gh-curio — Backlog
+# gh-curio — Tasks
 
-> 最后更新: 2026-07-03 (M5+M6 完成 + cancelledRef bug 修复)
+> 最后更新: 2026-07-03
 >
 > **ID 格式**: `M*-T*`（里程碑 + 序号）
+>
+> **每条必须是 task**（user story / dev story）—— 标题是"用户能…" / "开发者能…" / "系统行为…"的视角。
+> 技术点（实现细节 / 文件路径 / 函数名）放缩进子项。
+> **每个 task 至少 2-3 个子项**，避免单点空壳。
+>
 > **优先级**:
 >
 > - `P0` — 痛点 / 阻塞日常 / 数据正确性 bug
@@ -16,100 +21,168 @@
 
 ## M1 项目骨架
 
-- [ ] **M1-T1** [P1] ESLint 配置 (`.eslintrc.json` / `eslint.config.mjs`，启用 `next/core-web-vitals`)
-- [ ] **M1-T2** [P1] Prettier 配置 (`.prettierrc` + 跟 ESLint 集成)
-- [ ] **M1-T3** [P1] CI workflow (`.github/workflows/test.yml`，跑 `pnpm typecheck` + `pnpm test` + `pnpm lint`)
-- [ ] **M1-T4** [P2] Dependabot / Renovate 配置
-- [ ] **M1-T5** [P1] Chokidar 文件 watch + SSE 推送 (监听 `$USER_ROOT/repos/` + `tags/`，UI 自动 reflect) — idea.md 硬需求
-- [ ] **M1-T6** [P2] `app/error.tsx` + `app/global-error.tsx` error boundary
-- [ ] **M1-T7** [P2] `pnpm audit` 集成到 CI
-- [ ] **M1-T8** [P3] CONTRIBUTING.md / DEVELOPMENT.md
-- [ ] **M1-T9** [P3] 关键函数 JSDoc `@example`
+- [ ] **M1-T1** [P1] 开发者保存代码时编辑器即时提示 + 自动格式化
+  - 写 `.eslintrc.json` 启用 `next/core-web-vitals` + `next/typescript`
+  - 写 `.prettierrc` 跟 ESLint 集成（无冲突）
+  - 补 `.editorconfig` 统一缩进 / 换行
+- [ ] **M1-T2** [P1] PR 合并前自动跑质量门禁
+  - `.github/workflows/test.yml` 跑 `pnpm typecheck` + `pnpm test` + `pnpm lint`
+  - Dependabot / Renovate 配依赖自动更新
+  - `pnpm audit` 集成审计依赖漏洞
+- [ ] **M1-T3** [P1] 用户在外部编辑器（vim 等）修改 MD 后 UI 自动 reflect
+  - Chokidar 监听 `$USER_ROOT/repos/` + `tags/`
+  - SSE 通道推到客户端
+  - 触发 `router.refresh()` 自动重拉
+- [ ] **M1-T4** [P2] 未捕获错误不让用户看到白屏
+  - 写 `app/error.tsx` + `app/global-error.tsx` error boundary
+  - 错误同时落到 stderr JSON 便于排查
+- [ ] **M1-T5** [P3] 新贡献者能按文档走通 dev / test / build
+  - 写 CONTRIBUTING.md / DEVELOPMENT.md
+  - 关键 lib 函数加 JSDoc `@example`（IDE 悬停可见）
 
 ## M2 数据层
 
-- [ ] **M2-T1** [P0] **Rename 同步** — `lib/repo-store.ts:refreshMeta` 检测 GitHub 实际 owner/name，跟本地不一致则 `git mv` 文件 + 改 frontmatter `slug` / `url` (用户最近痛的点)
-- [ ] **M2-T2** [P2] on-disk cache 在 `frontmatterToRepoMeta` 路径打通 (`lib/cache.ts:50` 注释自承)
-- [ ] **M2-T3** [P2] LLM 模块级缓存在 `next dev` HMR 时失效机制
-- [ ] **M2-T4** [P3] `data/config.json` 加载逻辑补全 (`configAbsolutePath` 已存在但全项目无 caller)
-- [ ] **M2-T5** [P1] GitHub userAgent `'repo-mind'` → `'gh-curio'` (`lib/github.ts:69` 品牌修复)
-- [ ] **M2-T6** [P2] `listRepos()` LRU 缓存 (N=1000+ 准备)
-- [ ] **M2-T7** [P3] `scraper.memCache` size bound 监控
-- [ ] **M2-T8** [P2] `lib/cache.ts` 7d TTL / 过期清理 / 损坏 JSON 容错 单测
-- [ ] **M2-T9** [P2] `lib/github.ts` `fetchRepoMeta` 404 / 429 错误路径单测
-- [ ] **M2-T10** [P2] `lib/repo-filter.ts:147` `sortRepos` 单测
-- [ ] **M2-T11** [P3] 鉴权错误日志脱敏
+- [ ] **M2-T1** [P0] GitHub repo 改名后本地数据仍能正常访问
+  - `lib/repo-store.ts:refreshMeta` 检测 owner/name 跟本地不一致
+  - 不一致则 `git mv` 文件 + 改 frontmatter `slug` / `url`
+  - 加 rename 检测单测
+- [ ] **M2-T2** [P2] 用户在 7 天内重复访问同一 repo 不重复打 GitHub
+  - on-disk cache 在 `frontmatterToRepoMeta` 路径打通（`lib/cache.ts:50` 注释自承）
+  - 7d TTL + 过期清理（cache.ts 已有框架）
+  - 加 cache 核心路径单测（TTL、过期、损坏 JSON 容错）
+- [ ] **M2-T3** [P2] 开发模式下改缓存 / scraper / lib 代码立即生效 + 大库运行稳定
+  - LLM 模块级缓存在 `next dev` HMR 时失效机制
+  - `scraper.memCache` size bound 监控
+  - `listRepos()` 加 LRU 缓存（1000+ repos 准备）
+- [ ] **M2-T4** [P3] `data/config.json` 字段实际生效
+  - `configAbsolutePath` 调用链补全（已有路径函数但无 caller）
+  - 应用 `theme` 字段（为 M8-T2 dark mode toggle 铺路）
+- [ ] **M2-T5** [P1] GitHub API 请求被识别为本工具（gh-curio），不是老的 repo-mind
+  - `lib/github.ts:69` userAgent 字符串修复
+- [ ] **M2-T6** [P2] GitHub / LLM 错误路径有单测 + 鉴权日志不泄露 token
+  - `lib/github.ts` `fetchRepoMeta` 404 路径单测
+  - 429 路径单测
+  - `lib/repo-filter.ts:147` `sortRepos` 单测
+  - 鉴权错误日志脱敏
 
 ## M3 LLM 智能打标
 
-- [ ] **M3-T1** [P2] `.env.example` 文档化 `NEXT_PUBLIC_LLM_ENABLED` / `CURIO_LLM_MODEL` / `CURIO_FALLBACK_MODEL` 等隐藏变量
-- [ ] **M3-T2** [P2] `MAX_TAGS_IN_PROMPT` 大词表采样补单测
-- [ ] **M3-T3** [P2] `isLlmEnabled()` 默认 false 流程 README 化
-- [ ] **M3-T4** [P2] `LlmUserError` 推广到鉴权错误 / scraper 404 / scraper 网络错误
-- [ ] **M3-T5** [P2] Server Action throw → UI 友好映射 (目前 raw error message)
-- [ ] **M3-T6** [P2] 结构化日志 (pino / winston) 替代裸 stderr JSON
-- [ ] **M3-T7** [P3] LLM token 用量聚合
-- [ ] **M3-T8** [P3] OpenTelemetry 接入
+- [ ] **M3-T1** [P2] 新用户能通过 `.env.example` / README 了解所有 LLM 相关变量及开关流程
+  - `.env.example` 文档化 `NEXT_PUBLIC_LLM_ENABLED` / `CURIO_LLM_MODEL` / `CURIO_FALLBACK_MODEL` 等
+  - `isLlmEnabled()` 流程 README 化
+  - 说明 server 端需设 `NEXT_PUBLIC_LLM_ENABLED=true` 的来龙去脉
+- [ ] **M3-T2** [P2] 用户在任何错误场景下都看到友好中文消息
+  - `LlmUserError` 推广到鉴权错误
+  - 推广到 scraper 404
+  - 推广到 scraper 网络错误
+  - Server Action throw → UI 友好映射
+- [ ] **M3-T3** [P2] 开发者能用 ELK / Datadog 等聚合工具消费日志 + 追踪请求
+  - pino / winston 结构化日志替代裸 stderr JSON
+  - OpenTelemetry 接入
+- [ ] **M3-T4** [P3] 用户能看到 LLM 月度 token 用量 + cache 命中率
+  - token 统计聚合
+  - 缓存命中率计算
+  - UI 展示
+- [ ] **M3-T5** [P2] 大词表采样行为有单测保障
+  - `MAX_TAGS_IN_PROMPT` 大词表路径补单测
 
 ## M4 仓库列表
 
-- [ ] **M4-T1** [P1] 接 TanStack Table 重写列表 (`@tanstack/react-table` 已装未用，`app/page.tsx` 改造)
-- [ ] **M4-T2** [P1] 列钉选 (name 永远最左，RESEARCH.md 旧决策)
-- [ ] **M4-T3** [P1] 虚拟滚动 (TanStack Virtual，1000+ repos 准备)
-- [ ] **M4-T4** [P2] MiniSearch 全文搜索 (客户端索引，< 5k docs 够用)
-- [ ] **M4-T5** [P2] include-children 三态 checkbox (点 `task` 自动选 `task/generation`)
-- [ ] **M4-T6** [P3] 按 taxonomy tree 分层显示 tag (目前平铺)
-- [ ] **M4-T7** [P2] WAI-ARIA grid pattern (`role="grid"` / `row` / `gridcell` + 键盘导航)
-- [ ] **M4-T8** [P2] 详情页走 Suspense 流式渲染
-- [ ] **M4-T9** [P2] `TagFilterBar` Toggle 加 `aria-pressed`
-- [ ] **M4-T10** [P2] 焦点样式 + 颜色对比度 (WCAG AA)
+- [ ] **M4-T1** [P1] 列表支持表头排序 / 筛选 / 键盘导航
+  - `app/page.tsx` 接 `useReactTable` + `@tanstack/react-table`
+  - 用 `getCoreRowModel` / `getSortedRowModel` / `getFilteredRowModel`
+  - WAI-ARIA grid pattern (`role="grid"` / `row` / `gridcell`)
+  - 键盘导航（arrow keys / Home / End / PageUp / PageDown）
+- [ ] **M4-T2** [P1] 1000+ repos 下横向 / 纵向滚动都流畅
+  - name 列 column pinning（永远最左）
+  - TanStack Virtual 虚拟滚动
+- [ ] **M4-T3** [P2] 用户能跨 title / description / note 全文搜索
+  - MiniSearch 客户端索引（< 5k docs 够用）
+- [ ] **M4-T4** [P2] 选父 tag 时自动包含子 tag + tag 按 hierarchy 分层显示
+  - 三态 checkbox（include children / only / exclude）
+  - 按 taxonomy tree 分层渲染
+- [ ] **M4-T5** [P2] 详情页打开时先显示框架再加载数据（体感更快）
+  - 走 Suspense 流式渲染
+- [ ] **M4-T6** [P2] Toggle / 焦点 / 对比度达 a11y 标准
+  - `TagFilterBar` Toggle 加 `aria-pressed`
+  - 键盘焦点样式
+  - 颜色对比度 WCAG AA
 
-## M5 Markdown 编辑器 (M5-T1~T4 已完成)
+## M5 Markdown 编辑器 (M5-T1 / T2 已完成)
 
-- [x] **M5-T1** `components/note-editor.tsx` (textarea + 防抖 + react-markdown 预览)
-- [x] **M5-T2** `lib/debounce.ts` 共享 hook (`useDebouncedCallback` + `NOTES_DEBOUNCE_MS` / `TAGS_DEBOUNCE_MS`)
-- [x] **M5-T3** 防抖自动保存到 `updateRepoNotesAction` (`server/actions/repos.ts:405`)
-- [x] **M5-T4** `components/tag-editor.tsx` 增删 tag，调 `updateRepoTagsAction` (`server/actions/repos.ts:392`)
-- [ ] **M5-T5** [P0] **bug fix**: `cancelledRef` + StrictMode 双 mount 导致 `setSaving(false)` 永远不跑 (已修，需回归测试)
-- [ ] **M5-T6** [P1] 客户端组件测试 (note-editor + tag-editor，RTL + jsdom)
-- [ ] **M5-T7** [P2] 组件测试：editor mount 后 value / dirty 状态正确性
+- [x] **M5-T1** 用户能在 repo 详情页写 Markdown 笔记（带预览 / 防抖自动保存）
+  - `components/note-editor.tsx` (textarea + react-markdown 预览)
+  - `lib/debounce.ts` 共享 hook (`useDebouncedCallback` + `NOTES_DEBOUNCE_MS`)
+  - 调 `server/actions/repos.ts:405` `updateRepoNotesAction`
+- [x] **M5-T2** 用户能增删当前 repo 的 tag（带防抖 / aria-pressed）
+  - `components/tag-editor.tsx`
+  - 调 `server/actions/repos.ts:392` `updateRepoTagsAction`（复用 M5-T1 的 debounce）
+- [ ] **M5-T3** [P0] 修复 "Saving…" 状态卡死不消失的 bug
+  - effect body 开头重置 `cancelledRef.current = false`（StrictMode 双 mount 兼容）
+  - JSX `Not saved yet` 在 value 非空时改为 `Saved`（避免误报）
+  - 加回归测试覆盖 StrictMode 双 mount 路径
+- [ ] **M5-T4** [P1] note-editor + tag-editor 有组件测试
+  - React Testing Library + jsdom
+  - 防抖 + 取消 + 错误重试路径
+  - mount 后 value / dirty 状态正确性
 
-## M6 标签详情页 (M6-T1~T4 已完成)
+## M6 标签详情页 (M6-T1 已完成)
 
-- [x] **M6-T1** 新建 `app/tags/[dim]/[slug]/page.tsx`
-- [x] **M6-T2** 反向链接：列出使用此 tag 的所有 repo
-- [x] **M6-T3** tag 笔记编辑器 (复用 M5-T1 的 `note-editor`)
-- [x] **M6-T4** `TagChip` 全站接通 href，支持点击跳转
-- [ ] **M6-T5** [P2] `TaxonomyManager` 抽屉 (手动 add/remove tag，调 `addTagAction` / `deleteTagAction`)
-- [ ] **M6-T6** [P2] 组件测试 (tag detail page)
+- [x] **M6-T1** 用户能访问标签详情页（含反向链接 / tag 笔记编辑 / tag chip 跳转）
+  - `app/tags/[dim]/[slug]/page.tsx`
+  - 反向链接列表（使用此 tag 的所有 repo）
+  - 复用 M5-T1 的 `note-editor` 做 tag 笔记编辑
+  - `TagChip` 全站接通 `href`，点击跳详情页
+- [ ] **M6-T2** [P2] 用户能手动添加 / 删除 tag
+  - `TaxonomyManager` 抽屉 UI
+  - 调 `addTagAction` / `deleteTagAction`
+- [ ] **M6-T3** [P2] tag 详情页有组件测试
 
 ## M7 添加仓库表单
 
-- [ ] **M7-T1** [P3] 建议 tag 改为可勾选 list (目前 `addRepoAction` 自动写全部 confidence≥0.6)
+- [ ] **M7-T1** [P3] 添加 repo 时用户能挑选 LLM 建议的 tag（而不是自动写）
+  - 建议 tag 改为可勾选 list UI
+  - 默认仍选 confidence≥0.6 的，用户可调整
 
-## M8 暗黑 / 快捷键 / 回收站 / 种子
+## M8 暗黑 / 快捷键 / 回收站 / 可访问性
 
-- [ ] **M8-T1** [P0] 详情页 Delete 按钮 + 二次确认 dialog
-- [ ] **M8-T2** [P0] `/trash` 恢复页 (列出 `$USER_ROOT/.trash/` + 恢复按钮 + 永久删除)
-- [ ] **M8-T3** [P1] dark mode toggle UI (写 `document.documentElement.classList` + localStorage)
-- [ ] **M8-T4** [P1] `<html>` 初始化时读 localStorage 决定 `dark` class
-- [ ] **M8-T5** [P2] 键盘快捷键 (`g+a` add repo / `g+t` tags / `?` cheat sheet)
-- [ ] **M8-T6** [P3] Onboarding 首次启动 banner (仓库为空时显示 3 步引导)
-- [ ] **M8-T7** [P2] `<html lang="en">` → `zh-CN`
-- [ ] **M8-T8** [P3] Skip-to-content link
-- [ ] **M8-T9** [P2] 缓存命中率 UI 展示
-- [ ] **M8-T10** [P3] 列表页空状态引导 (EmptyState 增强)
+- [ ] **M8-T1** [P0] 用户能删除 + 恢复误删的 repo
+  - 详情页 Delete 按钮 + 二次确认 dialog
+  - 走 `deleteRepoAction`（软删到 `.trash/`）
+  - 新建 `/trash` 页
+  - 列出 `$USER_ROOT/.trash/` 目录
+  - 恢复按钮（mv 回 `repos/`）+ 永久删除按钮
+- [ ] **M8-T2** [P1] 用户能切换 dark / light 模式且首屏无闪烁
+  - 写 `components/theme-toggle.tsx`
+  - 写 `document.documentElement.classList` + localStorage
+  - `<html>` 初始化时读 localStorage 决定 `dark` class
+- [ ] **M8-T3** [P2] 键盘用户能高效操作 + 跳过导航
+  - 快捷键 `g+a` (add repo) / `g+t` (tags) / `?` (cheat sheet)
+  - Skip-to-content link
+- [ ] **M8-T4** [P2] 屏幕阅读器能正确识别页面语言
+  - `<html lang="en">` → `zh-CN`
+- [ ] **M8-T5** [P3] 新用户首次访问有引导
+  - Onboarding 首次启动 banner（3 步引导）
+  - EmptyState 增强（列表为空时引导添加）
 
 ## M9+ 增强 (远期)
 
-- [ ] **M9-T1** [P2] CSV / JSON 整库导出
-- [ ] **M9-T2** [P3] `?since=ts` 增量同步 (需先有 SSE/WS 通道，依赖 M1-T5)
-- [ ] **M9-T3** [P3] Anthropic Batch API 批量回填 (历史 repo 补打标)
-- [ ] **M9-T4** [P3] 国际化：UI 文案中英混杂统一
+- [ ] **M9-T1** [P2] 用户能导出整个库到 CSV / JSON
+- [ ] **M9-T2** [P3] 客户端能增量同步（since 上次时间）
+  - `?since=ts` 协议
+  - 依赖 M1-T3 SSE / WS 通道
+- [ ] **M9-T3** [P3] 历史 repo 能批量补打标
+  - Anthropic Batch API
+- [ ] **M9-T4** [P3] UI 文案中英混杂统一为中文
 - [ ] **M9-T5** [P3] 日期格式固定 `zh-CN`
 
 ## M10 测试 / 质量门禁
 
-- [ ] **M10-T1** [P1] `server/actions/` server action 单测 (mock 写盘)
-- [ ] **M10-T2** [P2] E2E (Playwright / Vitest browser mode)
-- [ ] **M10-T3** [P2] `lib/__tests__/llm.test.ts` 大词表采样 (`MAX_TAGS_IN_PROMPT`) 路径
+- [ ] **M10-T1** [P1] Server actions 有单测覆盖
+  - mock 写盘
+  - `addRepoAction` / `refreshRepoAction` / `updateRepoTagsAction` / `updateRepoNotesAction` / `deleteRepoAction` / `updateTagNoteAction` 等
+- [ ] **M10-T2** [P2] E2E 覆盖核心流程
+  - Playwright / Vitest browser mode
+  - 添加 repo → 编辑笔记 → 编辑 tag → 跳转 → 删除 → 恢复
+- [ ] **M10-T3** [P2] LLM 大词表采样路径有单测
+  - `lib/__tests__/llm.test.ts` `MAX_TAGS_IN_PROMPT` 路径
