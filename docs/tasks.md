@@ -197,9 +197,14 @@
   - toggle 点击后写 `document.documentElement.classList`（`dark` 增删）+ `localStorage['gh-curio-theme']`（值 `'light'` / `'dark'`，空字符串表未设）
   - `app/layout.tsx` header 右侧加 toggle 入口（GitHub 链接旁、Add Repo 前）
   - `<head>` 内联 script 在 paint 前生效：优先读 `localStorage['gh-curio-theme']`，否则用 `config.theme`，`system` 回退到 `prefers-color-scheme`；按计算结果 add 或 remove `dark` class（FOUC-free，server-rendered class 与客户端最终态冲突时也能纠正）
-- [ ] **M8-T3** [P2] 键盘用户能高效操作 + 跳过导航
-  - 快捷键 `g+a` (add repo) / `g+t` (tags) / `?` (cheat sheet)
-  - Skip-to-content link
+- [x] **M8-T3** [P2] 键盘用户能高效操作 + 跳过导航
+  - 快捷键 `g+a` → `/repos/new`，`g+t` → `/tags`，`?` → cheat sheet dialog
+  - 客户端组件 `useEffect` 监听 `keydown`；前缀式（`g` 进入 prefix 态后 1s 内按 `a`/`t` 触发）；input/textarea/contentEditable 中不抢键
+  - cheat sheet dialog：列出全部快捷键 + 关闭方式（`Esc` / 点击遮罩 / 点击 close 按钮）
+  - Skip-to-content link：`<a href="#main">` 默认视觉隐藏，focus 时显示在屏幕左上
+  - `<main>` 加 `id="main" tabIndex={-1}"` 作为 skip 落点；`outline-none` 仅针对它去掉默认 focus ring（避免双重 outline）
+  - 新增 `components/keyboard-shortcuts.tsx`（client，含 shortcut listener + cheat sheet dialog）
+  - `app/globals.css` 加 `.skip-link` 与 `.sr-only-focusable` 工具样式
 - [ ] **M8-T4** [P2] 屏幕阅读器能正确识别页面语言
   - `<html lang="en">` → `zh-CN`
 - [ ] **M8-T5** [P3] 新用户首次访问有引导

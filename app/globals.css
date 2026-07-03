@@ -59,3 +59,35 @@
     outline-offset: 2px !important;
   }
 }
+
+@layer utilities {
+  /* Skip-to-content link (M8-T3).
+   *
+   * Hidden off-screen until it receives keyboard focus, then animates
+   * into the top-left corner. The link is the first focusable element on
+   * the page so a Tab key from a cold load drops the user straight past
+   * the nav.
+   *
+   * `clip-path` is used instead of `left: -9999px` because the latter
+   * creates a huge scrollable area in some browsers and stays focusable
+   * offscreen — `clip-path` keeps the element in flow but invisible. */
+  .skip-link {
+    position: absolute;
+    left: 0.5rem;
+    top: 0.5rem;
+    z-index: 60;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.375rem;
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    font-size: 0.875rem;
+    font-weight: 500;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    transition: clip-path 0.15s ease-out;
+  }
+  .skip-link:focus {
+    clip-path: inset(0);
+  }
+}

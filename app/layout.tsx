@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Github, Library, Plus, Settings as SettingsIcon, Tags, Trash2 } from 'lucide-react';
 import { FsEventListener } from '@/components/fs-event-listener';
 import { ThemeToggle, THEME_STORAGE_KEY } from '@/components/theme-toggle';
+import { KeyboardShortcuts } from '@/components/keyboard-shortcuts';
 import { loadConfig } from '@/lib/config';
 import './globals.css';
 
@@ -42,10 +43,21 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <script dangerouslySetInnerHTML={{ __html: bootstrap }} />
       </head>
       <body className="min-h-screen flex flex-col">
+        {/* Skip-to-content link (M8-T3). First focusable element on the page
+            so a Tab key from a cold load drops the user straight past the
+            header nav. Hidden by default via clip-path, revealed on focus. */}
+        <a href="#main" className="skip-link">
+          跳到主内容
+        </a>
+
         {/* Subscribes to /api/events (SSE); router.refresh()es on file changes
             so external edits (vim, etc.) flow back into the server-rendered
             tree without a manual reload. Renders nothing. */}
         <FsEventListener />
+        {/* Global keyboard shortcuts (g+a, g+t, ?). Renders the cheat sheet
+            dialog when `?` is pressed; otherwise mounts a single keydown
+            listener and stays invisible. */}
+        <KeyboardShortcuts />
         <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60">
           <div className="mx-auto flex h-14 max-w-screen-2xl items-center gap-6 px-6">
             <Link href="/" className="flex items-center gap-2 rounded-md font-semibold focus:outline-none">
@@ -105,7 +117,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
         </header>
 
-        <main className="flex-1">{children}</main>
+        {/* id="main" is the skip-link target from the .skip-link above.
+            tabIndex=-1 lets it receive programmatic focus without putting
+            it in the natural Tab order — combined with the global
+            :focus-visible outline suppression below, the skip link can
+            move focus here without painting a ring on the entire content
+            area. */}
+        <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
+          {children}
+        </main>
 
         <footer className="border-t py-4 text-center text-xs text-muted-foreground">
           <p>gh-curio · a personal cabinet of GitHub curiosities</p>
