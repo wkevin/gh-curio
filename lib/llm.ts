@@ -2,7 +2,8 @@ import { SUGGEST_TAGS_SCHEMA, type SuggestTagsRawOutput } from './ai-schemas';
 import { listTags, validateTagExists, type Tag } from './taxonomy';
 import type { Dimension } from './path';
 import { getProvider, stripModelPrefix } from './llm-provider';
-import { sanitizeForLog } from './log-sanitizer';
+import { childLogger } from './logger';
+import { withSpan } from './tracer';
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Error classification                                                       */
@@ -31,6 +32,10 @@ export type LlmErrorCategory =
   | 'context_too_long'
   | 'invalid_response'
   | 'unknown';
+
+/** Dedicated logger for LLM call telemetry. Tagged `module: llm` so a log
+ *  filter can isolate LLM chatter from scraper / cache / repo-store logs. */
+const llmLog = childLogger('llm');
 
 /**
  * Error thrown by `suggestTags()` with a categorized `category` and the
@@ -179,22 +184,25 @@ const MAX_TAGS_IN_PROMPT = 80;
 /* ────────────────────────────────────────────────────────────────────────── */
 
 /**
- * Emit one JSON line per `suggestTags()` call to stderr. stderr is preferred
- * over stdout because Next.js dev server's stdout is dominated by
- * turbopack/webpack chatter, so JSON-lines on stdout is unreadable.
+ * Emit one structured JSON log line per `suggestTags()` call.
  *
- * The payload is run through `sanitizeForLog()` before serialization so a
- * provider SDK error that includes `Authorization: …` headers (a common
- * Octokit / Anthropic behavior) never leaks tokens into the log stream.
+ * Backed by `lib/logger.ts` (pino), so:
+ *  - output is a single JSON line on stderr — Filebeat / Fluentd /
+ *    Datadog Agent parse it without custom grok rules;
+ *  - the active trace_id / span_id (set by `withSpan`) are attached
+ *    automatically so log lines can be pivoted to traces in ELK / Datadog;
+ *  - every string field is scrubbed of credentials via `sanitizeForLog`
+ *    (the pino `formatters.log` hook in `lib/logger.ts` handles this).
  *
- * Set `CURIO_LLM_LOG=silent` to suppress (useful in tests / CI).
+ * Set `CURIO_LLM_LOG=silent` to suppress (useful in tests / CI). Other
+ * log levels stay on; only this LLM-call channel is silenced.
+ *
+ * We keep the legacy `ts` field name on every record so existing log
+ * scrapers that grep for `ts` keep working.
  */
 function logLlmCall(record: Record<string, unknown>): void {
   if (process.env.CURIO_LLM_LOG === 'silent') return;
-  const safe = sanitizeForLog(record);
-  process.stderr.write(
-    JSON.stringify({ ts: new Date().toISOString(), ...safe }) + '\n',
-  );
+  llmLog.info({ ts: new Date().toISOString(), ...record }, 'llm.call');
 }
 
 /**
@@ -550,75 +558,105 @@ function buildUserPrompt(input: SuggestInput, taxonomyText: string): string {
  *   }
  */
 export async function suggestTags(input: SuggestInput): Promise<SuggestResult> {
-  if (isEmptyInput(input)) {
-    logLlmCall({ status: 'skipped', reason: 'empty-input' });
-    return { tags: [], needsReview: true, dropped: [], skipped: false, reason: 'empty-input' };
-  }
-  const model = getModel();
-  if (!providerHasKey(model)) {
-    logLlmCall({ status: 'skipped', reason: 'no api key' });
-    return { tags: [], needsReview: true, dropped: [], skipped: true, reason: 'no-provider' };
-  }
-  const t0 = performance.now();
-  const provider = getProvider(model);
+  // Trace the entire suggestTags call so all log lines emitted below share
+  // a single trace_id — operators can pivot from a request log to all
+  // per-attempt events in ELK / Datadog without a join key.
+  return withSpan({ name: 'llm.suggestTags' }, async (span) => {
+    if (isEmptyInput(input)) {
+      logLlmCall({ status: 'skipped', reason: 'empty-input' });
+      return {
+        tags: [],
+        needsReview: true,
+        dropped: [],
+        skipped: false,
+        reason: 'empty-input',
+      };
+    }
+    const model = getModel();
+    if (!providerHasKey(model)) {
+      logLlmCall({ status: 'skipped', reason: 'no api key' });
+      return {
+        tags: [],
+        needsReview: true,
+        dropped: [],
+        skipped: true,
+        reason: 'no-provider',
+      };
+    }
+    span.setAttribute('llm.model', model);
+    const t0 = performance.now();
+    const provider = getProvider(model);
 
-  const tags = await listTags();
-  const taxonomyResult = taxonomyForPrompt(tags);
-  const userPrompt = buildUserPrompt(input, taxonomyResult.text);
+    const tags = await listTags();
+    const taxonomyResult = taxonomyForPrompt(tags);
+    const userPrompt = buildUserPrompt(input, taxonomyResult.text);
 
-  let usage: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number };
-  let text: string;
-  try {
-    // The provider handles structured outputs + (Anthropic) prompt caching.
-    // We pass the JSON Schema as a plain object — Anthropic's SDK accepts it
-    // directly, OpenAI's SDK wraps it under `response_format.json_schema`.
-    const result = await provider.structuredCall({
-      model: stripModelPrefix(model),
-      system: SYSTEM_PROMPT,
-      user: userPrompt,
-      maxTokens: 1024,
-      jsonSchema: SUGGEST_TAGS_SCHEMA as unknown as Record<string, unknown>,
-      cacheControl: true,
+    let usage: {
+      inputTokens: number;
+      outputTokens: number;
+      cacheReadTokens: number;
+      cacheWriteTokens: number;
+    };
+    let text: string;
+    try {
+      // The provider handles structured outputs + (Anthropic) prompt caching.
+      // We pass the JSON Schema as a plain object — Anthropic's SDK accepts it
+      // directly, OpenAI's SDK wraps it under `response_format.json_schema`.
+      const result = await provider.structuredCall({
+        model: stripModelPrefix(model),
+        system: SYSTEM_PROMPT,
+        user: userPrompt,
+        maxTokens: 1024,
+        jsonSchema: SUGGEST_TAGS_SCHEMA as unknown as Record<string, unknown>,
+        cacheControl: true,
+      });
+      text = result.text;
+      usage = result.usage;
+    } catch (err) {
+      const durationMs = Math.round(performance.now() - t0);
+      // `provider.structuredCall()` does NOT classify its own errors — it lets
+      // the raw SDK error bubble up. We categorize here so the call site only
+      // ever sees `LlmError`.
+      const { category, message } = classifyProviderError(err);
+      span.setAttribute('llm.error_category', category);
+      logLlmCall({ model, durationMs, status: 'error', error: message, category });
+      throw new LlmError(message, category, err);
+    }
+
+    let raw: SuggestTagsRawOutput;
+    try {
+      raw = JSON.parse(text);
+    } catch (err) {
+      const durationMs = Math.round(performance.now() - t0);
+      const msg = `LLM returned invalid JSON despite structured outputs: ${(err as Error).message}\nText: ${text.slice(0, 500)}`;
+      logLlmCall({
+        model,
+        durationMs,
+        status: 'error',
+        error: msg,
+        category: 'invalid_response',
+      });
+      throw new LlmError(msg, 'invalid_response', err);
+    }
+
+    const result = await validateAndNormalize(raw);
+    logLlmCall({
+      model,
+      inputTokens: usage.inputTokens,
+      outputTokens: usage.outputTokens,
+      cacheReadTokens: usage.cacheReadTokens,
+      durationMs: Math.round(performance.now() - t0),
+      status: 'ok',
+      ...(taxonomyResult.truncated
+        ? {
+            taxonomyTruncated: true,
+            originalTagCount: taxonomyResult.originalCount,
+            sampledTagCount: taxonomyResult.sampledCount,
+          }
+        : {}),
     });
-    text = result.text;
-    usage = result.usage;
-  } catch (err) {
-    const durationMs = Math.round(performance.now() - t0);
-    // `provider.structuredCall()` does NOT classify its own errors — it lets
-    // the raw SDK error bubble up. We categorize here so the call site only
-    // ever sees `LlmError`.
-    const { category, message } = classifyProviderError(err);
-    logLlmCall({ model, durationMs, status: 'error', error: message, category });
-    throw new LlmError(message, category, err);
-  }
-
-  let raw: SuggestTagsRawOutput;
-  try {
-    raw = JSON.parse(text);
-  } catch (err) {
-    const durationMs = Math.round(performance.now() - t0);
-    const msg = `LLM returned invalid JSON despite structured outputs: ${(err as Error).message}\nText: ${text.slice(0, 500)}`;
-    logLlmCall({ model, durationMs, status: 'error', error: msg, category: 'invalid_response' });
-    throw new LlmError(msg, 'invalid_response', err);
-  }
-
-  const result = await validateAndNormalize(raw);
-  logLlmCall({
-    model,
-    inputTokens: usage.inputTokens,
-    outputTokens: usage.outputTokens,
-    cacheReadTokens: usage.cacheReadTokens,
-    durationMs: Math.round(performance.now() - t0),
-    status: 'ok',
-    ...(taxonomyResult.truncated
-      ? {
-          taxonomyTruncated: true,
-          originalTagCount: taxonomyResult.originalCount,
-          sampledTagCount: taxonomyResult.sampledCount,
-        }
-      : {}),
+    return result;
   });
-  return result;
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */

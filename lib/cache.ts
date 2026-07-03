@@ -3,6 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import type { RepoFrontmatter } from './frontmatter';
 import type { RepoMeta } from './github';
+import { childLogger } from './logger';
+
+/** Module-scoped pino child logger for cache events. */
+const cacheLog = childLogger('cache');
 
 /**
  * Cache layer for GitHub-sourced repo metadata.
@@ -75,7 +79,7 @@ export async function readCache<T>(key: string): Promise<T | null> {
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
     // Disk error → treat as miss but do not delete (could be transient).
-    console.warn(`[cache] read error for ${key}: ${(err as Error).message}`);
+    cacheLog.warn({ key, err: (err as Error).message }, 'cache read error');
     return null;
   }
 

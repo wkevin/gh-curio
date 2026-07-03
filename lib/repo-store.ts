@@ -25,6 +25,10 @@ import {
 import { runScraper, hasUserScraper } from './scraper';
 import type { RepoMeta } from './github';
 import { Lru } from './lru';
+import { childLogger } from './logger';
+
+/** Module-scoped pino child logger for repo-store events. */
+const repoStoreLog = childLogger('repo-store');
 
 /**
  * High-level CRUD for repo MD files. The user-facing `RepoSummary` / `RepoDoc`
@@ -190,7 +194,10 @@ export async function readAllReposFromDisk(): Promise<RepoSummary[]> {
       out.push(toSummary(data));
     } catch (err) {
       // Log and skip — corrupt files shouldn't break the whole list.
-      console.warn(`[repo-store] Skipping corrupt file: ${abs} — ${(err as Error).message}`);
+      repoStoreLog.warn(
+        { file: abs, err: (err as Error).message },
+        'skipping corrupt file',
+      );
     }
   }
   out.sort((a, b) => (b.fetchedAt || '').localeCompare(a.fetchedAt || ''));

@@ -33,6 +33,7 @@ export default function GlobalError({
       name: error.name,
       stack: error.stack,
       digest: error.digest ?? null,
+      ts: new Date().toISOString(),
     };
     // eslint-disable-next-line no-console
     console.error('[gh-curio] global error', payload);

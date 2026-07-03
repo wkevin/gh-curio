@@ -83,9 +83,15 @@
   - 推广到 scraper 404
   - 推广到 scraper 网络错误
   - Server Action throw → UI 友好映射
-- [ ] **M3-T3** [P2] 开发者能用 ELK / Datadog 等聚合工具消费日志 + 追踪请求
-  - pino / winston 结构化日志替代裸 stderr JSON
-  - OpenTelemetry 接入
+- [x] **M3-T3** [P2] 开发者能用 ELK / Datadog 等聚合工具消费日志 + 追踪请求
+  - 写 `lib/logger.ts` 统一 pino logger（JSON 输出 + 注入 `trace_id`/`span_id` + `sanitizeForLog` 自动过敏感字段 + `CURIO_LOG_LEVEL` 控级别 + 路由走 `process.stderr.write` 让现有 `stderr.write` 单测可继续拦截）
+  - 替换 `lib/llm.ts:logLlmCall` + `lib/llm-provider.ts:logFallbackTriggered` 走 pino（保持 JSON line 字段 `ts` / `model` / `status` 等不变，兼容现有单测）
+  - 替换 `lib/cache.ts` / `lib/repo-store.ts` / `lib/tag-store.ts` / `lib/scraper.ts` / `lib/taxonomy.ts` 的裸 `console.warn` 走 pino（child logger 带 module 名）
+  - 写 `lib/tracer.ts` 最小 W3C trace-context tracer（`startActiveSpan` + `traceparent` header + `trace_id`/`span_id` 字段），让日志和后续 OTLP exporter 都能挂上同一根 trace
+  - `lib/llm.ts:suggestTags` + `lib/llm-provider.ts:structuredCall` + `lib/scraper.ts:runScraper` 包 span（属性含 model / provider / repo / cache_hit）
+  - `app/error.tsx` + `app/global-error.tsx` 浏览器侧 `console.error` + 服务侧 pino 双写（保留 `digest` 作为 trace id，ELK 可借之串前后端）
+  - logger / tracer 单测：pino 输出 JSON 含 `trace_id`/`span_id`、`CURIO_LLM_LOG=silent` 仍然禁声、span 嵌套 ID 正确、W3C `traceparent` 格式合规
+  - `.env.example` + `DEVELOPMENT.md` 增 `CURIO_LOG_LEVEL`（默认 `info`）+ `OTEL_EXPORTER_OTLP_ENDPOINT` 文档（指向 OTel Collector / Datadog Agent）
 - [ ] **M3-T4** [P3] 用户能看到 LLM 月度 token 用量 + cache 命中率
   - token 统计聚合
   - 缓存命中率计算

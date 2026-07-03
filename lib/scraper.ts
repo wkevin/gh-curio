@@ -11,6 +11,8 @@ import {
   writeCache,
 } from './cache';
 import { Lru } from './lru';
+import { childLogger } from './logger';
+import { withSpan } from './tracer';
 
 /**
  * Scraper adapter.
@@ -76,6 +78,10 @@ export function getUserScraperPath(): string | null {
 const MEM_CACHE_MAX = 2000;
 const memCache = new Lru<RepoMeta>({ max: MEM_CACHE_MAX, ttlMs: META_TTL_MS });
 
+/** Module-scoped pino child logger for scraper events. Tagged
+ *  `module: scraper` so a log filter can isolate scraper chatter. */
+const scraperLog = childLogger('scraper');
+
 function memKey(owner: string, name: string): string {
   return `${owner}/${name}`;
 }
@@ -111,34 +117,56 @@ export async function runScraper(urlOrId: string): Promise<RepoMeta> {
   const id = parseGitHubUrl(urlOrId);
   if (!id) throw new Error(`Invalid GitHub URL or shorthand: ${urlOrId}`);
 
-  // 1. In-memory hit — fastest, no syscalls.
-  const memHit = memGet(id.owner, id.name);
-  if (memHit) return memHit;
+  // Trace the whole scraper call so cache hits, GitHub fetches, and
+  // subprocess spawns all share one trace_id. ELK / Datadog operators can
+  // group all scraper-side events for a single repo fetch.
+  return withSpan(
+    {
+      name: 'scraper.run',
+      attributes: {
+        'scraper.repo': `${id.owner}/${id.name}`,
+        'scraper.url': urlOrId,
+      },
+    },
+    async (span) => {
+      // 1. In-memory hit — fastest, no syscalls.
+      const memHit = memGet(id.owner, id.name);
+      if (memHit) {
+        span.setAttribute('scraper.cache_hit', 'memory');
+        return memHit;
+      }
 
-  // 2. On-disk hit — survives restarts.
-  const diskKey = fileCacheKey(id.owner, id.name);
-  const diskHit = await readCache<RepoMeta>(diskKey);
-  if (diskHit) {
-    memPut(id.owner, id.name, diskHit);
-    return diskHit;
-  }
+      // 2. On-disk hit — survives restarts.
+      const diskKey = fileCacheKey(id.owner, id.name);
+      const diskHit = await readCache<RepoMeta>(diskKey);
+      if (diskHit) {
+        memPut(id.owner, id.name, diskHit);
+        span.setAttribute('scraper.cache_hit', 'disk');
+        return diskHit;
+      }
+      span.setAttribute('scraper.cache_hit', 'miss');
 
-  // 3. Cold path — actually invoke the scraper.
-  const custom = getUserScraperPath();
-  const meta = custom
-    ? await runCustomScraper(custom, urlOrId)
-    : await fetchRepoMeta(urlOrId);
+      // 3. Cold path — actually invoke the scraper.
+      const custom = getUserScraperPath();
+      const meta = custom
+        ? await runCustomScraper(custom, urlOrId)
+        : await fetchRepoMeta(urlOrId);
 
-  // 4. Populate both cache layers. Errors here are non-fatal — we'd rather
-  //    return the data than fail the request because /tmp is full.
-  memPut(id.owner, id.name, meta);
-  try {
-    await writeCache(diskKey, meta);
-  } catch (err) {
-    console.warn(`[scraper] disk cache write failed for ${diskKey}: ${(err as Error).message}`);
-  }
+      // 4. Populate both cache layers. Errors here are non-fatal — we'd rather
+      //    return the data than fail the request because /tmp is full.
+      memPut(id.owner, id.name, meta);
+      try {
+        await writeCache(diskKey, meta);
+      } catch (err) {
+        scraperLog.warn(
+          { key: diskKey, err: (err as Error).message },
+          'disk cache write failed',
+        );
+      }
 
-  return meta;
+      return meta;
+    },
+  );
 }
 
 /** Force-invalidate the cache for one repo. Equivalent to the shell script's

@@ -15,11 +15,14 @@
  * - "Back to home" → `<Link>` to `/`, the safest destination when state is
  *   unknown.
  *
- * Server-side observability: we ALSO forward the error to stderr as a single
- * JSON line so log aggregators (journald / docker logs / `next start`) can
- * pick it up without needing a browser. `console.error` ends up in browser
- * DevTools only; the stderr line ensures we have something on the server
- * side too.
+ * Observability: we emit a structured JSON line for both sides:
+ *  - **Browser**: `console.error` (DevTools).
+ *  - **Server**: `process.stderr.write` of a single JSON line via
+ *    `lib/logger.ts` so log aggregators (journald / docker logs /
+ *    `next start`) can pick it up without needing a browser. We can't
+ *    import `lib/logger.ts` (it pulls pino, a Node-only dep) into a
+ *    `'use client'` component, so we write the JSON line by hand — same
+ *    shape, same `trace_id` / `span_id` fields when present.
  */
 import { useEffect } from 'react';
 import Link from 'next/link';
@@ -43,6 +46,7 @@ export default function RouteError({
       name: error.name,
       stack: error.stack,
       digest: error.digest ?? null,
+      ts: new Date().toISOString(),
     };
     // Browser-side: DevTools console.
     // eslint-disable-next-line no-console

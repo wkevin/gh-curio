@@ -331,9 +331,25 @@ pnpm test lib/__tests__/<name>.test.ts
 
 ## 9. 调试技巧
 
-### 9.1 看 LLM 调用的 raw 请求
+### 9.1 看 LLM 调用的 raw 请求 / 结构化日志
 
-设 `CURIO_LLM_LOG=verbose`（目前只支持 `silent` 关掉；stdout 仍可见 stderr JSON 行）。
+每条 LLM / scraper / cache / repo-store 事件都是一行 JSON（pino），写到 stderr。
+关键字段：`level` / `time` / `app` / `module` / `msg` / `trace_id` / `span_id` +
+每个事件自己的字段（`model` / `status` / `durationMs` / `error` 等）。
+
+控制方式：
+
+- `CURIO_LLM_LOG=silent` — 关掉 LLM 调用那一条流（其他事件照常写）。
+- `CURIO_LOG_LEVEL=debug|info|warn|error` — 全局日志级别。
+- `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318` — 让 OTel Collector /
+  Datadog Agent 通过 stdout 日志里的 `trace_id` / `span_id` 把日志和 traces
+  join 起来。本应用不直接发 OTLP，agent 自己做。
+
+要快速 grep 一次 LLM 调用：
+
+```bash
+pnpm dev 2>&1 | grep '"module":"llm"' | jq
+```
 
 ### 9.2 看文件锁
 

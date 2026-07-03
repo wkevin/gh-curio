@@ -8,6 +8,10 @@ import {
   type TagFrontmatter,
 } from './frontmatter';
 import { withFileLock } from './lock';
+import { childLogger } from './logger';
+
+/** Module-scoped pino child logger for tag-store events. */
+const tagStoreLog = childLogger('tag-store');
 import { tagAbsolutePath, type Dimension } from './path';
 import {
   loadTaxonomy,
@@ -96,7 +100,10 @@ export async function getTagNote(dimension: Dimension, slug: string): Promise<Ta
   }
   const parsed = parseTagMd(raw, abs);
   if (!parsed.ok) {
-    console.warn(`[tag-store] Corrupt note for ${dimension}:${slug} — ${parsed.error.message}`);
+    tagStoreLog.warn(
+      { dimension, slug, err: parsed.error.message },
+      'corrupt tag note',
+    );
     return { meta: tag, body: '' };
   }
   return { meta: tag, body: parsed.content };
@@ -207,7 +214,15 @@ export async function stripTagFromRepos(dimension: Dimension, slug: string): Pro
       await patchRepo(summary.slug, patch);
       updated++;
     } catch (err) {
-      console.warn(`[tag-store] Failed to strip ${dimension}:${slug} from ${summary.slug}:`, err);
+      tagStoreLog.warn(
+        {
+          dimension,
+          slug,
+          repo: summary.slug,
+          err: (err as Error).message,
+        },
+        'failed to strip tag from repo',
+      );
     }
   }
   return { scanned: repos.length, updated };

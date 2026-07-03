@@ -4,6 +4,10 @@ import yaml from 'js-yaml';
 import { taxonomyAbsolutePath, type Dimension } from './path';
 import { withFileLock } from './lock';
 import { atomicWrite, readFileOrNull } from './frontmatter';
+import { childLogger } from './logger';
+
+/** Module-scoped pino child logger for taxonomy events. */
+const taxonomyLog = childLogger('taxonomy');
 
 /**
  * Taxonomy: the closed vocabulary of tags the user can apply to repos.
@@ -138,8 +142,12 @@ export function buildTagTree(t: Taxonomy, dimension?: Dimension): TagNode[] {
         continue;
       }
       // Orphan: parent slug declared but not in taxonomy. Attach at root with a warning.
-      console.warn(
-        `[taxonomy] Tag "${tag.dimension}:${tag.slug}" references missing parent "${tag.parent}". Attaching at root.`,
+      taxonomyLog.warn(
+        {
+          tag: `${tag.dimension}:${tag.slug}`,
+          parent: tag.parent,
+        },
+        'tag references missing parent; attaching at root',
       );
     }
     roots.push(node);

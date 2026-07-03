@@ -43,6 +43,8 @@ import Anthropic from '@anthropic-ai/sdk';
 import { ProxyAgent, fetch as undiciFetch } from 'undici';
 import OpenAI from 'openai';
 import { getCodexProvider, getCodexProviderKey, listCodexProviders } from './llm-config';
+import { childLogger } from './logger';
+import { withSpan } from './tracer';
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Public interface                                                          */
@@ -395,16 +397,32 @@ export class FallbackLlmProvider implements LlmProvider {
   }
 
   async structuredCall(opts: StructuredCallOptions): Promise<StructuredCallResult> {
-    try {
-      return await this.primary.structuredCall(opts);
-    } catch (err) {
-      if (!isTransient(err)) throw err;
-      // Surface the primary's failure in logs (don't lose it). The fallback
-      // call will either succeed or throw its own error — we let the caller
-      // see that one cleanly.
-      logFallbackTriggered(this.primaryName, err);
-      return await this.fallback.structuredCall(opts);
-    }
+    // Wrap each fallback-wrapper invocation in its own span so ELK /
+    // Datadog can distinguish "primary succeeded" vs "primary failed,
+    // fallback succeeded" — the latter produces two child spans under the
+    // parent's trace.
+    return withSpan(
+      {
+        name: 'llm.fallback',
+        attributes: {
+          'llm.primary': this.primaryName,
+          'llm.fallback': this.fallbackName,
+          'llm.model': opts.model,
+        },
+      },
+      async () => {
+        try {
+          return await this.primary.structuredCall(opts);
+        } catch (err) {
+          if (!isTransient(err)) throw err;
+          // Surface the primary's failure in logs (don't lose it). The fallback
+          // call will either succeed or throw its own error — we let the caller
+          // see that one cleanly.
+          logFallbackTriggered(this.primaryName, err);
+          return await this.fallback.structuredCall(opts);
+        }
+      },
+    );
   }
 }
 
@@ -445,30 +463,40 @@ export function isTransient(err: unknown): boolean {
 }
 
 /**
- * Emit one JSON line per fallback trigger to stderr. Kept dependency-free
- * (no shared logger across `lib/llm-provider.ts` and `lib/llm.ts`) because
- * the wrapper may run before the rest of `llm.ts` is wired up, and the cost
- * of duplicating the 3-line JSON-line write here is much smaller than the
- * cost of a module-level cycle.
+ * Module-scoped pino child logger for provider events (fallback triggers,
+ * structured-call telemetry). Tagged `module: llm-provider` so a log
+ * filter can isolate vendor-routing chatter from `module: llm` (which is
+ * the higher-level call site).
+ */
+const providerLog = childLogger('llm-provider');
+
+/**
+ * Emit one structured log line per fallback trigger. Backed by pino via
+ * `lib/logger.ts`, so:
+ *  - the line is one JSON object on stderr (ELK / Datadog parse directly);
+ *  - the active trace_id / span_id (set by `withSpan`) are attached;
+ *  - credential scrubbing runs over every string field.
  *
  * Respects `CURIO_LLM_LOG=silent` for parity with `logLlmCall` in
- * `lib/llm.ts`.
+ * `lib/llm.ts`. The legacy `ts` field name is preserved so log scrapers
+ * that grep for `ts` keep working.
  */
 function logFallbackTriggered(primaryName: string, err: unknown): void {
   if (process.env.CURIO_LLM_LOG === 'silent') return;
   const e = err as { status?: number; code?: string; message?: string };
-  process.stderr.write(
-    JSON.stringify({
+  const errorText = e?.message
+    ? `primary failed: ${e.message}${typeof e.status === 'number' ? ` (status=${e.status})` : ''}${
+        e.code ? ` (code=${e.code})` : ''
+      }`
+    : String(err);
+  providerLog.info(
+    {
       ts: new Date().toISOString(),
       provider: primaryName,
       status: 'fallback-triggered',
-      error:
-        e?.message
-          ? `primary failed: ${e.message}${typeof e.status === 'number' ? ` (status=${e.status})` : ''}${
-              e.code ? ` (code=${e.code})` : ''
-            }`
-          : String(err),
-    }) + '\n',
+      error: errorText,
+    },
+    'llm.fallback_triggered',
   );
 }
 
