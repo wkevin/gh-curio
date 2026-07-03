@@ -115,9 +115,9 @@
   - WAI-ARIA grid pattern：`role="grid"` / `row` / `gridcell` / `columnheader` + `aria-sort` + `aria-rowcount` / `aria-colcount`
   - 键盘导航：roving tabindex + Arrow / Home / End / PageUp / PageDown + Enter 触发行链接；visible focus 样式
   - 保留 card / list 双视图（list 用 TanStack Table，card 维持现状）
-- [ ] **M4-T2** [P1] 1000+ repos 下横向 / 纵向滚动都流畅
-  - name 列 column pinning（永远最左）
-  - TanStack Virtual 虚拟滚动
+- [x] **M4-T2** [P1] 1000+ repos 下横向 / 纵向滚动都流畅
+  - name 列 column pinning（永远最左），横向滚动时不被遮
+  - 行虚拟滚动（仅渲染可视区行 + buffer，滚动条仍按全表高度），不引入新 npm 依赖
 - [ ] **M4-T3** [P2] 用户能跨 title / description / note 全文搜索
   - MiniSearch 客户端索引（< 5k docs 够用）
 - [ ] **M4-T4** [P2] 选父 tag 时自动包含子 tag + tag 按 hierarchy 分层显示

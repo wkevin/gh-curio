@@ -6,6 +6,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -108,8 +109,31 @@ function tagsFor(repo: RepoSummary): { dim: Dimension; slug: string }[] {
   return out;
 }
 
-/** Default row height used to compute PageUp / PageDown jump size. */
+/** Fixed row height for virtualization. Matches the visual height the table
+ *  already produces with `py-1.5` (6px top + 6px bottom) + 24px line content. */
 const ROW_HEIGHT_PX = 36;
+
+/** Buffer rows rendered above and below the visible window so scrolling has no
+ *  gaps and click targets just outside the viewport still register. */
+const ROW_OVERSCAN = 6;
+
+/** Max height the virtualized grid is allowed to grow to before it scrolls
+ *  internally — sized so the table list fits next to the tag sidebar without
+ *  pushing the footer/page chrome off-screen on a typical laptop. */
+const GRID_MAX_HEIGHT = 'min(70vh, 640px)';
+
+/** TanStack Table column-pinning state for the Name column. We use the
+ *  built-in pinning state (no `<ColumnPinning>` component needed) so we can
+ *  drive `position: sticky` ourselves via cell class names. */
+const PINNED: Record<ColumnKey, 'left' | 'right' | false> = {
+  name: 'left',
+  stars: false,
+  forks: false,
+  language: false,
+  size: false,
+  license: false,
+  createdAt: false,
+};
 
 export function RepoListTable({ repos, sortBy, sortOrder }: RepoListTableProps) {
   const router = useRouter();
@@ -319,9 +343,83 @@ export function RepoListTable({ repos, sortBy, sortOrder }: RepoListTableProps) 
   const rowCount = rows.length + 1; // +1 for header
   const colCount = COLUMN_IDS.length + 1; // +1 for the Tags column
 
+  /* ── Virtualization (vertical) ────────────────────────────────────── */
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(0);
+
+  // Track scroll position with rAF batching so we don't re-render on every
+  // pixel of scroll. `scrollTop` is the only state that drives slicing.
+  const scrollTopRef = useRef(0);
+  const rafRef = useRef<number | null>(null);
+
+  const onGridScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const next = el.scrollTop;
+    if (next === scrollTopRef.current) return;
+    scrollTopRef.current = next;
+    if (rafRef.current != null) return;
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = null;
+      setScrollTop(scrollTopRef.current);
+    });
+  }, []);
+
+  // Measure the viewport height on mount + on resize so the row window is
+  // accurate even when the user resizes the window or the sidebar wraps.
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const measure = () => setViewportHeight(el.clientHeight);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // If the data shrinks (e.g. filter cleared) we may be scrolled past the
+  // bottom — snap back so we don't see the dead space.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const max = Math.max(0, rows.length * ROW_HEIGHT_PX - el.clientHeight);
+    if (el.scrollTop > max) el.scrollTop = max;
+  }, [rows.length]);
+
+  const totalHeight = rows.length * ROW_HEIGHT_PX;
+  const startIdx = Math.max(
+    0,
+    Math.floor(scrollTop / ROW_HEIGHT_PX) - ROW_OVERSCAN,
+  );
+  const endIdx = Math.min(
+    rows.length,
+    Math.ceil((scrollTop + viewportHeight) / ROW_HEIGHT_PX) + ROW_OVERSCAN,
+  );
+  const visibleRows = rows.slice(startIdx, endIdx);
+  const topPad = startIdx * ROW_HEIGHT_PX;
+  const bottomPad = Math.max(0, totalHeight - topPad - visibleRows.length * ROW_HEIGHT_PX);
+
+  /** Scroll the row at `rowIdx` (1-based, 1 = first data row) into view. */
+  const scrollRowIntoView = useCallback((rowIdx: number) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const rowTop = (rowIdx - 1) * ROW_HEIGHT_PX;
+    const rowBottom = rowTop + ROW_HEIGHT_PX;
+    if (rowTop < el.scrollTop) {
+      el.scrollTop = rowTop;
+    } else if (rowBottom > el.scrollTop + el.clientHeight) {
+      el.scrollTop = rowBottom - el.clientHeight;
+    }
+  }, []);
+
   /* ── Keyboard navigation (roving tabindex on cells) ───────────────── */
   const [focus, setFocus] = useState<{ row: number; col: number } | null>(null);
-  const tableRef = useRef<HTMLDivElement>(null);
+  // tableRef is the SAME element as scrollRef — we keep both names because
+  // `tableRef` describes its role for keyboard nav while `scrollRef` describes
+  // its role for virtualization.
+  const tableRef = scrollRef;
 
   const getCellEl = useCallback(
     (row: number, col: number): HTMLElement | null => {
@@ -335,12 +433,18 @@ export function RepoListTable({ repos, sortBy, sortOrder }: RepoListTableProps) 
 
   const focusCell = useCallback(
     (row: number, col: number) => {
-      const el = getCellEl(row, col);
-      if (!el) return;
-      el.focus();
-      setFocus({ row, col });
+      // First make sure the target row is rendered (it sits in the virtual
+      // window now since we scrolled it into view).
+      if (row >= 1) scrollRowIntoView(row);
+      // Wait one frame so the new DOM is in place before we search.
+      requestAnimationFrame(() => {
+        const el = getCellEl(row, col);
+        if (!el) return;
+        el.focus();
+        setFocus({ row, col });
+      });
     },
-    [getCellEl],
+    [getCellEl, scrollRowIntoView],
   );
 
   const onTableKeyDown = useCallback(
@@ -462,16 +566,30 @@ export function RepoListTable({ repos, sortBy, sortOrder }: RepoListTableProps) 
 
       <div
         id="repo-list-grid"
-        ref={tableRef}
+        ref={scrollRef}
         role="grid"
         aria-label="Repositories"
         aria-rowcount={rowCount}
         aria-colcount={colCount}
         onKeyDown={onTableKeyDown}
-        className="overflow-x-auto rounded-md border bg-card focus:outline-none"
+        onScroll={onGridScroll}
+        // Both axes scroll on the SAME element so `position: sticky` for the
+        // header (vertical) and the name column (horizontal) can both find
+        // their scrolling ancestor.
+        className="overflow-auto rounded-md border bg-card focus:outline-none"
+        style={{ maxHeight: GRID_MAX_HEIGHT }}
       >
-        {/* Header row */}
-        <div role="row" aria-rowindex={1} className={cn(HEADER_GRID_CLASSES, RESPONSIVE_TRACKS)}>
+        {/* Header row — sticky to the top of the vertical scroll so column
+            labels stay in view while the user scrolls through rows. */}
+        <div
+          role="row"
+          aria-rowindex={1}
+          className={cn(
+            HEADER_GRID_CLASSES,
+            RESPONSIVE_TRACKS,
+            'sticky top-0 z-20 bg-card',
+          )}
+        >
           {COLUMN_IDS.map((id, idx) => {
             const isActive = sorting[0]?.id === id;
             const order: SortOrder | null = isActive
@@ -482,6 +600,7 @@ export function RepoListTable({ repos, sortBy, sortOrder }: RepoListTableProps) 
             const ariaSort = order === 'desc' ? 'descending' : order === 'asc' ? 'ascending' : 'none';
             const align = COLUMN_ALIGN[id];
             const Icon = order === 'desc' ? ArrowDown : order === 'asc' ? ArrowUp : ArrowUpDown;
+            const isPinned = PINNED[id] === 'left';
             return (
               <div
                 key={id}
@@ -506,6 +625,9 @@ export function RepoListTable({ repos, sortBy, sortOrder }: RepoListTableProps) 
                   align === 'end' ? 'justify-end' : 'justify-start',
                   'cursor-pointer select-none items-center gap-1 whitespace-nowrap transition-colors hover:text-foreground focus:bg-accent focus:outline-none',
                   isActive && 'text-foreground',
+                  // Pinned columns render above scrolling cells and need their
+                  // own opaque background.
+                  isPinned && 'sticky left-0 z-30 bg-card shadow-[1px_0_0_theme(borderColor)]',
                 )}
               >
                 <span>{LABELS[id]}</span>
@@ -523,102 +645,114 @@ export function RepoListTable({ repos, sortBy, sortOrder }: RepoListTableProps) 
           <div
             role="columnheader"
             aria-colindex={COLUMN_IDS.length + 1}
-            className="hidden justify-end opacity-60 lg:flex"
+            className="hidden justify-end bg-card opacity-60 lg:flex"
           >
             Tags
           </div>
         </div>
 
-        {/* Data rows */}
+        {/* Virtualized body. Top + bottom spacers preserve the natural
+            scrollbar height (rows * ROW_HEIGHT_PX) without rendering all of
+            them. */}
         {rows.length === 0 ? (
           <div className="px-4 py-8 text-center text-sm text-muted-foreground" role="row">
             <span role="gridcell">No rows match the current filter.</span>
           </div>
         ) : (
-          rows.map((row, rIdx) => {
-            const repo = row.original;
-            const allTags = tagsFor(repo);
-            const rowIdx = rIdx + 2; // +1 for 1-based, +1 for header
-            return (
-              <div
-                key={repo.slug}
-                role="row"
-                aria-rowindex={rowIdx}
-                aria-label={`${repo.title} — ${repo.stars} stars`}
-                className={cn(GRID_CLASSES, RESPONSIVE_TRACKS, 'hover:bg-accent/30')}
-              >
-                {COLUMN_IDS.map((id, cIdx) => {
-                  const header = table.getHeaderGroups()[0]?.headers[cIdx];
-                  const cell = row.getVisibleCells()[cIdx];
-                  const isFocused = focus?.row === rIdx + 1 && focus.col === cIdx;
-                  const isName = id === 'name';
-                  const content = cell ? flexRender(cell.column.columnDef.cell, cell.getContext()) : null;
-                  return (
-                    <div
-                      key={id}
-                      role="gridcell"
-                      aria-colindex={cIdx + 1}
-                      tabIndex={isFocused ? 0 : -1}
-                      data-cell-row={rIdx + 1}
-                      data-cell-col={cIdx}
-                      data-col-id={id}
-                      onFocus={() => onCellFocus(rIdx + 1, cIdx)}
-                      onKeyDown={(e) => {
-                        // Forward to table-level handler so keyboard nav is
-                        // consistent regardless of which cell received the key.
-                        onTableKeyDown(e);
-                      }}
-                      onClick={() => {
-                        // Click on any cell navigates to the repo (matches
-                        // the previous "whole row is a link" affordance).
-                        if (!isName) router.push(`/repos/${repo.slug}`);
-                      }}
-                      className={cn(
-                        VISIBILITY[id],
-                        'min-w-0 cursor-pointer items-center py-1.5 focus:bg-accent focus:outline-none',
-                        isName && 'min-w-0',
-                      )}
-                    >
-                      {isName ? (
-                        <Link
-                          href={`/repos/${repo.slug}`}
-                          className="block min-w-0 focus:outline-none"
-                          // We do NOT focus the inner anchor — focus stays on
-                          // the gridcell so the roving tabindex continues to
-                          // work. The anchor is reachable via Enter.
-                        >
-                          {content}
-                        </Link>
-                      ) : (
-                        content
-                      )}
-                    </div>
-                  );
-                })}
-                {/* Tags cell — not a TanStack column (multi-value). */}
+          <>
+            {topPad > 0 && <div aria-hidden style={{ height: topPad }} />}
+            {visibleRows.map((row, vIdx) => {
+              const repo = row.original;
+              const allTags = tagsFor(repo);
+              const rIdx = startIdx + vIdx; // 0-based index across all rows
+              const rowIdx = rIdx + 2; // +1 for 1-based, +1 for header
+              return (
                 <div
-                  role="gridcell"
-                  aria-colindex={COLUMN_IDS.length + 1}
-                  tabIndex={focus?.row === rIdx + 1 && focus.col === COLUMN_IDS.length ? 0 : -1}
-                  data-cell-row={rIdx + 1}
-                  data-cell-col={COLUMN_IDS.length}
-                  data-col-id="tags"
-                  onFocus={() => onCellFocus(rIdx + 1, COLUMN_IDS.length)}
-                  onClick={() => router.push(`/repos/${repo.slug}`)}
-                  className="hidden min-w-0 cursor-pointer flex-wrap items-center justify-end gap-1 py-1.5 focus:bg-accent focus:outline-none lg:flex"
+                  key={repo.slug}
+                  role="row"
+                  aria-rowindex={rowIdx}
+                  aria-label={`${repo.title} — ${repo.stars} stars`}
+                  style={{ height: ROW_HEIGHT_PX }}
+                  className={cn(GRID_CLASSES, RESPONSIVE_TRACKS, 'hover:bg-accent/30')}
                 >
-                  {allTags.slice(0, 3).map((t) => (
-                    <TagChip key={`${t.dim}:${t.slug}`} dimension={t.dim} slug={t.slug} />
-                  ))}
-                  {allTags.length > 3 && (
-                    <span className="self-center text-[10px] text-muted-foreground">
-                      +{allTags.length - 3}
-                    </span>
-                  )}
+                  {COLUMN_IDS.map((id, cIdx) => {
+                    const cell = row.getVisibleCells()[cIdx];
+                    const isFocused = focus?.row === rIdx + 1 && focus.col === cIdx;
+                    const isName = id === 'name';
+                    const isPinned = PINNED[id] === 'left';
+                    const content = cell ? flexRender(cell.column.columnDef.cell, cell.getContext()) : null;
+                    return (
+                      <div
+                        key={id}
+                        role="gridcell"
+                        aria-colindex={cIdx + 1}
+                        tabIndex={isFocused ? 0 : -1}
+                        data-cell-row={rIdx + 1}
+                        data-cell-col={cIdx}
+                        data-col-id={id}
+                        onFocus={() => onCellFocus(rIdx + 1, cIdx)}
+                        onKeyDown={(e) => {
+                          // Forward to table-level handler so keyboard nav is
+                          // consistent regardless of which cell received the key.
+                          onTableKeyDown(e);
+                        }}
+                        onClick={() => {
+                          // Click on any cell navigates to the repo (matches
+                          // the previous "whole row is a link" affordance).
+                          if (!isName) router.push(`/repos/${repo.slug}`);
+                        }}
+                        className={cn(
+                          VISIBILITY[id],
+                          'min-w-0 cursor-pointer items-center focus:bg-accent focus:outline-none',
+                          isName && 'min-w-0',
+                          // Pinned cells get an opaque background so scrolling
+                          // content doesn't bleed under them, and a soft right
+                          // border to separate from the scrollable area.
+                          isPinned && 'sticky left-0 z-10 bg-card shadow-[1px_0_0_theme(borderColor)]',
+                        )}
+                      >
+                        {isName ? (
+                          <Link
+                            href={`/repos/${repo.slug}`}
+                            className="block min-w-0 focus:outline-none"
+                            // We do NOT focus the inner anchor — focus stays on
+                            // the gridcell so the roving tabindex continues to
+                            // work. The anchor is reachable via Enter.
+                          >
+                            {content}
+                          </Link>
+                        ) : (
+                          content
+                        )}
+                      </div>
+                    );
+                  })}
+                  {/* Tags cell — not a TanStack column (multi-value). */}
+                  <div
+                    role="gridcell"
+                    aria-colindex={COLUMN_IDS.length + 1}
+                    tabIndex={focus?.row === rIdx + 1 && focus.col === COLUMN_IDS.length ? 0 : -1}
+                    data-cell-row={rIdx + 1}
+                    data-cell-col={COLUMN_IDS.length}
+                    data-col-id="tags"
+                    onFocus={() => onCellFocus(rIdx + 1, COLUMN_IDS.length)}
+                    onClick={() => router.push(`/repos/${repo.slug}`)}
+                    className="hidden min-w-0 cursor-pointer flex-wrap items-center justify-end gap-1 focus:bg-accent focus:outline-none lg:flex"
+                  >
+                    {allTags.slice(0, 3).map((t) => (
+                      <TagChip key={`${t.dim}:${t.slug}`} dimension={t.dim} slug={t.slug} />
+                    ))}
+                    {allTags.length > 3 && (
+                      <span className="self-center text-[10px] text-muted-foreground">
+                        +{allTags.length - 3}
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })
+              );
+            })}
+            {bottomPad > 0 && <div aria-hidden style={{ height: bottomPad }} />}
+          </>
         )}
       </div>
     </div>
