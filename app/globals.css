@@ -7,7 +7,11 @@
     --background: 0 0% 100%;
     --foreground: 240 10% 3.9%;
     --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
+    /* Bumped from 46.1% → 40% lightness so muted text on the white background
+     * clears WCAG AA for normal text with comfortable headroom (~5.9:1 vs the
+     * previous ~4.83:1, which sat right on the 4.5:1 line). 40% keeps the
+     * visual hierarchy of "less prominent than foreground" intact. */
+    --muted-foreground: 240 3.8% 40%;
     --accent: 240 4.8% 95.9%;
     --accent-foreground: 240 5.9% 10%;
     --border: 240 5.9% 90%;
@@ -36,5 +40,22 @@
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "rlig" 1, "calt" 1;
+  }
+
+  /* Keyboard-only focus indicator.
+   *
+   * `focus-visible` does NOT match on mouse click, so mouse users keep a
+   * clean look. Keyboard users get a high-contrast 2px outline with a 2px
+   * offset, visible on every interactive element (buttons, inputs, links,
+   * textareas, grid cells, …) without per-component wiring.
+   *
+   * `!important` is intentional: many components set `focus:outline-none`
+   * via Tailwind to suppress the browser default on mouse focus, and that
+   * class+pseudo has higher specificity than a bare `:focus-visible`. The
+   * important rule overrides cleanly only on keyboard focus (where it
+   * should apply) and is otherwise inert. */
+  :focus-visible {
+    outline: 2px solid hsl(var(--foreground)) !important;
+    outline-offset: 2px !important;
   }
 }

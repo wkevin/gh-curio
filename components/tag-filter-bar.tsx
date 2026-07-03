@@ -151,7 +151,7 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount }: Tag
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Filter tags…"
-        className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-foreground/20"
+        className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none"
       />
 
       {/* Result count + Clear all */}
@@ -165,7 +165,7 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount }: Tag
           <button
             type="button"
             onClick={clear}
-            className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs hover:bg-accent"
+            className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs hover:bg-accent focus:outline-none"
           >
             <X className="h-3 w-3" />
             Clear all
@@ -273,7 +273,10 @@ function TagPill({ tag, depth, mode, onCycle }: TagPillProps) {
         type="button"
         onClick={() => onCycle(tag.dimension, tag.slug)}
         className={cn(
-          'flex flex-1 items-center justify-between gap-1.5 rounded-md px-2 py-0.5 text-xs transition-all',
+          'flex flex-1 items-center justify-between gap-1.5 rounded-md px-2 py-0.5 text-xs transition-all focus:outline-none',
+          // On keyboard focus, lift opacity to 100% so the user can read the
+          // chip clearly even when it would otherwise render at 60%.
+          'focus-visible:opacity-100',
           active
             ? 'ring-2 ring-foreground/30 ring-offset-1 ring-offset-background'
             : 'opacity-60 hover:opacity-100',

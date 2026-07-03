@@ -107,7 +107,7 @@ export function ReSuggestButton({ slug }: { slug: string }) {
         type="button"
         onClick={onClick}
         disabled={isBusy}
-        className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1 text-xs font-medium hover:bg-accent disabled:opacity-50"
+        className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1 text-xs font-medium hover:bg-accent focus:outline-none disabled:opacity-50"
         title="Re-run Claude's tag suggestions using the metadata already in the MD file. Does not hit GitHub."
       >
         {showSpinner ? (

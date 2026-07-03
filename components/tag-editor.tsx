@@ -208,7 +208,7 @@ export function TagEditor({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter addable tags…"
-            className="w-full rounded-md border border-input bg-background pl-7 pr-2.5 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-foreground/20"
+            className="w-full rounded-md border border-input bg-background pl-7 pr-2.5 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none"
             aria-label="Filter addable tags"
           />
         </div>
@@ -235,9 +235,10 @@ export function TagEditor({
                         key={`add-${dim}:${t.slug}`}
                         type="button"
                         aria-pressed={false}
+                        aria-label={`Add ${t.slug} tag to this repo`}
                         title={t.name + (t.description ? ` — ${t.description}` : '')}
                         onClick={() => addTag(dim, t.slug)}
-                        className="rounded-md px-2 py-0.5 text-xs transition-all opacity-60 hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-foreground/20"
+                        className="rounded-md px-2 py-0.5 text-xs transition-all opacity-60 hover:opacity-100 focus:outline-none focus-visible:opacity-100"
                         style={{
                           background: `hsl(var(--tag-${dim}) / 0.15)`,
                           color: `hsl(var(--tag-${dim}))`,

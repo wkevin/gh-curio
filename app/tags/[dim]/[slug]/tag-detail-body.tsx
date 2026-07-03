@@ -105,7 +105,7 @@ export async function TagDetailBody({ dim, slug }: { dim: string; slug: string }
                 value={
                   <Link
                     href={`/tags/${dimension}/${tag.parent}`}
-                    className="font-mono text-xs text-foreground hover:underline"
+                    className="rounded-sm font-mono text-xs text-foreground hover:underline focus:outline-none"
                   >
                     {tag.parent}
                   </Link>
@@ -132,7 +132,7 @@ export async function TagDetailBody({ dim, slug }: { dim: string; slug: string }
           <StatCard title="Links">
             <Link
               href="/tags"
-              className="inline-flex items-center gap-1 text-sm hover:underline"
+              className="inline-flex items-center gap-1 rounded-sm text-sm hover:underline focus:outline-none"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               All tags
@@ -141,7 +141,7 @@ export async function TagDetailBody({ dim, slug }: { dim: string; slug: string }
               href={`https://github.com/search?q=${encodeURIComponent(slug)}&type=repositories`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-sm hover:underline"
+              className="inline-flex items-center gap-1 rounded-sm text-sm hover:underline focus:outline-none"
             >
               Search on GitHub
               <ExternalLink className="h-3 w-3 opacity-60" />

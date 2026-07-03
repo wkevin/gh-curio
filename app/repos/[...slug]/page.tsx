@@ -24,7 +24,7 @@ export default async function RepoDetailPage({ params }: { params: Promise<Param
     <div className="mx-auto max-w-screen-xl px-6 py-8">
       <Link
         href="/"
-        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        className="inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground hover:text-foreground focus:outline-none"
       >
         <ArrowLeft className="h-4 w-4" />
         All repos

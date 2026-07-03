@@ -51,7 +51,7 @@ export function RefreshButton({ slug }: RefreshButtonProps) {
         type="button"
         onClick={onClick}
         disabled={isPending}
-        className="inline-flex items-center gap-1.5 rounded-md border bg-background px-3 py-1.5 text-sm font-medium hover:bg-accent disabled:opacity-50"
+        className="inline-flex items-center gap-1.5 rounded-md border bg-background px-3 py-1.5 text-sm font-medium hover:bg-accent focus:outline-none disabled:opacity-50"
         title="Re-fetch metadata from GitHub and re-run Claude tag suggestions"
       >
         {isPending ? (

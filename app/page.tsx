@@ -57,7 +57,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
           <ViewToggle current={view} cardHref={linkWith({ view: 'card' })} listHref={linkWith({ view: 'list' })} />
           <Link
             href="/repos/new"
-            className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90"
+            className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none"
           >
             <Sparkles className="h-4 w-4" />
             Add a repo
@@ -112,8 +112,9 @@ function ViewToggle({
       <Link
         href={cardHref}
         aria-current={current === 'card' ? 'page' : undefined}
+        aria-pressed={current === 'card'}
         className={cn(
-          'inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors',
+          'inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors focus:outline-none',
           current === 'card'
             ? 'bg-foreground text-background'
             : 'text-muted-foreground hover:text-foreground',
@@ -126,8 +127,9 @@ function ViewToggle({
       <Link
         href={listHref}
         aria-current={current === 'list' ? 'page' : undefined}
+        aria-pressed={current === 'list'}
         className={cn(
-          'inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors',
+          'inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors focus:outline-none',
           current === 'list'
             ? 'bg-foreground text-background'
             : 'text-muted-foreground hover:text-foreground',
@@ -152,7 +154,7 @@ function EmptyState() {
       </p>
       <Link
         href="/repos/new"
-        className="mt-6 inline-flex items-center gap-1.5 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background hover:opacity-90"
+        className="mt-6 inline-flex items-center gap-1.5 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background hover:opacity-90 focus:outline-none"
       >
         <Sparkles className="h-4 w-4" />
         Add your first repo

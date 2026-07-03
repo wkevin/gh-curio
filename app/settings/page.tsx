@@ -36,7 +36,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
     <div className="mx-auto max-w-screen-lg px-6 py-10">
       <Link
         href="/"
-        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        className="inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground hover:text-foreground focus:outline-none"
       >
         <ArrowLeft className="h-4 w-4" />
         All repos

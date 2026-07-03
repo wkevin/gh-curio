@@ -116,14 +116,14 @@ function SearchBar({
           onChange={(e) => onChange(e.target.value)}
           placeholder="Search title, description, notes…"
           aria-label="Full-text search across title, description, and notes"
-          className="w-full rounded-md border border-input bg-background py-1.5 pl-7 pr-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-foreground/20"
+          className="w-full rounded-md border border-input bg-background py-1.5 pl-7 pr-2 text-sm placeholder:text-muted-foreground focus:outline-none"
         />
       </div>
       {query && (
         <button
           type="button"
           onClick={() => onChange('')}
-          className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs hover:bg-accent"
+          className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs hover:bg-accent focus:outline-none"
           aria-label="Clear search"
         >
           <X className="h-3 w-3" />

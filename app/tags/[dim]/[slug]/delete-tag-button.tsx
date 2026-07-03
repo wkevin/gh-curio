@@ -50,7 +50,7 @@ export function DeleteTagButton({ dimension, slug, name }: DeleteTagButtonProps)
         type="button"
         onClick={onClick}
         disabled={isPending}
-        className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-background px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950"
+        className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-background px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 focus:outline-none disabled:opacity-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950"
         title={`Delete tag "${name}" and strip it from every repo that references it`}
       >
         {isPending ? (

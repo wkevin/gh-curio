@@ -133,10 +133,10 @@
   - `app/repos/[...slug]/page.tsx` 拆壳：page 自身只 await `params` + 渲染静态外壳（返回链接 + slug 占位），把 `getRepoAction` / `listTags` 等慢数据 await 抽到子 async server component（如 `repo-detail-body.tsx`），用 `<Suspense>` 包住子组件
   - `app/tags/[dim]/[slug]/page.tsx` 同样拆壳：page 自身只 await `params` + 渲染 dim/slug 占位，把 `getTag` / `getTagNoteAction` / `listReposAction` 抽到子 async server component（如 `tag-detail-body.tsx`），用 `<Suspense>` 包住
   - 新增 `app/repos/[...slug]/loading.tsx` + `app/tags/[dim]/[slug]/loading.tsx` 骨架屏（路由级导航 fallback，与 `<Suspense fallback>` 共用同一形状）
-- [ ] **M4-T6** [P2] Toggle / 焦点 / 对比度达 a11y 标准
-  - `TagFilterBar` Toggle 加 `aria-pressed`
-  - 键盘焦点样式
-  - 颜色对比度 WCAG AA
+- [x] **M4-T6** [P2] Toggle / 焦点 / 对比度达 a11y 标准
+  - 全 Toggle 组件 `aria-pressed` 审计：`components/tag-filter-bar.tsx` TagPill（已有，验证三态模式下都为 boolean pressed/unpressed）、`components/note-editor.tsx` 预览 Toggle（已有）、`components/tag-editor.tsx` add button（已有，补 aria-label）
+  - 键盘焦点样式（`focus-visible`）：`app/globals.css` 加全局 `:focus-visible { outline: 2px solid ...; outline-offset: 2px; }`（mouse 不触发），去掉 input / textarea 上的冗余 `focus:ring-foreground/20`，给所有缺焦点样式的 button（refresh / re-suggest / clear / retry / tag-chip × / tag-filter-bar Clear all 等）加 `focus:outline-none`
+  - WCAG AA 对比度（主要 bg/fg）：`--muted-foreground` 从 `46.1%` 调到 `40%` 提升到 ~5.9:1；tag chip 文字对 15% alpha tag bg 暂不调整（accent 色，不影响主流程可读性）
 
 ## M5 Markdown 编辑器 (M5-T1 / T2 已完成)
 

@@ -33,7 +33,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <FsEventListener />
         <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60">
           <div className="mx-auto flex h-14 max-w-screen-2xl items-center gap-6 px-6">
-            <Link href="/" className="flex items-center gap-2 font-semibold">
+            <Link href="/" className="flex items-center gap-2 rounded-md font-semibold focus:outline-none">
               <Library className="h-5 w-5" />
               <span>gh-curio</span>
             </Link>
@@ -41,20 +41,20 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <nav className="flex items-center gap-1 text-sm text-muted-foreground">
               <Link
                 href="/"
-                className="rounded-md px-3 py-1.5 hover:bg-accent hover:text-accent-foreground transition-colors"
+                className="rounded-md px-3 py-1.5 hover:bg-accent hover:text-accent-foreground focus:outline-none transition-colors"
               >
                 Repos
               </Link>
               <Link
                 href="/tags"
-                className="flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent hover:text-accent-foreground transition-colors"
+                className="flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent hover:text-accent-foreground focus:outline-none transition-colors"
               >
                 <Tags className="h-3.5 w-3.5" />
                 Tags
               </Link>
               <Link
                 href="/settings"
-                className="flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent hover:text-accent-foreground transition-colors"
+                className="flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent hover:text-accent-foreground focus:outline-none transition-colors"
               >
                 <SettingsIcon className="h-3.5 w-3.5" />
                 Settings
@@ -66,14 +66,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 href="https://github.com"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+                className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-accent-foreground focus:outline-none transition-colors"
                 aria-label="GitHub"
               >
                 <Github className="h-4 w-4" />
               </Link>
               <Link
                 href="/repos/new"
-                className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 transition-opacity"
+                className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none transition-opacity"
               >
                 <Plus className="h-4 w-4" />
                 Add Repo

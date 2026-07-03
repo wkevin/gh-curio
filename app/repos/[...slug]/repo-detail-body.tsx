@@ -86,7 +86,7 @@ export async function RepoDetailBody({ slug }: { slug: string }) {
             href={doc.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-md border bg-background px-3 py-1.5 text-sm font-medium hover:bg-accent"
+            className="inline-flex items-center gap-1.5 rounded-md border bg-background px-3 py-1.5 text-sm font-medium hover:bg-accent focus:outline-none"
           >
             <Github className="h-3.5 w-3.5" />
             Open on GitHub

@@ -51,7 +51,7 @@ export default async function TagsPage() {
       <section className="mt-12 rounded-lg border bg-muted/30 p-6 text-sm text-muted-foreground">
         <Link
           href="/"
-          className="inline-flex items-center gap-1 font-medium text-foreground hover:underline"
+          className="inline-flex items-center gap-1 rounded-sm font-medium text-foreground hover:underline focus:outline-none"
         >
           Back to repos
           <ArrowRight className="h-4 w-4" />

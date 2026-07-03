@@ -164,8 +164,9 @@ export function NoteEditor({
         <button
           type="button"
           onClick={() => setPreviewOpen((p) => !p)}
-          className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs hover:bg-accent"
+          className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs hover:bg-accent focus:outline-none"
           aria-pressed={previewOpen}
+          aria-label={previewOpen ? 'Hide preview' : 'Show preview'}
         >
           {previewOpen ? (
             <>
@@ -188,7 +189,7 @@ export function NoteEditor({
           placeholder={placeholder}
           aria-label="Markdown notes"
           spellCheck={false}
-          className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-foreground/20 min-h-[12rem] resize-y font-mono"
+          className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none min-h-[12rem] resize-y font-mono"
         />
 
         {previewOpen && (
@@ -237,7 +238,7 @@ export function NoteEditor({
             <button
               type="button"
               onClick={retry}
-              className="rounded border border-current px-1.5 py-0.5 text-[10px] font-medium hover:bg-red-100 dark:hover:bg-red-900"
+              className="rounded border border-current px-1.5 py-0.5 text-[10px] font-medium hover:bg-red-100 focus:outline-none dark:hover:bg-red-900"
             >
               Retry
             </button>

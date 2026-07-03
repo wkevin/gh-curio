@@ -66,7 +66,7 @@ export function TagChip({
         e.stopPropagation();
         onRemove();
       }}
-      className="ml-0.5 opacity-60 hover:opacity-100"
+      className="ml-0.5 rounded-sm opacity-60 hover:opacity-100 focus:outline-none"
       aria-label={removeLabel ?? `Remove ${slug} filter`}
     >
       ×
