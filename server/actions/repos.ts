@@ -6,10 +6,14 @@ import {
   upsertRepo,
   getRepo as getRepoStore,
   listRepos as listReposStore,
+  listTrashedRepos,
   patchRepo,
   deleteRepo as deleteRepoStore,
+  restoreRepo as restoreRepoStore,
+  purgeTrashedRepo,
   refreshMeta as refreshMetaStore,
   type RepoSummary,
+  type TrashedRepo,
 } from '@/lib/repo-store';
 import { runScraper, isUsingCustomScraper, invalidateScraperCache } from '@/lib/scraper';
 import { suggestTags, enrichSuggestions, LlmError, type SuggestResult, type EnrichedTagSuggestion } from '@/lib/llm';
@@ -612,6 +616,39 @@ export async function deleteRepoAction(input: z.infer<typeof DeleteInput>): Prom
   revalidatePath('/');
   revalidatePath('/repos');
   revalidatePath(`/repos/${slug}`);
+  revalidatePath('/trash');
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Trash (list / restore / purge)                                            */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+export async function listTrashedReposAction(): Promise<TrashedRepo[]> {
+  return listTrashedRepos();
+}
+
+const SlugInput = z.object({
+  slug: z.string().min(1),
+});
+
+/** Move a trashed file back to `repos/`. Idempotent when the slug is not
+ *  in the trash. Throws when a live file at the same slug already exists
+ *  (so the caller can show a friendly message instead of silently overwriting
+ *  a different repo the user may have re-imported in the meantime). */
+export async function restoreRepoAction(input: z.infer<typeof SlugInput>): Promise<void> {
+  const { slug } = SlugInput.parse(input);
+  await restoreRepoStore(slug);
+  revalidatePath('/');
+  revalidatePath('/repos');
+  revalidatePath(`/repos/${slug}`);
+  revalidatePath('/trash');
+}
+
+/** Hard-delete a trashed file (irreversible). Idempotent. */
+export async function purgeTrashedRepoAction(input: z.infer<typeof SlugInput>): Promise<void> {
+  const { slug } = SlugInput.parse(input);
+  await purgeTrashedRepo(slug);
+  revalidatePath('/trash');
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */

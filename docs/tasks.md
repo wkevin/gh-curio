@@ -186,12 +186,12 @@
 
 ## M8 暗黑 / 快捷键 / 回收站 / 可访问性
 
-- [ ] **M8-T1** [P0] 用户能删除 + 恢复误删的 repo
-  - 详情页 Delete 按钮 + 二次确认 dialog
+- [x] **M8-T1** [P0] 用户能删除 + 恢复误删的 repo
+  - 详情页加 Delete 按钮（client component）+ 二次确认 dialog
   - 走 `deleteRepoAction`（软删到 `.trash/`）
-  - 新建 `/trash` 页
-  - 列出 `$USER_ROOT/.trash/` 目录
-  - 恢复按钮（mv 回 `repos/`）+ 永久删除按钮
+  - 新建 `app/trash/page.tsx`（server component，列 `$USER_ROOT/.trash/` 目录）
+  - 每行：Restore 按钮（mv 回 `repos/`）+ Permanently delete 按钮（hard delete）
+  - `app/layout.tsx` 顶部导航加 `/trash` 链接
 - [ ] **M8-T2** [P1] 用户能切换 dark / light 模式且首屏无闪烁
   - 写 `components/theme-toggle.tsx`
   - 写 `document.documentElement.classList` + localStorage

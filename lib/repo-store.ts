@@ -429,6 +429,165 @@ export async function deleteRepo(slug: string, opts: { hard?: boolean } = {}): P
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
+/*  Trash (soft delete + restore + permanent purge)                           */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/** One soft-deleted repo as listed on the /trash page. */
+export interface TrashedRepo {
+  /** Canonical `owner/name` slug from the MD frontmatter. */
+  slug: string;
+  /** Epoch ms parsed from the filename suffix. Used to sort newest-first
+   *  and to display "deleted N days ago" in the UI. */
+  trashedAt: number;
+  /** Absolute path to the trashed file. Useful for the row's "open" link
+   *  or for tests that want to assert on disk state. */
+  filePath: string;
+  /** Parsed frontmatter (or null when the file is corrupt). Corrupt files
+   *  are still listed so the user can purge them. */
+  doc: RepoSummary | null;
+}
+
+/**
+ * Enumerate every `*.md` under `$USER_ROOT/.trash/`, parse its frontmatter,
+ * and return a `TrashedRepo[]` sorted newest-first.
+ *
+ * - Missing `.trash/` dir → returns `[]` (not an error).
+ * - Corrupt files → included with `doc: null` so the user can still purge
+ *   them from the UI; `trashedAt` is still derived from the filename.
+ * - Foreign files (not matching `<owner>__<name>-<digits>.md`) → skipped.
+ *   Guards against hand-placed or pre-feature files in `.trash/`.
+ */
+export async function listTrashedRepos(): Promise<TrashedRepo[]> {
+  const dir = path.join(getUserRoot(), '.trash');
+  let entries: string[];
+  try {
+    entries = await fs.readdir(dir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw err;
+  }
+  const out: TrashedRepo[] = [];
+  for (const entry of entries) {
+    const { base, ts } = parseTrashFileName(entry);
+    if (!base || ts == null) continue;
+    const abs = path.join(dir, entry);
+    const raw = await readFileOrNull(abs);
+    if (raw == null) continue;
+    let doc: RepoSummary | null = null;
+    try {
+      const { data } = parseRepoMdOrThrow(raw, abs);
+      doc = toSummary(data);
+    } catch (err) {
+      repoStoreLog.warn(
+        { file: abs, err: (err as Error).message },
+        'trashed file has invalid frontmatter (still listed so user can purge)',
+      );
+    }
+    out.push({ slug: doc?.slug ?? base.replace('__', '/'), trashedAt: ts, filePath: abs, doc });
+  }
+  out.sort((a, b) => b.trashedAt - a.trashedAt);
+  return out;
+}
+
+/**
+ * Move the most-recently-trashed file for `slug` from `.trash/` back into
+ * `repos/`. Refuses to clobber an existing live file (a different repo may
+ * have been imported in the meantime under the same slug).
+ *
+ * Idempotent for missing slugs — returns silently when nothing matches.
+ *
+ * @throws Error when a live file already exists at the target path, or when
+ *         the slug is malformed.
+ */
+export async function restoreRepo(slug: string): Promise<void> {
+  const id = slugToId(slug);
+  const target = repoAbsolutePath(id);
+  const match = await findTrashedFileForSlug(slug);
+  if (!match) return; // idempotent
+  await withFileLock(target, async () => {
+    // Re-check the target after acquiring the lock — another writer might
+    // have created it between `findTrashedFileForSlug` and now.
+    try {
+      await fs.access(target);
+      throw new Error(
+        `Cannot restore ${slug}: a repo already exists at ${target}. ` +
+          `Delete or rename the live file first.`,
+      );
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    }
+    await fs.mkdir(path.dirname(target), { recursive: true });
+    await fs.rename(match, target);
+  });
+  invalidateRepoListCache();
+  invalidateSearchDocsCache();
+}
+
+/**
+ * Hard-delete the most-recently-trashed file for `slug` (irreversible —
+ * no recovery afterwards). Idempotent: a missing slug is a no-op.
+ *
+ * Note: we lock on the *trash* file (not on `repos/...`) because that's
+ * the asset being mutated, and `repos/` is not touched at all.
+ */
+export async function purgeTrashedRepo(slug: string): Promise<void> {
+  // Validate the slug up front so a bad input throws the same kind of
+  // `Invalid slug` error every other action does, not a quiet miss.
+  slugToId(slug);
+  const match = await findTrashedFileForSlug(slug);
+  if (!match) return; // idempotent
+  await withFileLock(match, async () => {
+    // Re-resolve in case the file moved between the lookup and the lock
+    // acquisition (paranoid; in practice only this action touches .trash/).
+    const refreshed = await findTrashedFileForSlug(slug);
+    if (!refreshed) return;
+    try {
+      await fs.unlink(refreshed);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    }
+  });
+  // The list/search caches are unchanged — they only index live files.
+}
+
+/**
+ * Find the newest trashed file matching `slug`. Returns the absolute path,
+ * or `null` when no match exists.
+ *
+ * Slug matching prefers the MD frontmatter's `slug` field (authoritative),
+ * falling back to the filename's `owner__name` base when the file is
+ * corrupt and can't be parsed.
+ */
+async function findTrashedFileForSlug(slug: string): Promise<string | null> {
+  const trashed = await listTrashedRepos();
+  for (const t of trashed) {
+    if (t.slug === slug) return t.filePath;
+  }
+  return null;
+}
+
+/**
+ * Parse a trash filename of the form `<owner>__<name>-<digits>.md` and
+ * recover the original base name (e.g. `facebook__react`) plus the embedded
+ * timestamp. Returns `{ base: null, ts: null }` for anything else, which
+ * `listTrashedRepos` treats as a non-trash file and skips.
+ *
+ * The regex anchors on `\d+` at the end so a repo name that happens to end
+ * in digits (e.g. `lib__v2-2024`) still parses: the greedy numeric suffix
+ * always wins because `trashPath()` always appends a real `Date.now()`
+ * after a single `-`.
+ */
+function parseTrashFileName(
+  filename: string,
+): { base: string | null; ts: number | null } {
+  const m = filename.match(/^(.+?)-(\d+)\.md$/);
+  if (!m) return { base: null, ts: null };
+  const ts = Number(m[2]);
+  if (!Number.isFinite(ts) || ts <= 0) return { base: null, ts: null };
+  return { base: m[1], ts };
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
 /*  Refresh (re-fetch GitHub data, preserve user fields)                     */
 /* ────────────────────────────────────────────────────────────────────────── */
 

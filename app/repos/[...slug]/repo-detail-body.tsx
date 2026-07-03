@@ -16,6 +16,7 @@ import { getRepoAction, updateRepoNotesAction } from '@/server/actions/repos';
 import { TagChip } from '@/components/tag-chip';
 import { RefreshButton } from '@/components/refresh-button';
 import { ReSuggestButton } from '@/components/re-suggest-button';
+import { DeleteRepoButton } from '@/components/delete-repo-button';
 import { NoteEditor } from '@/components/note-editor';
 import { TagEditor } from '@/components/tag-editor';
 import type { Dimension } from '@/lib/path';
@@ -92,6 +93,7 @@ export async function RepoDetailBody({ slug }: { slug: string }) {
             Open on GitHub
             <ExternalLink className="h-3 w-3 opacity-60" />
           </a>
+          <DeleteRepoButton slug={doc.slug} title={doc.title} />
         </div>
       </header>
 
