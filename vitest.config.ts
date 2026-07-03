@@ -8,7 +8,11 @@ export default defineConfig({
     // pure-Node tests (most of `lib/__tests__/`) don't pay the jsdom boot
     // cost.
     environment: 'node',
-    include: ['lib/__tests__/**/*.test.ts', 'components/__tests__/**/*.test.{ts,tsx}'],
+    include: [
+      'lib/__tests__/**/*.test.ts',
+      'components/__tests__/**/*.test.{ts,tsx}',
+      'app/**/__tests__/**/*.test.{ts,tsx}',
+    ],
     // Each test file uses a fresh temp dir; no global setup needed.
     pool: 'forks', // isolate module state across files
   },

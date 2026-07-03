@@ -168,7 +168,12 @@
   - 抽屉含 "添加 tag" 表单（slug / dimension / name / description / parent 可选），调 `addTagAction`
   - 抽屉列出现有 tag（按 dimension 分组），每行 × 按钮调 `deleteTagAction`（带二次确认，复用 native `confirm()`）
   - 在 `app/tags/page.tsx` 顶部加 "Manage tags" 按钮触发抽屉
-- [ ] **M6-T3** [P2] tag 详情页有组件测试
+- [x] **M6-T3** [P2] tag 详情页有组件测试
+  - `app/tags/[dim]/[slug]/__tests__/tag-detail-body.test.tsx`（page.tsx 是 async server component，body 是可独立测试的 server component；stub 三个数据源：`getTag` / `getTagNoteAction` / `listReposAction`）
+  - 渲染断言：hero（dim pill、name、slug、description、repos count 文本）、Tag note 编辑器、"Repos using this tag" 列表（带 `RepoCard` 链接 / 空态文案）、右侧 sidebar 两个 StatCard（metadata + Links / GitHub 搜索链接）
+  - `DeleteTagButton`：mount 渲染按钮、confirm 取消时不调 `deleteTagAction`、confirm 确认时调 `deleteTagAction({ dimension, slug, cascade: true })` 并 `router.push('/tags')`、`deleteTagAction` reject 时显示错误文案
+  - 用现有 `@testing-library/react` + `jsdom`（dep 已就绪，vitest.config.ts 已带 jsdom include）
+  - page.tsx 同步部分（back link + dim/slug 静态 chrome）不加独立测试 — 这部分与 `tag-detail-body` 共享渲染逻辑，写一个 page-level render 即可覆盖
 
 ## M7 添加仓库表单
 
