@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Github, Library, Plus, Settings as SettingsIcon, Tags, Trash2 } from 'lucide-react';
 import { FsEventListener } from '@/components/fs-event-listener';
+import { ThemeToggle, THEME_STORAGE_KEY } from '@/components/theme-toggle';
 import { loadConfig } from '@/lib/config';
 import './globals.css';
 
@@ -11,11 +12,25 @@ export const metadata: Metadata = {
     'Personal GitHub repo knowledge base — multi-dimensional tags + private Markdown notes.',
 };
 
-// Inline script that runs before paint to align <html class="dark"> with
-// the user's `theme` setting. The `system` value defers to OS preference via
-// `prefers-color-scheme`. Kept tiny on purpose — the full FOUC-safe story
-// (localStorage persistence, toggle UI) lives in M8-T2.
-const themeBootstrap = `(function(){try{var t=__THEME__;var d=t==='dark'||(t==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d){document.documentElement.classList.add('dark');}}catch(e){}})();`;
+/**
+ * Inline script that runs before paint to align `<html class="dark">` with
+ * the effective theme. Kept tiny on purpose; the full FOUC-safe contract is:
+ *
+ *   1. `localStorage[STORAGE_KEY]` wins — an explicit user choice via
+ *      `components/theme-toggle.tsx` always overrides the server-rendered
+ *      class. Both branches (add AND remove) are handled so a user who
+ *      chose light over a dark-config default sees the right colour from
+ *      frame 0.
+ *   2. Otherwise fall back to `config.theme` baked into the page (the
+ *      `__THEME__` placeholder is replaced at render time).
+ *   3. `system` defers to `prefers-color-scheme`.
+ *
+ * The whole script is wrapped in `try/catch` — `localStorage` can throw
+ * in private-browsing mode and `matchMedia` may be missing on very old
+ * browsers, and we'd rather fall through to the server-rendered class
+ * than block paint with an error.
+ */
+const themeBootstrap = `(function(){try{var s=null;try{s=localStorage.getItem('${THEME_STORAGE_KEY}');}catch(e){}var t=s||__THEME__;var m=t==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;var d=t==='dark'||(t==='system'&&m);var c=document.documentElement.classList;if(d){c.add('dark');}else{c.remove('dark');}}catch(e){}})();`;
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const config = await loadConfig();
@@ -69,6 +84,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </nav>
 
             <div className="ml-auto flex items-center gap-2">
+              <ThemeToggle />
               <Link
                 href="https://github.com"
                 target="_blank"

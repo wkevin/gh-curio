@@ -192,10 +192,11 @@
   - 新建 `app/trash/page.tsx`（server component，列 `$USER_ROOT/.trash/` 目录）
   - 每行：Restore 按钮（mv 回 `repos/`）+ Permanently delete 按钮（hard delete）
   - `app/layout.tsx` 顶部导航加 `/trash` 链接
-- [ ] **M8-T2** [P1] 用户能切换 dark / light 模式且首屏无闪烁
-  - 写 `components/theme-toggle.tsx`
-  - 写 `document.documentElement.classList` + localStorage
-  - `<html>` 初始化时读 localStorage 决定 `dark` class
+- [x] **M8-T2** [P1] 用户能切换 dark / light 模式且首屏无闪烁
+  - 新建 `components/theme-toggle.tsx` 客户端组件（lucide `Sun` / `Moon` 图标 + hydration-safe 默认状态）
+  - toggle 点击后写 `document.documentElement.classList`（`dark` 增删）+ `localStorage['gh-curio-theme']`（值 `'light'` / `'dark'`，空字符串表未设）
+  - `app/layout.tsx` header 右侧加 toggle 入口（GitHub 链接旁、Add Repo 前）
+  - `<head>` 内联 script 在 paint 前生效：优先读 `localStorage['gh-curio-theme']`，否则用 `config.theme`，`system` 回退到 `prefers-color-scheme`；按计算结果 add 或 remove `dark` class（FOUC-free，server-rendered class 与客户端最终态冲突时也能纠正）
 - [ ] **M8-T3** [P2] 键盘用户能高效操作 + 跳过导航
   - 快捷键 `g+a` (add repo) / `g+t` (tags) / `?` (cheat sheet)
   - Skip-to-content link
