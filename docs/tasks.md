@@ -73,10 +73,11 @@
 
 ## M3 LLM 智能打标
 
-- [ ] **M3-T1** [P2] 新用户能通过 `.env.example` / README 了解所有 LLM 相关变量及开关流程
-  - `.env.example` 文档化 `NEXT_PUBLIC_LLM_ENABLED` / `CURIO_LLM_MODEL` / `CURIO_FALLBACK_MODEL` 等
-  - `isLlmEnabled()` 流程 README 化
-  - 说明 server 端需设 `NEXT_PUBLIC_LLM_ENABLED=true` 的来龙去脉
+- [x] **M3-T1** [P2] 新用户能通过 `.env.example` / README 了解所有 LLM 相关变量及开关流程
+  - `.env.example` 文档化所有 LLM 变量：`ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` / `HTTPS_PROXY` / `HTTP_PROXY` / `CURIO_LLM_MODEL` / `CURIO_FALLBACK_MODEL` / `CURIO_LLM_ENABLED` / `BUB_MODEL`（legacy alias）/ `CURIO_LLM_LOG`
+  - 说明 `NEXT_PUBLIC_LLM_ENABLED` 的来龙去脉：server 端 `next.config.mjs` 从 `ANTHROPIC_API_KEY` 派生，inline 到 client bundle 供 `lib/llm-status.ts:isLlmEnabled()` 用
+  - `isLlmEnabled()` server (`lib/llm.ts`) vs client (`lib/llm-status.ts`) 双实现差异 + UI 上"自动打标"按钮何时隐藏 README 化
+  - fallback model 触发条件文档化（5xx / 429 / `ECONNRESET` / `ETIMEDOUT` / `fetch failed`） + `CURIO_FALLBACK_MODEL=disabled` 关掉 fallback 的用法
 - [ ] **M3-T2** [P2] 用户在任何错误场景下都看到友好中文消息
   - `LlmUserError` 推广到鉴权错误
   - 推广到 scraper 404

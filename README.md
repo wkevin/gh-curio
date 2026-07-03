@@ -14,6 +14,53 @@ pnpm dev                   # → http://localhost:3636
 
 需要 Node 20+（已在 Node 24 上测试）。pnpm 9.x。
 
+## LLM 配置 & `isLlmEnabled()` 流程
+
+gh-curio 用 Claude / GPT 给新加的 repo 自动建议 tag。整套开关流程如下：
+
+### LLM 相关环境变量
+
+| 变量 | 必需？ | 作用 |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | 主路径必填 | Anthropic 调用的 key。`~/.claude/settings.json` 的 `env.ANTHROPIC_*` 会被自动加载。 |
+| `ANTHROPIC_BASE_URL` | 可选 | Anthropic SDK 的 base URL（用于代理 / 兼容 Anthropic 协议的网关）。 |
+| `OPENAI_API_KEY` | OpenAI 路径必填 | OpenAI 调用的 key；`~/.codex/config.toml` 里的 provider 优先于这个 env。 |
+| `OPENAI_BASE_URL` | 可选 | OpenAI 调用的 base URL（Azure / 代理 / OpenAI 兼容服务）。 |
+| `HTTPS_PROXY` / `HTTP_PROXY` | 可选 | Anthropic SDK 走的代理（`HTTPS_PROXY` 优先）。 |
+| `CURIO_LLM_MODEL` | 可选 | 主模型，默认 `anthropic:claude-haiku-4-5`。支持 `anthropic:<m>` / `openai:<m>` / `openai:<codex>:<m>`。 |
+| `BUB_MODEL` | 可选 | `CURIO_LLM_MODEL` 的 legacy alias（保留给 chat-agent 分支）。 |
+| `CURIO_FALLBACK_MODEL` | 可选 | 主 provider 瞬时失败时的 fallback 模型，默认 `openai:gpt-4o-mini`；设为 `disabled` 关掉。 |
+| `CURIO_LLM_ENABLED` | 可选 | 显式关闭 LLM：设 `false` 即便 key 存在也不调用（offline / 批量导入场景）。 |
+| `CURIO_LLM_LOG` | 可选 | `silent` 关闭 per-call JSON 日志（测试 / CI 用）。 |
+| `NEXT_PUBLIC_LLM_ENABLED` | **不要手设** | 由 `next.config.mjs` 从 `ANTHROPIC_API_KEY` 派生并 inline 到 client bundle，client 端 `lib/llm-status.ts:isLlmEnabled()` 读它。 |
+
+`~/.claude/settings.json` 和 `~/.codex/config.toml` 被自动读取，所以如果你的 Claude Code / Codex CLI 已经配好 key，**通常不需要在 `.env` 里重复写**。
+
+### `isLlmEnabled()` 双实现
+
+同一份语义在 server / client 各实现一次，原因是 client bundle 不能 import `node:fs`：
+
+- **Server** (`lib/llm.ts:isLlmEnabled`)：实际检查 `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`（按 `CURIO_LLM_MODEL` 的 vendor 前缀选 key），并允许 `CURIO_LLM_ENABLED=false` 强制关。
+- **Client** (`lib/llm-status.ts:isLlmEnabled`)：不读 key（也不该读），只读 `NEXT_PUBLIC_LLM_ENABLED`。`true` → 显示「自动打标」按钮；`false` / 未设 → 隐藏按钮，server action 也会 graceful 返回 `skipped: true`。
+
+为什么是双实现？`NEXT_PUBLIC_*` 变量会在 build 时被 inline 到 client bundle。如果 server 没设它（典型场景：`ANTHROPIC_API_KEY` 为空时 `next.config.mjs` 会把它设成 `'false'`），UI 就会按"LLM 不可用"渲染，避免给用户展示一个点了会 500 的按钮。
+
+### Fallback model 触发条件
+
+`CURIO_FALLBACK_MODEL` 走 `FallbackLlmProvider`（`lib/llm-provider.ts`），**只在以下瞬时错误时**重试一次到 fallback：
+
+- HTTP `5xx`（provider 内部故障 / 区域 outage）
+- HTTP `429`（限流 — fallback 的 vendor 配额是新的）
+- 传输层失败：`ECONNRESET` / `ETIMEDOUT` / `fetch failed`
+
+**不会**触发 fallback（直接抛错给上层，避免掩盖真 bug）：
+
+- 鉴权错误（401/403）— key 不对 / 模型无权访问
+- Context 过长（413 / `context_length_exceeded`）— 模型选错了
+- 响应 parse 失败（schema mismatch）
+
+启用前提：`OPENAI_API_KEY` 已设 + 主 provider 不是 openai（链 openai→openai 只会撞同一面墙两次）。`CURIO_FALLBACK_MODEL=disabled` 可显式关掉整条 fallback 路径。
+
 ## 文档
 
 | 文档 | 用途 |
