@@ -22,6 +22,7 @@ import { TagEditor } from '@/components/tag-editor';
 import type { Dimension } from '@/lib/path';
 import { listTags, type Tag } from '@/lib/taxonomy';
 import { cn } from '@/lib/utils';
+import { formatLocalDate, formatLocalDateTime } from '@/lib/date-format';
 import { StatCard, Stat } from '@/components/stat-card';
 
 /**
@@ -256,17 +257,17 @@ export async function RepoDetailBody({ slug }: { slug: string }) {
             <Stat
               icon={<Calendar className="h-3.5 w-3.5" />}
               label="创建时间"
-              value={doc.createdAt ? new Date(doc.createdAt).toLocaleDateString() : '—'}
+              value={formatLocalDate(doc.createdAt) || '—'}
             />
             <Stat
               icon={<Calendar className="h-3.5 w-3.5" />}
               label="最近推送"
-              value={doc.pushedAt ? new Date(doc.pushedAt).toLocaleDateString() : '—'}
+              value={formatLocalDate(doc.pushedAt) || '—'}
             />
             <Stat
               icon={<Calendar className="h-3.5 w-3.5" />}
               label="抓取时间"
-              value={doc.fetchedAt ? new Date(doc.fetchedAt).toLocaleString() : '—'}
+              value={formatLocalDateTime(doc.fetchedAt) || '—'}
             />
           </StatCard>
 

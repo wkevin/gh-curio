@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArrowLeft, Trash2 } from 'lucide-react';
 import { listTrashedReposAction } from '@/server/actions/repos';
+import { formatLocalDateTime } from '@/lib/date-format';
 import { TrashRowActions } from './trash-row-actions';
 
 /**
@@ -64,7 +65,7 @@ export default async function TrashPage() {
 function TrashRow({ trashed }: { trashed: Awaited<ReturnType<typeof listTrashedReposAction>>[number] }) {
   const { slug, trashedAt, doc } = trashed;
   const title = doc?.title ?? slug;
-  const deletedAt = new Date(trashedAt).toLocaleString();
+  const deletedAt = formatLocalDateTime(trashedAt);
   const isCorrupt = doc == null;
 
   return (

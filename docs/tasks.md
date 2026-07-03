@@ -245,7 +245,12 @@
   - 同步修测试断言里依赖的英文文案（`components/__tests__/tag-editor.test.tsx` 的 `getByLabelText('Remove ... tag from this repo')` / `getByText('Tags')` 等）——把测试断言也改成中文
   - 不动：tech tokens / 标识符（`ANTHROPIC_API_KEY`、`JSON`、`pino`、`Claude`、slug、`kebab-case` 等）、server 端 JSDoc 注释、system prompt（LLM 内部用的英文）
   - 跑 `pnpm typecheck` + `pnpm test` 验证；已有 `pnpm lint` pre-existing 7 错跳过
-- [ ] **M9-T5** [P3] 日期格式固定 `zh-CN`
+- [x] **M9-T5** [P3] 日期格式固定 `zh-CN`
+  - 在 `lib/date-format.ts` 新建 zh-CN locale 的共享日期格式化 helper：`formatLocalDate(iso)` / `formatLocalDateTime(iso)` / `formatLocalTime(iso)` —— 把所有 Date 类型的 `toLocaleDateString()` / `toLocaleString()` / `toLocaleTimeString()` 调用替换进去
+  - 涉及文件：`app/trash/page.tsx`（1 处 `toLocaleString()`）、`app/repos/[...slug]/repo-detail-body.tsx`（3 处 `toLocaleDateString()` / `toLocaleString()`）、`components/llm-stats-panel.tsx`（1 处 `toLocaleTimeString()`）
+  - 不动：`n.toLocaleString('en-US')` / `n.toLocaleString()` 这类纯数字调用（已在 `app/repos/[...slug]/repo-detail-body.tsx` 用于 stars/forks/watchers/issues 计数、`components/llm-stats-panel.tsx` 用于 tokens 计数）
+  - 不动：`components/repo-card.tsx` 和 `components/repo-list-table.tsx` 里的 `formatDate()` —— 它们已经返回 ISO 风格的 `YYYY-MM-DD`，本就跟 locale 无关
+  - 加 vitest 单测 `lib/__tests__/date-format.test.ts` 验证三个 helper 在固定 ISO 输入下的 zh-CN 输出（用 `Intl` 默认 `zh-CN` 格式断言）
 
 ## M10 测试 / 质量门禁
 

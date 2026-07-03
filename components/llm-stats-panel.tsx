@@ -8,6 +8,7 @@
  */
 import { Activity, Database, Gauge, TrendingUp, Zap } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { formatLocalTime } from '@/lib/date-format';
 
 /** Subset of `MonthSummary` we accept — kept structural so callers can
  *  pass API JSON straight in without a cast. */
@@ -124,7 +125,7 @@ export function LlmStatsPanel({ current, previous, recent, serverTime }: LlmStat
           </div>
           {serverTime && (
             <p className="text-xs text-muted-foreground" title={serverTime}>
-              刷新于 {new Date(serverTime).toLocaleTimeString()}
+              刷新于 {formatLocalTime(serverTime)}
             </p>
           )}
         </div>
