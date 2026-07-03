@@ -254,9 +254,11 @@
 
 ## M10 测试 / 质量门禁
 
-- [ ] **M10-T1** [P1] Server actions 有单测覆盖
-  - mock 写盘
-  - `addRepoAction` / `refreshRepoAction` / `updateRepoTagsAction` / `updateRepoNotesAction` / `deleteRepoAction` / `updateTagNoteAction` 等
+- [x] **M10-T1** [P1] Server actions 有单测覆盖
+  - 新建 `server/actions/__tests__/`
+  - `addRepoAction` / `refreshRepoAction` / `updateRepoTagsAction` / `updateRepoNotesAction` / `deleteRepoAction` / `updateTagNoteAction` 单测
+  - mock `repo-store.ts` / `tag-store.ts` 写盘
+  - happy + 错误路径（lock timeout / 损坏 MD）
 - [ ] **M10-T2** [P2] E2E 覆盖核心流程
   - Playwright / Vitest browser mode
   - 添加 repo → 编辑笔记 → 编辑 tag → 跳转 → 删除 → 恢复
