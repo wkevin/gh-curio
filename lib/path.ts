@@ -115,6 +115,14 @@ export function trashPath(originalAbsPath: string, ts: number = Date.now()): str
   return path.join(USER_ROOT, '.trash', `${base}-${ts}.md`);
 }
 
+/** Absolute path to the on-disk LLM usage stats file (under USER_ROOT).
+ *  Records input/output/cacheRead/cacheWrite tokens grouped by `YYYY-MM`,
+ *  written by `lib/llm-stats.ts` after every successful `suggestTags()` call.
+ *  Read by `/api/llm-stats` and `app/settings/page.tsx`. */
+export function llmStatsPath(): string {
+  return path.join(USER_ROOT, '.llm-stats.json');
+}
+
 /** Absolute path to a lock file for `targetAbsPath` (under USER_ROOT). */
 export function lockPath(targetAbsPath: string): string {
   // Hash the absolute path to produce a short, filesystem-safe filename

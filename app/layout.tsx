@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Github, Library, Plus, Tags } from 'lucide-react';
+import { Github, Library, Plus, Settings as SettingsIcon, Tags } from 'lucide-react';
 import { FsEventListener } from '@/components/fs-event-listener';
 import { loadConfig } from '@/lib/config';
 import './globals.css';
@@ -51,6 +51,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               >
                 <Tags className="h-3.5 w-3.5" />
                 Tags
+              </Link>
+              <Link
+                href="/settings"
+                className="flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent hover:text-accent-foreground transition-colors"
+              >
+                <SettingsIcon className="h-3.5 w-3.5" />
+                Settings
               </Link>
             </nav>
 

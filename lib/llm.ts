@@ -4,6 +4,7 @@ import type { Dimension } from './path';
 import { getProvider, stripModelPrefix } from './llm-provider';
 import { childLogger } from './logger';
 import { withSpan } from './tracer';
+import { recordUsage } from './llm-stats';
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Error classification                                                       */
@@ -655,6 +656,11 @@ export async function suggestTags(input: SuggestInput): Promise<SuggestResult> {
           }
         : {}),
     });
+    // Append this call's tokens to the monthly stats file. Best-effort —
+    // `recordUsage` swallows its own errors so telemetry loss never breaks
+    // the user's LLM call. We deliberately do NOT record skipped / empty
+    // / no-provider calls (no usage was spent on them).
+    await recordUsage(model, usage);
     return result;
   });
 }

@@ -92,10 +92,13 @@
   - `app/error.tsx` + `app/global-error.tsx` 浏览器侧 `console.error` + 服务侧 pino 双写（保留 `digest` 作为 trace id，ELK 可借之串前后端）
   - logger / tracer 单测：pino 输出 JSON 含 `trace_id`/`span_id`、`CURIO_LLM_LOG=silent` 仍然禁声、span 嵌套 ID 正确、W3C `traceparent` 格式合规
   - `.env.example` + `DEVELOPMENT.md` 增 `CURIO_LOG_LEVEL`（默认 `info`）+ `OTEL_EXPORTER_OTLP_ENDPOINT` 文档（指向 OTel Collector / Datadog Agent）
-- [ ] **M3-T4** [P3] 用户能看到 LLM 月度 token 用量 + cache 命中率
-  - token 统计聚合
-  - 缓存命中率计算
-  - UI 展示
+- [x] **M3-T4** [P3] 用户能看到 LLM 月度 token 用量 + cache 命中率
+  - `lib/llm-stats.ts` 累计 input/output/cacheRead/cacheWrite tokens 到 `$USER_ROOT/.llm-stats.json`，按 `YYYY-MM` 聚合，tmp + rename 原子写
+  - `lib/llm.ts:suggestTags()` 成功路径调 `recordUsage(model, usage)`；失败 / skipped 不计
+  - `cacheHitRate = cacheRead / (cacheRead + input)`，分母为 0 时返回 0；作为命名导出供 UI 复用
+  - `app/api/llm-stats/route.ts` 返回当月 + 上月 + 30 天总量 + cache 命中率（`?month=YYYY-MM` 可指定月份）
+  - `app/settings/page.tsx` + `components/llm-stats-panel.tsx` 展示，`app/layout.tsx` nav 加 Settings 入口
+  - 单测：recordUsage 聚合 / 月份切换 / cacheHitRate 边界（空调用 / 全 cache / 全 input）/ 损坏 JSON 容错 / 并发 lock 不丢更新
 - [ ] **M3-T5** [P2] 大词表采样行为有单测保障
   - `MAX_TAGS_IN_PROMPT` 大词表路径补单测
 
