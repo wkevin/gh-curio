@@ -1,7 +1,7 @@
 # gh-curio — 产品需求文档 (PRD)
 
 > 最后更新: 2026-07-03 · v1.0 · 状态: 活跃维护
-> 配套文档:[backlog.md](./backlog.md) · [idea.md](./idea.md) · [research.md](./research.md) (历史)
+> 配套文档:[tasks.md](./tasks.md) · [idea.md](./idea.md) · [research.md](./research.md) (历史)
 
 ```md
 **idea：收录、标记tag、比较 github 上的 repo，并能为 repo 和 tag 分别添加自己的学习笔记。**
@@ -132,7 +132,7 @@ body 为自由 Markdown（M6 编辑器目标）。
 
 **位置**: `$ROOT/data/config.json`（git 入库）
 
-目前只有 `theme: "system"` 占位，**加载逻辑缺失**（backlog cross-cutting 项）。
+目前只有 `theme: "system"` 占位，**加载逻辑缺失**（tasks M2-T4 项）。
 
 ## 6. 架构概览
 
@@ -183,7 +183,7 @@ body 为自由 Markdown（M6 编辑器目标）。
 | M8  | 暗黑/快捷键/回收站 | **15%** | ✗    | dark toggle / 回收站 UI / 快捷键 全缺 |
 | M9+ | 增强               | 0%      | ✗    | 搜索/导出/增量同步 全未开始           |
 
-详细任务见 [`backlog.md`](./backlog.md)。
+详细任务见 [`tasks.md`](./tasks.md)。
 
 ## 8. 成功指标 (定性)
 
@@ -206,8 +206,8 @@ body 为自由 Markdown（M6 编辑器目标）。
 
 | 风险                             | 影响                | 缓解                             |
 | -------------------------------- | ------------------- | -------------------------------- |
-| GitHub repo rename 后本地不同步  | 数据"失踪"          | B-04 rename 同步（backlog P0）   |
-| next dev HMR 不监听 .md 文件变动 | 外部编辑不实时反映  | B-07 chokidar + SSE              |
+| GitHub repo rename 后本地不同步  | 数据"失踪"          | M2-T1 rename 同步（tasks P0）    |
+| next dev HMR 不监听 .md 文件变动 | 外部编辑不实时反映  | M1-T5 chokidar + SSE             |
 | gray-matter 历史 CVE             | prototype pollution | Zod schema 剥离未声明字段        |
 | LLM 闭集被绕过                   | 标签污染            | JSON Schema enum + 二次 Zod 校验 |
 | `$USER_ROOT` 误删                | 数据全失            | Git 备份 + 软删除 + `.trash/`    |

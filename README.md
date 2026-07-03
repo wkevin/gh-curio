@@ -19,10 +19,10 @@ pnpm dev                   # → http://localhost:3636
 | 文档 | 用途 |
 |---|---|
 | [PRD](./docs/prd.md) | 产品愿景、数据模型、架构、里程碑现状 |
-| [Backlog](./docs/backlog.md) | 当前待办任务（按 P0/P1 + 里程碑组织） |
+| [Tasks](./docs/tasks.md) | 当前任务（M*-T* 编号 + P0~P3 优先级） |
 | [原始规范 idea.md](./docs/idea.md) | v0.1 中文 spec（历史快照） |
 
-新人推荐阅读顺序：`README` → [`docs/prd.md` § 1-4](./docs/prd.md) → [`docs/prd.md` § 5-6](./docs/prd.md) → [`docs/backlog.md`](./docs/backlog.md) TL;DR。
+新人推荐阅读顺序：`README` → [`docs/prd.md` § 1-4](./docs/prd.md) → [`docs/prd.md` § 5-6](./docs/prd.md) → [`docs/tasks.md`](./docs/tasks.md) P0 段。
 
 ## 开发
 
