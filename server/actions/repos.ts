@@ -12,14 +12,31 @@ import {
   restoreRepo as restoreRepoStore,
   purgeTrashedRepo,
   refreshMeta as refreshMetaStore,
+  writeRepoReadme,
   type RepoSummary,
   type TrashedRepo,
 } from '@/lib/repo-store';
-import { runScraper, isUsingCustomScraper, invalidateScraperCache } from '@/lib/scraper';
-import { suggestTags, enrichSuggestions, LlmError, type SuggestResult, type EnrichedTagSuggestion } from '@/lib/llm';
+import { isUsingCustomScraper, invalidateScraperCache, runScraper } from '@/lib/scraper';
+import {
+  suggestTags,
+  enrichSuggestions,
+  buildSuggestInputForSlug,
+  LlmError,
+  type SuggestResult,
+  type EnrichedTagSuggestion,
+} from '@/lib/llm';
 import { parseGitHubUrl, repoSlug } from '@/lib/path';
 import { getCachedRepoMeta } from '@/lib/cache';
-import { GitHubNotFoundError, GitHubRateLimitError } from '@/lib/github';
+import {
+  GitHubNotFoundError,
+  GitHubRateLimitError,
+} from '@/lib/github';
+import { childLogger } from '@/lib/logger';
+
+/** Module-scoped pino child logger for Server Action events. Tagged
+ *  `module: actions.repos` so a log filter can isolate action chatter
+ *  from request / scraper / llm chatter. */
+const actionLog = childLogger('actions.repos');
 
 /**
  * User-facing shape of any failure inside a Server Action. Lives on the
@@ -252,6 +269,17 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
   //    the UI can show a friendly red card and let the user fix the URL
   //    without losing what they typed. We do NOT write a half-broken MD
   //    file: a repo we couldn't fetch shouldn't be tracked.
+  //
+  //    M11-T2: we delegate the cold fetch to `runScraper` (not the
+  //    lower-level `fetchRepoMeta` + `fetchRepoReadme` pair) because
+  //    `runScraper` honors the e2e custom-CLI contract at
+  //    `scripts/scraper/index.js` — see `lib/scraper.ts:runCustomScraper`.
+  //    The CLI stub is the ONLY way the e2e suite avoids real GitHub
+  //    network calls; calling `fetchRepoMeta` directly would bypass it
+  //    and break the test. The standalone `fetchRepoReadme` function
+  //    is still defined in `lib/github.ts` for callers that want JUST
+  //    the readme (e.g. a future "refresh readme only" button) and is
+  //    exercised by `lib/__tests__/github.test.ts`.
   let meta: import('@/lib/github').RepoMeta;
   let cacheHit: boolean;
   let githubError: LlmUserError | undefined;
@@ -262,10 +290,10 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
         meta = cached;
         cacheHit = true;
       } else {
-        // Cold path — fetch metadata (in-memory → on-disk → GitHub).
-        // `runScraper` itself checks both cache layers before touching
-        // the network, so this still honours the 7-day TTL even on a
-        // brand-new MD file.
+        // Cold path — `runScraper` checks the in-memory + on-disk cache
+        // before touching the network, so this still honours the 7-day
+        // TTL even on a brand-new MD file. The returned `meta.readme`
+        // is the full README (post-M11-T2 the legacy ≤2KB cap is gone).
         meta = await runScraper(url);
         cacheHit = false;
       }
@@ -292,6 +320,14 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
   //    Always re-runs even on cache hit — tagging depends on current model
   //    and closed-vocabulary state, both cheap to recompute.
   //
+  //    M11-T2: the LLM input is assembled from the ON-DISK state
+  //    (`<slug>/readme.md` + `<slug>/info.json`) via `buildSuggestInputForSlug`,
+  //    not from the in-memory `meta`. The on-disk readme is the same
+  //    `meta.readme` we just fetched, but going through disk means the
+  //    LLM sees EXACTLY what the rest of the app sees (and what we'd
+  //    re-read after a future refresh), so a future "edit the readme
+  //    file by hand" path Just Works without divergent LLM inputs.
+  //
   //    LLM failures here are SOFT — we still want the repo saved and the
   //    user redirected to the detail page. The repo was successfully fetched
   //    and is a perfectly good record; only the tag-suggestion step failed.
@@ -301,12 +337,19 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
   let suggestions: SuggestResult;
   let llmError: LlmUserError | undefined;
   try {
-    suggestions = await suggestTags({
-      readme: meta.readme,
-      topics: meta.topics,
-      language: meta.language,
-      description: meta.description,
-    });
+    // The `info.json` write below hasn't happened yet at this point in
+    // the flow, so on cache hit the in-memory frontmatter is the only
+    // source of truth for `description`/`topics`/`language`. `buildSuggestInputForSlug`
+    // reads `<slug>/readme.md` (which has not been written yet on cold
+    // fetch) and falls back to description+topics when the file is
+    // missing — for the cold-fetch case this would degenerate to
+    // description+topics-only, defeating M11-T2's whole point. So we
+    // explicitlly pass the freshly-fetched `meta` in: the readme
+    // component comes from the on-disk `readme.md` (if any) when the
+    // repo already exists, and from the in-memory `meta.readme` when
+    // this is a brand-new add. Either way the LLM sees the full README.
+    const suggestInput = await buildSuggestInputForSlug(slug, meta);
+    suggestions = await suggestTags(suggestInput);
   } catch (e) {
     suggestions = { tags: [], needsReview: true, dropped: [], skipped: true, reason: 'no-provider' };
     llmError = llmErrorToUserError(e);
@@ -329,6 +372,28 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
     },
     '',
   );
+
+  // 3b. M11-T2 — persist the full README to `<slug>/readme.md`. This is
+  //     a separate write from `info.json` (which holds the GitHub-sourced
+  //     "facts" — stars, topics, language, etc.). The two live in
+  //     different files so a future hand-edit of the README does not
+  //     touch the metadata.
+  //
+  //     Best-effort: an `info.json` failure above would have already
+  //     thrown and aborted, so by this point we are committed to saving
+  //     *something*. A readme write failure (disk full, permission
+  //     flapping) is non-fatal — we warn and let the next refresh fill
+  //     it in. The LLM tagger above already saw the full readme via the
+  //     in-memory `meta`, so this write is purely for the on-disk
+  //     `getRepo` / `readRepoReadme` consumers.
+  try {
+    await writeRepoReadme(slug, meta.readme ?? '');
+  } catch (err) {
+    actionLog.warn(
+      { slug, err: (err as Error).message },
+      'failed to persist readme.md during add; repo saved without readme',
+    );
+  }
 
   // 4. Persist the raw suggestions + needsReview flag so the UI can show
   //    the full diff even after a refresh. Skip when the LLM call failed —
@@ -441,18 +506,22 @@ export async function refreshRepoAction(
 
   // 2. Re-suggest tags using whatever meta we ended up with (cached or fresh).
   //
+  //    M11-T2: the LLM input is built from the on-disk `readme.md` +
+  //    `info.json` via `buildSuggestInputForSlug`, just like the add
+  //    path. We pass the freshly-fetched `meta` so a cold-refresh where
+  //    the parallel fetch just landed keeps the LLM input up-to-date
+  //    even if the write to `readme.md` (handled inside
+  //    `refreshMetaStore`) has not yet settled. Cached-meta path uses
+  //    the on-disk files directly.
+  //
   //    LLM failures are SOFT — return them as `llmError` so the UI can show
   //    a friendly amber card. The existing `llmSuggestedTags` in the MD is
   //    left untouched (no destructive overwrites from a failed call).
   let suggestions: SuggestResult | undefined;
   let llmError: LlmUserError | undefined;
   try {
-    suggestions = await suggestTags({
-      readme: meta.readme,
-      topics: meta.topics,
-      language: meta.language,
-      description: meta.description,
-    });
+    const suggestInput = await buildSuggestInputForSlug(slug, meta);
+    suggestions = await suggestTags(suggestInput);
   } catch (e) {
     llmError = llmErrorToUserError(e);
   }
@@ -510,17 +579,11 @@ export async function reSuggestTagsAction(slug: string): Promise<ReSuggestResult
   let suggestions: SuggestResult;
   let llmError: LlmUserError | undefined;
   try {
-    suggestions = await suggestTags({
-      readme: doc.readme,
-      topics: doc.topics ?? [],
-      language: doc.language,
-      description: doc.description,
-      repoTitle: doc.title,
-      stars: doc.stars,
-      forks: doc.forks,
-      license: doc.license,
-      pushedAt: doc.pushedAt,
-    });
+    // M11-T2: pull the LLM input from the on-disk `readme.md` + `info.json`
+    // via the shared helper. The fallback in `buildSuggestInputForSlug`
+    // (description + topics when readme.md is missing) ensures the LLM
+    // is never handed an empty-input payload for repos without a README.
+    suggestions = await suggestTags(await buildSuggestInputForSlug(slug));
   } catch (e) {
     suggestions = { tags: [], needsReview: true, dropped: [], skipped: true, reason: 'no-provider' };
     llmError = llmErrorToUserError(e);

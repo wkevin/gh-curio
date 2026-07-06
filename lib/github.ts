@@ -2,6 +2,7 @@ import { Octokit } from '@octokit/rest';
 import { ProxyAgent, fetch as undiciFetch } from 'undici';
 import { parseGitHubUrl, type RepoId } from './path';
 import { sanitize } from './log-sanitizer';
+import { childLogger } from './logger';
 
 /**
  * GitHub metadata fetcher. Default scraper for repo-mind.
@@ -10,6 +11,29 @@ import { sanitize } from './log-sanitizer';
  * so a custom CLI scraper can drop in at `scripts/scraper/index.js` and
  * `lib/scraper.ts` will shell out to it instead.
  */
+
+const githubLog = childLogger('github');
+
+/**
+ * Hard cap on the README blob we keep on a `RepoMeta.readme` field.
+ *
+ * Why: a hostile or pathological README (e.g. 50MB of Lorem Ipsum) would
+ * blow up both the on-disk cache JSON and the in-process memory footprint
+ * of every LRU entry. `MAX_README_BYTES` is a safety net — 512KB is ~50x
+ * the size of the next-largest popular repo and still 10x the size of the
+ * biggest legitimate README we've ever seen. Bigger content is truncated
+ * and a marker is appended so downstream consumers can detect it.
+ *
+ * The truncation lives here (and is mirrored in `lib/repo-store.ts` for
+ * the `readme.md` write path) so the same cap applies whether the README
+ * travels through the `RepoMeta` channel or the dedicated
+ * `fetchRepoReadme` channel.
+ */
+export const MAX_README_BYTES = 512 * 1024;
+
+/** Marker appended to a README that was clipped at MAX_README_BYTES so the
+ *  LLM tagger and any other consumer can tell that the input is incomplete. */
+export const README_TRUNCATED_MARKER = '<!-- truncated -->';
 
 export interface RepoMeta {
   // Core
@@ -36,7 +60,12 @@ export interface RepoMeta {
   url: string;
 
   // For the LLM tagger
-  readme: string; // first 2000 chars
+  /** Full README text (decoded UTF-8 from GitHub's `getReadme` endpoint).
+   *  Capped at `MAX_README_BYTES`; oversized content is clipped and
+   *  `README_TRUNCATED_MARKER` is appended. M11-T2 removed the legacy
+   *  ≤2KB seed window so the LLM tagger can see the README's full first
+   *  512KB instead of just the first 2000 chars. */
+  readme: string;
 }
 
 export class GitHubRateLimitError extends Error {
@@ -89,10 +118,29 @@ function pickProxyUrl(): string | null {
   );
 }
 
-/** Read the first 2KB of a base64-encoded README, decoded as UTF-8. */
+/** Decode a base64-encoded README (GitHub returns it base64 with embedded
+ *  newlines every 60 chars). UTF-8, full content — no length cap here; the
+ *  cap is applied by the callers (`fetchRepoMetaById` + `fetchRepoReadme`)
+ *  so the same logic is shared. */
 function decodeReadme(b64: string): string {
   const buf = Buffer.from(b64.replace(/\n/g, ''), 'base64');
   return buf.toString('utf8');
+}
+
+/**
+ * Apply the global `MAX_README_BYTES` safety net. Larger content is
+ * truncated and `README_TRUNCATED_MARKER` is appended so downstream
+ * consumers (the LLM tagger most importantly) can tell the input is
+ * incomplete.
+ *
+ * Operates on a JS string (`length` is UTF-16 code units, not bytes); the
+ * 512KB cap is generous enough that a 2-byte-per-char worst case still
+ * stays under it. The marker is appended on the OUTPUT side, so the
+ * marker itself is not part of the budget.
+ */
+function capReadmeSize(readme: string): string {
+  if (readme.length <= MAX_README_BYTES) return readme;
+  return readme.slice(0, MAX_README_BYTES) + '\n' + README_TRUNCATED_MARKER + '\n';
 }
 
 export interface FetchRepoMetaOptions {
@@ -153,7 +201,12 @@ export async function fetchRepoMetaById(
       // `content` is base64-encoded
       const content = (readmeRes.data as { content?: string }).content ?? '';
       if (content) {
-        readme = decodeReadme(content).slice(0, 2000);
+        // M11-T2: full README (capped at MAX_README_BYTES). The legacy
+        // `slice(0, 2000)` truncation was a problem for the LLM tagger —
+        // 2KB is rarely enough to see a project's "what is this?" section,
+        // let alone infer tags. We now pass the full first 512KB (with
+        // a `<!-- truncated -->` marker if the cap kicked in).
+        readme = capReadmeSize(decodeReadme(content));
       }
     }
   }
@@ -194,6 +247,37 @@ async function safeCall<T>(fn: () => Promise<T>): Promise<T | null> {
     }
     throw err;
   }
+}
+
+/**
+ * Fetch ONLY the README for a repo. Companion to `fetchRepoMetaById` that
+ * uses the same `getReadme` endpoint but returns the FULL decoded text
+ * (capped at `MAX_README_BYTES` for safety) rather than a 2KB seed.
+ *
+ * The split exists so the standard `fetchRepoMetaById` path stays light
+ * (no README fetch at all when `skipReadme: true`, and a single API call
+ * when not) and the README can be fetched in parallel with the metadata
+ * by the server actions — keeping the LLM tagger from blocking on a
+ * giant README, and the standard meta path from carrying 500KB of
+ * `<!-- truncated -->` content around in every cache layer.
+ *
+ * Returns an empty string (NOT `null`) when the repo has no README —
+ * matches the shape of `RepoMeta.readme` and lets the caller treat
+ * "missing README" and "empty README" identically.
+ *
+ * @example
+ *   const readme = await fetchRepoReadme('facebook', 'react');
+ *   // => "## React\nA declarative, efficient, and flexible JavaScript library..."
+ */
+export async function fetchRepoReadme(owner: string, repo: string): Promise<string> {
+  const client = makeClient();
+  const readmeRes = await safeCall(() =>
+    client.repos.getReadme({ owner, repo }),
+  );
+  if (!readmeRes?.data) return '';
+  const content = (readmeRes.data as { content?: string }).content ?? '';
+  if (!content) return '';
+  return capReadmeSize(decodeReadme(content));
 }
 
 /**

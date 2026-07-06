@@ -51,6 +51,16 @@ vi.mock('@/lib/llm', () => ({
     skipped: true,
     reason: 'no-provider',
   }),
+  // M11-T2: stub `buildSuggestInputForSlug` so the action's call to it
+  // resolves to a deterministic input shape. Tests that exercise the
+  // LLM input assembly itself live in `lib/__tests__/llm.test.ts`; here
+  // we just need the action to run end-to-end.
+  buildSuggestInputForSlug: vi.fn().mockResolvedValue({
+    readme: '',
+    topics: [],
+    language: null,
+    description: '',
+  }),
   enrichSuggestions: vi.fn().mockResolvedValue([]),
   LlmError: class LlmError extends Error {
     constructor(
@@ -78,6 +88,10 @@ vi.mock('@/lib/repo-store', () => ({
   restoreRepo: vi.fn(),
   purgeTrashedRepo: vi.fn(),
   refreshMeta: vi.fn(),
+  // M11-T2: actions now persist the full README to <slug>/readme.md
+  // alongside info.json. Stub the write path so the mock stays a
+  // pure spy (no disk I/O).
+  writeRepoReadme: vi.fn().mockResolvedValue(undefined),
 }));
 
 // Mock `lib/cache` — `getCachedRepoMeta` is consulted by add/refresh paths
@@ -201,6 +215,10 @@ beforeEach(() => {
 
 describe('addRepoAction', () => {
   it('happy path: scrapes, calls upsertRepo, returns slug + suggestions', async () => {
+    // M11-T2: the action delegates the cold fetch to `runScraper` (so the
+    // e2e custom-CLI stub at `scripts/scraper/index.js` still works).
+    // The returned `meta.readme` is the full README (no 2KB cap), and
+    // the action persists it to `<slug>/readme.md` via `writeRepoReadme`.
     vi.mocked(runScraper).mockResolvedValue(mockMeta());
     vi.mocked(repoStore.upsertRepo).mockResolvedValue({ slug: 'facebook/react' });
     vi.mocked(suggestTags).mockResolvedValue({
@@ -222,6 +240,12 @@ describe('addRepoAction', () => {
     expect(result.cacheHit).toBe(false);
     expect(result.usingCustomScraper).toBe(false);
     expect(repoStore.upsertRepo).toHaveBeenCalledOnce();
+    // M11-T2: writeRepoReadme must be called with the full readme from
+    // the scraper's RepoMeta.
+    expect(repoStore.writeRepoReadme).toHaveBeenCalledWith(
+      'facebook/react',
+      '# React\nA library for building UIs',
+    );
     // `tags` is intentionally NOT auto-applied (M7-T1) — the AddRepo form
     // applies the user's selection via a follow-up `updateRepoTagsAction`.
     const [, bodyArg] = vi.mocked(repoStore.upsertRepo).mock.calls[0]!;

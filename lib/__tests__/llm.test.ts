@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import { setRoot } from '../path';
+import { setRoot, repoDirPath, repoInfoPath, repoReadmePath } from '../path';
 import { clearTaxonomyCache } from '../taxonomy';
 
 // Mock the Anthropic SDK BEFORE importing llm
@@ -15,7 +15,15 @@ vi.mock('@anthropic-ai/sdk', () => {
   };
 });
 
-import { suggestTags, enrichSuggestions, isLlmEnabled, LlmError } from '../llm';
+import {
+  suggestTags,
+  enrichSuggestions,
+  isLlmEnabled,
+  LlmError,
+  buildSuggestInputForSlug,
+} from '../llm';
+import { writeRepoInfo, writeRepoReadme } from '../repo-store';
+import { type RepoInfo } from '../info-schema';
 
 const TAXONOMY_YAML = `dimensions:
   - id: shape
@@ -867,6 +875,159 @@ ${tagLines.join('\n')}
     // Global cap honored.
     const total = perDim.shape + perDim.modality + perDim.task + perDim['domain-app'];
     expect(total).toBeLessThanOrEqual(80);
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────── */
+/*  buildSuggestInputForSlug (M11-T2) — on-disk readme path                */
+/* ────────────────────────────────────────────────────────────────────── */
+
+/**
+ * M11-T2: the LLM tagger's README input now comes from
+ * `<slug>/readme.md` (the full file), not from a frontmatter seed. The
+ * `buildSuggestInputForSlug` helper is the central piece of that
+ * contract — these tests pin it down so a future refactor can't
+ * silently regress the smart-tagger.
+ */
+describe('buildSuggestInputForSlug (M11-T2)', () => {
+  // A 50KB README — large enough that any accidental 2KB truncation
+  // would be obvious in the assertion.
+  const bigReadme = 'A'.repeat(50 * 1024);
+
+  function makeInfo(over: Partial<RepoInfo> = {}): RepoInfo {
+    return {
+      slug: 'facebook/react',
+      url: 'https://github.com/facebook/react',
+      title: 'react',
+      description: 'A JS library for building UIs',
+      stars: 1000,
+      forks: 200,
+      watchers: 50,
+      openIssues: 5,
+      defaultBranch: 'main',
+      language: 'JavaScript',
+      languages: { JavaScript: 1000 },
+      license: 'MIT',
+      createdAt: '2013-05-24T00:00:00Z',
+      pushedAt: '2025-01-01T00:00:00Z',
+      sizeKB: 0,
+      topics: ['ui', 'framework'],
+      ...over,
+    };
+  }
+
+  it('reads the full readme.md into the prompt (no 2KB truncation)', async () => {
+    // Set up `<slug>/info.json` + `<slug>/readme.md` on disk. The README
+    // is 50KB — the legacy ≤2KB seed would clip it to "AAAA..." (2048
+    // chars). The M11-T2 contract is "full file", so the prompt must
+    // see the entire 50KB.
+    await fs.mkdir(repoDirPath({ owner: 'facebook', name: 'react' }), { recursive: true });
+    await writeRepoInfo('facebook/react', makeInfo());
+    await writeRepoReadme('facebook/react', bigReadme);
+
+    const input = await buildSuggestInputForSlug('facebook/react');
+    // The full readme must be in the input — no truncation.
+    expect(input.readme.length).toBe(bigReadme.length);
+    expect(input.readme).toBe(bigReadme);
+  });
+
+  it('falls back to description + topics when readme.md is missing', async () => {
+    // Only `info.json` on disk, no `readme.md`. The fallback must
+    // synthesize a readme-like string from `info.json`'s description
+    // + topics so the LLM still has SOMETHING to classify (and
+    // `isEmptyInput()` does not short-circuit to "empty-input").
+    await fs.mkdir(repoDirPath({ owner: 'facebook', name: 'react' }), { recursive: true });
+    await writeRepoInfo(
+      'facebook/react',
+      makeInfo({
+        description: 'A library for building UIs',
+        topics: ['ui', 'framework'],
+      }),
+    );
+    // No writeRepoReadme call — `readme.md` stays absent.
+
+    const input = await buildSuggestInputForSlug('facebook/react');
+    expect(input.readme).toContain('A library for building UIs');
+    expect(input.readme).toContain('Topics:');
+    expect(input.readme).toContain('ui');
+    expect(input.readme).toContain('framework');
+    // And the standard fields must still come from `info.json`.
+    expect(input.topics).toEqual(['ui', 'framework']);
+    expect(input.language).toBe('JavaScript');
+    expect(input.description).toBe('A library for building UIs');
+  });
+
+  it('uses the fresh meta fallback when readme.md is missing (cold-fetch add path)', async () => {
+    // No `readme.md` on disk yet, BUT the action just fetched a fresh
+    // README in memory. `buildSuggestInputForSlug(slug, freshMeta)` must
+    // prefer the fresh in-memory readme over the description+topics
+    // fallback — otherwise the LLM would never see the full README on
+    // a brand-new add (the write happens after the LLM call).
+    const freshReadme = 'freshly fetched README from GitHub';
+    const input = await buildSuggestInputForSlug('facebook/react', {
+      readme: freshReadme,
+      topics: ['fresh'],
+      language: 'Rust',
+      description: 'fresh desc',
+    });
+    expect(input.readme).toBe(freshReadme);
+  });
+
+  it('returns an empty input when the slug does not exist on disk', async () => {
+    // No `info.json`, no `readme.md`. The helper must surface an empty
+    // payload rather than throwing — the caller (`suggestTags`) will
+    // short-circuit on `isEmptyInput()` and return a
+    // `reason: 'empty-input'` result.
+    const input = await buildSuggestInputForSlug('nope/missing');
+    expect(input.readme).toBe('');
+    expect(input.topics).toEqual([]);
+    expect(input.language).toBeNull();
+    expect(input.description).toBe('');
+  });
+
+  it('feeds the full readme into the suggestTags prompt (integration smoke)', async () => {
+    // End-to-end: the readme on disk flows through buildSuggestInputForSlug
+    // → suggestTags → the actual prompt the model sees. The legacy
+    // ≤2KB seed would have clipped a 50KB README to its first 2048 chars
+    // long before it ever reached the prompt. M11-T2 lifts that cap
+    // — the prompt assembly can now see up to README_MAX_CHARS (4000
+    // chars in `lib/llm.ts`) of the body, which is the LLM-side safety
+    // net. We assert the body in the prompt is at LEAST 2048 chars (the
+    // old cap) — i.e. the readme is no longer cut down to 2KB before
+    // the prompt-building step.
+    await fs.mkdir(repoDirPath({ owner: 'facebook', name: 'react' }), { recursive: true });
+    await writeRepoInfo('facebook/react', makeInfo());
+    await writeRepoReadme('facebook/react', bigReadme);
+
+    mockCreate.mockResolvedValue({
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            tags: [{ slug: 'lib', dimension: 'shape', confidence: 0.9, rationale: 'r' }],
+            needsReview: false,
+          }),
+        },
+      ],
+    });
+
+    const input = await buildSuggestInputForSlug('facebook/react');
+    await suggestTags(input);
+
+    expect(mockCreate).toHaveBeenCalledTimes(1);
+    const userText: string = mockCreate.mock.calls[0][0].messages[0].content;
+    const match = userText.match(/"""\n([\s\S]*?)\n"""/);
+    expect(match).not.toBeNull();
+    // The body inside the fences must be larger than the legacy 2KB
+    // cap. M11-T2's input assembly gives the LLM up to 4000 chars
+    // (truncated at the last section break in `truncateReadme`); a
+    // 50KB README of pure `A`s has no section break, so the hard cut
+    // lands at exactly README_MAX_CHARS.
+    expect(match![1].length).toBeGreaterThan(2048);
+    // The "smart-truncated" header in the prompt now reports the new
+    // 4000-char window, NOT the legacy 2000-char one. Pin that down.
+    expect(userText).toContain('first 4000 chars');
+    expect(userText).not.toContain('first 2000 chars');
   });
 });
 

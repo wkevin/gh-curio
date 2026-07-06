@@ -658,6 +658,51 @@ describe('writeRepoReadme (M11-T1)', () => {
     await writeRepoReadme('a/one', '');
     expect(await readRepoReadme('a/one')).toBeNull();
   });
+
+  it('truncates oversize readme at MAX_README_BYTES with a <!-- truncated --> marker (M11-T2)', async () => {
+    // 600KB payload — well over MAX_README_BYTES (512KB). The write path
+    // must clip the body and append the marker so the LLM tagger can tell
+    // the input is incomplete. This protects against hostile / pathological
+    // READMEs (e.g. 50MB of Lorem Ipsum) blowing up the on-disk footprint.
+    await fs.mkdir(path.join(root, 'repos', 'a__one'), { recursive: true });
+    await fs.writeFile(
+      path.join(root, 'repos', 'a__one', 'info.json'),
+      JSON.stringify(makeInfo()),
+      'utf8',
+    );
+    const oversize = 'x'.repeat(600 * 1024);
+    await writeRepoReadme('a/one', oversize);
+
+    const stored = await readRepoReadme('a/one');
+    expect(stored).not.toBeNull();
+    // The marker must be present so downstream consumers can detect it.
+    expect(stored).toContain('<!-- truncated -->');
+    // The body must end with the marker — i.e. the original `xxx...`
+    // payload was clipped to a fixed window, then the marker was appended.
+    expect(stored!.endsWith('<!-- truncated -->\n')).toBe(true);
+    // The stored length should be close to MAX_README_BYTES + marker +
+    // a leading newline. The exact cap is 512KB content + ~21 bytes of
+    // marker; assert it is under 1MB (the LLM input would never be
+    // bigger than that).
+    expect(stored!.length).toBeLessThan(1024 * 1024);
+    // And the FIRST part of the stored content must be the original
+    // payload (no garbage was prepended).
+    expect(stored!.startsWith('x'.repeat(1024))).toBe(true);
+  });
+
+  it('does NOT mark short readmes as truncated (M11-T2)', async () => {
+    await fs.mkdir(path.join(root, 'repos', 'a__one'), { recursive: true });
+    await fs.writeFile(
+      path.join(root, 'repos', 'a__one', 'info.json'),
+      JSON.stringify(makeInfo()),
+      'utf8',
+    );
+    // Just under the cap (512KB - 1) — must pass through verbatim.
+    const safe = 'y'.repeat(512 * 1024 - 1);
+    await writeRepoReadme('a/one', safe);
+    const stored = await readRepoReadme('a/one');
+    expect(stored).toBe(safe);
+  });
 });
 
 /* ────────────────────────────────────────────────────────────────────────── */

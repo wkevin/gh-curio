@@ -23,7 +23,11 @@ import {
   type RepoId,
 } from './path';
 import { runScraper, hasUserScraper } from './scraper';
-import type { RepoMeta } from './github';
+import {
+  type RepoMeta,
+  MAX_README_BYTES,
+  README_TRUNCATED_MARKER,
+} from './github';
 import { Lru } from './lru';
 import { childLogger } from './logger';
 import {
@@ -555,7 +559,15 @@ export async function writeRepoNotes(
 
 /** Write `readme.md` atomically. Empty content `rm`s the file (and
  *  possibly the parent dir) so the "no README ⇒ no readme.md" invariant
- *  holds. */
+ *  holds.
+ *
+ *  M11-T2: oversized content (> `MAX_README_BYTES` = 512 KB) is clipped
+ *  and `README_TRUNCATED_MARKER` is appended so the LLM tagger and any
+ *  other consumer can detect the truncation. The cap protects against
+ *  hostile or pathological READMEs (a 50MB Lorem-Ipsum bomb) blowing up
+ *  the on-disk footprint. The marker is intentional: deleting content
+ *  silently would look identical to a short README, while the marker
+ *  lets the prompt assembly say "input was clipped at 512KB". */
 export async function writeRepoReadme(slug: string, content: string): Promise<void> {
   const id = slugToId(slug);
   if (!content) {
@@ -568,7 +580,15 @@ export async function writeRepoReadme(slug: string, content: string): Promise<vo
     return;
   }
   await fs.mkdir(repoDirPath(id), { recursive: true });
-  await atomicWrite(repoReadmePath(id), content);
+  let payload = content;
+  if (payload.length > MAX_README_BYTES) {
+    repoStoreLog.warn(
+      { slug, originalBytes: payload.length, maxBytes: MAX_README_BYTES },
+      'readme exceeded MAX_README_BYTES, truncating before write',
+    );
+    payload = payload.slice(0, MAX_README_BYTES) + '\n' + README_TRUNCATED_MARKER + '\n';
+  }
+  await atomicWrite(repoReadmePath(id), payload);
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -1075,6 +1095,25 @@ export async function refreshMeta(slug: string): Promise<RefreshMetaResult> {
       }
       // Clean up the now-empty old directory.
       await tryRemoveEmptyRepoDir(id);
+    }
+
+    // M11-T2: persist the freshly-fetched README to <slug>/readme.md.
+    // The file lock is held, so the write is serialized with any other
+    // concurrent refresh of the same repo. We `writeRepoReadme` AFTER
+    // the rename-move above — for the renamed case, this overwrites the
+    // moved old readme with the new content (the new canonical slug is
+    // authoritative for the LLM input). If `meta.readme` is empty
+    // (upstream repo has no README), `writeRepoReadme` rm's the file,
+    // honoring the "no README ⇒ no readme.md" invariant. The
+    // `MAX_README_BYTES` cap inside `writeRepoReadme` is a safety net
+    // for hostile giant READMEs.
+    try {
+      await writeRepoReadme(repoSlug(newId), meta.readme ?? '');
+    } catch (err) {
+      repoStoreLog.warn(
+        { slug: repoSlug(newId), err: (err as Error).message },
+        'failed to persist readme.md during refresh; repo updated without readme',
+      );
     }
 
     return {

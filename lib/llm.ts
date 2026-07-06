@@ -5,6 +5,7 @@ import { getProvider, stripModelPrefix } from './llm-provider';
 import { childLogger } from './logger';
 import { withSpan } from './tracer';
 import { recordUsage } from './llm-stats';
+import { getRepo } from './repo-store';
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Error classification                                                       */
@@ -165,6 +166,94 @@ export interface SuggestInput {
   forks?: number;
   license?: string | null;
   pushedAt?: string; // ISO 8601
+}
+
+/**
+ * Build a `SuggestInput` directly from a slug's on-disk state.
+ *
+ * M11-T2: the README input to `suggestTags()` now comes from
+ * `<slug>/readme.md` (the full file) rather than the legacy ≤2KB
+ * seed carried in the frontmatter — which gives the LLM tagger a
+ * much better signal at no extra cost.
+ *
+ * When `readme.md` is missing (e.g. an old `info.json` that was
+ * imported before the M11 split, or a refresh that lost the README
+ * because the upstream repo deleted it), we synthesize a minimal
+ * "readme-like" string from `info.json`'s `description` + `topics`
+ * so the LLM still has SOMETHING to classify and `isEmptyInput()`
+ * does not short-circuit to a `reason: 'empty-input'` result. This
+ * keeps the smart-tagger useful for repos with no README at all.
+ *
+ * Reads happen through `getRepo()`, which already lazy-migrates
+ * legacy flat MDs into the per-repo directory layout and surfaces
+ * `info.json` + `readme.md` consistently. Returns an all-empty
+ * `SuggestInput` when the slug does not exist on disk (caller
+ * treats that the same as before — no LLM call will be made).
+ *
+ * Pass `freshMeta` when the caller has just fetched a fresh
+ * `RepoMeta` from GitHub but has not yet written it to disk (the
+ * `addRepoAction` cold-fetch path is the canonical case: the parallel
+ * `fetchRepoMeta` + `fetchRepoReadme` call lands in memory first, and
+ * `readme.md` is written in the next step). When `freshMeta` is
+ * provided AND the on-disk `readme.md` is missing, we prefer the
+ * fresh `meta.readme` over the description+topics fallback — that
+ * way a brand-new add still feeds the LLM the full README it just
+ * fetched, instead of degrading to the small "no readme" stub.
+ *
+ * @example
+ *   // Re-suggest path (slug already on disk; readme.md may or may not exist):
+ *   const input = await buildSuggestInputForSlug('facebook/react');
+ *
+ *   // Add path (readme.md not yet written; freshly fetched meta in hand):
+ *   const input = await buildSuggestInputForSlug('facebook/react', freshMeta);
+ */
+export async function buildSuggestInputForSlug(
+  slug: string,
+  freshMeta?: SuggestInput,
+): Promise<SuggestInput> {
+  const doc = await getRepo(slug);
+  if (!doc) {
+    return freshMeta
+      ? { ...freshMeta, readme: freshMeta.readme ?? '' }
+      : {
+          readme: '',
+          topics: [],
+          language: null,
+          description: '',
+        };
+  }
+  // Resolve the README in priority order:
+  //   1. On-disk `readme.md` (already-written, full content) — preferred
+  //      because it matches the rest of the app's view of the repo.
+  //   2. `freshMeta.readme` — the just-fetched GitHub payload, used when
+  //      the action is in the middle of a write and `readme.md` has not
+  //      landed yet (cold-fetch path of `addRepoAction`).
+  //   3. `info.json` description + topics — the "no README anywhere"
+  //      fallback that keeps `isEmptyInput()` from short-circuiting on
+  //      a brand-new add whose parallel `fetchRepoReadme` failed.
+  let readme = doc.readme ?? '';
+  if (!readme.trim() && freshMeta?.readme && freshMeta.readme.trim()) {
+    readme = freshMeta.readme;
+  }
+  if (!readme.trim()) {
+    const parts: string[] = [];
+    if (doc.description) parts.push(doc.description);
+    if (doc.topics && doc.topics.length > 0) {
+      parts.push(`Topics: ${doc.topics.join(', ')}`);
+    }
+    readme = parts.join('\n\n');
+  }
+  return {
+    readme,
+    topics: doc.topics ?? freshMeta?.topics ?? [],
+    language: doc.language ?? freshMeta?.language ?? null,
+    description: doc.description,
+    repoTitle: doc.title,
+    stars: doc.stars,
+    forks: doc.forks,
+    license: doc.license,
+    pushedAt: doc.pushedAt,
+  };
 }
 
 const DEFAULT_MODEL = 'anthropic:claude-haiku-4-5';
