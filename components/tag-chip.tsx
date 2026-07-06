@@ -3,7 +3,7 @@ import { Check, CircleDot, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { TagMode } from '@/lib/repo-filter';
 import type { Dimension } from '@/lib/tag-types';
-import { displayTagName, type Tag } from '@/lib/taxonomy';
+import { displayName as displayTagName, type ClientTag as Tag } from '@/lib/taxonomy-schema';
 
 interface TagChipProps {
   dimension: Dimension;

@@ -103,6 +103,28 @@ export const TagSchema = z.object({
   description: z.string().optional(),
 });
 
+/**
+ * Parsed-on-disk shape (before the legacy `name` shim is filled in by the
+ * loader). Optional because YAML files may not carry it; the loader
+ * (`lib/taxonomy.ts:loadTaxonomy`) mirrors it from `name_i18n.zh`.
+ */
+export const TagOnDiskSchema = TagSchema.extend({
+  /** @deprecated Use `name_i18n.zh` instead. */
+  name: z.string().optional(),
+});
+export type TagOnDisk = z.infer<typeof TagOnDiskSchema>;
+
+/**
+ * Client-safe `Tag` shape — the schema `Tag` PLUS the optional `name`
+ * legacy shim. Server-side `lib/taxonomy.ts:loadTaxonomy` populates `name`
+ * from `name_i18n.zh`; client components receive `Tag[]` via props and
+ * need to typecheck against it. Using `Tag` directly would fail because
+ * the server data carries a `name` field the schema doesn't declare.
+ * New code should prefer `name_i18n[locale]` / `displayName(tag, locale)`
+ * and ignore `name`.
+ */
+export type ClientTag = Tag & { /** @deprecated */ name?: string };
+
 export type Tag = z.infer<typeof TagSchema>;
 export type NameI18n = z.infer<typeof NameI18nSchema>;
 

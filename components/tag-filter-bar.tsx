@@ -12,8 +12,8 @@ import {
   serializeTagSelection,
   hasActiveFilter,
 } from '@/lib/repo-filter';
-import type { Tag } from '@/lib/taxonomy';
-import { displayTagName } from '@/lib/taxonomy';
+import type { ClientTag as Tag } from '@/lib/taxonomy-schema';
+import { displayName as displayTagName } from '@/lib/taxonomy-schema';
 import { buildTagTree, type TagNode } from '@/lib/tag-tree';
 import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
 import { cn } from '@/lib/utils';

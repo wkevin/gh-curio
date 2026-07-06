@@ -40,8 +40,8 @@ import { addTagAction, deleteTagAction, updateTagParentAction } from "@/server/a
 import { ALL_DIMS, type Dimension } from "@/lib/tag-types";
 import { cn } from "@/lib/utils";
 import { friendlyActionError } from "@/lib/friendly-error";
-import type { Tag } from "@/lib/taxonomy";
-import { displayTagName, validatePathStyleSlug } from "@/lib/taxonomy";
+import type { ClientTag as Tag } from "@/lib/taxonomy-schema";
+import { displayName as displayTagName, validatePathStyleSlug } from "@/lib/taxonomy-schema";
 import { MAX_SLUG_DEPTH } from "@/lib/taxonomy-schema";
 import { validateTagMove, type TagId } from "@/lib/taxonomy-move";
 

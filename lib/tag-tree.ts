@@ -13,7 +13,7 @@
  * orphan case is rare (only happens when taxonomy.yml drifts) and a
  * client-side console warning is acceptable.
  */
-import type { Tag, Taxonomy } from './taxonomy';
+import type { ClientTag as Tag, Taxonomy } from './taxonomy-schema';
 
 export interface TagNode {
   tag: Tag;

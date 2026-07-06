@@ -24,8 +24,8 @@ import { useDebouncedCallback, TAGS_DEBOUNCE_MS } from '@/lib/debounce';
 import { updateRepoTagsAction } from '@/server/actions/repos';
 import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
 import type { TagBuckets } from '@/lib/frontmatter';
-import type { Tag } from '@/lib/taxonomy';
-import { displayTagName } from '@/lib/taxonomy';
+import type { ClientTag as Tag } from '@/lib/taxonomy-schema';
+import { displayName as displayTagName } from '@/lib/taxonomy-schema';
 import { friendlyActionError } from '@/lib/friendly-error';
 
 export interface TagEditorProps {
