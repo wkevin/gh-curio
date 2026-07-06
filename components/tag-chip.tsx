@@ -3,10 +3,17 @@ import { Check, CircleDot, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { TagMode } from '@/lib/repo-filter';
 import type { Dimension } from '@/lib/tag-types';
+import { displayTagName, type Tag } from '@/lib/taxonomy';
 
 interface TagChipProps {
   dimension: Dimension;
   slug: string;
+  /** Optional: pass the full Tag object so the chip can show its
+   *  locale-aware display name (zh by default, falling back to en /
+   *  slug). When omitted, only the slug is rendered. */
+  tag?: Pick<Tag, 'slug' | 'name_i18n'>;
+  /** Locale for picking the display name. Defaults to 'zh'. */
+  locale?: string;
   /** When set, the chip body becomes a navigable link to this href. The ×
    *  button (when `onRemove` is also set) stays outside the anchor so removal
    *  doesn't navigate. */
@@ -33,10 +40,16 @@ interface TagChipProps {
  * is click-through to a tag detail page (or any other URL). When `onRemove`
  * is also set the × sits outside the anchor to keep navigation and removal
  * independent.
+ *
+ * Display name: when a `tag` prop is provided the chip renders its locale-
+ * aware display name next to the slug (e.g. `shape:lib · 库`). Falls back
+ * through `name_i18n[locale] → name_i18n.zh → name_i18n.en → slug`.
  */
 export function TagChip({
   dimension,
   slug,
+  tag,
+  locale = 'zh',
   href,
   onRemove,
   removeLabel,
@@ -51,11 +64,17 @@ export function TagChip({
   };
   const ModeIcon =
     mode === 'include' ? Check : mode === 'only' ? CircleDot : mode === 'exclude' ? XCircle : null;
+  const displayLabel = tag ? displayTagName(tag, locale) : null;
   const inner = (
     <>
       {ModeIcon && <ModeIcon className="h-3 w-3 shrink-0" aria-hidden="true" />}
       <span className="opacity-85">{dimension}:</span>
       <code className="font-mono">{slug}</code>
+      {displayLabel && (
+        <span className="opacity-90" aria-label={`显示名: ${displayLabel}`}>
+          · {displayLabel}
+        </span>
+      )}
     </>
   );
   const removeButton = onRemove ? (

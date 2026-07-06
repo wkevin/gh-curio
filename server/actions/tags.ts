@@ -14,6 +14,7 @@ import { suggestTags, type SuggestResult } from '@/lib/llm';
 import { getRepo } from '@/lib/repo-store';
 import { runScraper } from '@/lib/scraper';
 import type { Dimension } from '@/lib/path';
+import { validatePathStyleSlug } from '@/lib/taxonomy';
 
 /**
  * Server Actions for tag lifecycle. Mirrors the `repos.ts` shape: queries as
@@ -77,20 +78,38 @@ export async function suggestTagsAction(
 /* ────────────────────────────────────────────────────────────────────────── */
 
 const AddTagInput = z.object({
-  slug: z
-    .string()
-    .regex(/^[a-z0-9][a-z0-9-]*$/, 'slug must be kebab-case, start alphanumeric'),
+  slug: z.string().min(1),
   dimension: DimensionSchema,
-  name: z.string().min(1),
+  /** Multi-locale display names. `zh` is recommended; `en` is optional.
+   *  At least one locale must be present (validated downstream in
+   *  `lib/tag-store.ts:createTag` / `lib/taxonomy.ts:normalizeNameI18nInput`). */
+  name_i18n: z
+    .object({
+      zh: z.string().min(1).optional(),
+      en: z.string().min(1).optional(),
+    })
+    .catchall(z.string())
+    .optional(),
+  /** @deprecated use `name_i18n.zh` instead. Kept for legacy callers. */
+  name: z.string().min(1).optional(),
   parent: z.string().nullable().optional(),
   description: z.string().optional(),
 });
 
 export async function addTagAction(input: z.infer<typeof AddTagInput>) {
   const parsed = AddTagInput.parse(input);
+  // Reject malformed slugs at the action boundary so callers see a
+  // friendly message before any fs work. The taxonomy store re-validates
+  // as a defense-in-depth check; the action layer is the one the test
+  // suite actually exercises, and it's also the one the front-end calls.
+  const slugError = validatePathStyleSlug(parsed.slug);
+  if (slugError) {
+    throw new Error(slugError);
+  }
   const tag = await createTag({
     slug: parsed.slug,
     dimension: parsed.dimension,
+    name_i18n: parsed.name_i18n as Record<string, string> | undefined,
     name: parsed.name,
     parent: parsed.parent ?? null,
     description: parsed.description,

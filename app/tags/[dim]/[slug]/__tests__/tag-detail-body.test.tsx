@@ -87,6 +87,7 @@ function makeTag(overrides: Partial<Tag> = {}): Tag {
     dimension: 'shape',
     parent: null,
     name: 'Command-line interface',
+    name_i18n: { zh: 'Command-line interface', en: 'Command-line interface' },
     description: 'Tools that run in a terminal.',
     ...overrides,
   };

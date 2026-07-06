@@ -31,11 +31,15 @@ tags:
   - slug: lib
     dimension: shape
     parent: null
-    name: Library
+    name_i18n:
+      zh: 库
+      en: Library
   - slug: app
     dimension: shape
     parent: null
-    name: Application
+    name_i18n:
+      zh: 应用
+      en: Application
 `;
 
 let root: string;

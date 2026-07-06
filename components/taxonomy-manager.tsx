@@ -41,6 +41,7 @@ import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
 import { cn } from '@/lib/utils';
 import { friendlyActionError } from '@/lib/friendly-error';
 import type { Tag } from '@/lib/taxonomy';
+import { displayTagName, validatePathStyleSlug } from '@/lib/taxonomy';
 
 export interface TaxonomyManagerProps {
   /** The current taxonomy snapshot, server-fetched. */
@@ -53,12 +54,11 @@ export interface TaxonomyManagerProps {
 const EMPTY_FORM = {
   slug: '',
   dimension: 'shape' as Dimension,
-  name: '',
+  nameZh: '',
+  nameEn: '',
   description: '',
   parent: '',
 };
-
-const SLUG_RE = /^[a-z0-9][a-z0-9-]*$/;
 
 export function TaxonomyManager({ taxonomy, dimensionNames }: TaxonomyManagerProps) {
   const router = useRouter();
@@ -245,21 +245,27 @@ function AddTagForm({ tags, setTags, dimensionNames, onAfterChange }: AddFormPro
     // Client-side validation mirrors `addTagAction`'s Zod schema so we can
     // surface a friendly message before the round-trip.
     const slug = form.slug.trim();
-    if (!SLUG_RE.test(slug)) {
-      setError('Slug 格式无效，应为 kebab-case（小写字母 / 数字 / 连字符，开头必须为字母或数字）');
+    const slugError = validatePathStyleSlug(slug);
+    if (slugError) {
+      setError(slugError);
       return;
     }
-    if (form.name.trim().length === 0) {
-      setError('请填写 tag 显示名（name）');
+    const nameZh = form.nameZh.trim();
+    const nameEn = form.nameEn.trim();
+    if (nameZh.length === 0 && nameEn.length === 0) {
+      setError('请至少填写一个语言的显示名（zh 或 en）');
       return;
     }
 
     setPending(true);
     try {
+      const name_i18n: Record<string, string> = {};
+      if (nameZh) name_i18n.zh = nameZh;
+      if (nameEn) name_i18n.en = nameEn;
       const created = await addTagAction({
         slug,
         dimension: form.dimension,
-        name: form.name.trim(),
+        name_i18n,
         description: form.description.trim() || undefined,
         parent: form.parent || null,
       });
@@ -282,15 +288,20 @@ function AddTagForm({ tags, setTags, dimensionNames, onAfterChange }: AddFormPro
       </h3>
 
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Slug" hint="kebab-case，如 audio-classification">
+        <Field
+          label="Slug"
+          hint="path-style，如 audio-classification 或 lib/cli"
+        >
           <input
             type="text"
             value={form.slug}
             onChange={(e) => update('slug', e.target.value)}
-            placeholder="my-new-tag"
+            placeholder="my-new-tag 或 lib/cli"
             spellCheck={false}
             className="block w-full rounded-md border border-input bg-background px-3 py-1.5 font-mono text-sm focus:outline-none"
-            aria-invalid={form.slug.length > 0 && !SLUG_RE.test(form.slug)}
+            aria-invalid={
+              form.slug.length > 0 && validatePathStyleSlug(form.slug) !== null
+            }
           />
         </Field>
 
@@ -309,15 +320,27 @@ function AddTagForm({ tags, setTags, dimensionNames, onAfterChange }: AddFormPro
         </Field>
       </div>
 
-      <Field label="名称" hint="显示名（中文 / 英文均可）">
-        <input
-          type="text"
-          value={form.name}
-          onChange={(e) => update('name', e.target.value)}
-          placeholder="我的新 tag"
-          className="block w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:outline-none"
-        />
-      </Field>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="名称 (中文)" hint="name_i18n.zh — 主语言">
+          <input
+            type="text"
+            value={form.nameZh}
+            onChange={(e) => update('nameZh', e.target.value)}
+            placeholder="我的新 tag"
+            className="block w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:outline-none"
+          />
+        </Field>
+
+        <Field label="名称 (English)" hint="name_i18n.en — 可选">
+          <input
+            type="text"
+            value={form.nameEn}
+            onChange={(e) => update('nameEn', e.target.value)}
+            placeholder="My new tag"
+            className="block w-full rounded-md border border-input bg-background px-3 py-1.5 text-sm focus:outline-none"
+          />
+        </Field>
+      </div>
 
       <Field label="描述" hint="可选，会显示在 tag 详情页">
         <textarea
@@ -338,7 +361,7 @@ function AddTagForm({ tags, setTags, dimensionNames, onAfterChange }: AddFormPro
           <option value="">— 无（顶层）—</option>
           {parentOptions.map((p) => (
             <option key={`${p.dimension}:${p.slug}`} value={p.slug}>
-              {p.slug} {p.name !== p.slug ? `· ${p.name}` : ''}
+              {p.slug} {displayTagName(p, 'zh') !== p.slug ? `· ${displayTagName(p, 'zh')}` : ''}
             </option>
           ))}
         </select>
@@ -413,7 +436,7 @@ function TagList({ tags, setTags, dimensionNames, onAfterChange }: ListProps) {
   async function onDelete(tag: Tag) {
     if (
       !confirm(
-        `删除 tag "${tag.name}" (${tag.dimension}:${tag.slug}) 并从所有仓库移除？此操作不可撤销。`,
+        `删除 tag "${displayTagName(tag, 'zh')}" (${tag.dimension}:${tag.slug}) 并从所有仓库移除？此操作不可撤销。`,
       )
     ) {
       return;
@@ -465,7 +488,12 @@ function TagList({ tags, setTags, dimensionNames, onAfterChange }: ListProps) {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-baseline gap-2">
                         <code className="font-mono text-xs">{t.slug}</code>
-                        <span className="font-medium">{t.name}</span>
+                        <span className="font-medium">{displayTagName(t, 'zh')}</span>
+                        {t.name_i18n.en && t.name_i18n.en !== t.name_i18n.zh && (
+                          <span className="text-xs text-muted-foreground">
+                            · {t.name_i18n.en}
+                          </span>
+                        )}
                         {t.parent && (
                           <span className="text-xs text-muted-foreground">↳ {t.parent}</span>
                         )}

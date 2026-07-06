@@ -326,7 +326,13 @@ describe('deleteTagAction', () => {
 describe('listTagNotesAction / getTagNoteAction', () => {
   it('listTagNotesAction forwards dimension filter', async () => {
     const list = [
-      { dimension: 'shape' as const, slug: 'lib', name: 'Library', hasNote: false },
+      {
+        dimension: 'shape' as const,
+        slug: 'lib',
+        name: 'Library',
+        name_i18n: { zh: 'Library', en: 'Library' },
+        hasNote: false,
+      },
     ];
     vi.mocked(tagStore.listTagNotes).mockResolvedValue(list);
     const out = await listTagNotesAction('shape');
@@ -342,7 +348,14 @@ describe('listTagNotesAction / getTagNoteAction', () => {
 
   it('getTagNoteAction forwards (dimension, slug)', async () => {
     const note = {
-      meta: { slug: 'lib', dimension: 'shape' as const, name: 'Library', parent: null, description: '' },
+      meta: {
+        slug: 'lib',
+        dimension: 'shape' as const,
+        name: 'Library',
+        name_i18n: { zh: 'Library', en: 'Library' },
+        parent: null,
+        description: '',
+      },
       body: '',
     };
     vi.mocked(tagStore.getTagNote).mockResolvedValue(note as any);

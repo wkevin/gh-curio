@@ -47,13 +47,13 @@ const SAMPLE_TAXONOMY: Taxonomy = {
     { id: 'task', name: 'Task', color: 'green' },
   ],
   tags: [
-    { slug: 'lib', dimension: 'shape', parent: null, name: 'Library' },
-    { slug: 'agent', dimension: 'shape', parent: null, name: 'Agent' },
-    { slug: 'generation', dimension: 'task', parent: null, name: 'Generation' },
-    { slug: 'ocr', dimension: 'task', parent: null, name: 'OCR' },
-    { slug: 'image-generation', dimension: 'task', parent: 'generation', name: 'Image Gen' },
-    { slug: 'video-generation', dimension: 'task', parent: 'generation', name: 'Video Gen' },
-    { slug: 'code-generation', dimension: 'task', parent: 'generation', name: 'Code Gen' },
+    { slug: 'lib', dimension: 'shape', parent: null, name: 'Library', name_i18n: { zh: 'Library', en: 'Library' } },
+    { slug: 'agent', dimension: 'shape', parent: null, name: 'Agent', name_i18n: { zh: 'Agent', en: 'Agent' } },
+    { slug: 'generation', dimension: 'task', parent: null, name: 'Generation', name_i18n: { zh: 'Generation', en: 'Generation' } },
+    { slug: 'ocr', dimension: 'task', parent: null, name: 'OCR', name_i18n: { zh: 'OCR', en: 'OCR' } },
+    { slug: 'image-generation', dimension: 'task', parent: 'generation', name: 'Image Gen', name_i18n: { zh: 'Image Gen', en: 'Image Gen' } },
+    { slug: 'video-generation', dimension: 'task', parent: 'generation', name: 'Video Gen', name_i18n: { zh: 'Video Gen', en: 'Video Gen' } },
+    { slug: 'code-generation', dimension: 'task', parent: 'generation', name: 'Code Gen', name_i18n: { zh: 'Code Gen', en: 'Code Gen' } },
   ],
 };
 

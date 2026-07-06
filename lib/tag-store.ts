@@ -43,6 +43,8 @@ export interface TagListEntry {
   dimension: Dimension;
   slug: string;
   name: string;
+  /** Multi-locale display names. `zh` is the primary / fallback locale. */
+  name_i18n: Tag['name_i18n'];
   hasNote: boolean;
 }
 
@@ -61,6 +63,7 @@ export async function listTagNotes(dimension?: Dimension): Promise<TagListEntry[
       dimension: tag.dimension,
       slug: tag.slug,
       name: tag.name,
+      name_i18n: tag.name_i18n,
       hasNote: raw != null && raw.trim().length > 0,
     });
   }
@@ -136,6 +139,7 @@ export async function writeTagNote(dimension: Dimension, slug: string, body: str
       slug: tag.slug,
       dimension: tag.dimension,
       name: tag.name,
+      name_i18n: tag.name_i18n,
     };
     await atomicWrite(abs, serializeTagMd(fm, body));
   });
@@ -157,6 +161,7 @@ export async function createTag(input: NewTagInput): Promise<Tag> {
       slug: tag.slug,
       dimension: tag.dimension,
       name: tag.name,
+      name_i18n: tag.name_i18n,
     };
     await atomicWrite(abs, serializeTagMd(fm, ''));
   }

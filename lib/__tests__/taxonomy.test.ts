@@ -25,19 +25,27 @@ tags:
   - slug: lib
     dimension: shape
     parent: null
-    name: Library
+    name_i18n:
+      zh: 库
+      en: Library
   - slug: agent
     dimension: shape
     parent: null
-    name: Agent
+    name_i18n:
+      zh: 智能体
+      en: Agent
   - slug: generation
     dimension: task
     parent: null
-    name: Generation
+    name_i18n:
+      zh: 生成
+      en: Generation
   - slug: image-generation
     dimension: task
     parent: generation
-    name: Image Generation
+    name_i18n:
+      zh: 图像生成
+      en: Image Generation
 `;
 
 let root: string;
@@ -72,6 +80,27 @@ describe('loadTaxonomy', () => {
   });
 });
 
+describe('loadTaxonomy — legacy `name` migration', () => {
+  it('lifts legacy `name` to name_i18n.zh', async () => {
+    const legacy = `dimensions:
+  - id: shape
+    name: Shape
+    color: blue
+tags:
+  - slug: lib
+    dimension: shape
+    parent: null
+    name: 库
+`;
+    await fs.writeFile(path.join(root, 'data', 'taxonomy.yml'), legacy, 'utf8');
+    clearTaxonomyCache();
+    const t = await loadTaxonomy();
+    const lib = t.tags.find((tag) => tag.slug === 'lib');
+    expect(lib?.name_i18n.zh).toBe('库');
+    expect(lib?.name).toBe('库');
+  });
+});
+
 describe('listTags / getTag / validateTagExists', () => {
   it('lists all tags', async () => {
     const tags = await listTags();
@@ -86,7 +115,9 @@ describe('listTags / getTag / validateTagExists', () => {
 
   it('finds a tag by dimension+slug', async () => {
     const tag = await getTag('task', 'image-generation');
-    expect(tag?.name).toBe('Image Generation');
+    expect(tag?.name).toBe('图像生成'); // legacy shim → name_i18n.zh
+    expect(tag?.name_i18n.zh).toBe('图像生成');
+    expect(tag?.name_i18n.en).toBe('Image Generation');
     expect(tag?.parent).toBe('generation');
   });
 

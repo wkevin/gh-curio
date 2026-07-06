@@ -202,11 +202,24 @@ function stripUndefined<T>(obj: T): T {
   return obj;
 }
 
-/** Minimal tag-file frontmatter (just identification; the body holds the note). */
+/** Minimal tag-file frontmatter (just identification; the body holds the note).
+ *
+ * M11-T3: now carries `name_i18n` (multi-locale) alongside the legacy
+ * `name` shim. The store layer writes both — `name` is set to
+ * `name_i18n.zh` for back-compat with older readers; `name_i18n` is
+ * the canonical source for any UI that wants a specific locale.
+ */
 export const TagFrontmatterSchema = z.object({
   slug: z.string(),
   dimension: z.enum(['shape', 'modality', 'task', 'domain-app']),
   name: z.string(),
+  name_i18n: z
+    .object({
+      zh: z.string().optional(),
+      en: z.string().optional(),
+    })
+    .catchall(z.string())
+    .optional(),
 });
 
 export type TagFrontmatter = z.infer<typeof TagFrontmatterSchema>;

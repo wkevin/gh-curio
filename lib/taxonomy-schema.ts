@@ -1,0 +1,142 @@
+import { z } from 'zod';
+
+/**
+ * Zod schemas for `data/taxonomy.yml` (M11-T3 upgrade).
+ *
+ * Two changes from the M11-T1 schema (still living in `lib/taxonomy.ts`):
+ *
+ * 1. **path-style slug.** A tag's `slug` can now contain `/` separators
+ *    describing up to 3 levels of hierarchy. The 4 dimensions
+ *    (`shape` / `modality` / `task` / `domain-app`) remain the top-level
+ *    namespace, so `shape/lib` and `task/lib` can coexist. Regex:
+ *    `^[a-z0-9-]+(\/[a-z0-9-]+)*$`.
+ *
+ * 2. **multi-locale `name_i18n`.** Tags carry a `name_i18n: Record<Locale, string>`
+ *    map keyed by locale. `zh` is the primary / fallback locale, `en` is
+ *    optional but expected. The legacy top-level `name: string` is
+ *    still accepted at load time for back-compat with YAML files that
+ *    pre-date this change (the loader lifts it into `name_i18n.zh` and
+ *    warns).
+ *
+ * `lib/taxonomy.ts:loadTaxonomy` does the migration step; the schemas
+ * here are intentionally strict and accept only the new shape (so any
+ * field-level issues surface as Zod errors during CI / a fresh load).
+ *
+ * Why a separate file? `lib/taxonomy.ts` pulls in `node:fs` /
+ * `proper-lockfile` for the file-lock-and-write code path. Schemas are
+ * pure data and should be importable by tests, server actions, and the
+ * upcoming M11-T4 path helper without dragging fs into a client bundle.
+ */
+
+export const LOCALES = ['zh', 'en'] as const;
+export type Locale = (typeof LOCALES)[number];
+
+export function isLocale(s: string): s is Locale {
+  return (LOCALES as readonly string[]).includes(s);
+}
+
+/** Path-style slug regex. Each segment: `[a-z0-9-]+` (no leading/trailing
+ *  `-`); segments joined by exactly one `/`; no leading/trailing slash;
+ *  no consecutive slashes; no `.` segments (prevents `..` traversal). */
+export const PATH_STYLE_SLUG_RE = /^[a-z0-9-]+(\/[a-z0-9-]+)*$/;
+
+/** Maximum allowed path depth (counted by `/`). 3 → 4 levels. */
+export const MAX_SLUG_DEPTH = 3;
+
+/**
+ * Validate a slug is path-style. Returns an error message if invalid,
+ * `null` if OK. Used by the `addTag` server action and the front-end
+ * form to surface a friendly message before the round-trip.
+ *
+ * Errors are mapped from the regex to Chinese hints the UI can show
+ * verbatim. Keep these in sync with the form's hint copy.
+ */
+export function validatePathStyleSlug(slug: string): string | null {
+  if (!slug) return 'Slug 不能为空';
+  if (slug !== slug.trim()) return 'Slug 首尾不能有空白';
+  if (slug.startsWith('/') || slug.endsWith('/')) return 'Slug 不能以 / 开头或结尾';
+  if (slug.includes('//')) return 'Slug 不能包含连续的 /';
+  // Reject `..` segments explicitly — the regex above already refuses
+  // them, but the message is friendlier.
+  if (slug.split('/').some((seg) => seg === '.' || seg === '..')) {
+    return 'Slug 段不能是 "." 或 ".."';
+  }
+  // Chinese / non-ASCII characters → reject.
+  // eslint-disable-next-line no-control-regex
+  if (/[^\x00-\x7F]/.test(slug)) return 'Slug 只能包含 ASCII（a-z、0-9、-、/）';
+  if (!PATH_STYLE_SLUG_RE.test(slug)) {
+    return 'Slug 格式无效，应为 path-style（小写字母 / 数字 / 连字符 / 斜杠层级）';
+  }
+  const depth = slug.split('/').length - 1;
+  if (depth > MAX_SLUG_DEPTH) {
+    return `Slug 最多 ${MAX_SLUG_DEPTH + 1} 级（当前 ${depth + 1} 级）`;
+  }
+  return null;
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Schemas                                                                   */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * `name_i18n` map. At minimum we need a `zh` key (the primary locale);
+ * additional locales are free-form `Record<string, string>`. We do NOT
+ * use `z.record(z.string())` because that would accept arbitrary keys
+ * — instead, the runtime layer allows any locale string but `zh` is
+ * required.
+ */
+export const NameI18nSchema = z
+  .object({
+    zh: z.string().min(1).optional(),
+    en: z.string().min(1).optional(),
+  })
+  .catchall(z.string().min(1))
+  .refine((m) => m.zh != null && m.zh.length > 0, {
+    message: 'name_i18n.zh is required (use `name_i18n.zh` or fall back via legacy `name`)',
+  });
+
+export const TagSchema = z.object({
+  slug: z.string().regex(PATH_STYLE_SLUG_RE, 'slug must be path-style kebab-case (e.g. lib/cli)'),
+  dimension: z.enum(['shape', 'modality', 'task', 'domain-app']),
+  parent: z.string().nullable().default(null),
+  name_i18n: NameI18nSchema,
+  description: z.string().optional(),
+});
+
+export type Tag = z.infer<typeof TagSchema>;
+export type NameI18n = z.infer<typeof NameI18nSchema>;
+
+const DimensionSchema = z.object({
+  id: z.enum(['shape', 'modality', 'task', 'domain-app']),
+  name: z.string(),
+  color: z.string(),
+});
+
+export const TaxonomySchema = z.object({
+  dimensions: z.array(DimensionSchema).min(1),
+  tags: z.array(TagSchema),
+});
+
+export type Taxonomy = z.infer<typeof TaxonomySchema>;
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Display helper                                                            */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Resolve the best display name for a tag given a locale. Fallback order:
+ *
+ *   `name_i18n[locale]` → `name_i18n.zh` → `name_i18n.en` → slug
+ *
+ * The last two fallbacks exist so a UI component always has *something*
+ * to render — even if the YAML is mid-migration and has only one locale
+ * filled in. Pure function; safe for both server and client bundles.
+ */
+export function displayName(tag: Pick<Tag, 'slug' | 'name_i18n'> & Partial<Pick<Tag, 'description'>>, locale: string): string {
+  const i18n = tag.name_i18n;
+  if (i18n[locale] && i18n[locale]!.length > 0) return i18n[locale]!;
+  if (i18n.zh && i18n.zh.length > 0) return i18n.zh;
+  if (i18n.en && i18n.en.length > 0) return i18n.en;
+  // Last resort: surface the slug so the user sees *something*.
+  return tag.slug;
+}

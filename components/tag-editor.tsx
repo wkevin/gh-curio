@@ -25,6 +25,7 @@ import { updateRepoTagsAction } from '@/server/actions/repos';
 import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
 import type { TagBuckets } from '@/lib/frontmatter';
 import type { Tag } from '@/lib/taxonomy';
+import { displayTagName } from '@/lib/taxonomy';
 import { friendlyActionError } from '@/lib/friendly-error';
 
 export interface TagEditorProps {
@@ -143,7 +144,13 @@ export function TagEditor({
     for (const dim of ALL_DIMS) {
       for (const t of taxonomyByDim[dim]) {
         if ((tags[dim] ?? []).includes(t.slug)) continue;
-        if (q && !t.slug.includes(q) && !t.name.toLowerCase().includes(q)) continue;
+        if (
+          q &&
+          !t.slug.includes(q) &&
+          !displayTagName(t, 'zh').toLowerCase().includes(q) &&
+          !displayTagName(t, 'en').toLowerCase().includes(q)
+        )
+          continue;
         out[dim].push(t);
       }
     }
@@ -178,17 +185,21 @@ export function TagEditor({
                   {dim}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {slugs.map((s) => (
-                    <TagChip
-                      key={`${dim}:${s}`}
-                      dimension={dim}
-                      slug={s}
-                      size="md"
-                      href={`/tags/${dim}/${s}`}
-                      onRemove={() => removeTag(dim, s)}
-                      removeLabel={`从该仓库移除 ${s} 标签`}
-                    />
-                  ))}
+                  {slugs.map((s) => {
+                    const t = taxonomy.find((x) => x.dimension === dim && x.slug === s);
+                    return (
+                      <TagChip
+                        key={`${dim}:${s}`}
+                        dimension={dim}
+                        slug={s}
+                        tag={t}
+                        size="md"
+                        href={`/tags/${dim}/${s}`}
+                        onRemove={() => removeTag(dim, s)}
+                        removeLabel={`从该仓库移除 ${s} 标签`}
+                      />
+                    );
+                  })}
                 </div>
               </div>
             );
@@ -236,7 +247,10 @@ export function TagEditor({
                         type="button"
                         aria-pressed={false}
                         aria-label={`为该仓库添加 ${t.slug} 标签`}
-                        title={t.name + (t.description ? ` — ${t.description}` : '')}
+                        title={
+                          displayTagName(t, 'zh') +
+                          (t.description ? ` — ${t.description}` : '')
+                        }
                         onClick={() => addTag(dim, t.slug)}
                         className="rounded-md px-2 py-0.5 text-xs transition-all focus:outline-none focus-visible:opacity-100"
                         style={{

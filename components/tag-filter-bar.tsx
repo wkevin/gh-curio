@@ -13,6 +13,7 @@ import {
   hasActiveFilter,
 } from '@/lib/repo-filter';
 import type { Tag } from '@/lib/taxonomy';
+import { displayTagName } from '@/lib/taxonomy';
 import { buildTagTree, type TagNode } from '@/lib/tag-tree';
 import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
 import { cn } from '@/lib/utils';
@@ -124,7 +125,9 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount }: Tag
         continue;
       }
       const matches = (n: TagNode): boolean =>
-        n.tag.slug.includes(q) || n.tag.name.toLowerCase().includes(q);
+        n.tag.slug.includes(q) ||
+        displayTagName(n.tag, 'zh').toLowerCase().includes(q) ||
+        displayTagName(n.tag, 'en').toLowerCase().includes(q);
       const filterTree = (n: TagNode): TagNode | null => {
         const keptChildren = n.children
           .map(filterTree)
@@ -203,15 +206,19 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount }: Tag
       {hasAnyActive && (
         <div className="flex flex-wrap items-center gap-1.5 border-t pt-3">
           <span className="text-xs text-muted-foreground">Active:</span>
-          {selection.map((entry) => (
-            <TagChip
-              key={`active-${entry.dim}-${entry.slug}-${entry.mode}`}
-              dimension={entry.dim}
-              slug={entry.slug}
-              mode={entry.mode}
-              onRemove={() => cycle(entry.dim, entry.slug)}
-            />
-          ))}
+          {selection.map((entry) => {
+            const tag = tags.find((t) => t.dimension === entry.dim && t.slug === entry.slug);
+            return (
+              <TagChip
+                key={`active-${entry.dim}-${entry.slug}-${entry.mode}`}
+                dimension={entry.dim}
+                slug={entry.slug}
+                tag={tag}
+                mode={entry.mode}
+                onRemove={() => cycle(entry.dim, entry.slug)}
+              />
+            );
+          })}
         </div>
       )}
     </div>
@@ -282,7 +289,7 @@ function TagPill({ tag, depth, mode, onCycle }: TagPillProps) {
           background: `hsl(var(--tag-${tag.dimension}) / 0.15)`,
           color: `hsl(var(--tag-${tag.dimension}-fg))`,
         }}
-        title={tag.name}
+        title={displayTagName(tag, 'zh')}
         aria-pressed={active}
         aria-label={`${tag.slug}（${mode ?? '未选'}）`}
       >
