@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
-import { Github, Library, Plus, Settings as SettingsIcon, Shield, Tags, Trash2 } from 'lucide-react';
+import { Github, Library, Plus, Settings as SettingsIcon, Shield, Tags } from 'lucide-react';
 import { FsEventListener } from '@/components/fs-event-listener';
 import { ThemeToggle, THEME_STORAGE_KEY } from '@/components/theme-toggle';
 import { KeyboardShortcuts } from '@/components/keyboard-shortcuts';
@@ -106,23 +106,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 className="flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent hover:text-accent-foreground focus:outline-none transition-colors"
               >
                 <SettingsIcon className="h-3.5 w-3.5" />
-                设置
+                看板
               </Link>
               {/*
-                M13-T1: nav chrome respects `config.uiVisibility.canViewTrash`.
-                When false, the user has no entry point to /trash from the
-                global header (typing the URL directly still works — the
-                page itself is not additionally gated).
+                Trash moved OFF the top-level nav into the dashboard
+                (`/settings`) — it's an infrequent action and rare for
+                web apps to surface "trash" at the global chrome. Still
+                accessible via the dashboard quick-link. Gate
+                `canViewTrash` is checked there, not here.
               */}
-              {ui.canViewTrash && (
-                <Link
-                  href="/trash"
-                  className="flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent hover:text-accent-foreground focus:outline-none transition-colors"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  回收站
-                </Link>
-              )}
             </nav>
 
             <div className="ml-auto flex items-center gap-2">

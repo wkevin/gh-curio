@@ -1,4 +1,5 @@
 import type { UiVisibility } from './ui-visibility';
+import { isAdminRequest } from './ui-visibility';
 
 /**
  * M13-T1 — server-action permission gate.
@@ -63,6 +64,9 @@ export async function requirePermission(
   visibility: UiVisibility | Promise<UiVisibility>,
   key: UiVisibilityKey,
 ): Promise<void> {
+  // Admins can do anything from regular pages; the uiVisibility matrix
+  // applies only to guests / not-yet-logged-in users.
+  if (await isAdminRequest()) return;
   const v = await visibility;
   if (!v[key]) {
     throw new PermissionDeniedError(key);

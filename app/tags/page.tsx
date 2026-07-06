@@ -16,8 +16,6 @@ export default async function TagsPage() {
     getUiVisibility(),
   ]);
 
-  const tree = buildTagTree(taxonomy);
-
   // Pre-shape the dimension name lookup so the client component doesn't
   // need to receive the raw `dimensions` array (avoids an unused import in
   // the bundle). Falls back to the dimension id if a label is missing.
@@ -28,23 +26,34 @@ export default async function TagsPage() {
     'domain-app': dimensions.find((d) => d.id === 'domain-app')?.name ?? 'domain-app',
   };
 
+  // Build one tree per dimension so each section shows that dim's tags
+  // as a single nested list (rather than 48 separate sections, since
+  // most tags currently have `parent: null`).
+  const treesByDim = {
+    shape: buildTagTree(taxonomy, 'shape'),
+    modality: buildTagTree(taxonomy, 'modality'),
+    task: buildTagTree(taxonomy, 'task'),
+    'domain-app': buildTagTree(taxonomy, 'domain-app'),
+  } as const;
+
   return (
-    <div className="mx-auto max-w-screen-2xl px-6 py-12">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="mx-auto max-w-screen-xl px-6 py-10">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">标签</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            共 {taxonomy.tags.length} 个 tag，分布在 {dimensions.length} 个维度。点击 tag chip
-            查看详情，或打开管理器新增 / 删除 tag。
+          <h1 className="text-2xl font-bold tracking-tight">标签</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            共 {taxonomy.tags.length} 个 tag，{dimensions.length} 个维度 ·
+            {' '}{allNotes.filter((n) => n.hasNote).length} 个 tag 有笔记
           </p>
         </div>
         {/*
-          M13-T1: the taxonomy-manager entry on /tags is the per-tag
-          drawer. When `canManageTaxonomy=false`, the entire drawer
-          entry is hidden — the page becomes read-only taxonomy browse.
-          The `hideAddForm` flag inside the manager is driven by
+          M13-T1 / M13-T2: the taxonomy-manager entry is gated by
+          `canManageTaxonomy` for *guests* (non-admin). Authenticated
+          admins see the drawer regardless (admins can do anything from
+          regular pages — see `lib/ui-visibility.ts:ADMIN_UI_VISIBILITY`).
+          The `hideAddForm` flag inside the drawer is still driven by
           `canAddTag` so a writer-manager who can't add still sees the
-          prune UI.
+          prune UI. For admins both flags are effectively true.
         */}
         {ui.canManageTaxonomy && (
           <TaxonomyManager
@@ -55,58 +64,74 @@ export default async function TagsPage() {
         )}
       </div>
 
-      <div className="mt-8 grid gap-8 md:grid-cols-2">
-        {tree.map((root) => {
-          const dim = dimensions.find((d) => d.id === root.tag.dimension);
+      {/* Compact per-dimension tree layout — one section per dimension,
+          each with a tight nested list (indent + left-border rail make
+          the hierarchy readable without taking real estate). */}
+      <div className="mt-8 space-y-8">
+        {(Object.keys(treesByDim) as Array<keyof typeof treesByDim>).map((dimId) => {
+          const tree = treesByDim[dimId];
+          const total = tree.reduce((n, r) => n + countSubtree(r), 0);
           return (
-            <div key={`${root.tag.dimension}:${root.tag.slug}`} className="rounded-lg border p-5">
-              <div className="flex items-center gap-2">
+            <section key={dimId}>
+              <div className="mb-2 flex items-baseline gap-2">
                 <span
-                  className="rounded-md px-2 py-0.5 text-xs font-medium"
+                  className="rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider"
                   style={{
-                    background: `hsl(var(--tag-${root.tag.dimension}) / 0.15)`,
-                    color: `hsl(var(--tag-${root.tag.dimension}-fg))`,
+                    background: `hsl(var(--tag-${dimId}) / 0.15)`,
+                    color: `hsl(var(--tag-${dimId}-fg))`,
                   }}
                 >
-                  {dim?.name ?? root.tag.dimension}
+                  {dimensionNames[dimId]}
                 </span>
-                <h2 className="font-semibold">{root.tag.name}</h2>
+                <span className="text-xs text-muted-foreground">
+                  {total} 个 tag
+                </span>
               </div>
 
-              <ul className="mt-4 space-y-1 text-sm">
-                {renderNode(root, 0)}
+              <ul className="border-l border-border pl-3">
+                {tree.map((root) => renderNode(root, 0))}
               </ul>
-            </div>
+            </section>
           );
         })}
       </div>
 
-      <section className="mt-12 rounded-lg border bg-muted/30 p-6 text-sm text-muted-foreground">
+      <div className="mt-10 text-sm text-muted-foreground">
         <Link
           href="/"
-          className="inline-flex items-center gap-1 rounded-sm font-medium text-foreground hover:underline focus:outline-none"
+          className="inline-flex items-center gap-1 font-medium text-foreground hover:underline focus:outline-none"
         >
           返回仓库列表
           <ArrowRight className="h-4 w-4" />
         </Link>
-        <p className="mt-2">
-          备注：{allNotes.filter((n) => n.hasNote).length} 个 tag 有用户写的笔记。
-        </p>
-      </section>
+      </div>
     </div>
   );
 }
 
+function countSubtree(node: ReturnType<typeof buildTagTree>[number]): number {
+  return 1 + node.children.reduce((n, c) => n + countSubtree(c), 0);
+}
+
 function renderNode(node: ReturnType<typeof buildTagTree>[number], depth: number): React.ReactNode {
+  const indent = depth * 16;
   return (
     <li key={`${node.tag.dimension}:${node.tag.slug}`}>
-      <div
-        className="flex items-center gap-2 py-1"
-        style={{ paddingLeft: `${depth * 16}px` }}
+      <Link
+        href={`/tags/${node.tag.dimension}/${node.tag.slug}`}
+        className="flex items-baseline gap-2 py-0.5 text-sm hover:underline focus:outline-none"
+        style={{ paddingLeft: `${indent}px` }}
       >
-        <code className="text-xs">{node.tag.slug}</code>
-        <span className="text-muted-foreground">{node.tag.name}</span>
-      </div>
+        <span
+          className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
+          style={{
+            background: `hsl(var(--tag-${node.tag.dimension}) / 0.6)`,
+          }}
+          aria-hidden
+        />
+        <span>{node.tag.name}</span>
+        <span className="text-xs text-muted-foreground">{node.tag.slug}</span>
+      </Link>
       {node.children.length > 0 && (
         <ul>{node.children.map((c) => renderNode(c, depth + 1))}</ul>
       )}

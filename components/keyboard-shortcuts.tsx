@@ -140,6 +140,19 @@ export function KeyboardShortcuts() {
         return;
       }
 
+      // Inside a typing surface, Escape blurs the active input so the user
+      // can immediately use single-key shortcuts (j/k/n/f/…) without
+      // having to click out first. Browser default behaviour already blurs
+      // on Escape in some contexts, but explicitly calling `blur()` keeps
+      // it consistent across `<input>`, `<textarea>`, and
+      // `contenteditable` targets.
+      if (typing && e.key === 'Escape') {
+        e.preventDefault();
+        const t = e.target as HTMLElement | null;
+        t?.blur?.();
+        return;
+      }
+
       if (typing) return;
 
       const now = Date.now();

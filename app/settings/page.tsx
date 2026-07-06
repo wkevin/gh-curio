@@ -1,36 +1,53 @@
 import Link from 'next/link';
-import { ArrowLeft, Settings as SettingsIcon } from 'lucide-react';
+import {
+  ArrowLeft,
+  LayoutDashboard,
+  Trash2,
+  Shield,
+  Activity,
+} from 'lucide-react';
 import { LlmStatsPanel } from '@/components/llm-stats-panel';
 import { currentMonth, getMonthlySummary, getRecentMonthlySummaries } from '@/lib/llm-stats';
+import { listTrashedRepos } from '@/lib/repo-store';
+import { isAdminRequest, getUiVisibility } from '@/lib/ui-visibility';
 
 /**
- * Settings hub. Today: only the LLM usage panel. Designed as the home for
- * future settings (theme, telemetry, scraper toggles) so we don't have to
- * refactor the URL when those land.
+ * Dashboard (formerly labelled "设置" in nav — renamed because the page is
+ * a usage / quick-access hub, not a settings form). Two quick-link cards
+ * sit above the LLM usage panel:
  *
- * Data flow: the page reads the stats file on the server and renders the
- * panel synchronously — no client-side fetch, no skeleton state, no
- * waterfall. Refreshes happen when the user navigates back to the page
- * (router.refresh() from any tag-editor / note-editor action reaches here
- * too via the shared SSE → refresh wiring in `components/fs-event-listener`).
+ *   1. 回收站 — `canViewTrash` controls visibility (admins always see it).
+ *       Shows the current trashed-repo count so users know whether there's
+ *       anything to restore.
+ *   2. 管理 — admins jump straight to /admin; everyone else sees a hint
+ *       that admin features are gated by a CURIO_ADMIN_TOKEN.
+ *   3. LLM 用量 — monthly token usage + cache hit rate (existing panel).
+ *
+ * Data flow: the page reads all data on the server and renders synchronously.
+ * Refreshes happen when the user navigates back (router.refresh() from any
+ * write action reaches here via the SSE → refresh wiring).
  */
 
 type SearchParams = Promise<{ month?: string }>;
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-export default async function SettingsPage({ searchParams }: { searchParams: SearchParams }) {
+export default async function DashboardPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const month = sp.month && MONTH_RE.test(sp.month) ? sp.month : currentMonth();
 
-  // Always pull current + previous month + a 3-month tail so the panel
-  // can show the headline card, the previous-month delta, and the small
-  // bar chart in one round trip.
-  const [current, previous, recent] = await Promise.all([
+  // Pull LLM usage + trash count + uiVisibility + admin status in parallel.
+  // `isAdminRequest` is also captured so we can show the right admin card.
+  const [current, previous, recent, trashed, ui, admin] = await Promise.all([
     getMonthlySummary(month),
     getMonthlySummary(shiftMonth(month, -1)),
     getRecentMonthlySummaries(3),
+    listTrashedRepos().catch(() => []),
+    getUiVisibility(),
+    isAdminRequest(),
   ]);
+
+  const trashCount = trashed.length;
 
   return (
     <div className="mx-auto max-w-screen-lg px-6 py-10">
@@ -43,24 +60,88 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
       </Link>
 
       <header className="mt-4 flex items-center gap-3">
-        <SettingsIcon className="h-6 w-6 text-muted-foreground" />
+        <LayoutDashboard className="h-6 w-6 text-muted-foreground" />
         <div>
-          <h1 className="text-2xl font-bold">设置</h1>
+          <h1 className="text-2xl font-bold">看板</h1>
           <p className="text-sm text-muted-foreground">
-            Token 用量、缓存命中率以及其他应用配置都在这里。
+            用量统计、回收站和管理入口。
           </p>
         </div>
       </header>
 
+      {/* Quick-link cards row. Each card is a self-contained link with
+          icon + title + description + (optional) count badge. */}
+      <section className="mt-8 grid gap-4 md:grid-cols-2">
+        {ui.canViewTrash && (
+          <Link
+            href="/trash"
+            className="group block rounded-xl border bg-card p-5 transition-colors hover:border-foreground/30 focus:outline-none"
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Trash2 className="h-5 w-5 text-muted-foreground" />
+                <h2 className="font-semibold">回收站</h2>
+              </div>
+              <span
+                className={
+                  trashCount > 0
+                    ? 'rounded-full bg-foreground/10 px-2 py-0.5 text-xs font-medium tabular-nums'
+                    : 'rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground tabular-nums'
+                }
+              >
+                {trashCount}
+              </span>
+            </div>
+            <p className="mt-2 text-sm text-muted-foreground">
+              软删除的 repo 可在 30 天内恢复 / 永久删除。
+            </p>
+          </Link>
+        )}
+
+        <Link
+          href={admin ? '/admin' : '/admin/login'}
+          className="group block rounded-xl border bg-card p-5 transition-colors hover:border-foreground/30 focus:outline-none"
+        >
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Shield className="h-5 w-5 text-muted-foreground" />
+              <h2 className="font-semibold">管理</h2>
+            </div>
+            <span
+              className={
+                admin
+                  ? 'rounded-full bg-foreground/10 px-2 py-0.5 text-xs font-medium'
+                  : 'rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground'
+              }
+            >
+              {admin ? '已登录' : '未登录'}
+            </span>
+          </div>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {admin
+              ? '切换 uiVisibility 矩阵 / 管理 token / 暴力破解记录。'
+              : '登录后可用所有破坏性操作（删除 / 清空 / admin token）。'}
+          </p>
+        </Link>
+      </section>
+
       <section className="mt-8">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-          LLM 用量
-        </h2>
+        <div className="flex items-baseline gap-2">
+          <Activity className="h-4 w-4 text-muted-foreground" />
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            LLM 用量
+          </h2>
+        </div>
         <p className="mt-1 text-sm text-muted-foreground">
           计数器在每个 UTC 月初清零。在 Anthropic 上，缓存读取按常规输入费用的 10% 计费，命中率越高成本越低。
         </p>
         <div className="mt-4">
-          <LlmStatsPanel current={current} previous={previous} recent={recent} serverTime={new Date().toISOString()} />
+          <LlmStatsPanel
+            current={current}
+            previous={previous}
+            recent={recent}
+            serverTime={new Date().toISOString()}
+          />
         </div>
       </section>
     </div>
