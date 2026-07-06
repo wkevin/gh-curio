@@ -10,18 +10,25 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // tag 维度色（与 data/taxonomy.yml 一致）
-        shape: 'var(--tag-shape)',
-        modality: 'var(--tag-modality)',
-        task: 'var(--tag-task)',
-        'domain-app': 'var(--tag-domain-app)',
-        border: 'var(--border)',
-        background: 'var(--background)',
-        foreground: 'var(--foreground)',
-        muted: 'var(--muted)',
-        'muted-foreground': 'var(--muted-foreground)',
-        accent: 'var(--accent)',
-        'accent-foreground': 'var(--accent-foreground)',
+        // CSS variables are HSL triples (`H S% L%`) — must be wrapped in
+        // `hsl()` to be valid CSS color values. Without the wrap, browsers
+        // silently reject `background-color: var(--background)` (the raw
+        // `0 0% 100%` is not a valid color), so utilities like `bg-background`
+        // become no-ops — this is what broke the dark-mode toggle visually.
+        //
+        // `<alpha-value>` is Tailwind's placeholder so future `bg-background/50`
+        // opacity modifiers work without a config change.
+        shape: 'hsl(var(--tag-shape) / <alpha-value>)',
+        modality: 'hsl(var(--tag-modality) / <alpha-value>)',
+        task: 'hsl(var(--tag-task) / <alpha-value>)',
+        'domain-app': 'hsl(var(--tag-domain-app) / <alpha-value>)',
+        border: 'hsl(var(--border) / <alpha-value>)',
+        background: 'hsl(var(--background) / <alpha-value>)',
+        foreground: 'hsl(var(--foreground) / <alpha-value>)',
+        muted: 'hsl(var(--muted) / <alpha-value>)',
+        'muted-foreground': 'hsl(var(--muted-foreground) / <alpha-value>)',
+        accent: 'hsl(var(--accent) / <alpha-value>)',
+        'accent-foreground': 'hsl(var(--accent-foreground) / <alpha-value>)',
       },
       fontFamily: {
         sans: ['ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],

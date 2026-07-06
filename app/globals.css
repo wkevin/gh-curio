@@ -33,11 +33,11 @@
 
   .dark {
     --background: 240 10% 3.9%;
-    --foreground: 0 98%;
+    --foreground: 0 0% 98%;
     --muted: 240 3.7% 15.9%;
     --muted-foreground: 240 5% 64.9%;
     --accent: 240 3.7% 15.9%;
-    --accent-foreground: 0 98%;
+    --accent-foreground: 0 0% 98%;
     --border: 240 3.7% 15.9%;
 
     /* tag 文字色 — dark 模式背景偏暗，fg 翻成高 lightness 以保证对比度 */
