@@ -107,7 +107,7 @@ const UiVisibilitySchema = z
 
 export type UiVisibility = Record<keyof typeof DEFAULT_UI_VISIBILITY, boolean>;
 
-const ConfigSchema = z.object({
+export const ConfigSchema = z.object({
   schemaVersion: z.literal(1),
   theme: Theme,
   defaultSort: z.object({

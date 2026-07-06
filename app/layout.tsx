@@ -1,11 +1,17 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Github, Library, Plus, Settings as SettingsIcon, Tags, Trash2 } from 'lucide-react';
+import { cookies } from 'next/headers';
+import { Github, Library, Plus, Settings as SettingsIcon, Shield, Tags, Trash2 } from 'lucide-react';
 import { FsEventListener } from '@/components/fs-event-listener';
 import { ThemeToggle, THEME_STORAGE_KEY } from '@/components/theme-toggle';
 import { KeyboardShortcuts } from '@/components/keyboard-shortcuts';
 import { loadConfig } from '@/lib/config';
 import { getUiVisibility } from '@/lib/ui-visibility';
+import {
+  ADMIN_COOKIE_NAME,
+  getAdminToken,
+  verifyCookieValue,
+} from '@/lib/admin-token';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -35,7 +41,22 @@ export const metadata: Metadata = {
 const themeBootstrap = `(function(){try{var s=null;try{s=localStorage.getItem('${THEME_STORAGE_KEY}');}catch(e){}var t=s||__THEME__;var m=t==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;var d=t==='dark'||(t==='system'&&m);var c=document.documentElement.classList;if(d){c.add('dark');}else{c.remove('dark');}}catch(e){}})();`;
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [config, ui] = await Promise.all([loadConfig(), getUiVisibility()]);
+  const [config, ui, cookieStore] = await Promise.all([
+    loadConfig(),
+    getUiVisibility(),
+    cookies(),
+  ]);
+  // M13-T2: the admin icon button always shows (per spec — single-user
+  // project, admin is always reachable). We peek at the cookie here so
+  // the destination flips between `/admin/login` and `/admin` without
+  // waiting for the user to click. The middleware still re-verifies
+  // the HMAC on every request, so this is just a cosmetic hint.
+  const adminCookie = cookieStore.get(ADMIN_COOKIE_NAME)?.value ?? null;
+  const adminSecret = getAdminToken();
+  const isAdminAuthenticated = adminSecret
+    ? verifyCookieValue(adminCookie, adminSecret)
+    : false;
+  const adminHref = isAdminAuthenticated ? '/admin' : '/admin/login';
   const htmlClass = config.theme === 'dark' ? 'dark' : undefined;
   const bootstrap = themeBootstrap.replace('__THEME__', JSON.stringify(config.theme));
   return (
@@ -105,6 +126,20 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </nav>
 
             <div className="ml-auto flex items-center gap-2">
+              {/*
+                M13-T2: admin entry point — always shown (single-user
+                app). Destination swaps between /admin (already authed)
+                and /admin/login (not yet). The button itself does NOT
+                enforce any visibility; the route handlers do.
+              */}
+              <Link
+                href={adminHref}
+                className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-accent-foreground focus:outline-none transition-colors"
+                aria-label={isAdminAuthenticated ? '管理（已登录）' : '管理（登录）'}
+                title={isAdminAuthenticated ? '管理（已登录）' : '管理'}
+              >
+                <Shield className="h-4 w-4" />
+              </Link>
               <ThemeToggle />
               <Link
                 href="https://github.com"
