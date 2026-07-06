@@ -274,16 +274,13 @@ function TagPill({ tag, depth, mode, onCycle }: TagPillProps) {
         onClick={() => onCycle(tag.dimension, tag.slug)}
         className={cn(
           'flex flex-1 items-center justify-between gap-1.5 rounded-md px-2 py-0.5 text-xs transition-all focus:outline-none',
-          // On keyboard focus, lift opacity to 100% so the user can read the
-          // chip clearly even when it would otherwise render at 60%.
-          'focus-visible:opacity-100',
           active
             ? 'ring-2 ring-foreground/30 ring-offset-1 ring-offset-background'
-            : 'opacity-60 hover:opacity-100',
+            : '',
         )}
         style={{
           background: `hsl(var(--tag-${tag.dimension}) / 0.15)`,
-          color: `hsl(var(--tag-${tag.dimension}))`,
+          color: `hsl(var(--tag-${tag.dimension}-fg))`,
         }}
         title={tag.name}
         aria-pressed={active}

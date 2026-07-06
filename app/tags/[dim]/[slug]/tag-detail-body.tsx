@@ -46,7 +46,7 @@ export async function TagDetailBody({ dim, slug }: { dim: string; slug: string }
               className="rounded-md px-2 py-0.5 text-xs font-medium"
               style={{
                 background: `hsl(var(--tag-${dimension}) / 0.15)`,
-                color: `hsl(var(--tag-${dimension}))`,
+                color: `hsl(var(--tag-${dimension}-fg))`,
               }}
             >
               {dimension}

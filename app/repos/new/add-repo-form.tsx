@@ -246,7 +246,7 @@ export function AddRepoForm() {
                         className="rounded-md px-2 py-0.5 text-xs"
                         style={{
                           background: `hsl(var(--tag-${t.dimension}) / 0.15)`,
-                          color: `hsl(var(--tag-${t.dimension}))`,
+                          color: `hsl(var(--tag-${t.dimension}-fg))`,
                         }}
                       >
                         {t.dimension}

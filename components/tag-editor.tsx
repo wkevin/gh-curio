@@ -238,10 +238,10 @@ export function TagEditor({
                         aria-label={`为该仓库添加 ${t.slug} 标签`}
                         title={t.name + (t.description ? ` — ${t.description}` : '')}
                         onClick={() => addTag(dim, t.slug)}
-                        className="rounded-md px-2 py-0.5 text-xs transition-all opacity-60 hover:opacity-100 focus:outline-none focus-visible:opacity-100"
+                        className="rounded-md px-2 py-0.5 text-xs transition-all focus:outline-none focus-visible:opacity-100"
                         style={{
                           background: `hsl(var(--tag-${dim}) / 0.15)`,
-                          color: `hsl(var(--tag-${dim}))`,
+                          color: `hsl(var(--tag-${dim}-fg))`,
                         }}
                       >
                         <span className="opacity-70">{dim}:</span>

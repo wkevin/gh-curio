@@ -49,7 +49,7 @@ export default async function TagDetailPage({
               className="rounded-md px-2 py-0.5 text-xs font-medium"
               style={{
                 background: `hsl(var(--tag-${dim}) / 0.15)`,
-                color: `hsl(var(--tag-${dim}))`,
+                color: `hsl(var(--tag-${dim}-fg))`,
               }}
             >
               {dim}
