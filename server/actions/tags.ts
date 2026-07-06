@@ -1,27 +1,30 @@
-'use server';
+"use server";
 
-import { revalidatePath } from 'next/cache';
-import { z } from 'zod';
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import {
   createTag,
+  updateTag as updateTagStore,
   writeTagNote,
   deleteTag as deleteTagStore,
   stripTagFromRepos,
   listTagNotes,
   getTagNote,
-} from '@/lib/tag-store';
-import { suggestTags, type SuggestResult } from '@/lib/llm';
-import { getRepo } from '@/lib/repo-store';
-import { runScraper } from '@/lib/scraper';
-import type { Dimension } from '@/lib/path';
-import { validatePathStyleSlug } from '@/lib/taxonomy';
+} from "@/lib/tag-store";
+import { suggestTags, type SuggestResult } from "@/lib/llm";
+import { getRepo } from "@/lib/repo-store";
+import { runScraper } from "@/lib/scraper";
+import { loadTaxonomy } from "@/lib/taxonomy";
+import { validateTagMove } from "@/lib/taxonomy-move";
+import type { Dimension } from "@/lib/path";
+import { validatePathStyleSlug } from "@/lib/taxonomy";
 
 /**
  * Server Actions for tag lifecycle. Mirrors the `repos.ts` shape: queries as
  * actions, mutations with `revalidatePath`.
  */
 
-const DimensionSchema = z.enum(['shape', 'modality', 'task', 'domain-app']);
+const DimensionSchema = z.enum(["shape", "modality", "task", "domain-app"]);
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Queries                                                                   */
@@ -70,7 +73,7 @@ export async function suggestTagsAction(
     });
   }
 
-  throw new Error('Either `slug` or `url` is required');
+  throw new Error("Either `slug` or `url` is required");
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -114,7 +117,7 @@ export async function addTagAction(input: z.infer<typeof AddTagInput>) {
     parent: parsed.parent ?? null,
     description: parsed.description,
   });
-  revalidatePath('/tags');
+  revalidatePath("/tags");
   revalidatePath(`/tags/${tag.dimension}/${tag.slug}`);
   return tag;
 }
@@ -132,8 +135,56 @@ const UpdateNoteInput = z.object({
 export async function updateTagNoteAction(input: z.infer<typeof UpdateNoteInput>) {
   const { dimension, slug, body } = UpdateNoteInput.parse(input);
   await writeTagNote(dimension, slug, body);
-  revalidatePath('/tags');
+  revalidatePath("/tags");
   revalidatePath(`/tags/${dimension}/${slug}`);
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Update tag parent (M11-T6 drag-and-drop)                                  */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+const UpdateTagParentInput = z.object({
+  dimension: DimensionSchema,
+  /** Slug of the tag being moved. */
+  slug: z.string().min(1),
+  /** New parent slug, or `null` to detach (move to root). */
+  parent: z.string().min(1).nullable(),
+});
+
+/**
+ * Server action backing the drag-and-drop reparenting UI in
+ * `components/taxonomy-manager.tsx`. The client validates the move
+ * via `validateTagMove` for snappy feedback, but we re-run the same
+ * validation here as defense in depth — a tampered client must not
+ * be able to create cycles or violate the depth limit.
+ */
+export async function updateTagParentAction(input: z.infer<typeof UpdateTagParentInput>) {
+  const { dimension, slug, parent } = UpdateTagParentInput.parse(input);
+  const taxonomy = await loadTaxonomy();
+  const result = validateTagMove(
+    { dimension, slug },
+    parent == null ? null : { dimension, slug: parent },
+    taxonomy.tags,
+  );
+  if (!result.ok) {
+    throw new Error(result.error);
+  }
+  // Short-circuit on no-op: avoid touching taxonomy.yml and the tag
+  // note when the user drops a tag onto the slot it already occupies
+  // (e.g. dropping `app` onto the root of the same dimension).
+  const moving = taxonomy.tags.find((t) => t.dimension === dimension && t.slug === slug);
+  if (!moving) {
+    throw new Error(`Tag 不存在：${dimension}:${slug}`);
+  }
+  if ((moving.parent ?? null) === (parent ?? null)) {
+    return moving;
+  }
+  const updated = await updateTagStore(dimension, slug, { parent });
+  revalidatePath("/tags");
+  revalidatePath(`/tags/${dimension}/${updated.slug}`);
+  revalidatePath("/");
+  revalidatePath("/repos");
+  return updated;
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -152,8 +203,8 @@ export async function deleteTagAction(input: z.infer<typeof DeleteTagInput>) {
     await stripTagFromRepos(dimension, slug);
   }
   await deleteTagStore(dimension, slug);
-  revalidatePath('/');
-  revalidatePath('/repos');
-  revalidatePath('/tags');
+  revalidatePath("/");
+  revalidatePath("/repos");
+  revalidatePath("/tags");
   revalidatePath(`/tags/${dimension}/${slug}`);
 }
