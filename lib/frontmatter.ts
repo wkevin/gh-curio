@@ -2,19 +2,29 @@ import { z } from 'zod';
 import matter from 'gray-matter';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { Dimension } from './path';
 
 /**
- * Zod schema for a repo's frontmatter.
+ * Legacy single-MD frontmatter schema + serializer.
  *
- * Two ownership zones:
- * - **GitHub-sourced** (overwritten by scraper/refresh): stars, forks, watchers,
- *   openIssues, defaultBranch, language, languages, license, createdAt, pushedAt, fetchedAt
- * - **User-owned** (preserved by refresh): slug, url, title, description (title/desc are
- *   user-editable labels), tags, reviewStatus, priority, confidence, personalRating,
- *   relatedRepos, references, body
+ * M11-T1 split the per-repo data into three files (`info.json` /
+ * `notes.md` / `readme.md`). The new storage code lives in
+ * `lib/info-schema.ts` and `lib/notes-schema.ts`; this file remains the
+ * canonical home for:
  *
- * Refresh logic must replace ONLY the GitHub-sourced fields; user fields persist.
+ * - **`TagFrontmatterSchema` + `parseTagMd` + `serializeTagMd`** — used
+ *   by `lib/tag-store.ts` (per-tag note MDs), which are still
+ *   single-file.
+ * - **`atomicWrite` + `readFileOrNull`** — the tmp+rename writer and
+ *   ENOENT-tolerant reader used by every other store. Kept here so
+ *   `lib/repo-store.ts`, `lib/tag-store.ts`, and `lib/cache.ts` can all
+ *   import the same primitives without crossing module boundaries.
+ *
+ * The old `RepoFrontmatterSchema` + `parseRepoMd` + `serializeRepoMd`
+ * API is re-exported as a thin shim over the new schemas. **All new
+ * code should prefer the new modules** (`info-schema.ts` /
+ * `notes-schema.ts`); the shim exists so external scripts (CLI tools,
+ * the export route, the cache layer) don't have to be rewritten in one
+ * shot.
  */
 
 const TagBucketsSchema = z.object({
@@ -35,6 +45,25 @@ export type Priority = z.infer<typeof Priority>;
 export const Confidence = z.enum(['low', 'medium', 'high']);
 export type Confidence = z.infer<typeof Confidence>;
 
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Legacy `RepoFrontmatter` shim (used by export, cache, CLI batch tools)    */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * The legacy `RepoFrontmatter` shape — the union of `info.json` +
+ * `notes.md` frontmatter from the new M11-T1 layout. Kept as a shim
+ * because:
+ *
+ * - `lib/export.ts` writes a CSV/JSON dump of every repo, and the
+ *   row shape is still a flat object.
+ * - `lib/cache.ts` reads the frontmatter to make the "7-day TTL
+ *   no-refetch" decision.
+ * - `scripts/batch-retag.ts` reads + writes per-repo frontmatter.
+ *
+ * New code should NOT import this type. Use `RepoInfo` from
+ * `lib/info-schema.ts` and `RepoNotes` from `lib/notes-schema.ts`
+ * instead — those are the real owners of the data.
+ */
 export const RepoFrontmatterSchema = z.object({
   // Identifiers
   slug: z.string().regex(/^[\w.-]+\/[\w.-]+$/, 'slug must be "owner/name"'),

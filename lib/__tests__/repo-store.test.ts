@@ -24,9 +24,18 @@ import {
   invalidateRepoListCache,
   repoListCacheSize,
   readAllReposFromDisk,
-  repoFileName,
+  hasNotes,
+  readRepoInfo,
+  readRepoNotes,
+  readRepoReadme,
+  writeRepoInfo,
+  writeRepoNotes,
+  writeRepoReadme,
   parseRepoFileName,
+  parseRepoDirName,
 } from '../repo-store';
+import { type RepoInfo } from '../info-schema';
+import { NotesSchema, type RepoNotes } from '../notes-schema';
 
 const TAXONOMY_YAML = `dimensions:
   - id: shape
@@ -89,8 +98,43 @@ function mockMeta(overrides: Partial<any> = {}) {
   };
 }
 
-describe('parseRepoFileName', () => {
-  it('parses a valid filename', () => {
+function makeInfo(overrides: Partial<RepoInfo> = {}): RepoInfo {
+  return {
+    slug: 'a/one',
+    url: 'https://github.com/a/one',
+    title: 'a/one',
+    description: '',
+    stars: 0,
+    forks: 0,
+    watchers: 0,
+    openIssues: 0,
+    defaultBranch: 'main',
+    language: null,
+    languages: {},
+    license: null,
+    createdAt: '',
+    pushedAt: '',
+    sizeKB: 0,
+    topics: [],
+    ...overrides,
+  };
+}
+
+function makeNotes(overrides: Partial<RepoNotes> = {}): RepoNotes {
+  return {
+    tags: { shape: [], modality: [], task: [], 'domain-app': [] },
+    reviewStatus: 'new',
+    priority: 'P2',
+    confidence: 'low',
+    personalRating: null,
+    relatedRepos: [],
+    references: [],
+    ...overrides,
+  };
+}
+
+describe('parseRepoFileName / parseRepoDirName', () => {
+  it('parses a valid MD filename', () => {
     expect(parseRepoFileName('facebook__react.md')).toEqual({
       owner: 'facebook',
       name: 'react',
@@ -104,14 +148,26 @@ describe('parseRepoFileName', () => {
     });
   });
 
-  it('rejects malformed names', () => {
+  it('rejects malformed MD filenames', () => {
     expect(parseRepoFileName('no-extension')).toBeNull();
     expect(parseRepoFileName('too__many__parts.md')).toBeNull();
+  });
+
+  it('parses a valid directory name', () => {
+    expect(parseRepoDirName('facebook__react')).toEqual({
+      owner: 'facebook',
+      name: 'react',
+    });
+  });
+
+  it('rejects malformed directory names', () => {
+    expect(parseRepoDirName('no-double-underscore')).toBeNull();
+    expect(parseRepoDirName('too__many__parts')).toBeNull();
   });
 });
 
 /* ────────────────────────────────────────────────────────────────────────── */
-/*  listRepos result cache (M2-T3)                                            */
+/*  listRepos result cache (M2-T3 + M11-T1)                                  */
 /* ────────────────────────────────────────────────────────────────────────── */
 
 describe('listRepos cache (M2-T3)', () => {
@@ -124,13 +180,15 @@ describe('listRepos cache (M2-T3)', () => {
     expect(first).toHaveLength(1);
     expect(repoListCacheSize()).toBe(1);
 
-    // Mutate the file directly under the cache's nose — a real external
-    // edit (vim) that bypasses our write APIs. The cache should NOT pick
-    // it up because TTL hasn't elapsed and no invalidation fired.
+    // Mutate the directory on disk under the cache's nose — a real
+    // external edit (vim) that bypasses our write APIs. The cache
+    // should NOT pick it up because TTL hasn't elapsed and no
+    // invalidation fired.
     await new Promise((r) => setTimeout(r, 5));
+    await fs.mkdir(path.join(root, 'repos', 'b__two'), { recursive: true });
     await fs.writeFile(
-      path.join(root, 'repos', 'b__two.md'),
-      serializeMetaForCache(mockMeta({ title: 'b/two' })),
+      path.join(root, 'repos', 'b__two', 'info.json'),
+      JSON.stringify(makeInfo({ slug: 'b/two', url: 'https://github.com/b/two', title: 'b/two' })),
       'utf8',
     );
 
@@ -181,7 +239,9 @@ describe('listRepos cache (M2-T3)', () => {
     await listRepos();
     expect(repoListCacheSize()).toBe(1);
 
-    vi.mocked(runScraper).mockResolvedValue(mockMeta({ stars: 5000 }));
+    vi.mocked(runScraper).mockResolvedValue(
+      mockMeta({ stars: 5000, url: 'https://github.com/a/one' }),
+    );
     await refreshMeta('a/one');
 
     const all = await listRepos();
@@ -192,11 +252,12 @@ describe('listRepos cache (M2-T3)', () => {
     await upsertRepo({ url: 'a/one', scraped: mockMeta({ title: 'a/one' }) });
     await listRepos(); // warm cache (size=1)
 
-    // Drop a second file on disk; cache would hide it for `listRepos()`,
+    // Drop a second directory on disk; cache would hide it for `listRepos()`,
     // but `readAllReposFromDisk()` always re-scans.
+    await fs.mkdir(path.join(root, 'repos', 'b__two'), { recursive: true });
     await fs.writeFile(
-      path.join(root, 'repos', 'b__two.md'),
-      serializeMetaForCache(mockMeta({ title: 'b/two' })),
+      path.join(root, 'repos', 'b__two', 'info.json'),
+      JSON.stringify(makeInfo({ slug: 'b/two', url: 'https://github.com/b/two', title: 'b/two' })),
       'utf8',
     );
     const fresh = await readAllReposFromDisk();
@@ -215,46 +276,9 @@ describe('listRepos cache (M2-T3)', () => {
   });
 });
 
-/* Tiny frontmatter helper for tests that need to drop a `.md` file onto
- * disk without going through `upsertRepo` (i.e. simulate a vim-style
- * external edit that the cache doesn't see). */
-function serializeMetaForCache(meta: {
-  title: string;
-  url?: string;
-  description?: string;
-}): string {
-  const slug = meta.title;
-  return [
-    '---',
-    `slug: ${slug}`,
-    `url: ${meta.url ?? `https://github.com/${slug}`}`,
-    `title: ${meta.title}`,
-    `description: ${meta.description ?? ''}`,
-    'stars: 0',
-    'forks: 0',
-    'watchers: 0',
-    'openIssues: 0',
-    'defaultBranch: main',
-    'language: null',
-    'languages: {}',
-    'license: null',
-    'createdAt: ""',
-    'pushedAt: ""',
-    `fetchedAt: "${new Date().toISOString()}"`,
-    'sizeKB: 0',
-    'topics: []',
-    'readme: ""',
-    'tags: { shape: [], modality: [], task: [], "domain-app": [] }',
-    'reviewStatus: new',
-    'priority: P2',
-    'confidence: low',
-    'personalRating: null',
-    'relatedRepos: []',
-    'references: []',
-    '---',
-    '',
-  ].join('\n');
-}
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  upsertRepo + getRepo + listRepos                                         */
+/* ────────────────────────────────────────────────────────────────────────── */
 
 describe('upsertRepo + getRepo + listRepos', () => {
   it('creates a repo file and reads it back', async () => {
@@ -285,19 +309,26 @@ describe('upsertRepo + getRepo + listRepos', () => {
     expect(doc!.tags.shape).toContain('lib');
   });
 
-  it('lists repos sorted by fetchedAt desc', async () => {
+  it('lists repos sorted by mtime desc', async () => {
     await upsertRepo({ url: 'a/one', scraped: mockMeta({ title: 'a/one' }) });
-    // Force a different fetchedAt by waiting
+    // Force a different mtime by waiting
     await new Promise((r) => setTimeout(r, 10));
     await upsertRepo({ url: 'b/two', scraped: mockMeta({ title: 'b/two' }) });
 
     const all = await listRepos();
     expect(all.map((r) => r.slug)).toEqual(['b/two', 'a/one']);
   });
+
+  it('does NOT create notes.md when there is no user input', async () => {
+    await upsertRepo({ url: 'a/one', scraped: mockMeta({ title: 'a/one' }) });
+    const notes = await readRepoNotes('a/one');
+    expect(notes).toBeNull();
+    expect(await hasNotes('a/one')).toBe(false);
+  });
 });
 
 describe('patchRepo', () => {
-  it('updates the body and frontmatter', async () => {
+  it('updates the body and frontmatter via the notes.md sibling', async () => {
     await upsertRepo({ url: 'facebook/react', scraped: mockMeta() });
     await patchRepo('facebook/react', {
       body: '## My notes\n\nVery useful.',
@@ -306,6 +337,25 @@ describe('patchRepo', () => {
     const doc = await getRepo('facebook/react');
     expect(doc!.body).toContain('My notes');
     expect(doc!.personalRating).toBe(3);
+    const notes = await readRepoNotes('facebook/react');
+    expect(notes?.body).toContain('My notes');
+  });
+
+  it('deletes notes.md when emptied (no tag + no body)', async () => {
+    await upsertRepo({ url: 'facebook/react', scraped: mockMeta() });
+    await patchRepo('facebook/react', {
+      tags: { shape: ['lib'], modality: [], task: [], 'domain-app': [] },
+      body: 'hello',
+    });
+    expect(await hasNotes('facebook/react')).toBe(true);
+
+    // Remove tag + body → notes.md should be rm-ed.
+    await patchRepo('facebook/react', {
+      tags: { shape: [], modality: [], task: [], 'domain-app': [] },
+      body: '',
+    });
+    expect(await hasNotes('facebook/react')).toBe(false);
+    expect(await readRepoNotes('facebook/react')).toBeNull();
   });
 });
 
@@ -326,7 +376,7 @@ describe('sizeKB (GitHub-sourced)', () => {
 });
 
 describe('deleteRepo (soft)', () => {
-  it('moves the file to .trash/', async () => {
+  it('moves the per-repo directory to .trash/', async () => {
     await upsertRepo({ url: 'facebook/react', scraped: mockMeta() });
     await deleteRepo('facebook/react', { hard: false });
     expect(await getRepo('facebook/react')).toBeNull();
@@ -360,8 +410,8 @@ describe('refreshMeta', () => {
     expect(doc!.description).not.toBe('NEW DESC');
   });
 
-  it('moves the file + updates frontmatter when GitHub reports a new owner/name', async () => {
-    // Local file lives at facebook/react — but the scraper (after following
+  it('moves the per-repo directory + updates info.json when GitHub reports a new owner/name', async () => {
+    // Local repo lives at facebook/react — but the scraper (after following
     // GitHub's 301 redirect, or any other redirect-aware lookup) now reports
     // the canonical html_url as `https://github.com/meta/react`.
     await upsertRepo({ url: 'facebook/react', scraped: mockMeta() });
@@ -371,12 +421,10 @@ describe('refreshMeta', () => {
       body: '## Notes\nImportant context',
     });
 
-    const newReadme = '# React (now under meta)\nRenamed org';
     vi.mocked(runScraper).mockResolvedValue(
       mockMeta({
         title: 'react',
         url: 'https://github.com/meta/react',
-        readme: newReadme,
         stars: 12345,
       }),
     );
@@ -385,19 +433,18 @@ describe('refreshMeta', () => {
     expect(result.changed).toBe(true);
     expect(result.renamedFrom).toBe('facebook/react');
 
-    // Old path is gone; new path exists.
+    // Old directory is gone; new directory exists.
     const reposDir = path.join(root, 'repos');
-    const files = (await fs.readdir(reposDir)).filter((f) => f.endsWith('.md'));
-    expect(files).toEqual(['meta__react.md']);
+    const dirs = (await fs.readdir(reposDir)).filter((f) => !f.includes('.'));
+    expect(dirs).toEqual(['meta__react']);
     expect(await getRepo('facebook/react')).toBeNull();
 
-    // The new file carries the user-owned fields forward and has the
-    // refreshed slug / url / readme.
+    // The new repo carries the user-owned fields forward and has the
+    // refreshed slug / url.
     const doc = await getRepo('meta/react');
     expect(doc).not.toBeNull();
     expect(doc!.slug).toBe('meta/react');
     expect(doc!.url).toBe('https://github.com/meta/react');
-    expect(doc!.readme).toBe(newReadme);
     expect(doc!.personalRating).toBe(5);
     expect(doc!.tags.shape).toContain('lib');
     expect(doc!.body).toContain('Important context');
@@ -434,11 +481,11 @@ describe('refreshMeta', () => {
     expect(doc).not.toBeNull();
     expect(doc!.stars).toBe(5000);
     const reposDir = path.join(root, 'repos');
-    const files = (await fs.readdir(reposDir)).filter((f) => f.endsWith('.md'));
-    expect(files).toEqual(['facebook__react.md']);
+    const dirs = (await fs.readdir(reposDir)).filter((f) => !f.includes('.'));
+    expect(dirs).toEqual(['facebook__react']);
   });
 
-  it('refuses to clobber a pre-existing file at the rename target', async () => {
+  it('refuses to clobber a pre-existing directory at the rename target', async () => {
     // Two tracked repos. The scraper reports the FIRST one was renamed
     // to the same owner/name as the SECOND — collision.
     await upsertRepo({ url: 'facebook/react', scraped: mockMeta() });
@@ -448,12 +495,265 @@ describe('refreshMeta', () => {
       mockMeta({ url: 'https://github.com/meta/react' }),
     );
 
-    await expect(refreshMeta('facebook/react')).rejects.toThrow(/target file already exists/);
+    await expect(refreshMeta('facebook/react')).rejects.toThrow(/target directory already exists/);
 
     // Both originals are still on disk, untouched.
     const doc1 = await getRepo('facebook/react');
     const doc2 = await getRepo('meta/react');
     expect(doc1).not.toBeNull();
     expect(doc2).not.toBeNull();
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  M11-T1 — writeRepoInfo / writeRepoNotes / writeRepoReadme round-trips     */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+describe('writeRepoInfo (M11-T1)', () => {
+  it('round-trips a payload (JSON write + read)', async () => {
+    const info: RepoInfo = makeInfo({
+      slug: 'facebook/react',
+      title: 'facebook/react',
+      stars: 12345,
+      language: 'TypeScript',
+      topics: ['ui', 'framework'],
+    });
+    await writeRepoInfo('facebook/react', info);
+    const got = await readRepoInfo('facebook/react');
+    expect(got).not.toBeNull();
+    expect(got!.stars).toBe(12345);
+    expect(got!.language).toBe('TypeScript');
+    expect(got!.topics).toEqual(['ui', 'framework']);
+    expect(got!.fetchedAt).not.toBe(''); // mtime surfaced
+  });
+
+  it('strips extra unknown fields (Zod default behavior)', async () => {
+    // Drop a JSON with an extra key on disk; readRepoInfo should drop it.
+    const slug = 'a/one';
+    const id = { owner: 'a', name: 'one' };
+    await fs.mkdir(path.join(root, 'repos', 'a__one'), { recursive: true });
+    await fs.writeFile(
+      path.join(root, 'repos', 'a__one', 'info.json'),
+      JSON.stringify({
+        slug,
+        url: 'https://github.com/a/one',
+        title: 'a/one',
+        unknownKey: 'strip me',
+        extra: 42,
+      }),
+      'utf8',
+    );
+    void id;
+    const got = await readRepoInfo(slug);
+    expect(got).not.toBeNull();
+    expect(got).not.toHaveProperty('unknownKey');
+    expect(got).not.toHaveProperty('extra');
+  });
+
+  it('returns null on missing file', async () => {
+    expect(await readRepoInfo('a/missing')).toBeNull();
+  });
+
+  it('returns null on corrupt JSON', async () => {
+    await fs.mkdir(path.join(root, 'repos', 'a__one'), { recursive: true });
+    await fs.writeFile(
+      path.join(root, 'repos', 'a__one', 'info.json'),
+      '{ this is not valid JSON',
+      'utf8',
+    );
+    expect(await readRepoInfo('a/one')).toBeNull();
+  });
+});
+
+describe('writeRepoNotes (M11-T1)', () => {
+  it('round-trips frontmatter + body (gray-matter write + read)', async () => {
+    await fs.mkdir(path.join(root, 'repos', 'a__one'), { recursive: true });
+    await fs.writeFile(
+      path.join(root, 'repos', 'a__one', 'info.json'),
+      JSON.stringify(makeInfo()),
+      'utf8',
+    );
+
+    const notes = makeNotes({
+      tags: { shape: ['lib'], modality: [], task: [], 'domain-app': [] },
+      personalRating: 4,
+      reviewStatus: 'reading',
+    });
+    await writeRepoNotes('a/one', notes, '## My take\nAwesome');
+
+    const got = await readRepoNotes('a/one');
+    expect(got).not.toBeNull();
+    expect(got!.body).toContain('Awesome');
+    expect(got!.notes.tags.shape).toEqual(['lib']);
+    expect(got!.notes.personalRating).toBe(4);
+    expect(got!.notes.reviewStatus).toBe('reading');
+  });
+
+  it('rm-s the file when the resulting payload is empty (no tag + no body)', async () => {
+    await fs.mkdir(path.join(root, 'repos', 'a__one'), { recursive: true });
+    await fs.writeFile(
+      path.join(root, 'repos', 'a__one', 'info.json'),
+      JSON.stringify(makeInfo()),
+      'utf8',
+    );
+
+    // First, write a non-empty notes.md so we have something to delete.
+    await writeRepoNotes(
+      'a/one',
+      makeNotes({ tags: { shape: ['lib'], modality: [], task: [], 'domain-app': [] } }),
+      'some body',
+    );
+    expect(await readRepoNotes('a/one')).not.toBeNull();
+
+    // Now empty it — should `rm` the file, NOT write an empty MD.
+    await writeRepoNotes('a/one', makeNotes(), '');
+    expect(await readRepoNotes('a/one')).toBeNull();
+  });
+
+  it('does not create notes.md when first write is empty (no tag + no body)', async () => {
+    await fs.mkdir(path.join(root, 'repos', 'a__one'), { recursive: true });
+    await fs.writeFile(
+      path.join(root, 'repos', 'a__one', 'info.json'),
+      JSON.stringify(makeInfo()),
+      'utf8',
+    );
+
+    await writeRepoNotes('a/one', makeNotes(), '');
+    expect(await readRepoNotes('a/one')).toBeNull();
+  });
+});
+
+describe('writeRepoReadme (M11-T1)', () => {
+  it('round-trips body content', async () => {
+    await fs.mkdir(path.join(root, 'repos', 'a__one'), { recursive: true });
+    await fs.writeFile(
+      path.join(root, 'repos', 'a__one', 'info.json'),
+      JSON.stringify(makeInfo()),
+      'utf8',
+    );
+    await writeRepoReadme('a/one', '# Hello\n\nThis is the readme.');
+    expect(await readRepoReadme('a/one')).toBe('# Hello\n\nThis is the readme.');
+  });
+
+  it('rm-s the file when called with empty content', async () => {
+    await fs.mkdir(path.join(root, 'repos', 'a__one'), { recursive: true });
+    await fs.writeFile(
+      path.join(root, 'repos', 'a__one', 'info.json'),
+      JSON.stringify(makeInfo()),
+      'utf8',
+    );
+    await writeRepoReadme('a/one', 'something');
+    expect(await readRepoReadme('a/one')).toBe('something');
+    await writeRepoReadme('a/one', '');
+    expect(await readRepoReadme('a/one')).toBeNull();
+  });
+
+  it('does not create readme.md when first write is empty', async () => {
+    await fs.mkdir(path.join(root, 'repos', 'a__one'), { recursive: true });
+    await fs.writeFile(
+      path.join(root, 'repos', 'a__one', 'info.json'),
+      JSON.stringify(makeInfo()),
+      'utf8',
+    );
+    await writeRepoReadme('a/one', '');
+    expect(await readRepoReadme('a/one')).toBeNull();
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  M11-T1 — list / info.json existence gating                                */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+describe('list / missing-info gating (M11-T1)', () => {
+  it('skips directories with no info.json (logs a warn, returns no entry)', async () => {
+    // Create a directory under repos/ that has only a notes.md — should
+    // be skipped on listRepos.
+    await fs.mkdir(path.join(root, 'repos', 'a__one'), { recursive: true });
+    await fs.writeFile(
+      path.join(root, 'repos', 'a__one', 'notes.md'),
+      '---\nslug: a/one\n---\nbody',
+      'utf8',
+    );
+    const all = await listRepos();
+    expect(all.map((r) => r.slug)).not.toContain('a/one');
+  });
+
+  it('returns empty array when repos/ is missing', async () => {
+    await fs.rm(path.join(root, 'repos'), { recursive: true, force: true });
+    expect(await listRepos()).toEqual([]);
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  M11-T1 — lazy migration of flat repos/<slug>.md → <slug>/{info.json,..}   */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+describe('lazy migration of flat repos/<slug>.md (M11-T1)', () => {
+  it('migrates a flat file into the new directory layout on first read', async () => {
+    const slug = 'facebook/react';
+    // Drop a legacy flat MD onto disk directly.
+    const flat = path.join(root, 'repos', 'facebook__react.md');
+    const body = '## My old notes\nImportant context';
+    const readmeSeed = '# React\nA library for building UIs';
+    const flatContent = [
+      '---',
+      `slug: ${slug}`,
+      'url: https://github.com/facebook/react',
+      `title: ${slug}`,
+      'description: legacy repo',
+      'stars: 100',
+      'forks: 5',
+      'watchers: 1',
+      'openIssues: 0',
+      'defaultBranch: main',
+      'language: JavaScript',
+      'languages: { JavaScript: 1000 }',
+      'license: MIT',
+      'createdAt: "2013-01-01T00:00:00Z"',
+      'pushedAt: "2025-01-01T00:00:00Z"',
+      'fetchedAt: ""',
+      'sizeKB: 1024',
+      'topics: [legacy]',
+      `readme: "${readmeSeed.replace(/"/g, '\\"').replace(/\n/g, '\\n')}"`,
+      'tags: { shape: [lib], modality: [], task: [], "domain-app": [] }',
+      'reviewStatus: reading',
+      'priority: P1',
+      'confidence: medium',
+      'personalRating: 3',
+      'relatedRepos: []',
+      'references: []',
+      '---',
+      body,
+    ].join('\n');
+    await fs.writeFile(flat, flatContent, 'utf8');
+
+    // First read triggers migration.
+    const doc = await getRepo(slug);
+    expect(doc).not.toBeNull();
+    expect(doc!.title).toBe('facebook/react');
+    expect(doc!.body).toContain('My old notes');
+    expect(doc!.tags.shape).toContain('lib');
+    expect(doc!.personalRating).toBe(3);
+    expect(doc!.readme).toBe(readmeSeed);
+
+    // The flat MD is gone; the per-repo directory has info.json + notes.md
+    // + readme.md (seeded from the legacy frontmatter.readme field).
+    const dir = path.join(root, 'repos', 'facebook__react');
+    const files = (await fs.readdir(dir)).sort();
+    expect(files).toContain('info.json');
+    expect(files).toContain('notes.md');
+    expect(files).toContain('readme.md');
+    // The flat file should be gone.
+    await expect(fs.access(flat)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('leaves a corrupt flat file in place (does not destructively migrate)', async () => {
+    const flat = path.join(root, 'repos', 'broken__repo.md');
+    await fs.writeFile(flat, 'totally not yaml', 'utf8');
+
+    const doc = await getRepo('broken/repo');
+    expect(doc).toBeNull();
+    // The flat file is still there — we did not destructively move it.
+    await expect(fs.access(flat)).resolves.toBeUndefined();
   });
 });

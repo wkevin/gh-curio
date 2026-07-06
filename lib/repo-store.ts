@@ -1,24 +1,24 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import matter from 'gray-matter';
 import {
   atomicWrite,
-  parseRepoMdOrThrow,
   readFileOrNull,
-  serializeRepoMd,
-  GitHubSourcedKeys,
-  type GitHubSourcedKey,
-  type RepoFrontmatter,
-  type TagBuckets,
 } from './frontmatter';
 import { withFileLock } from './lock';
 import {
   parseGitHubUrl,
+  parseRepoDirName,
   parseRepoFileName,
   repoAbsolutePath,
+  repoDirName,
+  repoDirPath,
   repoFileName,
+  repoInfoPath,
+  repoNotesPath,
+  repoReadmePath,
   repoSlug,
   trashPath,
-  getRoot,
   getUserRoot,
   type RepoId,
 } from './path';
@@ -26,19 +26,53 @@ import { runScraper, hasUserScraper } from './scraper';
 import type { RepoMeta } from './github';
 import { Lru } from './lru';
 import { childLogger } from './logger';
+import {
+  InfoSchema,
+  type RepoInfo,
+  type RepoInfoWithMtime,
+} from './info-schema';
+import {
+  NotesSchema,
+  isNotesEmpty,
+  type RepoNotes,
+} from './notes-schema';
 
 /** Module-scoped pino child logger for repo-store events. */
 const repoStoreLog = childLogger('repo-store');
 
 /**
- * High-level CRUD for repo MD files. The user-facing `RepoSummary` / `RepoDoc`
- * shapes are intentionally denormalized (flat fields) so the table UI can render
- * them without traversing the full frontmatter every time.
+ * High-level CRUD for the per-repo `info.json` + `notes.md` + `readme.md`
+ * triplet (M11-T1).
  *
- * Operations are atomic and file-locked. Reads are NOT cached — we re-scan
- * the content directory each call. This is fine for the expected scale
- * (< 5k repos) and guarantees that an externally-edited file is reflected
- * immediately on the next request.
+ * The on-disk shape is now a **directory** per repo:
+ *
+ *   $USER_ROOT/repos/<owner>__<name>/
+ *     ├── info.json     — GitHub-sourced facts (no user fields)
+ *     ├── notes.md      — user/LLM derived frontmatter + body (optional)
+ *     └── readme.md     — GitHub README full text (optional)
+ *
+ * Legacy flat `repos/<owner>__<name>.md` files are still **read** (with a
+ * lazy migration that splits them into the new triplet on the first read),
+ * but every write path lands in the new layout.
+ *
+ * Public API:
+ * - `listRepos()` — denormalized list view, used by the home page table
+ * - `getRepo()` / `getRepoWithPath()` — full doc, used by the detail page
+ * - `upsertRepo()` — create or replace (called from addRepoAction)
+ * - `patchRepo()` — partial update (tags / body / status / etc.)
+ * - `deleteRepo()` — soft or hard delete
+ * - `restoreRepo()` / `purgeTrashedRepo()` — soft-delete lifecycle
+ * - `refreshMeta()` — re-fetch from GitHub, update info.json + readme.md only
+ * - `writeRepoInfo` / `readRepoInfo` — lower-level triplet writers
+ * - `writeRepoNotes` / `readRepoNotes` — same for the notes.md
+ * - `writeRepoReadme` / `readRepoReadme` — same for the readme.md
+ * - `hasNotes(slug)` — quick "does this repo have any user input?" check
+ *
+ * Operations are atomic (tmp + rename) and file-locked. Reads are NOT cached
+ * — we re-scan the content directory each call. Fine for the expected
+ * scale (< 5k repos) and guarantees externally-edited files are reflected
+ * immediately on the next request. The 5s LRU cache in `listRepos()`
+ * collapses page-load storms to a single filesystem scan.
  */
 
 export interface RepoSummary {
@@ -48,10 +82,10 @@ export interface RepoSummary {
   stars: number;
   forks?: number;
   language: string | null;
-  tags: TagBuckets;
-  reviewStatus: RepoFrontmatter['reviewStatus'];
-  priority: RepoFrontmatter['priority'];
-  confidence: RepoFrontmatter['confidence'];
+  tags: RepoNotes['tags'];
+  reviewStatus: RepoNotes['reviewStatus'];
+  priority: RepoNotes['priority'];
+  confidence: RepoNotes['confidence'];
   fetchedAt: string;
   /** ISO datetime when the repo was first created on GitHub. Empty string
    *  for very old MD files (pre-M2) that predate this field. */
@@ -77,13 +111,13 @@ export interface RepoDoc extends RepoSummary {
   personalRating: number | null;
   relatedRepos: string[];
   references: { label: string; url: string }[];
-  llmSuggestedTags?: RepoFrontmatter['llmSuggestedTags'];
+  llmSuggestedTags?: RepoNotes['llmSuggestedTags'];
   /** GitHub topics — kept off `RepoSummary` (table view) to avoid bloating
    *  the list payload. Used for re-tagging without a re-fetch. */
   topics: string[];
-  /** First 2KB of README — input for the LLM tagger. Persisted so TTL
-   *  cache hits in `addRepoAction` / `refreshRepoAction` can still re-run
-   *  the tagger without hitting GitHub. */
+  /** Full README text from `readme.md`. Falls back to the LLM-input seed
+   *  (≤2KB) carried in `info.json` for pre-M11 repos that have not yet
+   *  been refreshed — the full version lives in `readme.md` post-M11-T2. */
   readme: string;
 }
 
@@ -93,10 +127,10 @@ export interface NewRepoInput {
   // GitHub-sourced fields and a subsequent refresh will populate them.
   scraped?: RepoMeta;
   // Optional pre-populated user fields (e.g., from AddRepo form)
-  tags?: Partial<TagBuckets>;
-  reviewStatus?: RepoFrontmatter['reviewStatus'];
-  priority?: RepoFrontmatter['priority'];
-  confidence?: RepoFrontmatter['confidence'];
+  tags?: Partial<RepoNotes['tags']>;
+  reviewStatus?: RepoNotes['reviewStatus'];
+  priority?: RepoNotes['priority'];
+  confidence?: RepoNotes['confidence'];
   personalRating?: number | null;
   body?: string;
 }
@@ -106,16 +140,16 @@ export interface RepoPatch {
   // not accepted here — use `refreshMeta` to update those.
   title?: string;
   description?: string;
-  tags?: TagBuckets;
-  reviewStatus?: RepoFrontmatter['reviewStatus'];
-  priority?: RepoFrontmatter['priority'];
-  confidence?: RepoFrontmatter['confidence'];
+  tags?: RepoNotes['tags'];
+  reviewStatus?: RepoNotes['reviewStatus'];
+  priority?: RepoNotes['priority'];
+  confidence?: RepoNotes['confidence'];
   personalRating?: number | null;
   relatedRepos?: string[];
   references?: { label: string; url: string }[];
   body?: string;
   llmNeedsReview?: boolean;
-  llmSuggestedTags?: RepoFrontmatter['llmSuggestedTags'];
+  llmSuggestedTags?: RepoNotes['llmSuggestedTags'];
 }
 
 /** Minimal document shape fed to the full-text search index (see
@@ -133,41 +167,172 @@ export interface RepoSearchDoc {
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
-/*  List                                                                      */
+/*  Migration: flat .md → per-repo directory                                  */
 /* ────────────────────────────────────────────────────────────────────────── */
 
 /**
- * Read every `*.md` under `$USER_ROOT/repos/`, parse the frontmatter, and
- * return a denormalized `RepoSummary[]` (the shape the table UI consumes).
+ * Detect the legacy flat layout (`repos/<owner>__<name>.md`) and split it
+ * into the new triplet on the first read. Idempotent: a no-op when the new
+ * directory already exists OR the flat file is absent.
+ *
+ * Migration semantics (M11-T1):
+ *
+ *   1. `info.json` — all GitHub-sourced fields (including the legacy
+ *      `readme` ≤2KB seed). The complete `readme.md` is filled in by
+ *      M11-T2's separate `fetchRepoReadme` call; until then, `readme.md`
+ *      is NOT created from this seed (the M11 spec says the seed is
+ *      kept in `info.json.readme` for backward compatibility with the
+ *      LLM-input path).
+ *   2. `notes.md` — user/LLM fields (tags, reviewStatus, priority,
+ *      confidence, personalRating, relatedRepos, references, llm*,
+ *      body).
+ *   3. The flat `<owner>__<name>.md` file is renamed into the new
+ *      directory.
+ *
+ * Logs a single pino line per migrated file so an operator can see
+ * progress in the dev-server stderr.
+ */
+async function migrateFlatIfPresent(slug: string): Promise<void> {
+  const id = slugToId(slug);
+  const flat = repoAbsolutePath(id);
+  const dir = repoDirPath(id);
+
+  // If the new directory already exists, nothing to do. (Either the user
+  // already has the new layout, or a previous migration in the same
+  // process handled this slug.)
+  try {
+    const stat = await fs.stat(dir);
+    if (stat.isDirectory()) return;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+  }
+
+  // No flat file? Nothing to migrate. (The user might have an empty
+  // dir from a prior `writeRepoInfo` that got interrupted; let the
+  // next write path fill it in.)
+  const raw = await readFileOrNull(flat);
+  if (raw == null) return;
+
+  const parsed = matter(raw);
+  const data = (parsed.data ?? {}) as Record<string, unknown>;
+
+  // info.json — extract GitHub-sourced fields via the Zod schema so we
+  // never carry an unknown key into the new layout.
+  const infoCandidate = {
+    slug: data.slug ?? slug,
+    url: data.url,
+    title: data.title,
+    description: data.description,
+    stars: data.stars,
+    forks: data.forks,
+    watchers: data.watchers,
+    openIssues: data.openIssues,
+    defaultBranch: data.defaultBranch,
+    language: data.language,
+    languages: data.languages,
+    license: data.license,
+    createdAt: data.createdAt,
+    pushedAt: data.pushedAt,
+    sizeKB: data.sizeKB,
+    topics: data.topics,
+  };
+  const infoResult = InfoSchema.safeParse(infoCandidate);
+  if (!infoResult.success) {
+    repoStoreLog.warn(
+      { slug, issues: infoResult.error.issues.map((i) => i.message) },
+      'migrate: info sub-object failed Zod validation, leaving flat file in place',
+    );
+    return;
+  }
+
+  // readme.md seed — the legacy ≤2KB readme fragment carried in the
+  // frontmatter. M11-T2's `fetchRepoReadme` will overwrite this with
+  // the full text on the next refresh. Per spec §"迁移": we seed it
+  // here so a re-import doesn't lose the LLM-input hint. Empty
+  // fragments (the pre-M2 default) are not created.
+  const readmeSeed = typeof data.readme === 'string' ? data.readme : '';
+
+  // notes.md — extract user/LLM fields. Same pattern: Zod-validate
+  // before we accept the migration (so a corrupt legacy MD is
+  // surfaced, not silently dropped).
+  const notesCandidate = {
+    tags: data.tags,
+    llmSuggestedTags: data.llmSuggestedTags,
+    llmNeedsReview: data.llmNeedsReview,
+    reviewStatus: data.reviewStatus,
+    priority: data.priority,
+    confidence: data.confidence,
+    personalRating: data.personalRating,
+    relatedRepos: data.relatedRepos,
+    references: data.references,
+  };
+  const notesResult = NotesSchema.safeParse(notesCandidate);
+  if (!notesResult.success) {
+    repoStoreLog.warn(
+      { slug, issues: notesResult.error.issues.map((i) => i.message) },
+      'migrate: notes sub-object failed Zod validation, leaving flat file in place',
+    );
+    return;
+  }
+
+  // Body — verbatim from gray-matter's `content` (it strips the YAML
+  // block and returns the rest of the file as a string).
+  const body = parsed.content ?? '';
+
+  await fs.mkdir(dir, { recursive: true });
+  await atomicWrite(repoInfoPath(id), JSON.stringify(infoResult.data, null, 2));
+  // Only write notes.md if there is anything user-shaped to persist.
+  // Otherwise the on-disk tree stays honest: "no notes.md ⇒ no user
+  // input for this repo".
+  if (!isNotesEmpty(notesResult.data, body)) {
+    await atomicWrite(
+      repoNotesPath(id),
+      matter.stringify(body, stripUndefined(notesResult.data)),
+    );
+  }
+  // Seed readme.md with the legacy ≤2KB fragment when present. M11-T2
+  // will overwrite with the full README on the next refresh.
+  if (readmeSeed) {
+    await atomicWrite(repoReadmePath(id), readmeSeed);
+  }
+
+  // The original flat file is now superseded. Remove it; the .trash
+  // path is reserved for soft-deletes by the user.
+  try {
+    await fs.unlink(flat);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+  }
+
+  repoStoreLog.info(
+    { slug, dir: repoDirName(id) },
+    'migrated flat repos/<slug>.md → <slug>/{info.json,notes.md}',
+  );
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  listRepos                                                                 */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Read every per-repo directory under `$USER_ROOT/repos/`, parse
+ * `info.json` (+ optional `notes.md`), and return a denormalized
+ * `RepoSummary[]` (the shape the table UI consumes).
  *
  * Behavior:
  * - Missing `repos/` dir → returns `[]` (not an error).
- * - Corrupt files → skipped with a `console.warn` (single bad file must not
- *   break the whole list; see DA-5).
- * - 5-second TTL + LRU (size 1) cache. The cache is invalidated explicitly
- *   by `upsertRepo` / `patchRepo` / `deleteRepo` / `refreshMeta` so writes
- *   are visible immediately on the next call; the TTL is a backstop for
- *   edits made OUTSIDE the API (vim, our chokidar-style watcher in
- *   `lib/fs-watcher.ts`, etc.). 5s is short enough that a typing user
- *   won't notice staleness, long enough that a page-load storm (Next.js
- *   RSC re-render, table sort, filter change) collapses to one filesystem
- *   scan. The "edit MD externally → UI reflects" promise is preserved by
- *   the SSE bridge invalidating on the fs event — see `app/api/events`.
- * - Sort: `fetchedAt` desc (newest first); missing/empty `fetchedAt` sorts last.
+ * - Corrupt `info.json` → skipped with a `warn` (single bad file must
+ *   not break the whole list; see DA-5).
+ * - Legacy flat `*.md` files → lazy-migrated on the spot, then read.
+ * - 5-second TTL + LRU (size 1) cache. The cache is invalidated by every
+ *   write path. The TTL backstops edits made OUTSIDE the API.
+ * - Sort: `fetchedAt` desc (newest first); missing/empty sorts last.
  *
  * @example
  *   const repos = await listRepos();
  *   // => [{ slug: 'vercel/next.js', title: 'Next.js', stars: 128000, ... }, ...]
- *
- *   // In an RSC page:
- *   export default async function Page() {
- *     const repos = await listRepos();
- *     return <RepoTable data={repos} />;
- *   }
  */
-/** TTL for the listRepos result cache. Short by design — see JSDoc above. */
 const LIST_REPOS_TTL_MS = 5_000;
-/** Single-slot cache. We never need more than one "full list" at a time. */
 const listReposCache = new Lru<RepoSummary[]>({ max: 1, ttlMs: LIST_REPOS_TTL_MS });
 const LIST_REPOS_KEY = 'default';
 
@@ -179,127 +344,29 @@ export async function listRepos(): Promise<RepoSummary[]> {
   return fresh;
 }
 
-/**
- * Read every `*.md` under `$USER_ROOT/repos/` and return the FULL frontmatter
- * (not the denormalized `RepoSummary` that `listRepos()` projects). Used by
- * the whole-library export endpoint (`app/api/export`), which needs to round-
- * trip `personalRating` / `references` / `relatedRepos` / `llmSuggestedTags` /
- * `topics` / `pushedAt` — fields that `RepoSummary` (the list view) doesn't
- * carry.
- *
- * Bypasses the `listRepos` result cache: that cache is keyed on the summary
- * shape, and re-using it would silently drop fields.
- *
- * - Missing `repos/` dir → returns `[]` (not an error).
- * - Corrupt files → skipped with a `repoStoreLog.warn` (single bad file must
- *   not break the whole export; same fail-soft policy as `listRepos`).
- * - Sort: `fetchedAt` desc (newest first), matching `listRepos`.
- */
-export async function readAllFullFrontmatter(): Promise<RepoFrontmatter[]> {
-  const dir = path.join(getUserRoot(), 'repos');
-  let entries: string[];
-  try {
-    entries = await fs.readdir(dir);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
-    throw err;
-  }
-  const out: RepoFrontmatter[] = [];
-  for (const entry of entries) {
-    if (!entry.endsWith('.md')) continue;
-    const abs = path.join(dir, entry);
-    const raw = await readFileOrNull(abs);
-    if (raw == null) continue;
-    try {
-      const { data } = parseRepoMdOrThrow(raw, abs);
-      out.push(data);
-    } catch (err) {
-      repoStoreLog.warn(
-        { file: abs, err: (err as Error).message },
-        'skipping corrupt file (full frontmatter export)',
-      );
-    }
-  }
-  out.sort((a, b) => (b.fetchedAt || '').localeCompare(a.fetchedAt || ''));
-  return out;
-}
-
-/**
- * Bypass the cache and re-scan the directory. Used internally by the
- * write paths (upsertRepo / patchRepo / deleteRepo / refreshMeta) before
- * they re-populate the cache with fresh data, and exposed for tests that
- * need to assert on disk state without going through `listRepos`.
- *
- * Reads every `.md` under `$USER_ROOT/repos/`, parses frontmatter, sorts by
- * `fetchedAt` desc. Missing dir → `[]`; corrupt files are warned-and-skipped.
- */
-export async function readAllReposFromDisk(): Promise<RepoSummary[]> {
-  const dir = path.join(getUserRoot(), 'repos');
-  let entries: string[];
-  try {
-    entries = await fs.readdir(dir);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
-    throw err;
-  }
-  const out: RepoSummary[] = [];
-  for (const entry of entries) {
-    if (!entry.endsWith('.md')) continue;
-    const abs = path.join(dir, entry);
-    const raw = await readFileOrNull(abs);
-    if (raw == null) continue;
-    try {
-      const { data } = parseRepoMdOrThrow(raw, abs);
-      out.push(toSummary(data));
-    } catch (err) {
-      // Log and skip — corrupt files shouldn't break the whole list.
-      repoStoreLog.warn(
-        { file: abs, err: (err as Error).message },
-        'skipping corrupt file',
-      );
-    }
-  }
-  out.sort((a, b) => (b.fetchedAt || '').localeCompare(a.fetchedAt || ''));
-  return out;
-}
-
-/**
- * Invalidate the listRepos result cache. Called by every write path
- * (upsertRepo / patchRepo / deleteRepo / refreshMeta) so the next
- * `listRepos()` call sees the new state. Also exported so the SSE bridge
- * in `app/api/events` can invalidate on externally-detected fs events
- * (vim saves, Git-side renames, etc.) without waiting for the TTL.
- */
-export function invalidateRepoListCache(): void {
-  listReposCache.delete(LIST_REPOS_KEY);
-}
-
 /** Test-only: read the cache size (0 or 1) without modifying it. */
 export function repoListCacheSize(): number {
   return listReposCache.size;
+}
+
+/** Invalidate the listRepos result cache. Called by every write path so
+ *  the next `listRepos()` call sees the new state. Also exported so the
+ *  SSE bridge in `app/api/events` can invalidate on externally-detected
+ *  fs events (vim saves, Git-side renames, etc.) without waiting for the TTL. */
+export function invalidateRepoListCache(): void {
+  listReposCache.delete(LIST_REPOS_KEY);
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Search docs                                                                */
 /* ────────────────────────────────────────────────────────────────────────── */
 
-/** Single-slot cache for `getRepoSearchDocs()`. Mirrors `listReposCache`'s
- *  TTL + invalidation contract so write paths can blow both away together. */
 const searchDocsCache = new Lru<RepoSearchDoc[]>({ max: 1, ttlMs: LIST_REPOS_TTL_MS });
 const SEARCH_DOCS_KEY = 'default';
 
 /**
- * Read every `*.md` under `$USER_ROOT/repos/` and return the minimal
+ * Read every per-repo directory and return the minimal
  * `{slug, title, description, body}` shape the full-text search index needs.
- * Body is the markdown note (everything after the frontmatter).
- *
- * Kept separate from `listRepos()` because the list view does not need the
- * note text (and ships a much larger payload if it did). The two functions
- * are invalidated together by the write paths, so the search index stays
- * in sync with the displayed list.
- *
- * - Missing `repos/` dir → `[]`.
- * - Corrupt files → skipped (same fail-soft policy as `listRepos`).
  */
 export async function getRepoSearchDocs(): Promise<RepoSearchDoc[]> {
   const cached = searchDocsCache.get(SEARCH_DOCS_KEY);
@@ -309,110 +376,354 @@ export async function getRepoSearchDocs(): Promise<RepoSearchDoc[]> {
   return fresh;
 }
 
-/** Invalidate the search-docs cache. Paired with `invalidateRepoListCache`
- *  by every write path so a single file edit refreshes both the list and
- *  the search index. */
 export function invalidateSearchDocsCache(): void {
   searchDocsCache.delete(SEARCH_DOCS_KEY);
 }
 
-/** Test-only: read the search-docs cache size without modifying it. */
 export function searchDocsCacheSize(): number {
   return searchDocsCache.size;
 }
 
-async function readAllSearchDocsFromDisk(): Promise<RepoSearchDoc[]> {
-  const dir = path.join(getUserRoot(), 'repos');
-  let entries: string[];
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Read helpers                                                              */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/** Read the `info.json` payload for `slug`, plus the file's mtime as
+ *  `fetchedAt`. Returns `null` when the file is missing or corrupt. */
+export async function readRepoInfo(slug: string): Promise<RepoInfoWithMtime | null> {
+  await migrateFlatIfPresent(slug);
+  const id = slugToId(slug);
+  const abs = repoInfoPath(id);
+  const raw = await readFileOrNull(abs);
+  if (raw == null) return null;
+  let parsed: RepoInfo;
   try {
-    entries = await fs.readdir(dir);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
-    throw err;
-  }
-  const out: RepoSearchDoc[] = [];
-  for (const entry of entries) {
-    if (!entry.endsWith('.md')) continue;
-    const abs = path.join(dir, entry);
-    const raw = await readFileOrNull(abs);
-    if (raw == null) continue;
-    try {
-      const { data, content } = parseRepoMdOrThrow(raw, abs);
-      out.push({
-        slug: data.slug,
-        title: data.title ?? '',
-        description: data.description ?? '',
-        body: content ?? '',
-      });
-    } catch (err) {
+    const json = JSON.parse(raw) as unknown;
+    const result = InfoSchema.safeParse(json);
+    if (!result.success) {
       repoStoreLog.warn(
-        { file: abs, err: (err as Error).message },
-        'skipping corrupt file (search docs)',
+        { slug, issues: result.error.issues.map((i) => i.message) },
+        'corrupt info.json, returning null',
       );
+      return null;
     }
+    parsed = result.data;
+  } catch (err) {
+    repoStoreLog.warn(
+      { slug, err: (err as Error).message },
+      'info.json is not valid JSON, returning null',
+    );
+    return null;
   }
-  return out;
+  let fetchedAt = '';
+  try {
+    const stat = await fs.stat(abs);
+    fetchedAt = stat.mtime.toISOString();
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+  }
+  return { ...parsed, fetchedAt };
+}
+
+/** Read the `notes.md` frontmatter + body for `slug`. Returns `null` when
+ *  the file is missing. Throws when the file exists but its frontmatter
+ *  fails Zod validation (the user can recover manually). */
+export async function readRepoNotes(slug: string): Promise<{
+  notes: RepoNotes;
+  body: string;
+} | null> {
+  await migrateFlatIfPresent(slug);
+  const id = slugToId(slug);
+  const raw = await readFileOrNull(repoNotesPath(id));
+  if (raw == null) return null;
+  const parsed = matter(raw);
+  const result = NotesSchema.safeParse(parsed.data ?? {});
+  if (!result.success) {
+    throw new Error(
+      `Invalid notes frontmatter for ${slug}: ${result.error.issues
+        .map((i) => i.message)
+        .join('; ')}`,
+    );
+  }
+  return { notes: result.data, body: parsed.content ?? '' };
+}
+
+/** Read the `readme.md` body for `slug`. Returns `null` when missing. */
+export async function readRepoReadme(slug: string): Promise<string | null> {
+  await migrateFlatIfPresent(slug);
+  const id = slugToId(slug);
+  return readFileOrNull(repoReadmePath(id));
+}
+
+/** True if `slug` has a non-empty `notes.md`. Used by `getRepo` to decide
+ *  whether to look up the user-owned fields, and by `patchRepo` to
+ *  decide whether to write a new file or merge into the existing one. */
+export async function hasNotes(slug: string): Promise<boolean> {
+  await migrateFlatIfPresent(slug);
+  const id = slugToId(slug);
+  const raw = await readFileOrNull(repoNotesPath(id));
+  if (raw == null) return false;
+  const parsed = matter(raw);
+  const result = NotesSchema.safeParse(parsed.data ?? {});
+  if (!result.success) return false;
+  return !isNotesEmpty(result.data, parsed.content ?? '');
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Get                                                                       */
 /* ────────────────────────────────────────────────────────────────────────── */
 
-/**
- * Read a single repo's MD file and return the full `RepoDoc` (frontmatter +
- * body + topics + readme). Returns `null` if the file doesn't exist.
- *
- * @param slug  `owner/name` form, e.g. `"facebook/react"`. Owner / name may
- *              contain `.` / `_` / `-` but NOT `/` (which is the separator).
- *
- * @example
- *   const doc = await getRepo('facebook/react');
- *   if (doc) {
- *     console.log(doc.title, doc.body.length, doc.tags.shape);
- *   }
- *
- *   // In a Server Action:
- *   const doc = await getRepo(slug);
- *   if (!doc) throw new LlmUserError('NOT_FOUND', `未找到仓库 ${slug}`);
- */
+/** Read a single repo and return the full `RepoDoc`. Returns `null` if
+ *  `info.json` is missing (or corrupt). */
 export async function getRepo(slug: string): Promise<RepoDoc | null> {
-  const id = slugToId(slug);
-  const abs = repoAbsolutePath(id);
-  const raw = await readFileOrNull(abs);
-  if (raw == null) return null;
-  const { data, content } = parseRepoMdOrThrow(raw, abs);
-  return toDoc(data, content);
+  const info = await readRepoInfo(slug);
+  if (info == null) return null;
+  const notesRes = await readRepoNotes(slug);
+  const notes = notesRes?.notes;
+  const body = notesRes?.body ?? '';
+  const readmeRaw = await readRepoReadme(slug);
+  return toDoc(info, notes, body, readmeRaw ?? '');
 }
 
-/** Same as `getRepo` but also returns the file path (for editor). */
-export async function getRepoWithPath(slug: string): Promise<{ doc: RepoDoc; filePath: string } | null> {
+export async function getRepoWithPath(
+  slug: string,
+): Promise<{ doc: RepoDoc; filePath: string } | null> {
+  const doc = await getRepo(slug);
+  if (!doc) return null;
+  return { doc, filePath: repoDirPath(slugToId(slug)) };
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Write helpers (atomic; per-file lock)                                     */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/** Write `info.json` atomically. Creates the per-repo directory as needed. */
+export async function writeRepoInfo(slug: string, info: RepoInfo): Promise<void> {
   const id = slugToId(slug);
-  const abs = repoAbsolutePath(id);
-  const raw = await readFileOrNull(abs);
-  if (raw == null) return null;
-  const { data, content } = parseRepoMdOrThrow(raw, abs);
-  return { doc: toDoc(data, content), filePath: abs };
+  await fs.mkdir(repoDirPath(id), { recursive: true });
+  // Validate one more time before writing — defence against a caller
+  // mutating the object after `parseRepoMd` returned it.
+  const result = InfoSchema.safeParse(info);
+  if (!result.success) {
+    throw new Error(
+      `writeRepoInfo: invalid info payload for ${slug}: ${result.error.issues
+        .map((i) => i.message)
+        .join('; ')}`,
+    );
+  }
+  await atomicWrite(
+    repoInfoPath(id),
+    JSON.stringify(result.data, null, 2) + '\n',
+  );
+}
+
+/** Write `notes.md` atomically. If the resulting payload would be empty
+ *  (no user-editable fields, empty body), `rm` the existing file instead
+ *  of writing an empty one. The "no notes.md ⇒ no user input here"
+ *  invariant must hold. */
+export async function writeRepoNotes(
+  slug: string,
+  notes: RepoNotes,
+  body: string,
+): Promise<void> {
+  const id = slugToId(slug);
+  const result = NotesSchema.safeParse(notes);
+  if (!result.success) {
+    throw new Error(
+      `writeRepoNotes: invalid notes payload for ${slug}: ${result.error.issues
+        .map((i) => i.message)
+        .join('; ')}`,
+    );
+  }
+  if (isNotesEmpty(result.data, body)) {
+    // Delete any existing notes.md (or the directory if it has nothing else).
+    await fs.mkdir(repoDirPath(id), { recursive: true });
+    try {
+      await fs.unlink(repoNotesPath(id));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    }
+    await tryRemoveEmptyRepoDir(id);
+    return;
+  }
+  await fs.mkdir(repoDirPath(id), { recursive: true });
+  await atomicWrite(
+    repoNotesPath(id),
+    matter.stringify(body, stripUndefined(result.data)),
+  );
+}
+
+/** Write `readme.md` atomically. Empty content `rm`s the file (and
+ *  possibly the parent dir) so the "no README ⇒ no readme.md" invariant
+ *  holds. */
+export async function writeRepoReadme(slug: string, content: string): Promise<void> {
+  const id = slugToId(slug);
+  if (!content) {
+    try {
+      await fs.unlink(repoReadmePath(id));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    }
+    await tryRemoveEmptyRepoDir(id);
+    return;
+  }
+  await fs.mkdir(repoDirPath(id), { recursive: true });
+  await atomicWrite(repoReadmePath(id), content);
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Read-all helpers (used by list / search / export)                          */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+export async function readAllFullFrontmatter(): Promise<
+  (import('./frontmatter').RepoFrontmatter)[]
+> {
+  const dirs = await listRepoDirs();
+  const out: (import('./frontmatter').RepoFrontmatter)[] = [];
+  for (const { slug } of dirs) {
+    const info = await readRepoInfo(slug);
+    if (!info) continue;
+    const notesRes = await readRepoNotes(slug);
+    const notes = notesRes?.notes ?? NotesSchema.parse({});
+    // Synthesize the legacy `RepoFrontmatter` shape from the new triplet.
+    // The export route + CLI batch tool both consume this shape; they
+    // don't know about the per-file split. Keeping the shim means we
+    // don't have to refactor `lib/export.ts` and `scripts/batch-retag.ts`
+    // in lockstep with the on-disk migration.
+    //
+    // `readme` is the LLM-input seed — M11-T1 keeps it empty here; the
+    // full README lives in `readme.md` separately (M11-T2's job).
+    out.push({
+      slug: info.slug,
+      url: info.url,
+      title: info.title,
+      description: info.description,
+      stars: info.stars,
+      forks: info.forks,
+      watchers: info.watchers,
+      openIssues: info.openIssues,
+      defaultBranch: info.defaultBranch,
+      language: info.language,
+      languages: info.languages,
+      license: info.license,
+      createdAt: info.createdAt,
+      pushedAt: info.pushedAt,
+      fetchedAt: info.fetchedAt,
+      sizeKB: info.sizeKB,
+      topics: info.topics ?? [],
+      readme: '',
+      tags: notes.tags,
+      reviewStatus: notes.reviewStatus,
+      priority: notes.priority,
+      confidence: notes.confidence,
+      personalRating: notes.personalRating,
+      relatedRepos: notes.relatedRepos,
+      references: notes.references,
+      ...(notes.llmNeedsReview != null ? { llmNeedsReview: notes.llmNeedsReview } : {}),
+      ...(notes.llmSuggestedTags != null
+        ? { llmSuggestedTags: notes.llmSuggestedTags }
+        : {}),
+    });
+  }
+  out.sort((a, b) => (b.fetchedAt || '').localeCompare(a.fetchedAt || ''));
+  return out;
+}
+
+/** Bypass the cache and re-scan the directory. Used internally by the
+ *  write paths and exposed for tests. */
+export async function readAllReposFromDisk(): Promise<RepoSummary[]> {
+  const dirs = await listRepoDirs();
+  const out: RepoSummary[] = [];
+  for (const { slug } of dirs) {
+    const info = await readRepoInfo(slug);
+    if (!info) {
+      // No info.json — skip with a warn. A bare `notes.md` is not a valid
+      // repo on its own (would be un-refreshable from GitHub).
+      repoStoreLog.warn(
+        { slug },
+        'skipping repo: missing info.json (notes.md without sibling is invalid)',
+      );
+      continue;
+    }
+    const notesRes = await readRepoNotes(slug);
+    const notes = notesRes?.notes;
+    out.push(toSummary(info, notes));
+  }
+  out.sort((a, b) => (b.fetchedAt || '').localeCompare(a.fetchedAt || ''));
+  return out;
+}
+
+async function readAllSearchDocsFromDisk(): Promise<RepoSearchDoc[]> {
+  const dirs = await listRepoDirs();
+  const out: RepoSearchDoc[] = [];
+  for (const { slug } of dirs) {
+    const info = await readRepoInfo(slug);
+    if (!info) continue;
+    const notesRes = await readRepoNotes(slug);
+    const body = notesRes?.body ?? '';
+    out.push({
+      slug: info.slug,
+      title: info.title ?? '',
+      description: info.description ?? '',
+      body,
+    });
+  }
+  return out;
+}
+
+/** Walk `$USER_ROOT/repos/` and return every per-repo directory.
+ *  Lazily migrates legacy flat MDs on the fly. */
+async function listRepoDirs(): Promise<{ slug: string; id: RepoId }[]> {
+  const reposDir = path.join(getUserRoot(), 'repos');
+  let entries: string[];
+  try {
+    entries = await fs.readdir(reposDir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw err;
+  }
+  const out: { slug: string; id: RepoId }[] = [];
+  for (const entry of entries) {
+    // M11-T1 directory layout
+    if (!entry.endsWith('.md')) {
+      const id = parseRepoDirName(entry);
+      if (!id) continue;
+      out.push({ slug: repoSlug(id), id });
+      continue;
+    }
+    // Legacy flat file — try to migrate it.
+    const id = parseRepoFileName(entry);
+    if (!id) continue;
+    out.push({ slug: repoSlug(id), id });
+  }
+  return out;
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Upsert                                                                    */
 /* ────────────────────────────────────────────────────────────────────────── */
 
-/** Create or replace a repo file. */
+/** Create or replace a repo. Writes `info.json` (always) and `notes.md`
+ *  (only if there is user-shaped content). Body / tags / etc. land in
+ *  `notes.md`; the GitHub-sourced fields land in `info.json`. */
 export async function upsertRepo(input: NewRepoInput, body: string = ''): Promise<{ slug: string }> {
   const id = parseGitHubUrl(input.url);
   if (!id) throw new Error(`Invalid GitHub URL: ${input.url}`);
   const slug = repoSlug(id);
 
-  const result = await withFileLock(repoAbsolutePath(id), async () => {
-    // Try to preserve any existing user fields on re-import.
+  const result = await withFileLock(repoDirPath(id), async () => {
     const existing = await getRepo(slug);
-    const front: RepoFrontmatter = existing
-      ? mergeForUpsert(existing, input)
-      : inputToFrontmatter(input, null);
+    const info = existing
+      ? mergeForUpsertInfo(existing, input)
+      : inputToInfo(input, null);
 
-    const content = body ?? input.body ?? '';
-    await atomicWrite(repoAbsolutePath(id), serializeRepoMd(front, content));
+    // Only create notes.md when there is anything to write.
+    const notes: RepoNotes = existing
+      ? mergeForUpsertNotes(existing, input, body)
+      : inputToNotes(input, body);
+
+    await writeRepoInfo(slug, info);
+    await writeRepoNotes(slug, notes, body);
     return { slug };
   });
   invalidateRepoListCache();
@@ -426,15 +737,25 @@ export async function upsertRepo(input: NewRepoInput, body: string = ''): Promis
 
 export async function patchRepo(slug: string, patch: RepoPatch): Promise<void> {
   const id = slugToId(slug);
-  await withFileLock(repoAbsolutePath(id), async () => {
-    const abs = repoAbsolutePath(id);
-    const raw = await readFileOrNull(abs);
-    if (raw == null) throw new Error(`Repo not found: ${slug}`);
-    const { data, content } = parseRepoMdOrThrow(raw, abs);
-    const updated: RepoFrontmatter = {
-      ...data,
-      ...('title' in patch ? { title: patch.title ?? data.title } : {}),
-      ...('description' in patch ? { description: patch.description ?? data.description } : {}),
+  await withFileLock(repoDirPath(id), async () => {
+    const info = await readRepoInfo(slug);
+    if (info == null) throw new Error(`Repo not found: ${slug}`);
+    const notesRes = await readRepoNotes(slug);
+    const existingNotes: RepoNotes = notesRes?.notes ?? NotesSchema.parse({});
+    const existingBody = notesRes?.body ?? '';
+    // Apply title/description to info.json — they live with the GitHub
+    // sourced fields because they double as the initial seeded value.
+    // (User-editable, but if the user explicitly sets them via the form,
+    // we honour that and don't re-seed from `scraped`.)
+    const nextInfo: RepoInfo = {
+      ...info,
+      ...('title' in patch && patch.title != null ? { title: patch.title } : {}),
+      ...('description' in patch && patch.description != null
+        ? { description: patch.description }
+        : {}),
+    };
+    const nextNotes: RepoNotes = {
+      ...existingNotes,
       ...(patch.tags ? { tags: patch.tags } : {}),
       ...(patch.reviewStatus ? { reviewStatus: patch.reviewStatus } : {}),
       ...(patch.priority ? { priority: patch.priority } : {}),
@@ -445,8 +766,9 @@ export async function patchRepo(slug: string, patch: RepoPatch): Promise<void> {
       ...('llmNeedsReview' in patch ? { llmNeedsReview: patch.llmNeedsReview } : {}),
       ...(patch.llmSuggestedTags ? { llmSuggestedTags: patch.llmSuggestedTags } : {}),
     };
-    const newBody = patch.body ?? content;
-    await atomicWrite(abs, serializeRepoMd(updated, newBody));
+    const nextBody = patch.body ?? existingBody;
+    await writeRepoInfo(slug, nextInfo);
+    await writeRepoNotes(slug, nextNotes, nextBody);
   });
   invalidateRepoListCache();
   invalidateSearchDocsCache();
@@ -458,15 +780,42 @@ export async function patchRepo(slug: string, patch: RepoPatch): Promise<void> {
 
 export async function deleteRepo(slug: string, opts: { hard?: boolean } = {}): Promise<void> {
   const id = slugToId(slug);
-  const abs = repoAbsolutePath(id);
-  await withFileLock(abs, async () => {
-    const raw = await readFileOrNull(abs);
-    if (raw == null) return; // idempotent
+  const dir = repoDirPath(id);
+  await withFileLock(dir, async () => {
+    // Soft-delete the whole per-repo directory so its info.json + notes.md
+    // + readme.md all move together. Idempotent on missing.
+    try {
+      await fs.access(dir);
+    } catch {
+      // Also accept the legacy flat file as "exists" for transition
+      // (operator might still have one from before migration ran).
+      try {
+        await fs.access(repoAbsolutePath(id));
+      } catch {
+        return;
+      }
+    }
     if (opts.hard) {
-      await fs.unlink(abs);
+      await fs.rm(dir, { recursive: true, force: true });
+      try {
+        await fs.unlink(repoAbsolutePath(id));
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      }
     } else {
-      await fs.mkdir(path.dirname(trashPath(abs)), { recursive: true });
-      await fs.rename(abs, trashPath(abs));
+      const dest = trashPath(dir);
+      await fs.mkdir(path.dirname(dest), { recursive: true });
+      try {
+        await fs.rename(dir, dest);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      }
+      // Also move the legacy flat file, if any, under the same trash dir.
+      try {
+        await fs.rename(repoAbsolutePath(id), trashPath(repoAbsolutePath(id)));
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      }
     }
   });
   invalidateRepoListCache();
@@ -474,34 +823,16 @@ export async function deleteRepo(slug: string, opts: { hard?: boolean } = {}): P
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
-/*  Trash (soft delete + restore + permanent purge)                           */
+/*  Trash                                                                     */
 /* ────────────────────────────────────────────────────────────────────────── */
 
-/** One soft-deleted repo as listed on the /trash page. */
 export interface TrashedRepo {
-  /** Canonical `owner/name` slug from the MD frontmatter. */
   slug: string;
-  /** Epoch ms parsed from the filename suffix. Used to sort newest-first
-   *  and to display "deleted N days ago" in the UI. */
   trashedAt: number;
-  /** Absolute path to the trashed file. Useful for the row's "open" link
-   *  or for tests that want to assert on disk state. */
   filePath: string;
-  /** Parsed frontmatter (or null when the file is corrupt). Corrupt files
-   *  are still listed so the user can purge them. */
   doc: RepoSummary | null;
 }
 
-/**
- * Enumerate every `*.md` under `$USER_ROOT/.trash/`, parse its frontmatter,
- * and return a `TrashedRepo[]` sorted newest-first.
- *
- * - Missing `.trash/` dir → returns `[]` (not an error).
- * - Corrupt files → included with `doc: null` so the user can still purge
- *   them from the UI; `trashedAt` is still derived from the filename.
- * - Foreign files (not matching `<owner>__<name>-<digits>.md`) → skipped.
- *   Guards against hand-placed or pre-feature files in `.trash/`.
- */
 export async function listTrashedRepos(): Promise<TrashedRepo[]> {
   const dir = path.join(getUserRoot(), '.trash');
   let entries: string[];
@@ -516,42 +847,64 @@ export async function listTrashedRepos(): Promise<TrashedRepo[]> {
     const { base, ts } = parseTrashFileName(entry);
     if (!base || ts == null) continue;
     const abs = path.join(dir, entry);
-    const raw = await readFileOrNull(abs);
-    if (raw == null) continue;
     let doc: RepoSummary | null = null;
+    let slug: string | null = null;
     try {
-      const { data } = parseRepoMdOrThrow(raw, abs);
-      doc = toSummary(data);
+      const stat = await fs.stat(abs);
+      if (stat.isDirectory()) {
+        // New layout: <owner>__<name>-<ts>/{info.json, notes.md, readme.md}
+        const id = parseRepoDirName(base);
+        if (!id) continue;
+        slug = repoSlug(id);
+        const info = await readInfoFromPath(path.join(abs, 'info.json'));
+        if (info) {
+          const notes = await readNotesFromPath(path.join(abs, 'notes.md'));
+          doc = toSummary(
+            { ...info, fetchedAt: stat.mtime.toISOString() },
+            notes?.notes,
+          );
+        }
+      } else {
+        // Legacy flat: <owner>__<name>-<ts>.md
+        const id = parseRepoFileName(base + '.md');
+        if (!id) continue;
+        slug = repoSlug(id);
+        const raw = await readFileOrNull(abs);
+        if (raw != null) {
+          const parsed = matter(raw);
+          const info = InfoSchema.safeParse(parsed.data ?? {});
+          if (info.success) {
+            const notes = NotesSchema.safeParse((parsed.data ?? {}) ?? {});
+            doc = toSummary(
+              { ...info.data, fetchedAt: stat.mtime.toISOString() },
+              notes.success ? notes.data : undefined,
+            );
+          }
+        }
+      }
     } catch (err) {
       repoStoreLog.warn(
         { file: abs, err: (err as Error).message },
-        'trashed file has invalid frontmatter (still listed so user can purge)',
+        'trashed entry unreadable (still listed so user can purge)',
       );
     }
-    out.push({ slug: doc?.slug ?? base.replace('__', '/'), trashedAt: ts, filePath: abs, doc });
+    if (doc) {
+      out.push({ slug: doc.slug, trashedAt: ts, filePath: abs, doc });
+    } else if (slug) {
+      // Fallback: list the entry with a placeholder doc so the user can purge.
+      out.push({ slug, trashedAt: ts, filePath: abs, doc: null });
+    }
   }
   out.sort((a, b) => b.trashedAt - a.trashedAt);
   return out;
 }
 
-/**
- * Move the most-recently-trashed file for `slug` from `.trash/` back into
- * `repos/`. Refuses to clobber an existing live file (a different repo may
- * have been imported in the meantime under the same slug).
- *
- * Idempotent for missing slugs — returns silently when nothing matches.
- *
- * @throws Error when a live file already exists at the target path, or when
- *         the slug is malformed.
- */
 export async function restoreRepo(slug: string): Promise<void> {
   const id = slugToId(slug);
-  const target = repoAbsolutePath(id);
-  const match = await findTrashedFileForSlug(slug);
-  if (!match) return; // idempotent
+  const target = repoDirPath(id);
+  const match = await findTrashedPathForSlug(slug);
+  if (!match) return;
   await withFileLock(target, async () => {
-    // Re-check the target after acquiring the lock — another writer might
-    // have created it between `findTrashedFileForSlug` and now.
     try {
       await fs.access(target);
       throw new Error(
@@ -562,48 +915,54 @@ export async function restoreRepo(slug: string): Promise<void> {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
     }
     await fs.mkdir(path.dirname(target), { recursive: true });
-    await fs.rename(match, target);
+    const stat = await fs.stat(match);
+    if (stat.isDirectory()) {
+      await fs.rename(match, target);
+    } else {
+      // Legacy flat trashed file: re-migrate via the standard path.
+      await fs.mkdir(target, { recursive: true });
+      const raw = await readFileOrNull(match);
+      if (raw != null) {
+        const parsed = matter(raw);
+        const info = InfoSchema.safeParse(parsed.data ?? {});
+        if (info.success) {
+          await atomicWrite(repoInfoPath(id), JSON.stringify(info.data, null, 2));
+        }
+        const notes = NotesSchema.safeParse((parsed.data ?? {}) ?? {});
+        if (notes.success && !isNotesEmpty(notes.data, parsed.content ?? '')) {
+          await atomicWrite(
+            repoNotesPath(id),
+            matter.stringify(parsed.content ?? '', stripUndefined(notes.data)),
+          );
+        }
+      }
+    }
   });
   invalidateRepoListCache();
   invalidateSearchDocsCache();
 }
 
-/**
- * Hard-delete the most-recently-trashed file for `slug` (irreversible —
- * no recovery afterwards). Idempotent: a missing slug is a no-op.
- *
- * Note: we lock on the *trash* file (not on `repos/...`) because that's
- * the asset being mutated, and `repos/` is not touched at all.
- */
 export async function purgeTrashedRepo(slug: string): Promise<void> {
-  // Validate the slug up front so a bad input throws the same kind of
-  // `Invalid slug` error every other action does, not a quiet miss.
   slugToId(slug);
-  const match = await findTrashedFileForSlug(slug);
-  if (!match) return; // idempotent
+  const match = await findTrashedPathForSlug(slug);
+  if (!match) return;
   await withFileLock(match, async () => {
-    // Re-resolve in case the file moved between the lookup and the lock
-    // acquisition (paranoid; in practice only this action touches .trash/).
-    const refreshed = await findTrashedFileForSlug(slug);
+    const refreshed = await findTrashedPathForSlug(slug);
     if (!refreshed) return;
     try {
-      await fs.unlink(refreshed);
+      const stat = await fs.stat(refreshed);
+      if (stat.isDirectory()) {
+        await fs.rm(refreshed, { recursive: true, force: true });
+      } else {
+        await fs.unlink(refreshed);
+      }
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
     }
   });
-  // The list/search caches are unchanged — they only index live files.
 }
 
-/**
- * Find the newest trashed file matching `slug`. Returns the absolute path,
- * or `null` when no match exists.
- *
- * Slug matching prefers the MD frontmatter's `slug` field (authoritative),
- * falling back to the filename's `owner__name` base when the file is
- * corrupt and can't be parsed.
- */
-async function findTrashedFileForSlug(slug: string): Promise<string | null> {
+async function findTrashedPathForSlug(slug: string): Promise<string | null> {
   const trashed = await listTrashedRepos();
   for (const t of trashed) {
     if (t.slug === slug) return t.filePath;
@@ -611,108 +970,111 @@ async function findTrashedFileForSlug(slug: string): Promise<string | null> {
   return null;
 }
 
-/**
- * Parse a trash filename of the form `<owner>__<name>-<digits>.md` and
- * recover the original base name (e.g. `facebook__react`) plus the embedded
- * timestamp. Returns `{ base: null, ts: null }` for anything else, which
- * `listTrashedRepos` treats as a non-trash file and skips.
- *
- * The regex anchors on `\d+` at the end so a repo name that happens to end
- * in digits (e.g. `lib__v2-2024`) still parses: the greedy numeric suffix
- * always wins because `trashPath()` always appends a real `Date.now()`
- * after a single `-`.
- */
-function parseTrashFileName(
-  filename: string,
-): { base: string | null; ts: number | null } {
-  const m = filename.match(/^(.+?)-(\d+)\.md$/);
-  if (!m) return { base: null, ts: null };
-  const ts = Number(m[2]);
+function parseTrashFileName(filename: string): { base: string | null; ts: number | null } {
+  // Both `<base>-<ts>.md` (legacy) and `<base>-<ts>` (new directory) are
+  // accepted. The presence of a `.md` suffix disambiguates.
+  let base: string;
+  let suffix: string;
+  if (filename.endsWith('.md')) {
+    const noExt = filename.replace(/\.md$/, '');
+    const m = noExt.match(/^(.+?)-(\d+)$/);
+    if (!m) return { base: null, ts: null };
+    base = m[1];
+    suffix = m[2];
+  } else {
+    const m = filename.match(/^(.+?)-(\d+)$/);
+    if (!m) return { base: null, ts: null };
+    base = m[1];
+    suffix = m[2];
+  }
+  const ts = Number(suffix);
   if (!Number.isFinite(ts) || ts <= 0) return { base: null, ts: null };
-  return { base: m[1], ts };
+  return { base, ts };
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Refresh (re-fetch GitHub data, preserve user fields)                     */
 /* ────────────────────────────────────────────────────────────────────────── */
 
-/**
- * Refresh result. `renamedFrom` is set when the GitHub metadata indicates
- * the repo was renamed/transferred since the last refresh — the file has
- * been moved to the new slug and the frontmatter updated. Callers can use
- * it to navigate the UI to the new location.
- */
 export interface RefreshMetaResult {
   changed: boolean;
   meta: RepoMeta;
-  /** The OLD `owner/name` slug, set only when a rename was detected and
-   *  the file was moved. Absent on a normal in-place refresh. */
   renamedFrom?: string;
 }
 
 export async function refreshMeta(slug: string): Promise<RefreshMetaResult> {
   const id = slugToId(slug);
-  const result = await withFileLock(repoAbsolutePath(id), async () => {
-    const oldAbs = repoAbsolutePath(id);
-    const raw = await readFileOrNull(oldAbs);
-    if (raw == null) throw new Error(`Repo not found: ${slug}`);
-    const { data, content } = parseRepoMdOrThrow(raw, oldAbs);
+  const result = await withFileLock(repoDirPath(id), async () => {
+    const oldInfo = await readRepoInfo(slug);
+    if (oldInfo == null) throw new Error(`Repo not found: ${slug}`);
     const meta = await runScraper(repoSlug(id));
 
     // Detect rename: GitHub returns the canonical html_url in `meta.url`.
-    // If the owner/name there doesn't match the current local slug, the
-    // repo was renamed (or transferred) since the last refresh and the
-    // local file should follow. In production this is most commonly hit
-    // when the GitHub API follows a 301 redirect from the old `repos.get`
-    // URL — the scraper then returns metadata for the new owner/name.
     const newId = parseGitHubUrl(meta.url);
     if (!newId) {
       throw new Error(`Scraper returned invalid url: ${meta.url}`);
     }
     const renamed = newId.owner !== id.owner || newId.name !== id.name;
-    const targetAbs = repoAbsolutePath(newId);
+    const targetInfoPath = repoInfoPath(newId);
+    const targetDir = repoDirPath(newId);
 
-    const merged = mergeGitHubMeta(data, meta);
+    const merged = mergeGitHubMeta(oldInfo, meta);
     if (renamed) {
-      // Override the user-owned identity fields so the file points to
-      // the new location. `readme` is GitHub-sourced but we set it
-      // explicitly here to make the rename intent obvious (and to write
-      // the new repo's README into the moved file).
       merged.slug = repoSlug(newId);
       merged.url = meta.url;
-      merged.readme = meta.readme;
     }
 
-    if (!renamed && JSON.stringify(merged) === JSON.stringify(data)) {
+    if (!renamed && JSON.stringify(merged) === JSON.stringify(oldInfo)) {
       return { changed: false, meta };
     }
 
-    // If renamed, refuse to clobber a pre-existing file at the target
-    // path — it might be a different repo the user is already tracking
-    // (e.g. the same name re-forked under a new owner).
+    // If renamed, refuse to clobber a pre-existing dir at the target path.
     if (renamed) {
       try {
-        await fs.access(targetAbs);
+        await fs.access(targetDir);
         throw new Error(
           `Cannot rename ${repoSlug(id)} → ${repoSlug(newId)}: ` +
-            `target file already exists at ${targetAbs}`,
+            `target directory already exists at ${targetDir}`,
         );
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
       }
     }
 
-    // Write to the new path first, then unlink the old path. The window
-    // where both files exist is microseconds; the file lock on the OLD
-    // path prevents concurrent writers from clobbering us mid-move.
-    await atomicWrite(targetAbs, serializeRepoMd(merged, content));
+    // Write to the new path first, then remove the old path. The window
+    // where both exist is microseconds; the file lock on the OLD path
+    // prevents concurrent writers from clobbering us mid-move.
+    await fs.mkdir(targetDir, { recursive: true });
+    await atomicWrite(targetInfoPath, JSON.stringify(merged, null, 2) + '\n');
 
+    // If the slug changed, move the sibling notes.md and readme.md
+    // (if any) over too — the user-shaped content is per-repo, and it
+    // follows the canonical slug. The old `info.json` is also unlinked
+    // so the dir can be cleaned up. When the slug did NOT change, all
+    // three paths point to the same files — nothing to move, nothing
+    // to unlink (atomicWrite already updated info.json in place).
     if (renamed) {
+      const oldNotes = repoNotesPath(id);
+      const newNotes = repoNotesPath(newId);
+      const oldReadme = repoReadmePath(id);
+      const newReadme = repoReadmePath(newId);
       try {
-        await fs.unlink(oldAbs);
+        await fs.rename(oldNotes, newNotes);
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
       }
+      try {
+        await fs.rename(oldReadme, newReadme);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      }
+      try {
+        await fs.unlink(repoInfoPath(id));
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      }
+      // Clean up the now-empty old directory.
+      await tryRemoveEmptyRepoDir(id);
     }
 
     return {
@@ -741,55 +1103,67 @@ function slugToId(slug: string): RepoId {
   return { owner, name };
 }
 
-function toSummary(data: RepoFrontmatter): RepoSummary {
+function toSummary(
+  info: RepoInfoWithMtime,
+  notes: RepoNotes | undefined,
+): RepoSummary {
+  const n = notes ?? NotesSchema.parse({});
   return {
-    slug: data.slug,
-    title: data.title,
-    description: data.description,
-    stars: data.stars,
-    forks: data.forks,
-    language: data.language,
-    tags: data.tags,
-    reviewStatus: data.reviewStatus,
-    priority: data.priority,
-    confidence: data.confidence,
-    fetchedAt: data.fetchedAt,
-    createdAt: data.createdAt,
-    sizeKB: data.sizeKB,
-    license: data.license,
-    needsReview: data.llmNeedsReview ?? false,
+    slug: info.slug,
+    title: info.title,
+    description: info.description,
+    stars: info.stars,
+    forks: info.forks,
+    language: info.language,
+    tags: n.tags,
+    reviewStatus: n.reviewStatus,
+    priority: n.priority,
+    confidence: n.confidence,
+    fetchedAt: info.fetchedAt,
+    createdAt: info.createdAt,
+    sizeKB: info.sizeKB,
+    license: info.license,
+    needsReview: n.llmNeedsReview ?? false,
   };
 }
 
-function toDoc(data: RepoFrontmatter, content: string): RepoDoc {
+function toDoc(
+  info: RepoInfoWithMtime,
+  notes: RepoNotes | undefined,
+  body: string,
+  readme: string,
+): RepoDoc {
+  const n = notes ?? NotesSchema.parse({});
   return {
-    ...toSummary(data),
-    url: data.url,
-    body: content,
-    forks: data.forks,
-    watchers: data.watchers,
-    openIssues: data.openIssues,
-    defaultBranch: data.defaultBranch,
-    languages: data.languages,
-    license: data.license,
-    createdAt: data.createdAt,
-    pushedAt: data.pushedAt,
-    personalRating: data.personalRating,
-    relatedRepos: data.relatedRepos,
-    references: data.references,
-    llmSuggestedTags: data.llmSuggestedTags,
-    topics: data.topics ?? [],
-    readme: data.readme ?? '',
+    ...toSummary(info, n),
+    url: info.url,
+    body,
+    forks: info.forks,
+    watchers: info.watchers,
+    openIssues: info.openIssues,
+    defaultBranch: info.defaultBranch,
+    languages: info.languages,
+    license: info.license,
+    createdAt: info.createdAt,
+    pushedAt: info.pushedAt,
+    personalRating: n.personalRating,
+    relatedRepos: n.relatedRepos,
+    references: n.references,
+    llmSuggestedTags: n.llmSuggestedTags,
+    topics: info.topics ?? [],
+    readme,
   };
 }
 
-function inputToFrontmatter(input: NewRepoInput, _existing: RepoDoc | null): RepoFrontmatter {
+/** Build an `InfoSchema`-shaped object from a `NewRepoInput`. The slug /
+ *  url are derived from the URL the user pasted; everything else is
+ *  seeded from the scraped `RepoMeta` when provided. `fetchedAt` is
+ *  derived from the on-disk mtime at read time, so it does not need
+ *  to be persisted inside the JSON. */
+function inputToInfo(input: NewRepoInput, _existing: RepoDoc | null): RepoInfo {
   const id = parseGitHubUrl(input.url);
   if (!id) throw new Error(`Invalid GitHub URL: ${input.url}`);
   const slug = repoSlug(id);
-
-  // Seed GitHub-sourced fields from `input.scraped` if provided. Otherwise
-  // leave them at their Zod defaults; a subsequent `refreshMeta` will populate.
   const s = input.scraped;
   return {
     slug,
@@ -806,10 +1180,15 @@ function inputToFrontmatter(input: NewRepoInput, _existing: RepoDoc | null): Rep
     license: s?.license ?? null,
     createdAt: s?.createdAt ?? '',
     pushedAt: s?.pushedAt ?? '',
-    fetchedAt: s ? new Date().toISOString() : '',
     sizeKB: s?.sizeKB ?? 0,
     topics: s?.topics ?? [],
-    readme: s?.readme ?? '',
+  };
+}
+
+/** Build a `NotesSchema`-shaped object from a `NewRepoInput`. All defaults
+ *  apply; the body is only set when the caller passed one. */
+function inputToNotes(input: NewRepoInput, body: string): RepoNotes {
+  return {
     tags: {
       shape: input.tags?.shape ?? [],
       modality: input.tags?.modality ?? [],
@@ -825,24 +1204,39 @@ function inputToFrontmatter(input: NewRepoInput, _existing: RepoDoc | null): Rep
   };
 }
 
-function mergeTags(existing: TagBuckets, partial: Partial<TagBuckets>): TagBuckets {
-  return {
-    shape: partial.shape ?? existing.shape,
-    modality: partial.modality ?? existing.modality,
-    task: partial.task ?? existing.task,
-    'domain-app': partial['domain-app'] ?? existing['domain-app'],
+/** Merge two `InfoSchema` payloads — used by `refreshMeta` to overlay
+ *  GitHub-sourced fields onto the existing on-disk JSON. `fetchedAt`
+ *  is not persisted in `info.json`; it comes from the on-disk mtime
+ *  after the write completes. */
+function mergeGitHubMeta(old: RepoInfo, meta: RepoMeta): RepoInfo {
+  const out: RepoInfo = {
+    ...old,
+    stars: meta.stars,
+    forks: meta.forks,
+    watchers: meta.watchers,
+    openIssues: meta.openIssues,
+    defaultBranch: meta.defaultBranch,
+    language: meta.language,
+    languages: meta.languages,
+    license: meta.license,
+    createdAt: meta.createdAt,
+    pushedAt: meta.pushedAt,
+    sizeKB: meta.sizeKB,
+    topics: meta.topics ?? [],
   };
+  // Title / description are user-editable labels but seeded from GitHub
+  // on first import. We do NOT overwrite them on refresh — only on initial
+  // upsert when they were empty.
+  if (!out.title || out.title === out.slug) {
+    out.title = meta.title;
+  }
+  if (!out.description) {
+    out.description = meta.description;
+  }
+  return out;
 }
 
-/**
- * Merge logic for re-importing an existing repo. Preserves all user-owned
- * fields from `existing`, only applying fields explicitly present in `input`.
- * If `input.scraped` is provided, GitHub-sourced fields are refreshed; otherwise
- * they are left as-is. Title and description are preserved (user-editable) UNLESS
- * `input.scraped` is present, in which case the scraped values are seeded only
- * when the existing value is still the auto-generated slug placeholder.
- */
-function mergeForUpsert(existing: RepoDoc, input: NewRepoInput): RepoFrontmatter {
+function mergeForUpsertInfo(existing: RepoDoc, input: NewRepoInput): RepoInfo {
   const s = input.scraped;
   // GitHub-sourced fields: refresh from `s` if provided, else keep existing.
   const githubFields = s
@@ -859,8 +1253,6 @@ function mergeForUpsert(existing: RepoDoc, input: NewRepoInput): RepoFrontmatter
         pushedAt: s.pushedAt,
         sizeKB: s.sizeKB,
         topics: s.topics ?? [],
-        readme: s.readme ?? '',
-        fetchedAt: new Date().toISOString(),
       }
     : {
         stars: existing.stars,
@@ -873,25 +1265,36 @@ function mergeForUpsert(existing: RepoDoc, input: NewRepoInput): RepoFrontmatter
         license: existing.license,
         createdAt: existing.createdAt,
         pushedAt: existing.pushedAt,
-        sizeKB: existing.sizeKB,
+        sizeKB: existing.sizeKB ?? 0,
         topics: existing.topics ?? [],
-        readme: existing.readme ?? '',
-        fetchedAt: existing.fetchedAt,
       };
-
-  // Title and description: if scraped is provided AND existing still has the
-  // auto-generated slug placeholder, seed them. Otherwise preserve user edits.
+  // Title / description: only seed from scraped when existing is still
+  // the auto-generated slug placeholder; otherwise preserve user edits.
   const title = s && (!existing.title || existing.title === existing.slug) ? s.title : existing.title;
   const description = s && !existing.description ? s.description : existing.description;
-
   return {
     slug: existing.slug,
     url: existing.url,
     title,
     description,
     ...githubFields,
-    sizeKB: githubFields.sizeKB ?? 0,
-    tags: input.tags ? mergeTags(existing.tags, input.tags) : existing.tags,
+  };
+}
+
+function mergeForUpsertNotes(
+  existing: RepoDoc,
+  input: NewRepoInput,
+  body: string,
+): RepoNotes {
+  return {
+    tags: input.tags
+      ? {
+          shape: input.tags.shape ?? existing.tags.shape,
+          modality: input.tags.modality ?? existing.tags.modality,
+          task: input.tags.task ?? existing.tags.task,
+          'domain-app': input.tags['domain-app'] ?? existing.tags['domain-app'],
+        }
+      : existing.tags,
     reviewStatus: input.reviewStatus ?? existing.reviewStatus,
     priority: input.priority ?? existing.priority,
     confidence: input.confidence ?? existing.confidence,
@@ -899,46 +1302,68 @@ function mergeForUpsert(existing: RepoDoc, input: NewRepoInput): RepoFrontmatter
       input.personalRating === undefined ? existing.personalRating : input.personalRating,
     relatedRepos: existing.relatedRepos,
     references: existing.references,
-    llmNeedsReview: existing.llmNeedsReview ?? false,
+    llmNeedsReview: existing.llmNeedsReview,
     llmSuggestedTags: existing.llmSuggestedTags,
   };
 }
 
-/**
- * Replace ONLY the GitHub-sourced fields on a frontmatter, leaving user fields
- * untouched. Used by `refreshMeta`.
- */
-function mergeGitHubMeta(data: RepoFrontmatter, meta: RepoMeta): RepoFrontmatter {
-  const out: RepoFrontmatter = { ...data };
-  const updates: Record<GitHubSourcedKey, unknown> = {
-    stars: meta.stars,
-    forks: meta.forks,
-    watchers: meta.watchers,
-    openIssues: meta.openIssues,
-    defaultBranch: meta.defaultBranch,
-    language: meta.language,
-    languages: meta.languages,
-    license: meta.license,
-    createdAt: meta.createdAt,
-    pushedAt: meta.pushedAt,
-    fetchedAt: new Date().toISOString(),
-    sizeKB: meta.sizeKB,
-    topics: meta.topics ?? [],
-    readme: meta.readme ?? '',
-  };
-  for (const key of GitHubSourcedKeys) {
-    (out as unknown as Record<string, unknown>)[key] = updates[key];
+/** Read `info.json` from an absolute path. Returns `null` on missing or
+ *  corrupt file. Used by the trash helpers, which can't go through
+ *  `readRepoInfo` (the slug → id path may not exist yet on restore). */
+async function readInfoFromPath(abs: string): Promise<RepoInfo | null> {
+  const raw = await readFileOrNull(abs);
+  if (raw == null) return null;
+  try {
+    const result = InfoSchema.safeParse(JSON.parse(raw));
+    if (!result.success) return null;
+    return result.data;
+  } catch {
+    return null;
   }
-  // Title and description are user-editable labels but seeded from GitHub on first import.
-  // We do NOT overwrite them on refresh — only on initial upsert when they were empty.
-  if (!out.title || out.title === out.slug) {
-    out.title = meta.title;
+}
+
+/** Read `notes.md` (frontmatter + body) from an absolute path. */
+async function readNotesFromPath(
+  abs: string,
+): Promise<{ notes: RepoNotes; body: string } | null> {
+  const raw = await readFileOrNull(abs);
+  if (raw == null) return null;
+  const parsed = matter(raw);
+  const result = NotesSchema.safeParse(parsed.data ?? {});
+  if (!result.success) return null;
+  return { notes: result.data, body: parsed.content ?? '' };
+}
+
+/** Recursively remove a per-repo directory when it's empty. No-op when
+ *  the directory still has files in it. Used after a `rm notes.md` /
+ *  `rm readme.md` leaves the dir orphaned, and during a rename to
+ *  clean up the old path. */
+async function tryRemoveEmptyRepoDir(id: RepoId): Promise<void> {
+  const dir = repoDirPath(id);
+  try {
+    const entries = await fs.readdir(dir);
+    if (entries.length === 0) {
+      await fs.rmdir(dir);
+    }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
   }
-  if (!out.description) {
-    out.description = meta.description;
+}
+
+/** Recursively remove `undefined` keys from an object. Preserves `null`.
+ *  Used when serializing the notes frontmatter — gray-matter cannot
+ *  represent `undefined`. */
+function stripUndefined<T>(obj: T): T {
+  if (Array.isArray(obj)) return obj.map(stripUndefined) as unknown as T;
+  if (obj !== null && typeof obj === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
+      if (v !== undefined) out[k] = stripUndefined(v);
+    }
+    return out as unknown as T;
   }
-  return out;
+  return obj;
 }
 
 // `parseRepoFileName` is exposed for tests that work with the filesystem directly.
-export { parseRepoFileName, repoFileName };
+export { parseRepoFileName, parseRepoDirName, repoFileName, repoDirName };

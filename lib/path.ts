@@ -12,11 +12,13 @@ import os from 'node:os';
  *   per-tag note MDs, lock files, trash. Defaults to `~/.gh-curio` and can
  *   be overridden with the `CURIO_USER_DIR` env var.
  *
- *   Layout under USER_ROOT:
- *   - `repos/<owner>__<name>.md`     — one file per tracked repo
- *   - `tags/<dimension>/<slug>.md`    — optional note MD per tag
- *   - `.locks/<hashed-name>.lock`     — per-file write locks
- *   - `.trash/<base>-<ts>.md`         — soft-deleted files
+ *   Layout under USER_ROOT (M11-T1: per-repo directory with three files):
+ *   - `repos/<owner>__<name>/info.json`   — GitHub-sourced facts (no tags)
+ *   - `repos/<owner>__<name>/notes.md`    — user/LLM derived frontmatter + body (optional)
+ *   - `repos/<owner>__<name>/readme.md`   — GitHub README full text (optional)
+ *   - `tags/<dimension>/<slug>.md`        — optional note MD per tag
+ *   - `.locks/<hashed-name>.lock`         — per-file write locks
+ *   - `.trash/<base>-<ts>/...`            — soft-deleted repo directories
  *
  * `setRoot(dir)` overrides BOTH (used by tests with a single tmpdir).
  * Use `setUserRoot(dir)` to point USER_ROOT elsewhere independently.
@@ -59,6 +61,11 @@ export function repoFileName(id: RepoId): string {
   return `${id.owner}__${id.name}.md`;
 }
 
+/** Convert an `owner/name` to its per-repo directory name (`facebook__react`). */
+export function repoDirName(id: RepoId): string {
+  return `${id.owner}__${id.name}`;
+}
+
 /** Parse an MD filename back to `owner/name`. Returns null if malformed. */
 export function parseRepoFileName(
   filename: string,
@@ -74,6 +81,18 @@ export function parseRepoFileName(
   return { owner, name };
 }
 
+/** Parse a per-repo directory name back to `owner/name`. Returns null if
+ *  malformed. Mirrors `parseRepoFileName` but works on `<owner>__<name>`
+ *  (no extension). */
+export function parseRepoDirName(name: string): RepoId | null {
+  const parts = name.split('__');
+  if (parts.length !== 2) return null;
+  const [owner, repo] = parts;
+  if (!owner || !repo) return null;
+  if (!/^[\w.-]+$/.test(owner) || !/^[\w.-]+$/.test(repo)) return null;
+  return { owner, name: repo };
+}
+
 /** `tags/<dim>/<slug>.md` — relative to the user root. */
 export function tagRelativePath(dim: Dimension, slug: string): string {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) {
@@ -85,6 +104,10 @@ export function tagRelativePath(dim: Dimension, slug: string): string {
 /**
  * Absolute path to a repo MD file (under USER_ROOT).
  *
+ * Kept as a legacy alias for the pre-M11-T1 flat layout. New code should
+ * prefer `repoDirPath` / `repoInfoPath` / `repoNotesPath` / `repoReadmePath`.
+ * Migration: see `migrateFlatRepoLayoutIfNeeded` in `lib/repo-store.ts`.
+ *
  * @example
  *   repoAbsolutePath({ owner: 'facebook', name: 'react' });
  *   // => '/home/user/.gh-curio/repos/facebook__react.md'
@@ -92,6 +115,54 @@ export function tagRelativePath(dim: Dimension, slug: string): string {
  */
 export function repoAbsolutePath(id: RepoId): string {
   return path.join(USER_ROOT, 'repos', repoFileName(id));
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  M11-T1 per-repo directory layout                                          */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Absolute path to a repo's per-repo directory (`repos/<owner>__<name>/`).
+ *
+ * M11-T1 replaced the flat `repos/<owner>__<name>.md` file with a
+ * directory containing three siblings: `info.json`, `notes.md`, `readme.md`.
+ * Use this helper to resolve the parent — the `info/notes/readme`
+ * helpers below attach the filename.
+ *
+ * @example
+ *   repoDirPath({ owner: 'facebook', name: 'react' });
+ *   // => '/home/user/.gh-curio/repos/facebook__react'
+ */
+export function repoDirPath(id: RepoId): string {
+  return path.join(USER_ROOT, 'repos', repoDirName(id));
+}
+
+/** Absolute path to a repo's `info.json` (GitHub-sourced facts). */
+export function repoInfoPath(id: RepoId): string {
+  return path.join(repoDirPath(id), 'info.json');
+}
+
+/** Absolute path to a repo's `notes.md` (user/LLM derived + body). */
+export function repoNotesPath(id: RepoId): string {
+  return path.join(repoDirPath(id), 'notes.md');
+}
+
+/** Absolute path to a repo's `readme.md` (GitHub README full text). */
+export function repoReadmePath(id: RepoId): string {
+  return path.join(repoDirPath(id), 'readme.md');
+}
+
+/** Convert a slug (`owner/name`) to its `RepoId`. Centralized so callers
+ *  (e.g. `lib/repo-store.ts`) can resolve a slug to a path family
+ *  without duplicating the `parseGitHubUrl` logic. */
+export function repoIdFromSlug(slug: string): RepoId {
+  return slugToId(slug);
+}
+
+function slugToId(slug: string): RepoId {
+  const [owner, name] = slug.split('/');
+  if (!owner || !name) throw new Error(`Invalid slug: ${slug}`);
+  return { owner, name };
 }
 
 /** Absolute path to a tag note MD file (under USER_ROOT). */
@@ -109,10 +180,27 @@ export function configAbsolutePath(): string {
   return path.join(ROOT, 'data', 'config.json');
 }
 
-/** Absolute path to a trash location for `originalAbsPath` (under USER_ROOT). */
+/** Absolute path to a trash location for `originalAbsPath` (under USER_ROOT).
+ *
+ *  Legacy (M11-T1 and earlier): `<base>-<ts>.md` for a soft-deleted
+ *  `repos/<base>.md` file.
+ *  New layout (M11-T1+): `<base>-<ts>/` for a soft-deleted per-repo
+ *  directory, with `info.json` / `notes.md` / `readme.md` inside.
+ *
+ *  We detect which one the caller wants by whether `originalAbsPath` is
+ *  a file or a directory: if it's an `.md` file, fall back to the
+ *  legacy single-file shape; if it's a directory, build a sibling
+ *  directory in `.trash/`.
+ */
 export function trashPath(originalAbsPath: string, ts: number = Date.now()): string {
   const base = path.basename(originalAbsPath);
-  return path.join(USER_ROOT, '.trash', `${base}-${ts}.md`);
+  // Heuristic: a directory basename in the per-repo layout is `<owner>__<name>`
+  // (no `.md` extension). We trust the caller — the legacy flat MDs always
+  // end in `.md`. For everything else, treat as a directory.
+  if (base.endsWith('.md')) {
+    return path.join(USER_ROOT, '.trash', `${base}-${ts}.md`);
+  }
+  return path.join(USER_ROOT, '.trash', `${base}-${ts}`);
 }
 
 /** Absolute path to the on-disk LLM usage stats file (under USER_ROOT).
