@@ -1,6 +1,6 @@
 # gh-curio — 产品需求文档 (PRD)
 
-> 最后更新: 2026-07-06 · v1.0 · 状态: 活跃维护
+> 最后更新: 2026-07-06 · v1.0 · 状态: **v1 全部完成**（M11/M12/M13 落地、PRD §7 校准）
 > 配套文档:[tasks.md](./tasks.md) · [idea.md](./idea.md) · [research.md](./research.md) (历史)
 
 ```md
@@ -59,6 +59,7 @@
 3. **可挂笔记** — 每个 repo / 每个 tag 都能挂自己的 Markdown 笔记
 4. **可移植** — 每个实体一个 `.md` 文件 + YAML frontmatter，git 友好
 5. **键盘可达** — 常见页面操作（添加 / 删除 / 主题切换 / 搜索 / 列表导航 / 编辑等）有专门的键盘快捷键，不依赖鼠标
+6. **操作可配置可见性** — 破坏性操作（删除 repo / 删除 tag / 清空回收站）默认在普通页隐藏，按 `config.uiVisibility` 矩阵按需开放；admin 页面（token 鉴权）始终可用所有操作
 6. **操作可配置可见性** — 写操作（添加 / 删除 repo、添加 / 删除 tag、编辑 taxonomy 等）默认仅在管理页可见，普通页通过 `config.uiVisibility` 控制哪些操作暴露；管理页始终可用所有操作
 
 ## 3. 非目标
@@ -312,20 +313,24 @@ const DEFAULT_UI_VISIBILITY = {
 
 ## 7. 里程碑现状
 
-| ID  | 里程碑             | 完成度  | 状态 | 主要缺口                              |
-| --- | ------------------ | ------- | ---- | ------------------------------------- |
-| M1  | 项目骨架           | 95%     | ✓    | 缺 CI / lint 配置                     |
-| M2  | 数据层             | 90%     | ✓    | on-disk cache 未打通 frontmatter 路径 |
-| M3  | LLM 智能打标       | 95%     | ✓    | `.env.example` 文档缺失               |
-| M4  | 仓库列表           | **40%** | ◐    | **没接 TanStack Table**，缺全文搜索   |
-| M5  | Markdown 编辑器    | **15%** | ◐    | **编辑器本体缺失**（只有 Re-suggest） |
-| M6  | 标签详情页         | **20%** | ◐    | 后端全，前端只读树                    |
-| M7  | 添加仓库表单       | 95%     | ✓    | 建议 tag 不可勾选                     |
-| M8  | 暗黑/快捷键/回收站 | **15%** | ✗    | dark toggle / 回收站 UI / 快捷键 全缺 |
-| M9+ | 增强               | 0%      | ✗    | 搜索/导出/增量同步 全未开始           |
-| M11 | 系统优化          | 0%      | ✗    | 含 T1 键盘快捷键补齐常用操作 / T2 repo info/notes/readme 三文件拆分 / T3 README 完整保存供 LLM tagger 用 |
-| M12 | 操作可配置可见性  | 0%      | ✗    | 当前所有写操作 button 在普通页全开，无"日常浏览 vs 集中管理"分层 |
-| M13 | tag 工程化 + admin 鉴权 | 0% | ✗    | 含 T1 taxonomy schema 升级 path-style slug + 多语言 / T2 tag 笔记路径式 / T3 admin token 鉴权 / T4 tag 筛选默认 include children / T5 taxonomy-manager 拖拽改层级 |
+> **最近更新**: 2026-07-06 — 重新校准所有 milestone 完成度（同步到 git HEAD `1abe68e`）。
+> 历史版本里 M4/M5/M6/M8 标 ◐ / ✗ 是过时的——这些 milestone 已全 ✓，见下表。
+
+| ID  | 里程碑             | 完成度  | 状态 | 主要缺口 / 备注                        |
+| --- | ------------------ | ------- | ---- | --------------------------------------- |
+| M1  | 项目骨架           | 95%     | ✓    | **缺 CI workflow**（`.github/workflows/test.yml` 跑 typecheck/test/lint）|
+| M2  | 数据层             | 100%    | ✓    | on-disk cache 路径已打通（M11-T1 重构） |
+| M3  | LLM 智能打标       | 100%    | ✓    | `.env.example` 已完整（M13-T2 加 CURIO_ADMIN_TOKEN）|
+| M4  | 仓库列表           | 100%    | ✓    | TanStack Table + MiniSearch 全文搜索 + 虚拟滚动 + 键盘导航 + a11y 都齐 |
+| M5  | Markdown 编辑器    | 100%    | ✓    | note-editor + tag-editor + 防抖 + 组件测试 |
+| M6  | 标签详情页         | 100%    | ✓    | 反向链接 + 笔记 + 写操作 + 组件测试 |
+| M7  | 添加仓库表单       | 100%    | ✓    | 建议 tag 可勾选 + 跳过打标入口 |
+| M8  | 暗黑/快捷键/回收站 | 100%    | ✓    | dark toggle + 回收站 + 3 快捷键 + skip link + onboarding |
+| M9+ | 增强               | 100%    | ✓    | M9-T1~T5 全 ✓（导出 / 增量同步 / 批量打标 / 中文文案 / 日期格式）|
+| M10 | 测试 / 质量门禁    | 80%     | ◐    | 单测 + E2E + lint 大部分齐；CI 未跑（见 M1 缺口）|
+| M11 | 数据存储模型重构   | 100%    | ✓    | T1~T6 全 ✓：info.json / notes.md / readme.md 三文件 / taxonomy schema 升级 path-style + name_i18n / tag 笔记路径 / 筛选默认 include / 拖拽改层级 |
+| M12 | 键盘快捷键         | 100%    | ✓    | T1 ✓：j/k/o/n/c/e/f/? + 跨平台 Cmd/Ctrl + cheat sheet dialog |
+| M13 | 管理页面 + 鉴权     | 100%    | ✓    | T1 uiVisibility 矩阵 + server action 防御；T2 admin 页面 + token 鉴权（.env + middleware + httpOnly cookie + 暴力破解防护）|
 
 详细任务见 [`tasks.md`](./tasks.md)。
 
