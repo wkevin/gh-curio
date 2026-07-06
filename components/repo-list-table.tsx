@@ -36,6 +36,10 @@ import { cn } from '@/lib/utils';
 import type { RepoSummary } from '@/lib/repo-store';
 import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
 import { defaultOrderFor, type SortBy, type SortOrder } from '@/lib/repo-filter';
+import {
+  SHORTCUT_EVENT,
+  type ShortcutEventDetail,
+} from '@/lib/shortcut-map';
 
 interface RepoListTableProps {
   /** Repos already filtered by tags (server) AND full-text search
@@ -523,6 +527,61 @@ export function RepoListTable({
   const onCellFocus = useCallback((row: number, col: number) => {
     setFocus({ row, col });
   }, []);
+
+  /* ── Global shortcut integration (M12-T1) ─────────────────────────── */
+  // The keyboard-shortcut listener runs once at the layout root and fires
+  // `kbd:shortcut` CustomEvents on `window`. We translate those into
+  // cell-focus updates here so the existing roving-tabindex machinery
+  // (and its scroll-into-view side effect) stays the single source of
+  // truth for "which row is selected".
+  //
+  // We intentionally do NOT preventDefault inside the listener — the
+  // global handler already swallowed the keystroke before we got here.
+  useEffect(() => {
+    if (rows.length === 0) return;
+    const lastRow = rows.length; // 1-based; row 0 is the header
+    const lastCol = COLUMN_IDS.length;
+    const clampCol = (c: number | undefined): number =>
+      c == null ? 0 : Math.max(0, Math.min(c, lastCol));
+
+    function onShortcut(e: Event) {
+      const detail = (e as CustomEvent<ShortcutEventDetail>).detail;
+      if (!detail) return;
+      switch (detail.action) {
+        case 'list-down': {
+          const cur = focus?.row ?? 0;
+          focusCell(Math.min(cur + 1, lastRow), clampCol(focus?.col));
+          return;
+        }
+        case 'list-up': {
+          const cur = focus?.row ?? 1;
+          focusCell(Math.max(cur - 1, 1), clampCol(focus?.col));
+          return;
+        }
+        case 'list-top': {
+          focusCell(1, clampCol(focus?.col));
+          return;
+        }
+        case 'list-bottom': {
+          focusCell(lastRow, clampCol(focus?.col));
+          return;
+        }
+        case 'open-current': {
+          // If nothing is focused yet, default to the first data row so
+          // hitting `o` from a cold page still does something useful.
+          const rIdx = (focus?.row ?? 1) - 1;
+          const dataRow = rows[Math.max(0, Math.min(rIdx, rows.length - 1))];
+          if (dataRow) router.push(`/repos/${dataRow.original.slug}`);
+          return;
+        }
+        default:
+          return;
+      }
+    }
+
+    window.addEventListener(SHORTCUT_EVENT, onShortcut);
+    return () => window.removeEventListener(SHORTCUT_EVENT, onShortcut);
+  }, [rows, focus, focusCell, router]);
 
   /* ── Render ───────────────────────────────────────────────────────── */
   return (

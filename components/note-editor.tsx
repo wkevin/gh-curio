@@ -38,6 +38,10 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useDebouncedCallback, NOTES_DEBOUNCE_MS } from '@/lib/debounce';
 import { friendlyActionError } from '@/lib/friendly-error';
+import {
+  SHORTCUT_EVENT,
+  type ShortcutEventDetail,
+} from '@/lib/shortcut-map';
 
 export interface NoteEditorProps {
   initialValue: string;
@@ -131,6 +135,28 @@ export function NoteEditor({
     return () => clearInterval(id);
   }, []);
 
+  // M12-T1: pressing `e` anywhere on the repo detail page should land the
+  // caret in the note textarea. We hold a ref to the textarea and listen
+  // for the global `enter-edit` shortcut fired by KeyboardShortcuts. The
+  // listener is mounted for every NoteEditor instance, but on pages
+  // without notes (none today) the ref is null and the call is a no-op.
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  useEffect(() => {
+    function onShortcut(e: Event) {
+      const detail = (e as CustomEvent<ShortcutEventDetail>).detail;
+      if (detail?.action !== 'enter-edit') return;
+      const ta = textareaRef.current;
+      if (!ta) return;
+      ta.focus();
+      // Move the caret to the end so the user can keep typing — matches
+      // the typical "start appending" mental model when pressing `e`.
+      const end = ta.value.length;
+      ta.setSelectionRange(end, end);
+    }
+    window.addEventListener(SHORTCUT_EVENT, onShortcut);
+    return () => window.removeEventListener(SHORTCUT_EVENT, onShortcut);
+  }, []);
+
   // While the editor has unsaved text, warn before the tab is closed so a
   // quick "type then close" doesn't silently lose the keystrokes inside the
   // debounce window. The handler is only registered while `dirty` is true.
@@ -184,6 +210,7 @@ export function NoteEditor({
 
       <div className={previewOpen ? 'mt-3 grid gap-4 lg:grid-cols-2' : 'mt-3'}>
         <textarea
+          ref={textareaRef}
           value={value}
           onChange={onChange}
           placeholder={placeholder}

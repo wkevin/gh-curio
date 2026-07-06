@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Fragment, useCallback, useMemo, useState, useTransition } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { Check, Circle, CircleDot, X, XCircle } from 'lucide-react';
 import { TagChip } from './tag-chip';
 import {
@@ -17,6 +17,10 @@ import { displayTagName } from '@/lib/taxonomy';
 import { buildTagTree, type TagNode } from '@/lib/tag-tree';
 import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
 import { cn } from '@/lib/utils';
+import {
+  SHORTCUT_EVENT,
+  type ShortcutEventDetail,
+} from '@/lib/shortcut-map';
 
 interface TagFilterBarProps {
   /** The full taxonomy (all tags across all dims). Used to build the tree
@@ -100,6 +104,30 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount }: Tag
 
   const clear = useCallback(() => updateUrl([]), [updateUrl]);
 
+  // M12-T1: keyboard-shortcut integration. The global listener dispatches
+  // `kbd:shortcut` CustomEvents on `window`; we translate `focus-filter`
+  // into a focus call on our local search input and `clear-filter` into
+  // the same `clear()` used by the "清空全部" button so the two stay in
+  // sync.
+  const queryInputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    function onShortcut(e: Event) {
+      const detail = (e as CustomEvent<ShortcutEventDetail>).detail;
+      if (!detail) return;
+      if (detail.action === 'focus-filter') {
+        queryInputRef.current?.focus();
+        queryInputRef.current?.select();
+        return;
+      }
+      if (detail.action === 'clear-filter') {
+        clear();
+        return;
+      }
+    }
+    window.addEventListener(SHORTCUT_EVENT, onShortcut);
+    return () => window.removeEventListener(SHORTCUT_EVENT, onShortcut);
+  }, [clear]);
+
   // Build the per-dim tree once; reuse across renders. Cheap for our
   // taxonomy sizes (a few hundred tags max).
   const treesByDim = useMemo(() => {
@@ -157,6 +185,7 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount }: Tag
     <div className="rounded-xl border bg-card p-4 space-y-3" aria-label="标签筛选">
       {/* Search input — full width of the sidebar */}
       <input
+        ref={queryInputRef}
         type="text"
         value={query}
         onChange={(e) => setQuery(e.target.value)}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { RepoCard } from './repo-card';
 import { RepoListTable } from './repo-list-table';
@@ -12,6 +12,10 @@ import {
   hitTermsBySlug,
   searchRepos,
 } from '@/lib/search';
+import {
+  SHORTCUT_EVENT,
+  type ShortcutEventDetail,
+} from '@/lib/shortcut-map';
 
 interface RepoExplorerProps {
   /** Repos already filtered by tags server-side. We intersect the search
@@ -63,6 +67,21 @@ export function RepoExplorer({
     return sortRepos(filtered, sortBy, sortOrder);
   }, [repos, hits, sortBy, sortOrder]);
 
+  // M12-T1: pressing `/` (or Cmd/Ctrl+K) anywhere on the page should focus
+  // the search input. We listen on `window` and pull focus via a ref so
+  // the listener survives the input being remounted across page navigations.
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    function onShortcut(e: Event) {
+      const detail = (e as CustomEvent<ShortcutEventDetail>).detail;
+      if (detail?.action !== 'focus-search') return;
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+    }
+    window.addEventListener(SHORTCUT_EVENT, onShortcut);
+    return () => window.removeEventListener(SHORTCUT_EVENT, onShortcut);
+  }, []);
+
   return (
     <div>
       <SearchBar
@@ -70,6 +89,7 @@ export function RepoExplorer({
         onChange={setQuery}
         visibleCount={visible.length}
         totalCount={repos.length}
+        inputRef={searchInputRef}
       />
 
       {visible.length === 0 ? (
@@ -97,11 +117,13 @@ function SearchBar({
   onChange,
   visibleCount,
   totalCount,
+  inputRef,
 }: {
   query: string;
   onChange: (v: string) => void;
   visibleCount: number;
   totalCount: number;
+  inputRef?: React.Ref<HTMLInputElement>;
 }) {
   return (
     <div className="mb-3 flex items-center gap-2">
@@ -111,6 +133,7 @@ function SearchBar({
           aria-hidden
         />
         <input
+          ref={inputRef}
           type="text"
           value={query}
           onChange={(e) => onChange(e.target.value)}
