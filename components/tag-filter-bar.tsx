@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useMemo, useState, useTransition } from 'react';
+import { Fragment, useCallback, useMemo, useState, useTransition } from 'react';
 import { Check, Circle, CircleDot, X, XCircle } from 'lucide-react';
 import { TagChip } from './tag-chip';
 import {
@@ -35,14 +35,21 @@ interface TagFilterBarProps {
  *
  *  off  →  include (self + descendants)  →  only this  →  exclude  →  off
  *
+ * Default for a fresh click is `include` (expand self + descendants) — this
+ * matches the user's expectation that selecting a parent tag brings in all
+ * its children. If they want to drill down to a single leaf, the second
+ * click (`only`) drops the children.
+ *
  * Multi-dimensional: within a dim the tags are OR, across dims they are AND.
  * Excludes also live in a per-dim OR bag and short-circuit matches.
  * See `lib/repo-filter.ts` for the full semantics.
  *
  * Rendering: tags are grouped by dimension and laid out as a tree (parents
  * appear before children, with children indented). The tree comes from
- * `buildTagTree(taxonomy)`. The current mode of a tag is shown as a small
- * icon on the right of the chip:
+ * `buildTagTree(taxonomy)`. Path-style slugs (M11-T3) render with the `/`
+ * separator visually dimmed so `foo/bar` reads as `foo / bar` and the
+ * hierarchy jumps out. The current mode of a tag is shown as a small icon
+ * on the right of the chip:
  *
  *   - `Check`       include (self + descendants)
  *   - `CircleDot`   only this
@@ -293,7 +300,18 @@ function TagPill({ tag, depth, mode, onCycle }: TagPillProps) {
         aria-pressed={active}
         aria-label={`${tag.slug}（${mode ?? '未选'}）`}
       >
-        <span className="truncate">{tag.slug}</span>
+        <span className="truncate">
+          {tag.slug.split('/').map((part, i) => (
+            <Fragment key={i}>
+              {i > 0 && (
+                <span className="mx-0.5 opacity-50" aria-hidden="true">
+                  /
+                </span>
+              )}
+              {part}
+            </Fragment>
+          ))}
+        </span>
         <ModeIcon mode={mode} />
       </button>
     </div>

@@ -602,3 +602,131 @@ describe('sortRepos', () => {
     expect(out).toEqual(['first', 'second', 'third']);
   });
 });
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  M11-T5: default-include behavior with path-style slugs                    */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Tiny path-style fixture for the M11-T5 default-include contract:
+ *   shape/foo           (parent — no parent)
+ *   shape/foo/bar       (child of foo)
+ *   shape/foo/bar/baz   (grandchild)
+ *   shape/leaf          (sibling of foo — proves siblings are NOT pulled in)
+ *   task/standalone     (in a different dimension, exercises the dim boundary)
+ *
+ * Path-style slugs (`foo`, `foo/bar`, `foo/bar/baz`) are the M11-T3
+ * convention; the fixture intentionally mixes single- and multi-segment
+ * slugs to lock in both rendering and matching behavior.
+ */
+const PATH_STYLE_TAXONOMY: Taxonomy = {
+  dimensions: [
+    { id: 'shape', name: 'Shape', color: 'blue' },
+    { id: 'task', name: 'Task', color: 'green' },
+  ],
+  tags: [
+    { slug: 'foo', dimension: 'shape', parent: null, name: 'Foo', name_i18n: { zh: 'Foo', en: 'Foo' } },
+    { slug: 'foo/bar', dimension: 'shape', parent: 'foo', name: 'Bar', name_i18n: { zh: 'Bar', en: 'Bar' } },
+    { slug: 'foo/bar/baz', dimension: 'shape', parent: 'foo/bar', name: 'Baz', name_i18n: { zh: 'Baz', en: 'Baz' } },
+    { slug: 'leaf', dimension: 'shape', parent: null, name: 'Leaf', name_i18n: { zh: 'Leaf', en: 'Leaf' } },
+    { slug: 'standalone', dimension: 'task', parent: null, name: 'Standalone', name_i18n: { zh: 'Standalone', en: 'Standalone' } },
+  ],
+};
+
+describe('M11-T5: default-include with path-style slugs', () => {
+  it('parses an unprefixed path-style slug as include (the new default)', () => {
+    // No `+` prefix → mode defaults to `include`, NOT `off`. This is the
+    // M11-T5 contract: a fresh click on a tag is an inclusion by default.
+    const out = parseSelection('shape/foo', PATH_STYLE_TAXONOMY);
+    expect(out.tags).toEqual([{ dim: 'shape', slug: 'foo', mode: 'include' }]);
+  });
+
+  it('default include mode expands a path-style parent to self + descendants', () => {
+    // No prefix on the URL → mode is `include` → `foo` matches `foo`,
+    // `foo/bar`, and `foo/bar/baz` (the whole subtree).
+    const out = parseSelection('shape/foo', PATH_STYLE_TAXONOMY);
+    expect(out.state.include.shape).toEqual(
+      expect.arrayContaining(['foo', 'foo/bar', 'foo/bar/baz']),
+    );
+    expect(out.state.include.shape).toHaveLength(3);
+    // Sibling `leaf` must NOT be pulled in.
+    expect(out.state.include.shape).not.toContain('leaf');
+  });
+
+  it('default include mode matches repos tagged `foo` AND `foo/bar`', () => {
+    // End-to-end: filter via the default include form and verify both
+    // nested repos pass.
+    const { state } = parseSelection('shape/foo', PATH_STYLE_TAXONOMY);
+    const parentRepo = makeRepo({
+      tags: { shape: ['foo'], modality: [], task: [], 'domain-app': [] },
+    });
+    const childRepo = makeRepo({
+      tags: { shape: ['foo/bar'], modality: [], task: [], 'domain-app': [] },
+    });
+    const grandchildRepo = makeRepo({
+      tags: { shape: ['foo/bar/baz'], modality: [], task: [], 'domain-app': [] },
+    });
+    expect(matchesSelection(parentRepo, state)).toBe(true);
+    expect(matchesSelection(childRepo, state)).toBe(true);
+    expect(matchesSelection(grandchildRepo, state)).toBe(true);
+  });
+
+  it('default include mode rejects siblings of the selected parent', () => {
+    // `shape/foo` should NOT match a repo tagged `shape/leaf` — only the
+    // subtree rooted at `foo` is in scope.
+    const { state } = parseSelection('shape/foo', PATH_STYLE_TAXONOMY);
+    const sibling = makeRepo({
+      tags: { shape: ['leaf'], modality: [], task: [], 'domain-app': [] },
+    });
+    expect(matchesSelection(sibling, state)).toBe(false);
+  });
+
+  it('explicit `=` (only) mode does NOT expand a path-style parent', () => {
+    // M11-T5 contract: `=shape/foo` means "only `foo`, no descendants".
+    const out = parseSelection('=shape/foo', PATH_STYLE_TAXONOMY);
+    expect(out.tags).toEqual([{ dim: 'shape', slug: 'foo', mode: 'only' }]);
+    expect(out.state.include.shape).toEqual(['foo']);
+    expect(out.state.include.shape).not.toContain('foo/bar');
+    expect(out.state.include.shape).not.toContain('foo/bar/baz');
+  });
+
+  it('explicit only mode matches a repo tagged `foo` but rejects `foo/bar`', () => {
+    const { state } = parseSelection('=shape/foo', PATH_STYLE_TAXONOMY);
+    const parentRepo = makeRepo({
+      tags: { shape: ['foo'], modality: [], task: [], 'domain-app': [] },
+    });
+    const childRepo = makeRepo({
+      tags: { shape: ['foo/bar'], modality: [], task: [], 'domain-app': [] },
+    });
+    expect(matchesSelection(parentRepo, state)).toBe(true);
+    expect(matchesSelection(childRepo, state)).toBe(false);
+  });
+
+  it('default include on a path-style slug round-trips through serializeTagSelection', () => {
+    // serializeTagSelection should preserve the `include` mode (not silently
+    // rewrite it to `only` or drop the expansion expectation).
+    const original: import('../repo-filter').TagSelection = [
+      { dim: 'shape', slug: 'foo', mode: 'include' },
+    ];
+    const params = serializeTagSelection(original);
+    expect(params).toEqual(['+shape/foo']);
+
+    const { tags, state } = parseSelection(params, PATH_STYLE_TAXONOMY);
+    expect(tags).toEqual(original);
+    expect(state.include.shape).toEqual(
+      expect.arrayContaining(['foo', 'foo/bar', 'foo/bar/baz']),
+    );
+  });
+
+  it('explicit only on a path-style slug round-trips without expansion', () => {
+    const original: import('../repo-filter').TagSelection = [
+      { dim: 'shape', slug: 'foo', mode: 'only' },
+    ];
+    const params = serializeTagSelection(original);
+    expect(params).toEqual(['=shape/foo']);
+
+    const { tags, state } = parseSelection(params, PATH_STYLE_TAXONOMY);
+    expect(tags).toEqual(original);
+    expect(state.include.shape).toEqual(['foo']);
+  });
+});

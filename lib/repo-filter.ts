@@ -117,6 +117,11 @@ function modeToPrefix(mode: TagMode): string {
  *  - `shape/lib`                                 → mode=include, dim=shape
  *  - `lib`                                       → mode=include, dim omitted
  *                                                (caller treats as wildcard)
+ *
+ * **Default mode is `include`** (M11-T5): an unprefixed tag expands to
+ * itself + descendants at parse time, so selecting `foo` matches both
+ * `foo` and any nested `foo/bar`. To opt out of expansion, prefix with
+ * `=` for the precision (`only`) mode.
  */
 function parseOneTag(raw: string): { mode: TagMode; maybeDim: string; slug: string } | null {
   let rest = raw;
@@ -205,6 +210,14 @@ export interface ParseResult {
  * omitted, no expansion is performed (each `TagEntry` is added verbatim to
  * the `include` set, which is equivalent to a flat 'only' filter) — useful
  * for tests that don't need a real taxonomy.
+ *
+ * The default mode for any unprefixed tag is `include`, which auto-expands
+ * to self + descendants when a taxonomy is provided (M11-T5). So the
+ * round-trip flow is: user clicks a tag → URL gets `+dim/foo` → next
+ * request, `parseSelection` expands `foo` to `{foo, foo/bar, ...}` and
+ * hands the flat set to `matchesSelection`. This keeps `matchesSelection`
+ * itself pure (no taxonomy dependency) while still letting the default
+ * "select parent → match subtree" behavior work.
  */
 export function parseSelection(
   params: string[] | string | undefined,
