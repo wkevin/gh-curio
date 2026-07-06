@@ -33,10 +33,20 @@ export function friendlyActionError(e: unknown): string {
   // undici / @octokit/rest upstream — those carry `code: 'ECONNRESET'` but
   // their `message` is the generic "fetch failed" string, so the code-based
   // check is the reliable signal.
-  const raw = e as { message?: string; code?: string } | undefined;
+  const raw = e as { message?: string; code?: string; permission?: string } | undefined;
   const msg = raw?.message ?? (e instanceof Error ? e.message : String(e));
   const trimmed = msg.trim();
 
+  // Pattern 0 — M13-T1 server-side permission gate. The action throws a
+  // `PermissionDeniedError` carrying `code: 'PERMISSION_DENIED'` and a
+  // `permission` key (e.g. `canAddRepo`). Translate to a friendly message
+  // before the user sees the raw English-stack equivalent. Check the code
+  // before the pattern fallbacks below so a future message-template change
+  // can't accidentally hide this category.
+  if (raw?.code === 'PERMISSION_DENIED') {
+    const which = typeof raw.permission === 'string' ? raw.permission : '该操作';
+    return `当前 config.uiVisibility.${which} = false，操作被拒绝。请在 data/config.json 的 uiVisibility 字段启用对应权限后再试。`;
+  }
   // Pattern 1 — invalid URL
   if (/^Invalid GitHub URL\b/.test(trimmed)) {
     return 'GitHub URL 格式无效，请输入形如 https://github.com/owner/name 或 owner/name';

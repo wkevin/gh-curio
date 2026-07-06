@@ -43,6 +43,70 @@ export const KNOWN_COLUMNS = [
 ] as const;
 export type KnownColumn = (typeof KNOWN_COLUMNS)[number];
 
+/**
+ * M13-T1 — UI visibility matrix.
+ *
+ * Each boolean toggles whether the corresponding write affordance is
+ * rendered in the UI AND whether the matching server action will accept the
+ * call. Default values are conservative — most destructive ops default to
+ * `false` so a missing / corrupt config cannot accidentally expose a
+ * delete button or accept a delete action.
+ *
+ * - `canAddRepo`        — show the "添加 repo" affordances and admit
+ *                          `addRepoAction`.
+ * - `canDeleteRepo`     — show the per-repo Delete button and admit
+ *                          `deleteRepoAction`.
+ * - `canEditRepoTags`   — show the tag editor in read-write mode and admit
+ *                          `updateRepoTagsAction`.
+ * - `canEditRepoNotes`  — show the note editor in read-write mode and admit
+ *                          `updateRepoNotesAction`.
+ * - `canAddTag`         — show the add-tag form inside the taxonomy drawer
+ *                          and admit `addTagAction`.
+ * - `canDeleteTag`      — show the per-tag delete button and admit
+ *                          `deleteTagAction`.
+ * - `canManageTaxonomy` — show the taxonomy-manager entry on `/tags` and
+ *                          (by extension) the drawer surface. Wire-up of
+ *                          in-drawer actions still consults `canAddTag` /
+ *                          `canDeleteTag` individually for defence in depth.
+ * - `canViewTrash`      — show the "回收站" nav link. (The page itself is
+ *                          not additionally gated — a user who types
+ *                          `/trash` directly still gets read-only data.)
+ * - `canEmptyTrash`     — show the per-row "永久删除" button on each
+ *                          trash item. (Restoring is unaffected.)
+ *
+ * Each field is `.default(...)`-ed at the schema layer so old config files
+ * (pre-M13-T1) keep validating; an entirely missing `uiVisibility` block
+ * means "use the defaults". The defaults themselves are exposed as
+ * `DEFAULT_UI_VISIBILITY` for the helper in `lib/ui-visibility.ts`.
+ */
+export const DEFAULT_UI_VISIBILITY = {
+  canAddRepo: true,        // 入库是核心场景
+  canDeleteRepo: false,    // 破坏性
+  canEditRepoTags: true,   // 日常动作
+  canEditRepoNotes: true,  // 日常动作
+  canAddTag: false,        // 低频 + 需谨慎
+  canDeleteTag: false,     // 高风险
+  canManageTaxonomy: false,
+  canViewTrash: true,      // 兜底入口
+  canEmptyTrash: false,    // 高风险
+} as const;
+
+const UiVisibilitySchema = z
+  .object({
+    canAddRepo: z.boolean().default(DEFAULT_UI_VISIBILITY.canAddRepo),
+    canDeleteRepo: z.boolean().default(DEFAULT_UI_VISIBILITY.canDeleteRepo),
+    canEditRepoTags: z.boolean().default(DEFAULT_UI_VISIBILITY.canEditRepoTags),
+    canEditRepoNotes: z.boolean().default(DEFAULT_UI_VISIBILITY.canEditRepoNotes),
+    canAddTag: z.boolean().default(DEFAULT_UI_VISIBILITY.canAddTag),
+    canDeleteTag: z.boolean().default(DEFAULT_UI_VISIBILITY.canDeleteTag),
+    canManageTaxonomy: z.boolean().default(DEFAULT_UI_VISIBILITY.canManageTaxonomy),
+    canViewTrash: z.boolean().default(DEFAULT_UI_VISIBILITY.canViewTrash),
+    canEmptyTrash: z.boolean().default(DEFAULT_UI_VISIBILITY.canEmptyTrash),
+  })
+  .transform((v) => v as Record<keyof typeof DEFAULT_UI_VISIBILITY, boolean>);
+
+export type UiVisibility = Record<keyof typeof DEFAULT_UI_VISIBILITY, boolean>;
+
 const ConfigSchema = z.object({
   schemaVersion: z.literal(1),
   theme: Theme,
@@ -51,6 +115,11 @@ const ConfigSchema = z.object({
     order: z.enum(['asc', 'desc']),
   }),
   columnsVisible: z.array(z.enum(KNOWN_COLUMNS)),
+  // `.default({})` on the entire block (combined with the per-field
+  // `.default(...)` inside `UiVisibilitySchema`) means a pre-M13-T1
+  // config that omits `uiVisibility` still validates — every field
+  // picks up its default from `DEFAULT_UI_VISIBILITY`.
+  uiVisibility: UiVisibilitySchema.default({ ...DEFAULT_UI_VISIBILITY }),
 });
 
 export type AppConfig = z.infer<typeof ConfigSchema>;
@@ -66,6 +135,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   theme: 'system',
   defaultSort: { by: 'fetchedAt', order: 'desc' },
   columnsVisible: ['stars', 'shape', 'modality', 'task', 'domain-app', 'status', 'priority', 'fetchedAt'],
+  uiVisibility: { ...DEFAULT_UI_VISIBILITY },
 };
 
 /* ────────────────────────────────────────────────────────────────────────── */

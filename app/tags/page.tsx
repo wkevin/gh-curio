@@ -5,13 +5,15 @@ import { listDimensions } from '@/lib/taxonomy';
 import { buildTagTree } from '@/lib/taxonomy';
 import { loadTaxonomy } from '@/lib/taxonomy';
 import { TaxonomyManager } from '@/components/taxonomy-manager';
+import { getUiVisibility } from '@/lib/ui-visibility';
 import type { Dimension } from '@/lib/tag-types';
 
 export default async function TagsPage() {
-  const [taxonomy, allNotes, dimensions] = await Promise.all([
+  const [taxonomy, allNotes, dimensions, ui] = await Promise.all([
     loadTaxonomy(),
     listTagNotesAction(),
     listDimensions(),
+    getUiVisibility(),
   ]);
 
   const tree = buildTagTree(taxonomy);
@@ -36,7 +38,21 @@ export default async function TagsPage() {
             查看详情，或打开管理器新增 / 删除 tag。
           </p>
         </div>
-        <TaxonomyManager taxonomy={taxonomy.tags} dimensionNames={dimensionNames} />
+        {/*
+          M13-T1: the taxonomy-manager entry on /tags is the per-tag
+          drawer. When `canManageTaxonomy=false`, the entire drawer
+          entry is hidden — the page becomes read-only taxonomy browse.
+          The `hideAddForm` flag inside the manager is driven by
+          `canAddTag` so a writer-manager who can't add still sees the
+          prune UI.
+        */}
+        {ui.canManageTaxonomy && (
+          <TaxonomyManager
+            taxonomy={taxonomy.tags}
+            dimensionNames={dimensionNames}
+            hideAddForm={!ui.canAddTag}
+          />
+        )}
       </div>
 
       <div className="mt-8 grid gap-8 md:grid-cols-2">

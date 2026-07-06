@@ -21,6 +21,7 @@ import { NoteEditor } from '@/components/note-editor';
 import { TagEditor } from '@/components/tag-editor';
 import type { Dimension } from '@/lib/path';
 import { listTags, type Tag } from '@/lib/taxonomy';
+import { getUiVisibility } from '@/lib/ui-visibility';
 import { cn } from '@/lib/utils';
 import { formatLocalDate, formatLocalDateTime } from '@/lib/date-format';
 import { StatCard, Stat } from '@/components/stat-card';
@@ -36,7 +37,7 @@ import { StatCard, Stat } from '@/components/stat-card';
  * child throws, so 404 UX is unchanged.
  */
 export async function RepoDetailBody({ slug }: { slug: string }) {
-  const [doc, tagMeta] = await Promise.all([getRepoAction(slug), listTags()]);
+  const [doc, tagMeta, ui] = await Promise.all([getRepoAction(slug), listTags(), getUiVisibility()]);
   if (!doc) notFound();
 
   const metaByKey = new Map<string, Tag>(tagMeta.map((t) => [`${t.dimension}:${t.slug}`, t]));
@@ -94,7 +95,13 @@ export async function RepoDetailBody({ slug }: { slug: string }) {
             在 GitHub 打开
             <ExternalLink className="h-3 w-3 opacity-60" />
           </a>
-          <DeleteRepoButton slug={doc.slug} title={doc.title} />
+          {/*
+            M13-T1: gate the per-repo Delete button on
+            `config.uiVisibility.canDeleteRepo`. The button hides entirely
+            when false; the server action ALSO rejects the call so a
+            client that POSTs directly still gets `PERMISSION_DENIED`.
+          */}
+          {ui.canDeleteRepo && <DeleteRepoButton slug={doc.slug} title={doc.title} />}
         </div>
       </header>
 
@@ -102,7 +109,18 @@ export async function RepoDetailBody({ slug }: { slug: string }) {
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_280px]">
         <main className="space-y-6">
           {/* Tags by dimension */}
-          <TagEditor slug={doc.slug} initialTags={doc.tags} taxonomy={tagMeta} />
+          {/*
+            M13-T1: pass `readOnly` to TagEditor based on
+            `config.uiVisibility.canEditRepoTags`. The server action
+            re-checks the same flag, so the read-only UI is a UX nicety
+            backed by a server-side guard.
+          */}
+          <TagEditor
+            slug={doc.slug}
+            initialTags={doc.tags}
+            taxonomy={tagMeta}
+            readOnly={!ui.canEditRepoTags}
+          />
 
           {/* LLM suggestions */}
           {doc.llmSuggestedTags && doc.llmSuggestedTags.length > 0 && (
@@ -164,9 +182,16 @@ export async function RepoDetailBody({ slug }: { slug: string }) {
           )}
 
           {/* Notes */}
+          {/*
+            M13-T1: same pattern for the note editor — `readOnly` is
+            driven by `canEditRepoNotes`. The server action check below
+            is the actual security boundary; the readOnly prop just
+            shapes the UI to match.
+          */}
           <NoteEditor
             initialValue={doc.body}
             heading="Notes"
+            readOnly={!ui.canEditRepoNotes}
             save={async (body) => {
               'use server';
               await updateRepoNotesAction({ slug: doc.slug, body });

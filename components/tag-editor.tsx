@@ -35,6 +35,15 @@ export interface TagEditorProps {
   taxonomy: Tag[];
   /** Optional bound action; defaults to `updateRepoTagsAction`. */
   save?: (input: { slug: string; tags: TagBuckets }) => Promise<void>;
+  /**
+   * M13-T1 — render in read-only mode. When true, the "add tag" form is
+   * hidden and each current chip loses its × remove button. The taxonomy
+   * snapshot is still shown so the user can browse what tags exist, but
+   * the server action `updateRepoTagsAction` becomes a no-op-with-no-UI:
+   * the only way to write to disk is to bypass the server component, which
+   * the action itself rejects via `requirePermission` (defence in depth).
+   */
+  readOnly?: boolean;
 }
 
 export function TagEditor({
@@ -42,6 +51,7 @@ export function TagEditor({
   initialTags,
   taxonomy,
   save,
+  readOnly = false,
 }: TagEditorProps) {
   const router = useRouter();
   const [tags, setTags] = useState<TagBuckets>(normalizeBuckets(initialTags));
@@ -195,7 +205,7 @@ export function TagEditor({
                         tag={t}
                         size="md"
                         href={`/tags/${dim}/${s}`}
-                        onRemove={() => removeTag(dim, s)}
+                        onRemove={readOnly ? undefined : () => removeTag(dim, s)}
                         removeLabel={`从该仓库移除 ${s} 标签`}
                       />
                     );
@@ -208,6 +218,7 @@ export function TagEditor({
       )}
 
       {/* Add section */}
+      {!readOnly && (
       <div className="mt-5 border-t pt-4">
         <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           添加 tag
@@ -269,6 +280,7 @@ export function TagEditor({
           </div>
         )}
       </div>
+      )}
 
       {error && (
         <div

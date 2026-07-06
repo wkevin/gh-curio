@@ -18,9 +18,17 @@ interface TrashRowActionsProps {
   slug: string;
   /** Human-readable title for the confirm prompts. */
   title: string;
+  /**
+   * M13-T1 — when `false`, the row's "永久删除" button is hidden (the
+   * destructive per-item empty operation). Restoring a trashed repo is
+   * always allowed — it's the soft-delete counterpart and not gated by
+   * the visibility matrix. The default of `true` preserves the pre-
+   * M13-T1 behaviour for any caller that hasn't been updated yet.
+   */
+  canEmptyTrash?: boolean;
 }
 
-export function TrashRowActions({ slug, title }: TrashRowActionsProps) {
+export function TrashRowActions({ slug, title, canEmptyTrash = true }: TrashRowActionsProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [busy, setBusy] = useState<'restore' | 'purge' | null>(null);
@@ -80,20 +88,22 @@ export function TrashRowActions({ slug, title }: TrashRowActionsProps) {
         )}
         恢复
       </button>
-      <button
-        type="button"
-        onClick={onPurge}
-        disabled={isPending}
-        className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-background px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 focus:outline-none disabled:opacity-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950"
-        title={`永久删除 "${title}"（不可撤销）`}
-      >
-        {busy === 'purge' ? (
-          <Loader2 className="h-3 w-3 animate-spin" />
-        ) : (
-          <Trash2 className="h-3 w-3" />
-        )}
-        永久删除
-      </button>
+      {canEmptyTrash && (
+        <button
+          type="button"
+          onClick={onPurge}
+          disabled={isPending}
+          className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-background px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 focus:outline-none disabled:opacity-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950"
+          title={`永久删除 "${title}"（不可撤销）`}
+        >
+          {busy === 'purge' ? (
+            <Loader2 className="h-3 w-3 animate-spin" />
+          ) : (
+            <Trash2 className="h-3 w-3" />
+          )}
+          永久删除
+        </button>
+      )}
       {error && (
         <span className="basis-full text-right text-xs text-red-600 dark:text-red-400" role="alert">
           {error}

@@ -79,6 +79,24 @@ vi.mock("@/lib/repo-store", () => ({
   patchRepo: vi.fn(),
 }));
 
+// M13-T1: same as in repos.test.ts — stub `getUiVisibility` to "all
+// allowed" so these tests can exercise the underlying tag-store /
+// taxonomy paths without failing the new gate. Per-action denial
+// coverage lives in `permissions.test.ts`.
+vi.mock("@/lib/ui-visibility", () => ({
+  getUiVisibility: vi.fn().mockResolvedValue({
+    canAddRepo: true,
+    canDeleteRepo: true,
+    canEditRepoTags: true,
+    canEditRepoNotes: true,
+    canAddTag: true,
+    canDeleteTag: true,
+    canManageTaxonomy: true,
+    canViewTrash: true,
+    canEmptyTrash: true,
+  }),
+}));
+
 import * as tagStore from "@/lib/tag-store";
 import * as repoStore from "@/lib/repo-store";
 import { runScraper } from "@/lib/scraper";

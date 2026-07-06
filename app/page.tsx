@@ -11,6 +11,7 @@ import {
 import { RepoExplorer } from '@/components/repo-explorer';
 import { TagFilterBar } from '@/components/tag-filter-bar';
 import { OnboardingBanner } from '@/components/onboarding-banner';
+import { getUiVisibility } from '@/lib/ui-visibility';
 import { cn } from '@/lib/utils';
 
 type SearchParams = Promise<{ tag?: string | string[]; view?: string; sort?: string }>;
@@ -20,10 +21,11 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
   const sp = await searchParams;
   const view: ViewMode = sp.view === 'list' ? 'list' : 'card';
   const sort = parseSort(sp.sort);
-  const [repos, taxonomy, searchDocs] = await Promise.all([
+  const [repos, taxonomy, searchDocs, ui] = await Promise.all([
     listReposAction(),
     loadTaxonomy(),
     getRepoSearchDocs(),
+    getUiVisibility(),
   ]);
 
   // Pass taxonomy so parseSelection can expand 'include' / 'exclude' entries
@@ -56,20 +58,41 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <ViewToggle current={view} cardHref={linkWith({ view: 'card' })} listHref={linkWith({ view: 'list' })} />
-          <Link
-            href="/repos/new"
-            className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none"
-          >
-            <Sparkles className="h-4 w-4" />
-            添加 repo
-          </Link>
+          {/*
+            M13-T1: toolbar "添加 repo" CTA hidden when
+            `canAddRepo=false`. The OnboardingBanner stays (it's a
+            docs-only preview card, not a destructive action); the
+            toolbar button + empty-state CTA share the same gate.
+          */}
+          {ui.canAddRepo && (
+            <Link
+              href="/repos/new"
+              className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none"
+            >
+              <Sparkles className="h-4 w-4" />
+              添加 repo
+            </Link>
+          )}
         </div>
       </header>
 
       {repos.length === 0 ? (
         <>
           <OnboardingBanner />
-          <EmptyState />
+          {ui.canAddRepo ? (
+            <EmptyState />
+          ) : (
+            /*
+             * canAddRepo=false: we still show the empty inventory row so
+             * the user knows the data is reachable, but without a write
+             * affordance. Falling back to a plain paragraph (no card,
+             * no CTA) matches the "this UI is read-only" framing.
+             */
+            <p className="mt-2 text-sm text-muted-foreground">
+              知识库是空的，但当前 config.uiVisibility.canAddRepo = false —
+              新增 repo 的入口已被关闭。请在 data/config.json 启用该字段。
+            </p>
+          )}
         </>
       ) : (
         <div className="grid gap-6 lg:grid-cols-[280px_1fr]">

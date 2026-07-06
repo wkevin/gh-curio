@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ArrowLeft, Trash2 } from 'lucide-react';
 import { listTrashedReposAction } from '@/server/actions/repos';
 import { formatLocalDateTime } from '@/lib/date-format';
+import { getUiVisibility } from '@/lib/ui-visibility';
 import { TrashRowActions } from './trash-row-actions';
 
 /**
@@ -15,7 +16,10 @@ import { TrashRowActions } from './trash-row-actions';
  * `TrashRowActions` for the transition + confirm + router.refresh() flow.
  */
 export default async function TrashPage() {
-  const trashed = await listTrashedReposAction();
+  const [trashed, ui] = await Promise.all([
+    listTrashedReposAction(),
+    getUiVisibility(),
+  ]);
 
   return (
     <div className="mx-auto max-w-screen-2xl px-6 py-8">
@@ -54,7 +58,11 @@ export default async function TrashPage() {
       ) : (
         <ul className="mt-6 space-y-2" role="list">
           {trashed.map((t) => (
-            <TrashRow key={`${t.slug}:${t.trashedAt}`} trashed={t} />
+            <TrashRow
+              key={`${t.slug}:${t.trashedAt}`}
+              trashed={t}
+              canEmptyTrash={ui.canEmptyTrash}
+            />
           ))}
         </ul>
       )}
@@ -62,7 +70,13 @@ export default async function TrashPage() {
   );
 }
 
-function TrashRow({ trashed }: { trashed: Awaited<ReturnType<typeof listTrashedReposAction>>[number] }) {
+function TrashRow({
+  trashed,
+  canEmptyTrash,
+}: {
+  trashed: Awaited<ReturnType<typeof listTrashedReposAction>>[number];
+  canEmptyTrash: boolean;
+}) {
   const { slug, trashedAt, doc } = trashed;
   const title = doc?.title ?? slug;
   const deletedAt = formatLocalDateTime(trashedAt);
@@ -94,7 +108,7 @@ function TrashRow({ trashed }: { trashed: Awaited<ReturnType<typeof listTrashedR
           <span>删除于 {deletedAt}</span>
         </div>
       </div>
-      <TrashRowActions slug={slug} title={title} />
+      <TrashRowActions slug={slug} title={title} canEmptyTrash={canEmptyTrash} />
     </li>
   );
 }

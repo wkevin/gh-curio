@@ -9,6 +9,7 @@ import { isDimension } from '@/lib/tag-types';
 import { getTagNoteAction, updateTagNoteAction } from '@/server/actions/tags';
 import { listReposAction } from '@/server/actions/repos';
 import { StatCard, Stat } from '@/components/stat-card';
+import { getUiVisibility } from '@/lib/ui-visibility';
 import type { Dimension } from '@/lib/tag-types';
 
 /**
@@ -29,9 +30,10 @@ export async function TagDetailBody({ dim, slug }: { dim: string; slug: string }
   const tag = await getTag(dimension, slug);
   if (!tag) notFound();
 
-  const [note, allRepos] = await Promise.all([
+  const [note, allRepos, ui] = await Promise.all([
     getTagNoteAction(dimension, slug),
     listReposAction(),
+    getUiVisibility(),
   ]);
 
   const repos = allRepos.filter((r) => (r.tags[dimension] ?? []).includes(slug));
@@ -62,7 +64,14 @@ export async function TagDetailBody({ dim, slug }: { dim: string; slug: string }
           </p>
         </div>
 
-        <DeleteTagButton dimension={dimension} slug={slug} name={tag.name} />
+        {/*
+          M13-T1: delete-tag button is hidden when
+          `config.uiVisibility.canDeleteTag = false`. The server action
+          `deleteTagAction` ALSO rejects the call server-side.
+        */}
+        {ui.canDeleteTag && (
+          <DeleteTagButton dimension={dimension} slug={slug} name={tag.name} />
+        )}
       </header>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_280px]">

@@ -5,6 +5,7 @@ import { FsEventListener } from '@/components/fs-event-listener';
 import { ThemeToggle, THEME_STORAGE_KEY } from '@/components/theme-toggle';
 import { KeyboardShortcuts } from '@/components/keyboard-shortcuts';
 import { loadConfig } from '@/lib/config';
+import { getUiVisibility } from '@/lib/ui-visibility';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -34,7 +35,7 @@ export const metadata: Metadata = {
 const themeBootstrap = `(function(){try{var s=null;try{s=localStorage.getItem('${THEME_STORAGE_KEY}');}catch(e){}var t=s||__THEME__;var m=t==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;var d=t==='dark'||(t==='system'&&m);var c=document.documentElement.classList;if(d){c.add('dark');}else{c.remove('dark');}}catch(e){}})();`;
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const config = await loadConfig();
+  const [config, ui] = await Promise.all([loadConfig(), getUiVisibility()]);
   const htmlClass = config.theme === 'dark' ? 'dark' : undefined;
   const bootstrap = themeBootstrap.replace('__THEME__', JSON.stringify(config.theme));
   return (
@@ -86,13 +87,21 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <SettingsIcon className="h-3.5 w-3.5" />
                 设置
               </Link>
-              <Link
-                href="/trash"
-                className="flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent hover:text-accent-foreground focus:outline-none transition-colors"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                回收站
-              </Link>
+              {/*
+                M13-T1: nav chrome respects `config.uiVisibility.canViewTrash`.
+                When false, the user has no entry point to /trash from the
+                global header (typing the URL directly still works — the
+                page itself is not additionally gated).
+              */}
+              {ui.canViewTrash && (
+                <Link
+                  href="/trash"
+                  className="flex items-center gap-1.5 rounded-md px-3 py-1.5 hover:bg-accent hover:text-accent-foreground focus:outline-none transition-colors"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  回收站
+                </Link>
+              )}
             </nav>
 
             <div className="ml-auto flex items-center gap-2">
@@ -106,13 +115,21 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               >
                 <Github className="h-4 w-4" />
               </Link>
-              <Link
-                href="/repos/new"
-                className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none transition-opacity"
-              >
-                <Plus className="h-4 w-4" />
-                添加 repo
-              </Link>
+              {/*
+                M13-T1: header "添加 repo" button is hidden when
+                `canAddRepo=false`. The matching server action
+                `addRepoAction` ALSO rejects the call server-side, so a
+                client that POSTs directly still gets a 403-style error.
+              */}
+              {ui.canAddRepo && (
+                <Link
+                  href="/repos/new"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none transition-opacity"
+                >
+                  <Plus className="h-4 w-4" />
+                  添加 repo
+                </Link>
+              )}
             </div>
           </div>
         </header>

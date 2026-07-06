@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { friendlyActionError } from '../friendly-error';
+import { PermissionDeniedError } from '../permissions';
 
 /**
  * Tests for the client-side `friendlyActionError(e)` helper. The contract:
@@ -66,5 +67,18 @@ describe('friendlyActionError', () => {
 
   it('returns 未知错误 when the Error has an empty message', () => {
     expect(friendlyActionError(new Error(''))).toBe('未知错误');
+  });
+
+  it('translates M13-T1 PermissionDeniedError to a friendly zh message', async () => {
+    // The action throws PermissionDeniedError; the client catches and
+    // renders the friendly Chinese copy. Confirm we surface the
+    // permission field name so the user can flip the right config key.
+    const e = new PermissionDeniedError('canDeleteRepo');
+    const msg = friendlyActionError(e);
+    expect(msg).toMatch(/config\.uiVisibility/);
+    expect(msg).toMatch(/canDeleteRepo/);
+    // The raw English stack text ("权限不足：当前 config.uiVisibility…")
+    // should NOT leak to the user — we own the copy.
+    expect(msg).not.toContain('PermissionDeniedError');
   });
 });

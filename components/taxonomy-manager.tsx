@@ -51,6 +51,14 @@ export interface TaxonomyManagerProps {
   /** Human-friendly dimension labels keyed by dimension id, for the form
    *  and the list group headings. Server-fetched alongside the taxonomy. */
   dimensionNames: Record<Dimension, string>;
+  /**
+   * M13-T1 — when `true`, the in-drawer "新增 tag" form (the `AddTagForm`)
+   * is hidden. The drawer trigger button + delete buttons still render;
+   * this is the per-feature gate for the add-only path. Defaults to
+   * `false` so the existing call sites without an explicit prop keep the
+   * full-featured drawer (matches the pre-M13-T1 behaviour).
+   */
+  hideAddForm?: boolean;
 }
 
 const EMPTY_FORM = {
@@ -62,7 +70,7 @@ const EMPTY_FORM = {
   parent: "",
 };
 
-export function TaxonomyManager({ taxonomy, dimensionNames }: TaxonomyManagerProps) {
+export function TaxonomyManager({ taxonomy, dimensionNames, hideAddForm = false }: TaxonomyManagerProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
 
@@ -113,6 +121,7 @@ export function TaxonomyManager({ taxonomy, dimensionNames }: TaxonomyManagerPro
           tags={tags}
           setTags={setTags}
           dimensionNames={dimensionNames}
+          hideAddForm={hideAddForm}
           onClose={close}
           onAfterChange={() => router.refresh()}
         />
@@ -131,9 +140,23 @@ interface DrawerProps {
   dimensionNames: Record<Dimension, string>;
   onClose: () => void;
   onAfterChange: () => void;
+  /**
+   * M13-T1 — see {@link TaxonomyManagerProps.hideAddForm}. Threaded
+   * through to the drawer so the same prop decides whether the add-tag
+   * form is rendered; the delete list still renders, so a manager who
+   * can `canManageTaxonomy` but not `canAddTag` can still prune tags.
+   */
+  hideAddForm?: boolean;
 }
 
-function TaxonomyDrawer({ tags, setTags, dimensionNames, onClose, onAfterChange }: DrawerProps) {
+function TaxonomyDrawer({
+  tags,
+  setTags,
+  dimensionNames,
+  hideAddForm,
+  onClose,
+  onAfterChange,
+}: DrawerProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
 
@@ -176,14 +199,22 @@ function TaxonomyDrawer({ tags, setTags, dimensionNames, onClose, onAfterChange 
         </header>
 
         <div className="flex-1 overflow-y-auto px-5 py-4">
-          <AddTagForm
-            tags={tags}
-            setTags={setTags}
-            dimensionNames={dimensionNames}
-            onAfterChange={onAfterChange}
-          />
+          {/*
+            M13-T1: hide the add-tag form when `hideAddForm` is true. We
+            still render the existing-tag list below so the manager can
+            drag/delete (those operations are gated separately via
+            `canDeleteTag` at the server).
+          */}
+          {!hideAddForm && (
+            <AddTagForm
+              tags={tags}
+              setTags={setTags}
+              dimensionNames={dimensionNames}
+              onAfterChange={onAfterChange}
+            />
+          )}
 
-          <div className="mt-6 border-t pt-4">
+          <div className={`${hideAddForm ? '' : 'mt-6 border-t pt-4'}`}>
             <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               已有标签（{tags.length}）
             </h3>

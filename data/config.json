@@ -2,5 +2,25 @@
   "schemaVersion": 1,
   "theme": "system",
   "defaultSort": { "by": "fetchedAt", "order": "desc" },
-  "columnsVisible": ["stars", "shape", "modality", "task", "domain-app", "status", "priority", "fetchedAt"]
+  "columnsVisible": [
+    "stars",
+    "shape",
+    "modality",
+    "task",
+    "domain-app",
+    "status",
+    "priority",
+    "fetchedAt"
+  ],
+  "uiVisibility": {
+    "canAddRepo": true,
+    "canDeleteRepo": false,
+    "canEditRepoTags": true,
+    "canEditRepoNotes": true,
+    "canAddTag": false,
+    "canDeleteTag": false,
+    "canManageTaxonomy": false,
+    "canViewTrash": true,
+    "canEmptyTrash": false
+  }
 }

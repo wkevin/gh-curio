@@ -32,6 +32,8 @@ import {
   GitHubRateLimitError,
 } from '@/lib/github';
 import { childLogger } from '@/lib/logger';
+import { getUiVisibility } from '@/lib/ui-visibility';
+import { requirePermission } from '@/lib/permissions';
 
 /** Module-scoped pino child logger for Server Action events. Tagged
  *  `module: actions.repos` so a log filter can isolate action chatter
@@ -240,6 +242,9 @@ export interface AddRepoResult {
 }
 
 export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promise<AddRepoResult> {
+  // M13-T1: gate this write against `canAddRepo` BEFORE any I/O — a tampered
+  // client cannot bypass the gate, the server re-checks at action time.
+  await requirePermission(getUiVisibility(), 'canAddRepo');
   const { url } = AddRepoInput.parse(input);
   const id = parseGitHubUrl(url);
   if (!id) {
@@ -628,6 +633,10 @@ const UpdateTagsInput = z.object({
 });
 
 export async function updateRepoTagsAction(input: z.infer<typeof UpdateTagsInput>): Promise<void> {
+  // M13-T1: must check `canEditRepoTags` BEFORE `patchRepo` writes to disk —
+  // otherwise a client could write tag bucket updates even when the UI
+  // claimed the editor was read-only.
+  await requirePermission(getUiVisibility(), 'canEditRepoTags');
   const { slug, tags } = UpdateTagsInput.parse(input);
   await patchRepo(slug, { tags });
   revalidatePath('/');
@@ -641,6 +650,8 @@ const UpdateNotesInput = z.object({
 });
 
 export async function updateRepoNotesAction(input: z.infer<typeof UpdateNotesInput>): Promise<void> {
+  // M13-T1: must check `canEditRepoNotes` BEFORE `patchRepo` writes to disk.
+  await requirePermission(getUiVisibility(), 'canEditRepoNotes');
   const { slug, body } = UpdateNotesInput.parse(input);
   await patchRepo(slug, { body });
   revalidatePath(`/repos/${slug}`);
@@ -674,6 +685,10 @@ const DeleteInput = z.object({
 });
 
 export async function deleteRepoAction(input: z.infer<typeof DeleteInput>): Promise<void> {
+  // M13-T1: server-side gate on `canDeleteRepo`. The DeleteRepoButton
+  // already hides on the detail page, but a malicious client could call
+  // this action directly; the gate stops the write before disk.
+  await requirePermission(getUiVisibility(), 'canDeleteRepo');
   const { slug, hard } = DeleteInput.parse(input);
   await deleteRepoStore(slug, { hard });
   revalidatePath('/');

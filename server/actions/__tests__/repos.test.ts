@@ -101,6 +101,25 @@ vi.mock('@/lib/cache', () => ({
   getCachedRepoMeta: vi.fn().mockResolvedValue(null),
 }));
 
+// M13-T1: server-side permission gate. Each write action now consults
+// `config.uiVisibility.<key>` BEFORE doing any I/O. The full per-action
+// coverage (true ⇒ allow, false ⇒ reject) lives in `permissions.test.ts`;
+// here we just stub the helper to "everything allowed" so the existing
+// happy / error paths can reach the underlying store mocks.
+vi.mock('@/lib/ui-visibility', () => ({
+  getUiVisibility: vi.fn().mockResolvedValue({
+    canAddRepo: true,
+    canDeleteRepo: true,
+    canEditRepoTags: true,
+    canEditRepoNotes: true,
+    canAddTag: true,
+    canDeleteTag: true,
+    canManageTaxonomy: true,
+    canViewTrash: true,
+    canEmptyTrash: true,
+  }),
+}));
+
 import { runScraper, invalidateScraperCache } from '@/lib/scraper';
 import { suggestTags, enrichSuggestions, LlmError } from '@/lib/llm';
 import { LockBusyError } from '@/lib/lock';

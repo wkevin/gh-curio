@@ -50,6 +50,15 @@ export interface NoteEditorProps {
   placeholder?: string;
   /** Label for the card header (e.g. "Notes" or "Tag note"). Default: "Notes". */
   heading?: string;
+  /**
+   * M13-T1 — render in read-only mode. The textarea is disabled, the
+   * preview-pane toggle is hidden, and the `beforeunload` + debounced
+   * `save` paths are skipped (the user can type locally but no save
+   * will fire; the textarea is `disabled` so they can't even type).
+   * The server action `updateRepoNotesAction` rejects the call
+   * regardless — defence in depth.
+   */
+  readOnly?: boolean;
 }
 
 export function NoteEditor({
@@ -57,6 +66,7 @@ export function NoteEditor({
   save,
   placeholder = '用 Markdown 写下你的笔记…',
   heading = '笔记',
+  readOnly = false,
 }: NoteEditorProps) {
   const router = useRouter();
   const [value, setValue] = useState(initialValue);
@@ -187,28 +197,50 @@ export function NoteEditor({
     <section className="rounded-xl border bg-card p-5">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold">{heading}</h2>
-        <button
-          type="button"
-          onClick={() => setPreviewOpen((p) => !p)}
-          className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs hover:bg-accent focus:outline-none"
-          aria-pressed={previewOpen}
-          aria-label={previewOpen ? '隐藏预览' : '显示预览'}
-        >
-          {previewOpen ? (
-            <>
-              <EyeOff className="h-3 w-3" />
-              隐藏预览
-            </>
-          ) : (
-            <>
-              <Eye className="h-3 w-3" />
-              显示预览
-            </>
-          )}
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={() => setPreviewOpen((p) => !p)}
+            className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs hover:bg-accent focus:outline-none"
+            aria-pressed={previewOpen}
+            aria-label={previewOpen ? '隐藏预览' : '显示预览'}
+          >
+            {previewOpen ? (
+              <>
+                <EyeOff className="h-3 w-3" />
+                隐藏预览
+              </>
+            ) : (
+              <>
+                <Eye className="h-3 w-3" />
+                显示预览
+              </>
+            )}
+          </button>
+        )}
       </div>
 
-      <div className={previewOpen ? 'mt-3 grid gap-4 lg:grid-cols-2' : 'mt-3'}>
+      <div className={previewOpen && !readOnly ? 'mt-3 grid gap-4 lg:grid-cols-2' : 'mt-3'}>
+        {readOnly ? (
+          /*
+           * M13-T1: when canEditRepoNotes=false we render the persisted
+           * body as a one-column rendered preview instead of a textarea —
+           * there's nothing to edit, and react-markdown gives the same
+           * display the live editor would have.
+           */
+          <div className="min-h-[12rem] rounded-md border bg-muted/30 p-3 text-sm">
+            {value.trim() ? (
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                className="whitespace-pre-wrap break-words text-sm leading-relaxed [&_a]:underline [&_code]:rounded [&_code]:bg-background [&_code]:px-1 [&_h1]:mb-2 [&_h1]:mt-3 [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:mb-2 [&_h2]:mt-3 [&_h2]:text-base [&_h2]:font-semibold [&_h3]:mb-1 [&_h3]:mt-2 [&_h3]:text-sm [&_h3]:font-semibold [&_li]:ml-4 [&_li]:list-disc [&_p]:my-1.5 [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded [&_pre]:bg-background [&_pre]:p-2 [&_ul]:my-1.5"
+              >
+                {value}
+              </ReactMarkdown>
+            ) : (
+              <p className="text-sm text-muted-foreground">暂无笔记内容。</p>
+            )}
+          </div>
+        ) : (
         <textarea
           ref={textareaRef}
           value={value}
@@ -218,8 +250,9 @@ export function NoteEditor({
           spellCheck={false}
           className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none min-h-[12rem] resize-y font-mono"
         />
+        )}
 
-        {previewOpen && (
+        {previewOpen && !readOnly && (
           <div className="min-h-[12rem] rounded-md border bg-muted/30 p-3 text-sm">
             {value.trim() ? (
               <ReactMarkdown
@@ -235,43 +268,50 @@ export function NoteEditor({
         )}
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        {saving && (
-          <span className="inline-flex items-center gap-1" role="status">
-            <Loader2 className="h-3 w-3 animate-spin" />
-            正在保存…
-          </span>
-        )}
-        {!saving && !error && lastSavedAt && (
-          <span role="status">已保存 {formatRelative(lastSavedAt)}</span>
-        )}
-        {!saving && !error && !lastSavedAt && value.trim() !== '' && (
-          <span>已保存</span>
-        )}
-        {!saving && !error && !lastSavedAt && value.trim() === '' && (
-          <span>尚未保存。</span>
-        )}
-        {error && (
-          <span
-            role="alert"
-            className="inline-flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
-          >
-            保存失败：{error}
-            {lastSavedAt && (
-              <span className="text-[10px] opacity-70">
-                （上次保存于 {formatRelative(lastSavedAt)}）
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={retry}
-              className="rounded border border-current px-1.5 py-0.5 text-[10px] font-medium hover:bg-red-100 focus:outline-none dark:hover:bg-red-900"
+      {!readOnly && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {saving && (
+            <span className="inline-flex items-center gap-1" role="status">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              正在保存…
+            </span>
+          )}
+          {!saving && !error && lastSavedAt && (
+            <span role="status">已保存 {formatRelative(lastSavedAt)}</span>
+          )}
+          {!saving && !error && !lastSavedAt && value.trim() !== '' && (
+            <span>已保存</span>
+          )}
+          {!saving && !error && !lastSavedAt && value.trim() === '' && (
+            <span>尚未保存。</span>
+          )}
+          {error && (
+            <span
+              role="alert"
+              className="inline-flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-2 py-1 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
             >
-              重试
-            </button>
-          </span>
-        )}
-      </div>
+              保存失败：{error}
+              {lastSavedAt && (
+                <span className="text-[10px] opacity-70">
+                  （上次保存于 {formatRelative(lastSavedAt)}）
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={retry}
+                className="rounded border border-current px-1.5 py-0.5 text-[10px] font-medium hover:bg-red-100 focus:outline-none dark:hover:bg-red-900"
+              >
+                重试
+              </button>
+            </span>
+          )}
+        </div>
+      )}
+      {readOnly && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          当前 config.uiVisibility.canEditRepoNotes = false，笔记以只读模式展示。
+        </p>
+      )}
     </section>
   );
 }

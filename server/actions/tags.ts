@@ -18,6 +18,8 @@ import { loadTaxonomy } from "@/lib/taxonomy";
 import { validateTagMove } from "@/lib/taxonomy-move";
 import type { Dimension } from "@/lib/path";
 import { validatePathStyleSlug } from "@/lib/taxonomy";
+import { getUiVisibility } from "@/lib/ui-visibility";
+import { requirePermission } from "@/lib/permissions";
 
 /**
  * Server Actions for tag lifecycle. Mirrors the `repos.ts` shape: queries as
@@ -100,6 +102,10 @@ const AddTagInput = z.object({
 });
 
 export async function addTagAction(input: z.infer<typeof AddTagInput>) {
+  // M13-T1: server-side gate on `canAddTag`. The TaxonomyManager's
+  // AddTagForm hides when `canAddTag=false`, but a tampered client could
+  // still POST to this action — the guard stops the write before disk.
+  await requirePermission(getUiVisibility(), "canAddTag");
   const parsed = AddTagInput.parse(input);
   // Reject malformed slugs at the action boundary so callers see a
   // friendly message before any fs work. The taxonomy store re-validates
@@ -198,6 +204,10 @@ const DeleteTagInput = z.object({
 });
 
 export async function deleteTagAction(input: z.infer<typeof DeleteTagInput>) {
+  // M13-T1: server-side gate on `canDeleteTag`. DeleteTagButton hides on
+  // the tag detail page when `canDeleteTag=false`; this stops a tampered
+  // client from reaching the cascade strip + delete anyway.
+  await requirePermission(getUiVisibility(), "canDeleteTag");
   const { dimension, slug, cascade } = DeleteTagInput.parse(input);
   if (cascade) {
     await stripTagFromRepos(dimension, slug);
