@@ -44,11 +44,11 @@ export const TaxonomySchema = z.object({
 
 export type Taxonomy = z.infer<typeof TaxonomySchema>;
 
-/** Tree node for UI rendering. */
-export interface TagNode {
-  tag: Tag;
-  children: TagNode[];
-}
+/** Tree node for UI rendering. Re-exported from `./tag-tree` so existing
+ *  server-side callers (`app/tags/page.tsx`) don't need to change. The
+ *  canonical definition lives in `./tag-tree.ts` (client-safe, no fs deps). */
+export type { TagNode } from './tag-tree';
+export { buildTagTree } from './tag-tree';
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Load (with simple in-process cache)                                       */
@@ -123,42 +123,11 @@ export async function validateTagExists(dimension: Dimension, slug: string): Pro
 
 /**
  * Build a tree of tags within a dimension (or all dimensions, with dimension-id prefixed).
- * Children are sorted by slug; orphans (parent slug not found) are attached at the root
- * with a console warning. We do NOT silently drop them — that would hide schema drift.
+ *
+ * Implementation moved to `./tag-tree.ts` so the client bundle can pull it in
+ * without dragging in `node:fs` / `proper-lockfile`. This module re-exports it
+ * so existing server-side callers (e.g. `app/tags/page.tsx`) keep working.
  */
-export function buildTagTree(t: Taxonomy, dimension?: Dimension): TagNode[] {
-  const tags = dimension ? t.tags.filter((tag) => tag.dimension === dimension) : t.tags;
-  const bySlug = new Map<string, TagNode>();
-  for (const tag of tags) {
-    bySlug.set(`${tag.dimension}:${tag.slug}`, { tag, children: [] });
-  }
-  const roots: TagNode[] = [];
-  for (const tag of tags) {
-    const node = bySlug.get(`${tag.dimension}:${tag.slug}`)!;
-    if (tag.parent) {
-      const parent = bySlug.get(`${tag.dimension}:${tag.parent}`);
-      if (parent) {
-        parent.children.push(node);
-        continue;
-      }
-      // Orphan: parent slug declared but not in taxonomy. Attach at root with a warning.
-      taxonomyLog.warn(
-        {
-          tag: `${tag.dimension}:${tag.slug}`,
-          parent: tag.parent,
-        },
-        'tag references missing parent; attaching at root',
-      );
-    }
-    roots.push(node);
-  }
-  const sortRec = (nodes: TagNode[]) => {
-    nodes.sort((a, b) => a.tag.slug.localeCompare(b.tag.slug));
-    nodes.forEach((n) => sortRec(n.children));
-  };
-  sortRec(roots);
-  return roots;
-}
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Mutations                                                                 */

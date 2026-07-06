@@ -13,7 +13,7 @@ import {
   hasActiveFilter,
 } from '@/lib/repo-filter';
 import type { Tag } from '@/lib/taxonomy';
-import { buildTagTree, type TagNode } from '@/lib/taxonomy';
+import { buildTagTree, type TagNode } from '@/lib/tag-tree';
 import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
 import { cn } from '@/lib/utils';
 
