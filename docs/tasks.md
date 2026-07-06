@@ -1,6 +1,6 @@
 # gh-curio — Tasks
 
-> 最后更新: 2026-07-03
+> 最后更新: 2026-07-06
 >
 > **ID 格式**: `M*-T*`（里程碑 + 序号）
 >
@@ -270,3 +270,144 @@
   - 验证 100-tag 大词表采样后 ≤ 80、按维度均匀分布（per-dim fair share）
   - 小词表路径也覆盖（4 tag、79 tag 直通，零采样）
   - 边界场景：80 / 81 tag 阈值、某维度为 0（空 dim）、各维度 size 悬殊（1 dim 占大头）
+
+## M11 数据存储模型重构
+
+> **范围**：repo 存储、tag taxonomy、tag 笔记三个层面的 schema / 路径 / 行为变更。整体可一波迁移脚本处理，强烈建议按 T1 → T3 → T4 → T5 → T6 → T2 顺序实施（README 保存依赖 schema 稳定）。
+
+- [ ] **M11-T1** [P1] repo 拆分为 `info.json` + `notes.md` + `readme.md` 三个文件
+  - **路径**：
+    - `$USER_ROOT/.gh-curio/repos/<owner>__<name>/info.json`（GitHub API 抓取的**原始字段**，不含 tags / 派生数据；mtime = 抓取时间）
+    - `$USER_ROOT/.gh-curio/repos/<owner>__<name>/readme.md`（GitHub README 完整原文，写入逻辑见 M11-T2）
+    - `$USER_ROOT/.gh-curio/repos/<owner>__<name>/notes.md`（**派生数据** frontmatter + 用户笔记 body；可选）
+  - **关键设计**：**tag 等用户 / LLM 编辑字段全部移到 `notes.md` frontmatter**，`info.json` 只承载 GitHub 抓取的事实字段（避免重抓覆盖用户编辑的数据）。详细切分见 prd §5.1。
+  - **目录式**而非顶层并列（`info/` + `notes/` + `readme/`）：未来可在 `<owner>__<name>/` 下放 `attachments/`；git diff 上三类变更天然分文件
+  - **info.json schema**（`lib/info-schema.ts`，原 `frontmatter.ts` 拆分为 `info-schema.ts` + `notes-schema.ts`）：仅 GitHub 字段（slug / url / title / description / stars / forks / watchers / openIssues / language / languages / license / createdAt / pushedAt / sizeKB / topics）；Zod 校验
+  - **notes.md frontmatter schema**（`lib/notes-schema.ts`）：tags / llmSuggestedTags / llmNeedsReview / reviewStatus / priority / confidence / personalRating / relatedRepos / references
+  - **存在性约束**：
+    - `info.json`：每次 `addRepo` / `refreshMeta` 必须写；list 时无 `info.json` 跳过 + warn
+    - `readme.md`：可选；无 README 时不创建
+    - `notes.md`：无任何派生字段 + 无笔记时**不创建**；删空（无 tag + 无 body）后 `rm` 而不是写空文件
+  - `lib/path.ts` 加 `repoDirPath(slug)` / `repoInfoPath(slug)` / `repoNotesPath(slug)` / `repoReadmePath(slug)` helper
+  - `lib/repo-store.ts`：`readRepo()` / `writeRepoInfo()` / `readRepoNotes()` / `writeRepoNotes()` / `readRepoReadme()` / `writeRepoReadme()` / `hasNotes(slug)` 拆开；`writeRepoInfo` 走 `JSON.stringify` + 原子写；`writeRepoNotes` 走 gray-matter；`listRepos()` 扫描改为"递归目录、读 `info.json`"
+  - `server/actions/repos.ts`：tag 编辑只动 `notes.md` frontmatter；删除所有 tag + 清空 body 时 `rm notes/<slug>.md`
+  - `components/note-editor.tsx` / `tag-editor.tsx`：写入目标改为 `notes.md`（body / frontmatter）
+  - **迁移**：检测 `repos/*.md`（扁平）→ 拆分为 `<slug>/info.json` + `<slug>/notes.md` + `<slug>/readme.md`（原 frontmatter.readme 种入；完整版由 M11-T2 重抓覆盖）；lazy migration + pino 日志
+  - **兼容**：读路径保留 fallback，写入强制走新路径
+  - **单测**：info / notes schema 校验；info JSON round-trip；notes frontmatter+body round-trip；删空 notes → rm；list 跳过无 info.json；迁移脚本多种情况
+  - **E2E**（M10-T2）：编辑笔记 → 删空 → notes.md 不存在；编辑 tag → 重抓 info → tags 不被覆盖；refresh 后 info.json mtime 更新但 notes.md 未动
+
+- [ ] **M11-T2** [P1] repo README 完整保存并作为 LLM tagger 输入依据
+  - `lib/github.ts:fetchRepoMetaById` 放开 ≤2KB readme 截断；新增 `fetchRepoReadme(owner, repo)` 单独拿完整 README
+  - `lib/repo-store.ts:writeRepoReadme(slug, content)` 写 `<slug>/readme.md`；空 README 不创建；mtime 同步刷新
+  - `lib/llm.ts:suggestTags` 输入路径改为读 `readme.md` 完整文件；不存在时回退 `info.json` 的 `description` + `topics`
+  - `addRepoAction` / `refreshRepoAction`：并行 `fetchRepoMeta` + `fetchRepoReadme`；info 失败整体失败，readme 失败仅 warn
+  - `M11-T1` 迁移期间原 frontmatter `readme` 字段保留为兼容（≤2KB 种子）；迁移完成后清掉 info.json 的 readme 字段
+  - `MAX_README_BYTES` 上限（512KB）+ 超限 `<!-- truncated -->` 标记
+  - **单测**：readme 输入路径（完整 / 不存在回退）；`writeRepoReadme` 写 / 删空 / mtime 同步
+  - **E2E**：添加 repo 后断言 `repos/<slug>/readme.md` 内容匹配 stub README fixture
+
+- [ ] **M11-T3** [P1] taxonomy schema 升级为 path-style slug + 多语言 `name_i18n`
+  - `lib/taxonomy-schema.ts`：tag.slug 改为 path-style（`^[a-z0-9-]+(\/[a-z0-9-]+)*$`）；tag.name 改为 `name_i18n: Record<Locale, string>`（Locale 至少 `zh` / `en`）
+  - 保留 4 dimension 顶层 namespace（slug 跨 dim 可重名，如 `shape/lib` 和 `task/lib` 都合法）
+  - `lib/taxonomy.ts:loadTaxonomy()` 解析新 schema；缺 `name_i18n.zh` 回退 `name_i18n.en` → `name`（向后兼容旧 taxonomy.yml）；加载日志 warn 缺翻译
+  - **迁移**：`data/taxonomy.yml` 现有扁平 slug 不变（`lib` 等已是合法单段 path-style）；`name` → `name_i18n.zh`（同步保留 `name` 字段做兜底）
+  - `components/tag-chip.tsx`：按当前 locale 取 `name_i18n[locale]` → fallback `name_i18n.zh` → fallback slug
+  - `components/taxonomy-manager.tsx`：编辑表单支持 zh + en 双 input（可扩更多 locale）
+  - **单测**：合法 slug（含 `/`）/ 非法 slug（`..` / 连续 `/` / 中文）/ 缺 `name_i18n.zh` 回退
+
+- [ ] **M11-T4** [P1] tag 笔记文件路径改造为 `<dim>/<slug-path>.md`
+  - 路径从 `$USER_ROOT/tags/<dim>/<slug>.md`（扁平）改为 `$USER_ROOT/.gh-curio/tags/<dim>/<slug-path>.md`（path-style；`/` 创建子目录）
+  - `lib/path.ts:tagNoteAbsolutePath(dim, slug)`：`foo/bar` → `$USER_ROOT/.gh-curio/tags/<dim>/foo/bar.md`；自动 `mkdir -p` 中间目录
+  - `lib/tag-store.ts` 读写路径改造；新增迁移：旧 `tags/<dim>/<slug>.md` → 新路径
+  - taxonomy 编辑（重命名 slug / 改 parent）：原子写 `taxonomy.yml` + 移动 tag 笔记文件
+  - **双写策略**：tag 笔记和 `taxonomy.yml` 的 `name_i18n` / `parent` / `description` 字段保持一致，store 层做原子写 + 失败回滚
+  - **单测**：`tagNoteAbsolutePath('shape', 'foo/bar')` 正确；`mkdir -p` 中间目录；旧路径迁移；tag 改名时文件移动正确
+
+- [ ] **M11-T5** [P1] tag 筛选默认 include children + path-style slug 显示
+  - `components/tag-filter-bar.tsx`：三态默认值从 `off` 改为 `include`（点击循环仍是 off → include → only → exclude → off，但点选新建条目时默认 include）
+  - TagPill label 显示 path-style slug（`foo` / `foo/bar`，`/` 视觉提示层级）
+  - `lib/repo-filter.ts`：默认 state 从 `off` 改为 `include`，让 `matchesSelection` 自动展开 children
+  - **单测**：默认 include 时筛选 `foo` 命中 `foo` + `foo/bar`；显式选 only 时只命中 `foo`
+
+- [ ] **M11-T6** [P2] taxonomy-manager 拖拽改层级 + 多语言编辑
+  - `components/taxonomy-manager.tsx`：tag 列表支持 HTML5 drag-and-drop（`draggable` + `onDragStart/onDrop`），拖到另一个 tag 上 → source 的 parent 改为 target；拖到列表顶部 → parent 改为 null
+  - **校验**：拖动后深度 ≤ 3（`a/b/c/d` 禁止）；循环引用检测（A 拖到 B 之下但 B 是 A 的后代 → 拒绝）
+  - 多语言编辑（zh + en 双 input 在表单里），与 M11-T3 联动
+  - 同步重写 `taxonomy.yml` + 移动 tag 笔记文件（与 M11-T4 联动）
+  - **单测**：拖动改 parent 成功；深度超限拒绝；循环引用拒绝；双 locale 编辑往返
+
+## M12 键盘快捷键
+
+- [ ] **M12-T1** [P1] 用户能用键盘快捷键完成常见页面操作
+  - 复用 M8-T3 的 `components/keyboard-shortcuts.tsx`（client + prefix state + cheat sheet dialog）作为注册入口，按操作分组扩展
+  - 列表导航：`j` / `k` 上下移动选中行（repo list / table 共用）、`g g` 跳到顶部、`G` 跳到底、`o` / `Enter` 进入当前行详情
+  - 添加 repo：`n` 直跳 `/repos/new`（替代或并存现有的 `g+a` prefix 快捷键）
+  - 搜索：`/` 聚焦 repo explorer 搜索框、`Cmd/Ctrl+K` 打开命令面板
+  - 标签筛选：`f` 聚焦 tag filter、`c` 清空全部筛选
+  - 主题切换：`Shift+D`（避开与 `d` 删除冲突）
+  - 编辑模式：详情页 `e` 进入 note-editor 编辑态（沿用现有 textarea 焦点）
+  - cheat sheet dialog（`?`）扩展列出全部新增快捷键 + 触发场景 + 平台差异
+  - 跨平台 `Cmd` (macOS) / `Ctrl` (Win/Linux) 修饰键兼容
+  - 不抢 input / textarea / contenteditable 中的键位（沿用 M8-T3 的 target 检测）
+  - **单测**：按键 → 操作映射（j/k 改变选中 index、`o`/`n` 触发 router.push、`c` 清空筛选、`?` 打开 dialog 等）；input 中按键被忽略
+
+## M13 管理页面 + 鉴权
+
+> **两 task 一起构成完整的"日常浏览 vs 集中管理"分层**：T1 控普通页 button 可见性 + server action 防御；T2 控 admin 页入口鉴权（即便手动访问 `/admin` URL 也要 token）。
+
+- [ ] **M13-T1** [P1] 写操作按 `config.uiVisibility` 矩阵控制普通页可见性 + server action 防御
+  - **数据模型**：`lib/config.ts` schema 加 `uiVisibility` 字段（Zod），9 个 boolean：
+    - `canAddRepo` / `canDeleteRepo` / `canEditRepoTags` / `canEditRepoNotes`
+    - `canAddTag` / `canDeleteTag` / `canManageTaxonomy`
+    - `canViewTrash` / `canEmptyTrash`
+  - **默认值**（config 缺失 / 损坏 / 字段缺失时回退）：
+    ```ts
+    const DEFAULT_UI_VISIBILITY = {
+      canAddRepo: true,        // 入库是核心场景
+      canDeleteRepo: false,    // 破坏性
+      canEditRepoTags: true,   // 日常动作
+      canEditRepoNotes: true,  // 日常动作
+      canAddTag: false,        // 低频 + 需谨慎
+      canDeleteTag: false,     // 高风险
+      canManageTaxonomy: false,
+      canViewTrash: true,      // 兜底入口
+      canEmptyTrash: false,    // 高风险
+    };
+    ```
+  - **`lib/ui-visibility.ts`**：`getUiVisibility()` helper（mtime 缓存 + schema 校验失败回退默认），给 RSC 与 server action 共用
+  - **server action 防御**：每个写操作 server action 头部检查对应 uiVisibility 字段，越权时抛 `PermissionDeniedError`（新错误类型，业务码 `PERMISSION_DENIED`），即使 client 直接 fetch 也无法 bypass：
+    - `addRepoAction` 守卫 `canAddRepo`
+    - `deleteRepoAction` 守卫 `canDeleteRepo`
+    - `updateRepoTagsAction` 守卫 `canEditRepoTags`
+    - `updateRepoNotesAction` 守卫 `canEditRepoNotes`
+    - `addTagAction` / `deleteTagAction` 守卫 `canAddTag` / `canDeleteTag`
+  - **普通页面 UI 按矩阵渲染**：
+    - nav 栏（`app/layout.tsx`）：`canAddRepo=false` 时隐藏"添加 repo"按钮；`canViewTrash=false` 时隐藏"回收站"链接
+    - 仓库列表（`app/page.tsx` / `?view=list`）：`canAddRepo=false` 时隐藏空态 / toolbar 的 "添加 repo" CTA
+    - 详情页（`app/repos/[...slug]/page.tsx`）：`canDeleteRepo=false` 时隐藏 Delete 按钮；`canEditRepoTags=false` 时 tag-editor 改成只读；`canEditRepoNotes=false` 时 note-editor 改成只读
+    - tag 详情（`app/tags/[dim]/[slug]/page.tsx`）：`canDeleteTag=false` 时隐藏 Delete tag 按钮
+    - tag 管理抽屉（`components/taxonomy-manager.tsx`）：`canAddTag=false` 时隐藏添加表单；`canManageTaxonomy=false` 时整体抽屉入口在 tag 页不可见（仅 admin 页可达）
+    - 回收站（`app/trash/page.tsx`）：`canEmptyTrash=false` 时隐藏"清空"按钮（仅 Restore / 单个 Permanent delete 可用）
+  - **单测**：
+    - `lib/__tests__/ui-visibility.test.ts`：默认值、缺失字段回退、损坏 JSON 回退、mtime 缓存命中
+    - `server/actions/__tests__/permissions.test.ts`：每个 server action 配 uiVisibility=true/false 两种 case，越权时抛 `PermissionDeniedError` 且不调用底层 store
+  - **E2E**（扩展 M10-T2 core-flow）：默认配置下走"添加 → 编辑 → 详情"主流程；admin 页关闭 `canEditRepoTags` 后 tag-editor 变只读；admin 页关闭 `canAddRepo` 后 nav 与列表 CTA 隐藏；模拟 client bypass 验证 server action 被拒绝
+
+- [ ] **M13-T2** [P1] admin 页面 + token 鉴权
+  - **鉴权机制**：`.env` `CURIO_ADMIN_TOKEN=<random-secret>`（生成方式 `openssl rand -hex 32`，写入 `.env.example`）；Next.js middleware (`middleware.ts`) 拦截 `/admin*` 与 `/api/admin*`：
+    - 未带 admin cookie → 跳 `/admin/login`
+    - 带 cookie 但 token 不匹配 → 清 cookie + 跳 `/admin/login`
+  - **`/admin/login` 页面**：单 input + submit（client component），调 server action `verifyAdminTokenAction(input)`：服务端读 `.env` 的 `CURIO_ADMIN_TOKEN`，匹配则写 httpOnly cookie `gh-curio-admin`（HMAC 签名 + 24h 过期），跳 `/admin`
+  - **关键安全**：token 比对只在 server-side 做；httpOnly + Secure + SameSite=Lax cookie；登出走 `/api/admin/logout` 清 cookie
+  - **失败防御**：暴力破解防护（同一 IP 5 分钟内 5 次失败 → 15 分钟冷却，写 pino log）
+  - **管理页面 UI**（`app/admin/page.tsx`，client + server hybrid）：
+    - 顶部说明"管理页面始终可用所有操作，与 `uiVisibility` 矩阵无关"
+    - **Part 1**: 9 个 boolean uiVisibility 字段 + toggle switch（手写 button 即可）
+    - toggle 触发 `updateUiVisibilityAction` server action，写 `config.json`（mtime 失效 → 下次读拿到新值；写盘走 `proper-lockfile` 原子写）
+    - 配以"恢复默认值"按钮
+    - 列表底部加一段说明："这是 UI 可见性控制 + 单密码鉴权，不是完整认证系统。可直接编辑 `data/config.json` 绕过 UI；泄露 `CURIO_ADMIN_TOKEN` 等于失去 admin 保护。"
+    - **Part 2**（远期扩展占位）：admin token rotate、session 列表、audit log 展示（v2 考虑）
+  - **nav 加管理入口**（`app/layout.tsx`）：顶部右侧新增"管理"图标按钮（lucide `Shield`），始终显示（个人项目，admin 总是可达），跳 `/admin/login`（未登录态）或 `/admin`（已登录）
+  - **单测**：middleware 路径分流（`/admin` vs `/admin/login`）；token 校验（正确 / 错误 / 缺失）；cookie 过期 / 清除；admin 页 toggle 触发 server action；按钮 hidden 状态对应 uiVisibility=false
+  - **文档**：`docs/prd.md` §9 范围外补："admin token 是单密码鉴权，不构成完整认证系统（无密码重置 / 无邮箱验证 / 无 2FA / 无 multi-tenant）；用于防止误触 + 旁观者改 admin settings"
