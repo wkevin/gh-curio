@@ -1,7 +1,7 @@
-import { z } from 'zod';
-import matter from 'gray-matter';
-import fs from 'node:fs/promises';
-import path from 'node:path';
+import { z } from "zod";
+import matter from "gray-matter";
+import fs from "node:fs/promises";
+import path from "node:path";
 
 /**
  * Legacy single-MD frontmatter schema + serializer.
@@ -31,18 +31,18 @@ const TagBucketsSchema = z.object({
   shape: z.array(z.string()).default([]),
   modality: z.array(z.string()).default([]),
   task: z.array(z.string()).default([]),
-  'domain-app': z.array(z.string()).default([]),
+  "domain-app": z.array(z.string()).default([]),
 });
 
 export type TagBuckets = z.infer<typeof TagBucketsSchema>;
 
-export const ReviewStatus = z.enum(['new', 'reading', 'digested', 'archived', 'to-try']);
+export const ReviewStatus = z.enum(["new", "reading", "digested", "archived", "to-try"]);
 export type ReviewStatus = z.infer<typeof ReviewStatus>;
 
-export const Priority = z.enum(['P0', 'P1', 'P2']);
+export const Priority = z.enum(["P0", "P1", "P2"]);
 export type Priority = z.infer<typeof Priority>;
 
-export const Confidence = z.enum(['low', 'medium', 'high']);
+export const Confidence = z.enum(["low", "medium", "high"]);
 export type Confidence = z.infer<typeof Confidence>;
 
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -69,32 +69,32 @@ export const RepoFrontmatterSchema = z.object({
   slug: z.string().regex(/^[\w.-]+\/[\w.-]+$/, 'slug must be "owner/name"'),
   url: z.string().url(),
   title: z.string().min(1),
-  description: z.string().default(''),
+  description: z.string().default(""),
 
   // GitHub-sourced (refresh will overwrite)
   stars: z.number().int().nonnegative().default(0),
   forks: z.number().int().nonnegative().default(0),
   watchers: z.number().int().nonnegative().default(0),
   openIssues: z.number().int().nonnegative().default(0),
-  defaultBranch: z.string().default('main'),
+  defaultBranch: z.string().default("main"),
   language: z.string().nullable().default(null),
   languages: z.record(z.number()).default({}),
   license: z.string().nullable().default(null),
-  createdAt: z.string().default(''),
-  pushedAt: z.string().default(''),
-  fetchedAt: z.string().default(''),
+  createdAt: z.string().default(""),
+  pushedAt: z.string().default(""),
+  fetchedAt: z.string().default(""),
   sizeKB: z.number().int().nonnegative().default(0),
   // GitHub-sourced LLM inputs — persisted so TTL cache hits don't lose them.
   // Old MD files (created before this field existed) parse cleanly because
   // both have defaults.
   topics: z.array(z.string()).default([]),
-  readme: z.string().default(''),
+  readme: z.string().default(""),
 
   // User-owned
-  tags: TagBucketsSchema.default({ shape: [], modality: [], task: [], 'domain-app': [] }),
-  reviewStatus: ReviewStatus.default('new'),
-  priority: Priority.default('P2'),
-  confidence: Confidence.default('low'),
+  tags: TagBucketsSchema.default({ shape: [], modality: [], task: [], "domain-app": [] }),
+  reviewStatus: ReviewStatus.default("new"),
+  priority: Priority.default("P2"),
+  confidence: Confidence.default("low"),
   personalRating: z.number().int().min(1).max(5).nullable().default(null),
   relatedRepos: z.array(z.string()).default([]),
   references: z
@@ -112,7 +112,7 @@ export const RepoFrontmatterSchema = z.object({
     .array(
       z.object({
         slug: z.string(),
-        dimension: z.enum(['shape', 'modality', 'task', 'domain-app']),
+        dimension: z.enum(["shape", "modality", "task", "domain-app"]),
         confidence: z.number(),
         rationale: z.string(),
       }),
@@ -127,20 +127,20 @@ export type RepoFrontmatter = z.infer<typeof RepoFrontmatterSchema>;
  *  rather than display fields, so we keep them in this list but exclude them
  *  from `RepoSummary` (the table list view). They live on `RepoDoc`. */
 export const GitHubSourcedKeys = [
-  'stars',
-  'forks',
-  'watchers',
-  'openIssues',
-  'defaultBranch',
-  'language',
-  'languages',
-  'license',
-  'createdAt',
-  'pushedAt',
-  'fetchedAt',
-  'sizeKB',
-  'topics',
-  'readme',
+  "stars",
+  "forks",
+  "watchers",
+  "openIssues",
+  "defaultBranch",
+  "language",
+  "languages",
+  "license",
+  "createdAt",
+  "pushedAt",
+  "fetchedAt",
+  "sizeKB",
+  "topics",
+  "readme",
 ] as const;
 
 export type GitHubSourcedKey = (typeof GitHubSourcedKeys)[number];
@@ -154,14 +154,13 @@ export class FrontmatterParseError extends Error {
     public path: string,
     public issues: z.ZodIssue[],
   ) {
-    super(`Invalid frontmatter in ${path}: ${issues.map((i) => i.message).join('; ')}`);
-    this.name = 'FrontmatterParseError';
+    super(`Invalid frontmatter in ${path}: ${issues.map((i) => i.message).join("; ")}`);
+    this.name = "FrontmatterParseError";
   }
 }
 
 export type ParseResult<T> =
-  | { ok: true; data: T; content: string }
-  | { ok: false; error: FrontmatterParseError };
+  { ok: true; data: T; content: string } | { ok: false; error: FrontmatterParseError };
 
 /** Parse a raw MD file and validate frontmatter with Zod. */
 export function parseRepoMd(raw: string, sourcePath: string): ParseResult<RepoFrontmatter> {
@@ -174,7 +173,10 @@ export function parseRepoMd(raw: string, sourcePath: string): ParseResult<RepoFr
 }
 
 /** Parse with throw-on-error semantics. */
-export function parseRepoMdOrThrow(raw: string, sourcePath: string): {
+export function parseRepoMdOrThrow(
+  raw: string,
+  sourcePath: string,
+): {
   data: RepoFrontmatter;
   content: string;
 } {
@@ -192,7 +194,7 @@ export function serializeRepoMd(data: RepoFrontmatter, content: string): string 
 /** Recursively remove keys whose value is `undefined`. Preserves `null`. */
 function stripUndefined<T>(obj: T): T {
   if (Array.isArray(obj)) return obj.map(stripUndefined) as unknown as T;
-  if (obj !== null && typeof obj === 'object') {
+  if (obj !== null && typeof obj === "object") {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(obj as Record<string, unknown>)) {
       if (v !== undefined) out[k] = stripUndefined(v);
@@ -208,10 +210,16 @@ function stripUndefined<T>(obj: T): T {
  * `name` shim. The store layer writes both — `name` is set to
  * `name_i18n.zh` for back-compat with older readers; `name_i18n` is
  * the canonical source for any UI that wants a specific locale.
+ *
+ * M11-T4 (double-write): `parent` and `description` are mirrored here so
+ * a tag note MD can be read in isolation (e.g. `getTagNote` returns
+ * the body without hitting `taxonomy.yml`). The store layer regenerates
+ * the frontmatter from the taxonomy on every write, so the tag note
+ * stays consistent with the source of truth.
  */
 export const TagFrontmatterSchema = z.object({
   slug: z.string(),
-  dimension: z.enum(['shape', 'modality', 'task', 'domain-app']),
+  dimension: z.enum(["shape", "modality", "task", "domain-app"]),
   name: z.string(),
   name_i18n: z
     .object({
@@ -220,6 +228,8 @@ export const TagFrontmatterSchema = z.object({
     })
     .catchall(z.string())
     .optional(),
+  parent: z.string().nullable().optional(),
+  description: z.string().optional(),
 });
 
 export type TagFrontmatter = z.infer<typeof TagFrontmatterSchema>;
@@ -234,9 +244,11 @@ export function parseTagMd(raw: string, sourcePath: string): ParseResult<TagFron
   return { ok: true, data: result.data, content: parsed.content };
 }
 
-/** Serialize tag MD. */
+/** Serialize tag MD. Strips `undefined` values which YAML cannot represent
+ *  (they would otherwise throw at write time). Mirrors the same defensive
+ *  behavior as `serializeRepoMd`. */
 export function serializeTagMd(data: TagFrontmatter, content: string): string {
-  return matter.stringify(content, data);
+  return matter.stringify(content, stripUndefined(data));
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -251,7 +263,7 @@ export async function atomicWrite(absPath: string, content: string): Promise<voi
   await fs.mkdir(path.dirname(absPath), { recursive: true });
   const tmp = `${absPath}.tmp-${process.pid}-${Date.now()}`;
   try {
-    await fs.writeFile(tmp, content, 'utf8');
+    await fs.writeFile(tmp, content, "utf8");
     await fs.rename(tmp, absPath);
   } catch (err) {
     // Best-effort cleanup of the temp file
@@ -267,9 +279,14 @@ export async function atomicWrite(absPath: string, content: string): Promise<voi
 /** Read a file safely. Returns null if the file does not exist. */
 export async function readFileOrNull(absPath: string): Promise<string | null> {
   try {
-    return await fs.readFile(absPath, 'utf8');
+    return await fs.readFile(absPath, "utf8");
   } catch (err) {
-    if (err && typeof err === 'object' && 'code' in err && (err as { code: string }).code === 'ENOENT') {
+    if (
+      err &&
+      typeof err === "object" &&
+      "code" in err &&
+      (err as { code: string }).code === "ENOENT"
+    ) {
       return null;
     }
     throw err;

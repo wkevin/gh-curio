@@ -1,5 +1,5 @@
-import path from 'node:path';
-import os from 'node:os';
+import path from "node:path";
+import os from "node:os";
 
 /**
  * Path conventions for repo-mind.
@@ -17,6 +17,10 @@ import os from 'node:os';
  *   - `repos/<owner>__<name>/notes.md`    — user/LLM derived frontmatter + body (optional)
  *   - `repos/<owner>__<name>/readme.md`   — GitHub README full text (optional)
  *   - `tags/<dimension>/<slug>.md`        — optional note MD per tag
+ *     (M11-T4: slugs are path-style — `foo/bar` becomes
+ *      `tags/<dimension>/foo/bar.md` and the directory hierarchy is real.
+ *      Old `tags/<dimension>/<flat-slug>.md` paths are still readable
+ *      thanks to a lazy migration in `lib/tag-store.ts`.)
  *   - `.locks/<hashed-name>.lock`         — per-file write locks
  *   - `.trash/<base>-<ts>/...`            — soft-deleted repo directories
  *
@@ -27,7 +31,7 @@ import os from 'node:os';
 let ROOT = process.cwd();
 
 function defaultUserRoot(): string {
-  return process.env.CURIO_USER_DIR ?? path.join(os.homedir(), '.gh-curio');
+  return process.env.CURIO_USER_DIR ?? path.join(os.homedir(), ".gh-curio");
 }
 
 let USER_ROOT = defaultUserRoot();
@@ -54,8 +58,8 @@ export function getUserRoot(): string {
 export type RepoId = { owner: string; name: string };
 
 /** Convert an `owner/name` to its MD filename (`facebook__react.md`). */
-export { ALL_DIMS, isDimension, type Dimension } from './tag-types';
-import type { Dimension } from './tag-types';
+export { ALL_DIMS, isDimension, type Dimension } from "./tag-types";
+import type { Dimension } from "./tag-types";
 
 export function repoFileName(id: RepoId): string {
   return `${id.owner}__${id.name}.md`;
@@ -67,12 +71,10 @@ export function repoDirName(id: RepoId): string {
 }
 
 /** Parse an MD filename back to `owner/name`. Returns null if malformed. */
-export function parseRepoFileName(
-  filename: string,
-): RepoId | null {
-  const base = filename.replace(/\.md$/, '');
+export function parseRepoFileName(filename: string): RepoId | null {
+  const base = filename.replace(/\.md$/, "");
   // Reject anything with extra underscores (the convention is exactly one double-underscore)
-  const parts = base.split('__');
+  const parts = base.split("__");
   if (parts.length !== 2) return null;
   const [owner, name] = parts;
   if (!owner || !name) return null;
@@ -85,7 +87,7 @@ export function parseRepoFileName(
  *  malformed. Mirrors `parseRepoFileName` but works on `<owner>__<name>`
  *  (no extension). */
 export function parseRepoDirName(name: string): RepoId | null {
-  const parts = name.split('__');
+  const parts = name.split("__");
   if (parts.length !== 2) return null;
   const [owner, repo] = parts;
   if (!owner || !repo) return null;
@@ -93,13 +95,24 @@ export function parseRepoDirName(name: string): RepoId | null {
   return { owner, name: repo };
 }
 
-/** `tags/<dim>/<slug>.md` — relative to the user root. */
+/** `tags/<dim>/<slug>.md` — relative to the user root.
+ *
+ * M11-T4: slugs are path-style (`a/b/c`), so `foo/bar` becomes
+ * `tags/<dim>/foo/bar.md` — `path.join` handles the directory expansion.
+ * The regex is the same one `lib/taxonomy-schema.ts` uses for validation,
+ * so we re-validate here to refuse `..` / non-ASCII / etc. */
 export function tagRelativePath(dim: Dimension, slug: string): string {
-  if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) {
+  if (!PATH_STYLE_SLUG_RE.test(slug)) {
     throw new Error(`Invalid tag slug: ${slug}`);
   }
-  return path.join('tags', dim, `${slug}.md`);
+  const suffix = `${slug}.md`;
+  return path.join("tags", dim, suffix);
 }
+
+/** Path-style slug regex — mirrored from `lib/taxonomy-schema.ts` so the
+ *  path helpers don't pull the full taxonomy runtime into client bundles.
+ *  Kept in sync with `PATH_STYLE_SLUG_RE` in `lib/taxonomy-schema.ts`. */
+const PATH_STYLE_SLUG_RE = /^[a-z0-9-]+(\/[a-z0-9-]+)*$/;
 
 /**
  * Absolute path to a repo MD file (under USER_ROOT).
@@ -114,7 +127,7 @@ export function tagRelativePath(dim: Dimension, slug: string): string {
  *   // (or wherever $USER_ROOT points; e.g. $CURIO_USER_DIR override)
  */
 export function repoAbsolutePath(id: RepoId): string {
-  return path.join(USER_ROOT, 'repos', repoFileName(id));
+  return path.join(USER_ROOT, "repos", repoFileName(id));
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -134,22 +147,22 @@ export function repoAbsolutePath(id: RepoId): string {
  *   // => '/home/user/.gh-curio/repos/facebook__react'
  */
 export function repoDirPath(id: RepoId): string {
-  return path.join(USER_ROOT, 'repos', repoDirName(id));
+  return path.join(USER_ROOT, "repos", repoDirName(id));
 }
 
 /** Absolute path to a repo's `info.json` (GitHub-sourced facts). */
 export function repoInfoPath(id: RepoId): string {
-  return path.join(repoDirPath(id), 'info.json');
+  return path.join(repoDirPath(id), "info.json");
 }
 
 /** Absolute path to a repo's `notes.md` (user/LLM derived + body). */
 export function repoNotesPath(id: RepoId): string {
-  return path.join(repoDirPath(id), 'notes.md');
+  return path.join(repoDirPath(id), "notes.md");
 }
 
 /** Absolute path to a repo's `readme.md` (GitHub README full text). */
 export function repoReadmePath(id: RepoId): string {
-  return path.join(repoDirPath(id), 'readme.md');
+  return path.join(repoDirPath(id), "readme.md");
 }
 
 /** Convert a slug (`owner/name`) to its `RepoId`. Centralized so callers
@@ -160,24 +173,64 @@ export function repoIdFromSlug(slug: string): RepoId {
 }
 
 function slugToId(slug: string): RepoId {
-  const [owner, name] = slug.split('/');
+  const [owner, name] = slug.split("/");
   if (!owner || !name) throw new Error(`Invalid slug: ${slug}`);
   return { owner, name };
 }
 
-/** Absolute path to a tag note MD file (under USER_ROOT). */
+/** Absolute path to a tag note MD file (under USER_ROOT).
+ *
+ * M11-T4 — now accepts a path-style slug (`a/b/c`). The path is built with
+ * `path.join` so `foo/bar` becomes `…/tags/<dim>/foo/bar.md` with a real
+ * `foo/` subdirectory. The caller is responsible for `mkdir -p` of the
+ * parent — see `tag-store.ts:writeTagNote` / `createTag` for the place
+ * that does it.
+ *
+ * @example
+ *   tagNoteAbsolutePath('shape', 'lib');
+ *   // => '/home/user/.gh-curio/tags/shape/lib.md'
+ *
+ *   tagNoteAbsolutePath('shape', 'lib/cli');
+ *   // => '/home/user/.gh-curio/tags/shape/lib/cli.md'
+ */
 export function tagAbsolutePath(dim: Dimension, slug: string): string {
   return path.join(USER_ROOT, tagRelativePath(dim, slug));
 }
 
+/** M11-T4 — legacy flat path for backward-compat reads.
+ *
+ * Pre-M11-T4 tag notes lived at `tags/<dim>/<flat-slug>.md` even when the
+ * taxonomy slug was path-style (e.g. `lib/cli` was stored as
+ * `tags/shape/lib-cli.md` after a name collision workaround, or simply as
+ * `tags/shape/lib/cli.md` already in some setups). To keep old data
+ * readable, `lib/tag-store.ts` checks BOTH this legacy path and the new
+ * `tagAbsolutePath`; whichever is found wins, and a one-shot migration
+ * moves the file to the new path so subsequent reads stay fast.
+ *
+ * This helper is intentionally not exported from the front-end (it's an
+ * internal migration aid). */
+export function tagLegacyFlatAbsolutePath(dim: Dimension, slug: string): string {
+  // Use the last path segment as the flat filename — preserves the
+  // pre-M11-T4 convention where `lib/cli` was stored as
+  // `tags/shape/cli.md` (last segment only). This matches the behavior
+  // described in the M11-T1 era `tagRelativePath`.
+  const flat = slug.split("/").pop() ?? slug;
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(flat)) {
+    // If the last segment is itself invalid, the legacy path is just
+    // invalid — fall back to a no-op path (caller will treat as missing).
+    return path.join(USER_ROOT, "tags", dim, "__legacy_missing__.md");
+  }
+  return path.join(USER_ROOT, "tags", dim, `${flat}.md`);
+}
+
 /** Absolute path to the taxonomy YAML (under project ROOT — shipped default). */
 export function taxonomyAbsolutePath(): string {
-  return path.join(ROOT, 'data', 'taxonomy.yml');
+  return path.join(ROOT, "data", "taxonomy.yml");
 }
 
 /** Absolute path to the user config JSON (under project ROOT — shipped default). */
 export function configAbsolutePath(): string {
-  return path.join(ROOT, 'data', 'config.json');
+  return path.join(ROOT, "data", "config.json");
 }
 
 /** Absolute path to a trash location for `originalAbsPath` (under USER_ROOT).
@@ -197,10 +250,10 @@ export function trashPath(originalAbsPath: string, ts: number = Date.now()): str
   // Heuristic: a directory basename in the per-repo layout is `<owner>__<name>`
   // (no `.md` extension). We trust the caller — the legacy flat MDs always
   // end in `.md`. For everything else, treat as a directory.
-  if (base.endsWith('.md')) {
-    return path.join(USER_ROOT, '.trash', `${base}-${ts}.md`);
+  if (base.endsWith(".md")) {
+    return path.join(USER_ROOT, ".trash", `${base}-${ts}.md`);
   }
-  return path.join(USER_ROOT, '.trash', `${base}-${ts}`);
+  return path.join(USER_ROOT, ".trash", `${base}-${ts}`);
 }
 
 /** Absolute path to the on-disk LLM usage stats file (under USER_ROOT).
@@ -208,14 +261,14 @@ export function trashPath(originalAbsPath: string, ts: number = Date.now()): str
  *  written by `lib/llm-stats.ts` after every successful `suggestTags()` call.
  *  Read by `/api/llm-stats` and `app/settings/page.tsx`. */
 export function llmStatsPath(): string {
-  return path.join(USER_ROOT, '.llm-stats.json');
+  return path.join(USER_ROOT, ".llm-stats.json");
 }
 
 /** Absolute path to a lock file for `targetAbsPath` (under USER_ROOT). */
 export function lockPath(targetAbsPath: string): string {
   // Hash the absolute path to produce a short, filesystem-safe filename
-  const safe = targetAbsPath.replace(/[^a-zA-Z0-9]/g, '_');
-  return path.join(USER_ROOT, '.locks', `${safe}.lock`);
+  const safe = targetAbsPath.replace(/[^a-zA-Z0-9]/g, "_");
+  return path.join(USER_ROOT, ".locks", `${safe}.lock`);
 }
 
 /**
