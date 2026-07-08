@@ -320,7 +320,13 @@ function isEmptyInput(input: SuggestInput): boolean {
 function providerHasKey(model: string): boolean {
   const colon = model.indexOf(':');
   const prefix = colon > 0 ? model.slice(0, colon).toLowerCase() : 'anthropic';
-  if (prefix === 'anthropic') return Boolean(process.env.ANTHROPIC_API_KEY);
+  if (prefix === 'anthropic') {
+    // The SDK accepts BOTH `ANTHROPIC_API_KEY` (legacy) and
+    // `ANTHROPIC_AUTH_TOKEN` (current). Proxies configured by
+    // `~/.claude/settings.json` typically use the new name — accept both so
+    // users don't have to guess.
+    return Boolean(process.env.ANTHROPIC_API_KEY) || Boolean(process.env.ANTHROPIC_AUTH_TOKEN);
+  }
   if (prefix === 'openai') return Boolean(process.env.OPENAI_API_KEY);
   // Unknown prefix → behave like "enabled" and let `getProvider` throw on
   // actual use; the calling code surfaces a clear error message.
@@ -533,6 +539,10 @@ const SYSTEM_PROMPT = `You are a tagger for a personal GitHub-repo knowledge bas
     - GOOD: "Repo name 'transformers' + 80k stars → library, text+vision, retrieval/generation"
     - BAD:  "Looks like a library"
     - BAD:  "Useful for development"
+    - BAD:  Starts with "README:" or "Topics:" — phrase the rationale as a
+      natural sentence ("Repo name + topics imply X", "Description + 80k stars
+      suggest Y"), not a key-value dump. The signal can be inside the
+      sentence, but the sentence itself must read like prose.
 - needsReview = true if any confidence < 0.6 OR the README is too short/vague to be confident.
 
 ## Taxonomy reading tips
@@ -600,8 +610,18 @@ function buildUserPrompt(input: SuggestInput, taxonomyText: string): string {
   lines.push(taxonomyText);
 
   lines.push('');
-  lines.push('## Output');
-  lines.push('Return JSON per the schema. Remember: rationale must cite a SPECIFIC signal, not a generic phrase.');
+  lines.push('## Output (CRITICAL — follow exactly)');
+  lines.push('Return a SINGLE JSON object with this exact shape:');
+  lines.push('{');
+  lines.push('  "tags": [');
+  lines.push('    { "slug": "<tag-slug>", "dimension": "shape|modality|task|domain-app", "confidence": 0.0–1.0, "rationale": "<≤280 chars citing a SPECIFIC signal>" },');
+  lines.push('    ...');
+  lines.push('  ],');
+  lines.push('  "needsReview": true|false');
+  lines.push('}');
+  lines.push('Do NOT return a per-dimension object (e.g. {"shape": {...}, "modality": {...}}).');
+  lines.push('Do NOT wrap in ```json``` fences — return raw JSON only.');
+  lines.push('One JSON object, no prose before or after.');
 
   return lines.join('\n');
 }
@@ -715,7 +735,11 @@ export async function suggestTags(input: SuggestInput): Promise<SuggestResult> {
 
     let raw: SuggestTagsRawOutput;
     try {
-      raw = JSON.parse(text);
+      const parsed = JSON.parse(stripMarkdownFence(text));
+      // Some models ignore `output_config.format` and return a per-dimension
+      // object instead of `{tags: [...], needsReview}`. Normalize both shapes
+      // so the downstream validation path can stay strict.
+      raw = normalizeTagShape(parsed);
     } catch (err) {
       const durationMs = Math.round(performance.now() - t0);
       const msg = `LLM returned invalid JSON despite structured outputs: ${(err as Error).message}\nText: ${text.slice(0, 500)}`;
@@ -830,6 +854,71 @@ async function validateAndNormalize(raw: SuggestTagsRawOutput): Promise<SuggestR
     needsReview: raw.needsReview === true || anyLow,
     dropped,
   };
+}
+
+/**
+ * Strip a leading/trailing markdown ```json ... ``` fence from LLM
+ * output. Some models (notably MiniMax-M3 via the minimaxi proxy)
+ * ignore the `response_format: { type: 'json_object' }` request and wrap
+ * the JSON in a code fence anyway. The fence is a presentation
+ * artifact — strip it before JSON.parse so the same parsing path works
+ * for both styles.
+ */
+function stripMarkdownFence(text: string): string {
+  // Match ```json\n...\n``` or ```\n...\n``` (case-insensitive on the
+  // language tag). Captures just the inner content.
+  const fenced = text.match(/^```(?:json)?\s*\n([\s\S]*?)\n```\s*$/i);
+  if (fenced) return fenced[1].trim();
+  // Single-line ```json { ... } ``` — less common but seen in tests.
+  const inlineFenced = text.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  if (inlineFenced) return inlineFenced[1].trim();
+  return text.trim();
+}
+
+/**
+ * Normalize the raw LLM response into `SuggestTagsRawOutput`. Handles two
+ * shapes we've seen in the wild:
+ *   1. The expected: `{ "tags": [{slug, dimension, ...}, ...], "needsReview": bool }`
+ *   2. A per-dimension object some models default to:
+ *        `{ "shape": {slug, confidence, rationale}, "modality": {...}, ... }`
+ *   In case 2, we flatten into the expected shape and default
+ *   `needsReview` to true (ambiguous / non-conformant output).
+ */
+function normalizeTagShape(parsed: unknown): SuggestTagsRawOutput {
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+    const obj = parsed as Record<string, unknown>;
+
+    // Case 1 — already in the expected shape.
+    if (Array.isArray(obj.tags) && typeof obj.needsReview === 'boolean') {
+      return obj as unknown as SuggestTagsRawOutput;
+    }
+
+    // Case 2 — per-dimension keys. Each value should have
+    // `{slug, confidence, rationale}` (sometimes wrapped in arrays).
+    const tags: Array<{ slug: string; dimension: string; confidence: number; rationale: string }> = [];
+    for (const dim of ['shape', 'modality', 'task', 'domain-app'] as const) {
+      const entry = obj[dim];
+      if (!entry) continue;
+      const items = Array.isArray(entry) ? entry : [entry];
+      for (const item of items) {
+        if (item && typeof item === 'object' && typeof (item as { slug?: unknown }).slug === 'string') {
+          const it = item as { slug: string; confidence?: number; rationale?: string };
+          tags.push({
+            slug: it.slug,
+            dimension: dim,
+            confidence: typeof it.confidence === 'number' ? it.confidence : 0.5,
+            rationale: typeof it.rationale === 'string' ? it.rationale : '',
+          });
+        }
+      }
+    }
+    if (tags.length > 0) {
+      return { tags, needsReview: true };
+    }
+  }
+  // Fall through: let downstream Zod validation surface the real error
+  // (it has better error messages than we could produce here).
+  return parsed as SuggestTagsRawOutput;
 }
 
 function isDimension(d: string): d is Dimension {
