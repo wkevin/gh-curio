@@ -440,13 +440,18 @@ graph TB
 ```
 [User] → 详情页
        → 改笔记 / 改 tag / 加 related repos
-       → 点"重新建议"按钮
+       → 点"重新建议"按钮（或详情页首次加载有缓存的 llmSuggestedTags）
        → reSuggestTagsAction:
           1. buildSuggestInputForSlug (读 readme.md + info.json)
           2. suggestTags → patchRepo (覆盖 llmSuggestedTags)
           3. revalidatePath('/repos/<slug>')
-       → 页面 refresh，AI 建议 list 出现（hover rationale tooltip）
+       → tag-editor 顶部出现 "AI 建议（N）" 横栏（默认折叠）
+       → 用户点 `✦ AI 建议` 展开 → 被建议的 tag 在列表里做标记（Sparkles + 虚线 border）
+       → rationale 通过 hover tag chip 的 tooltip 显示（≤ 280 字符 + confidence %）
+       → 用户点被标记的 tag → 一键加到 `tags` 字段 + 该 chip `suggested` 标记消失
 ```
+
+**与原设计的取舍**：AI 建议入口放在 tag-editor 内部（横栏）而非详情页独立 section（详见 §7.X ADR），避免用户视线在"已选 tags"与"建议 list"之间来回跳转。
 
 ### 6.4 集中管理（admin token）
 
@@ -490,6 +495,7 @@ graph TB
 | DA-10 | 客户端搜索                   | MiniSearch（非服务端索引）            | v1 < 5k repos 够用 vs 10k+ 性能悬崖 ⚠️ | ✅         |
 | DA-11 | 文件监听                     | chokidar + SSE（非 WebSocket）        | 单向广播够用 vs 双向通信缺             | ✅         |
 | DA-12 | 无多用户 / 无云端 / 无协作   | 单用户本地                            | 简单 vs 协作场景不支持                 | ✅ v1 不做 |
+| DA-13 | AI 建议入口位置（M14-T1）    | tag-editor 内部横栏（vs 独立 section） | 视线零跳转 vs 组件改造 + 术语统一      | 🟡 M14 待实施 |
 
 ### 7.2 关键 ADR 详解
 
@@ -537,6 +543,20 @@ graph TB
 - ⚠️ 加新 LLM 字段同样要 schema + Zod 双改
 
 > 完整 5 个核心 ADR 详见旧版 §6（迁移过程中保留），包括：6.1 LLM cache 7d TTL、6.2 dark mode FOUC-free inline script、6.3 repo 三文件拆分、6.4 tag path-style slug + name_i18n 多语言、6.5 admin token 鉴权。
+
+#### DA-13: AI 建议入口放在 tag-editor 内部（横栏）而非详情页独立 section（M14-T1 / UC-04-03）
+
+📋 **Context**：v1 的 AI 建议以"详情页独立 section"展示（`app/repos/[...slug]/repo-detail-body.tsx:126-167` 一整段 ul 列表）。每次用户想用建议都要在"已选 tags 区"和"建议 section"之间滚屏 + 视线跳转；当用户处于 tag-editor 焦点态时这个距离更远。
+
+💭 **Decision**：将"AI 建议"入口合并到 `tag-editor` 顶部作为可折叠横栏（默认折叠 / 空）；被建议的 tag 不另起 section 而是在 tag-editor 的"已添加 / 可添加"列表里**就地标记**（Sparkles 图标 + 虚线 border + `data-llm-suggested="true"` + `data-llm-rationale`）；用户**直接点击被标记的 tag** 即完成添加，无需离开编辑器。
+
+**Consequences**：
+- ✅ 视线零跳转：用户在 tag-editor 内部完成"看建议 → 应用"全流程
+- ✅ rationale 通过 hover tooltip 显示（不占固定屏幕空间；@radix-ui/react-tooltip 或手写 HoverCard）
+- ✅ 横栏默认折叠不挤占屏幕；首次进详情页自动展开（如已有缓存的 `llmSuggestedTags`）
+- ⚠️ 需要前端组件改造：`tag-editor` 加 `suggestedSlugs: Set<string>` state + 应用后从 set 移除
+- ⚠️ 术语统一：用户可见文案"Claude 建议"→"AI 建议"（Claude 品牌名仅保留在 system prompt / JSDoc）
+- ⚠️ 删除独立"AI 建议的 tag" section 是一次性 cleanup commit，不可逆
 
 ### 7.3 显式取舍（Trade-offs）
 

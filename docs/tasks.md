@@ -545,6 +545,16 @@
     - `app/repos/[...slug]/page.tsx` 先返回 layout，再流式填 README / 笔记
     - RSC streaming + Suspense 包裹
 
+- **IF-04-06** [P1]
+  - **特性描述**: tag chip 鼠标悬停显示 rationale tooltip（≤ 280 字符 + confidence %），用于"AI 建议"标记的 tag 让用户点之前先看为什么建议。
+  - **实现细节**:
+    - 依赖：UC-04-03 + IF-03-02（rationale 字段由 LLM 输出 + Zod 校验）
+    - 选项 A：`@radix-ui/react-tooltip`（~10KB gzip，a11y 完整）
+    - 选项 B：手写 `HoverCard` client component（更小但需自己处理焦点 / ESC / aria）
+    - 触发延迟：hover 300ms 后显示气泡（防误触）
+    - 适配 `tag-chip.tsx` 的 `suggested` prop，content 来自 `data-llm-rationale` + `data-llm-confidence`
+    - 单测：hover 触发 / 内容渲染 / ESC 关闭 / 键盘可达
+
 #### IF-05: 错误处理
 
 - **IF-05-01** [P2]
@@ -858,6 +868,7 @@ IF:
 
 - [ ] UC-04-03 — tag 编辑框内一键应用 AI 建议（hover rationale + confidence）
 - [ ] IF-03-05 — Prompt 工程基础（system/user 模板集中管理 + 版本控制 + golden set 评测）
+- [ ] IF-04-06 — tag chip hover tooltip 组件（@radix-ui/react-tooltip 或手写 HoverCard）
 
 #### 优化与 bug fix（iterations during M2）
 
