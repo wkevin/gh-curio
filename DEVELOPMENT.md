@@ -40,7 +40,7 @@ gh-curio/
 │   ├── repos/
 │   │   ├── new/              # 添加仓库表单
 │   │   └── [...slug]/        # 仓库详情页（slug = "owner/name"）
-│   └── tags/[dim]/[slug]/    # 标签详情页（M6）
+│   └── tags/[dim]/[slug]/    # 标签详情页（M6）ADD
 │
 ├── server/
 │   └── actions/              # Server Actions（'use server'）
@@ -84,7 +84,6 @@ gh-curio/
 ├── docs/                     # 文档
 │   ├── prd.md                # 产品需求文档（架构图在这里）
 │   ├── tasks.md              # 任务清单（M*-T* 编号 + 优先级）
-│   ├── idea.md               # v0.1 中文 spec（历史快照）
 │   └── research.md           # 调研笔记
 │
 ├── .github/

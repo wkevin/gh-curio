@@ -65,11 +65,11 @@ gh-curio 用 Claude / GPT 给新加的 repo 自动建议 tag。整套开关流�
 
 | 文档 | 用途 |
 |---|---|
-| [PRD](./docs/prd.md) | 产品愿景、数据模型、架构、里程碑现状 |
-| [Tasks](./docs/tasks.md) | 当前任务（M*-T* 编号 + P0~P3 优先级） |
-| [原始规范 idea.md](./docs/idea.md) | v0.1 中文 spec（历史快照） |
+| [PRD](./docs/prd.md) | 产品愿景、目标、用户场景、功能需求（按 epic 分类） |
+| [Tasks](./docs/tasks.md) | 当前任务（M*-T* 编号 + P0~P3 优先级，按 milestone 组织） |
+| [Design](./docs/design.md) | 方案设计（4+1 view model：Logical / Development / Process / Physical / Scenarios + Decision History） |
 
-新人推荐阅读顺序：`README` → [`docs/prd.md` § 1-4](./docs/prd.md) → [`docs/prd.md` § 5-6](./docs/prd.md) → [`docs/tasks.md`](./docs/tasks.md) P0 段。
+新人推荐阅读顺序：`README` → [`docs/prd.md` § 1-4](./docs/prd.md) → [`docs/roadmap.md`](./docs/roadmap.md) P0 段 → [`docs/design.md`](./docs/design.md) 五视图 + 决策历史。
 
 ## 开发
 

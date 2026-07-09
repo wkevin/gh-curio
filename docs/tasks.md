@@ -411,3 +411,66 @@
   - **nav 加管理入口**（`app/layout.tsx`）：顶部右侧新增"管理"图标按钮（lucide `Shield`），始终显示（个人项目，admin 总是可达），跳 `/admin/login`（未登录态）或 `/admin`（已登录）
   - **单测**：middleware 路径分流（`/admin` vs `/admin/login`）；token 校验（正确 / 错误 / 缺失）；cookie 过期 / 清除；admin 页 toggle 触发 server action；按钮 hidden 状态对应 uiVisibility=false
   - **文档**：`docs/prd.md` §9 范围外补："admin token 是单密码鉴权，不构成完整认证系统（无密码重置 / 无邮箱验证 / 无 2FA / 无 multi-tenant）；用于防止误触 + 旁观者改 admin settings"
+
+## M14 AI 建议术语统一 + tag 框内集成
+
+> **设计原则**：把"AI 建议"从详情页独立 section 改成 tag 框内集成按钮 + 被建议 tag 做标记，让用户**点击带标记的 tag 直接完成添加**（不需要先看 section 再去 tag 框选）。rationale 通过 mouse hover tag chip 时 tooltip 显示，不占固定屏幕空间。
+
+- [ ] **M14-T1** [P1] "AI 建议" 术语统一 + tag 框内集成入口 + hover rationale + 一键应用
+  - **术语统一**（保留"AI"作为通用术语，去 Claude 品牌名）：
+    - `app/repos/[...slug]/repo-detail-body.tsx:129` "Claude 建议的 tag" → "AI 建议的 tag"
+    - `app/repos/[...slug]/repo-detail-body.tsx:175` 同上
+    - `app/repos/[...slug]/repo-detail-body.tsx:179` 提示语 "让 Claude 基于 MD 文件..." → "让 AI 基于 MD 文件..."
+    - `app/repos/new/page.tsx:18` "并让 Claude 从你的词表中推荐 tag" → "并让 AI 从你的词表中推荐 tag"
+    - `app/page.tsx:179` 同上
+    - `components/onboarding-banner.tsx:71` 同上
+    - `components/refresh-button.tsx:55` tooltip "重跑 Claude tag 建议" → "重跑 AI tag 建议"
+    - `components/re-suggest-button.tsx:93` "询问 Claude 中…" → "询问 AI 中…"
+    - `components/re-suggest-button.tsx:111` tooltip 同 refresh-button
+    - **保留**：`Claude` 在 system prompt + JSDoc 注释中作为技术引用（"claude API"等），按 M9-T4 规则不动；用户可见文案全改
+  - **删除独立"AI 建议的 tag" section**（`app/repos/[...slug]/repo-detail-body.tsx:126-167`）：
+    - 移除 "Claude/AI 建议的 tag" h2 + 整段 ul 列表
+    - 移除空态的 "暂无建议" 区块（因为入口移到 tag 框内，不再"独立"）
+    - 保留 `re-suggest-button`（**改名 + 移位**：从原 section 标题旁移到 `tag-editor` 顶部）
+  - **tag-editor 顶部集成"AI 建议"按钮**（`components/tag-editor.tsx`）：
+    - 在 "已应用 tag" 区域 + "添加 tag" 区域之间加一条横栏：左边 "AI 建议（5）" + 右边 "✦ 重新建议" 按钮
+    - 横栏默认折叠 / 空（"AI 建议" 未触发时显示 "✦ AI 建议" 一个按钮，点了展开 + 调 reSuggestTagsAction）
+    - 点 "✦ AI 建议" / "✦ 重新建议" → 调 reSuggestTagsAction（已有）
+    - 触发后：横栏展示"AI 建议的 N 个 tag"+ 列表（仅做标记，不预选）
+  - **被建议的 tag 在 tag-editor 里做标记**：
+    - 在 `components/tag-chip.tsx` 加 `suggested?: boolean` prop
+    - `suggested=true` 时：
+      - 加 `Sparkles` 图标（lucide）前缀
+      - 边框变 dashed（`border-dashed`）
+      - 加 data attribute `data-llm-suggested="true"` + `data-llm-rationale="..."`（用于 tooltip）
+    - 不强制选中 / 不阻止用户修改——仅视觉提示
+  - **rationale 通过 hover tooltip 显示**：
+    - 简版：用原生 `title={rationale}` attribute（最简单，但样式受限）
+    - 推荐：装 `@radix-ui/react-tooltip`（~10KB gzip，a11y 完整）或手写一个 `HoverCard` client component
+    - hover tag chip 300ms 后显示气泡，content 是 rationale（≤ 280 字符）+ confidence %
+  - **点击被标记的 tag → 一键添加到已选 tags**：
+    - tag-editor `onRemove` / `onAdd` 现有逻辑保持
+    - `suggested=true` 的 tag 在 tag-editor 列表中**显示但未选中**（与现状 addable list 一致）
+    - 用户点 tag chip 上的"+ 应用"按钮（或 chip 自身）→ 加到 `tags` 字段，触发防抖 save
+    - 应用成功后该 tag 的 `suggested` 标记消失（state 同步）
+    - rationale 标记的 tag 应用后从"AI 建议"列表移除（避免重复）
+  - **添加 tag 后自动消失**：
+    - tag-editor 维护 `suggestedSlugs: Set<string>` state（点 "AI 建议" 按钮后填入）
+    - 用户点 chip 应用 → 从 `suggestedSlugs` 删除 + 加到已选 tags
+    - `suggestedSlugs` 为空时横栏的 tag 列表区域折叠
+  - **单测**：
+    - `components/__tests__/tag-editor.test.tsx`：扩展加 `data-llm-suggested` / `data-llm-rationale` 断言
+    - `components/__tests__/re-suggest-button.test.tsx`（新）：点 → 调 server action → 等待 → 看到 suggested tag 列表
+  - **E2E**（扩展 M10-T2 core-flow）：
+    - 添加 repo → tag-editor 默认状态（无 suggested）
+    - 点 "✦ AI 建议" → loading → 看到 N 个 suggested tag chip（虚线 border + Sparkles）
+    - hover 某个 suggested tag → 看到 tooltip 显示 rationale
+    - 点该 suggested tag → 立即加到已选 tags + 该 chip suggested 标记消失
+    - 提交 → `tags` 字段含刚才点的 tag
+  - **server action 复用**：`reSuggestTagsAction` 不变（已支持返回 enriched suggestions + llmError）
+  - **数据契约**：
+    - `llmSuggestedTags` 数组仍存于 notes.md frontmatter（不变）
+    - 详情页 RSC 读取 `doc.llmSuggestedTags` 直接传给 `tag-editor`（作为初始 suggestedSlugs state）
+    - 用户首次进详情页：tag-editor 自动展开"AI 建议"横栏 + 显示已存的 suggested tags（无需再点）
+    - 但用户主动点 "✦ 重新建议" 才会调 server action 覆盖
+  - **迁移兼容**：M14-T1 上线后，旧的 `Claude 建议的 tag` section 的展示代码删除（一次性 cleanup commit）
