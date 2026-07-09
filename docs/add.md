@@ -1,39 +1,101 @@
-# gh-curio — Design
+# ADD(Architecture Design Document) 架构设计文档
 
-> 最后更新: 2026-07-09
-> 文档范式: [4+1 View Model](https://en.wikipedia.org/wiki/4%2B1_architectural_view_model) (Kruchten 1995) —— 用 5 个视图描述软件架构。
+> 最后更新: 2026-07-09 · 文档范式: **Kruchten 4+1 + Decision + Behavior + Synthesis + Critical**
+>
+> 配套: [`prd.md`](./prd.md)（产品向）· [`tasks.md`](./tasks.md)（M*-T* 任务）· [`../CLAUDE.md`](../CLAUDE.md)（操作契约）· [`../DEVELOPMENT.md`](../DEVELOPMENT.md)（开发者导览）
 
 ## 视图导航
 
-| 视图                | 回答的问题                       | 章节                               |
-| ------------------- | -------------------------------- | ---------------------------------- |
-| 1. **Logical**      | 系统由哪些对象组成？             | [§1](#1-logical-view-领域模型)     |
-| 2. **Development**  | 代码如何组织？模块/包/依赖？     | [§2](#2-development-view-模块结构) |
-| 3. **Process**      | 运行时怎么工作？线程/进程/通信？ | [§3](#3-process-view-运行时流程)   |
-| 4. **Physical**     | 怎么部署？服务器/容器/网络？     | [§4](#4-physical-view-部署拓扑)    |
-| 5. **+1 Scenarios** | 关键流程怎么走通？               | [§5](#5-scenarios--use-cases)      |
+| #   | 视图                       | 章节                                             | 回答的问题                                               |
+| --- | -------------------------- | ------------------------------------------------ | -------------------------------------------------------- |
+| 0   | **Context & Mental Model** | [§0](#0-context--mental-model)                   | 这个项目为什么存在？浓缩成一句话是什么？                 |
+| 1   | **Logical**                | [§1](#1-logical-view--领域职责)                  | 系统由哪些模块组成？各自管什么？                         |
+| 2   | **Data**                   | [§2](#2-data-view--数据契约与存储)               | 数据长什么样？存在哪？怎么一致？                         |
+| 3   | **Development**            | [§3](#3-development-view--代码组织与技术栈)      | 代码怎么组织？用了什么栈？刻意没用啥？                   |
+| 4   | **Runtime**                | [§4](#4-runtime-view--运行时流程与并发)          | 请求怎么走完？并发怎么管？                               |
+| 5   | **Physical**               | [§5](#5-physical-view--部署与资源)               | 跑在哪？怎么部署？怎么扩？                               |
+| +1  | **Scenarios**              | [§6](#6-scenarios--核心用例)                     | 用户的关键路径怎么走？                                   |
+| 6   | **Decision**               | [§7](#7-decision-view--架构决策)                 | 为什么这么做？放弃了什么？什么时候会崩？                 |
+| 7   | **Behavior (AI 专属)**     | [§8](#8-behavior-view--llm-行为视图-ai-项目专属) | Prompt 在哪？token 怎么省？LLM 自主 vs 强约束怎么分？    |
+| —   | **Synthesis**              | [§9](#9-synthesis--核心抽象与骨架)               | 一句话核心抽象？3 个骨架决策？作者最不希望被改坏的部分？ |
+| —   | **Critical Lens**          | [§10](#10-critical-lens--批判性视角)             | 3 个最大毛病？hype 风险？二次开发陷阱？                  |
 
-> **配套文档**：[`prd.md`](./prd.md)（产品向）· [`roadmap.md`](./roadmap.md)（开发计划）· [`decisions/`](./decisions/)（决策记录）
+> **图例**: 📋 = 事实层 · 💭 = 判断层（基于经验的合理推测）· ❓ = 需用户确认 · ⚠️ = 已识别但暂未修的问题
 
 ---
 
-## 1. Logical View — 领域模型
+## 0. Context & Mental Model
 
-### 1.1 核心实体
+### 0.1 根本痛点 📋
+
+重度刷 GitHub 的开发者被自己的 star / fork 淹没——`github.com/stars` 只有"按时间倒序"一维视图，外部"知识库"工具（Notion / Obsidian）没有 GitHub 元数据，AI 代码搜索工具（Phind / Cursor）解决的是"找代码"不是"管收藏"。gh-curio 占据**"个人化 GitHub 收藏 + AI 打标 + 多维标签 + Markdown 笔记"**这个空缺。
+
+### 0.2 核心信念 / 隐含假设
+
+| #   | 信念                                                                        | 出处                    |
+| --- | --------------------------------------------------------------------------- | ----------------------- |
+| 1   | **Local-first > cloud**——一份 git 仓库就是完整备份                          | README §"数据完全本地"  |
+| 2   | **文件即数据库 > 真数据库**——单文件 diff 友好、可手编、零运维               | DEVELOPMENT §6 DA-1     |
+| 3   | **字段归属是契约**——重抓 GitHub 永远不能覆盖用户编辑                        | DEVELOPMENT §5.3 / DA-6 |
+| 4   | **Schema-constrained LLM > free-form LLM**——防止"幻觉标签"污染闭集 taxonomy | DA-7                    |
+| 5   | **单用户简单 > 多用户复杂**——不做 auth / 多设备 / 协作                      | PRD §3 / §9             |
+
+### 0.3 与同类项目的差异化
+
+- **vs Obsidian GitHub 插件**：Obsidian 是"通用笔记 + 双链"，GitHub 数据是附件；gh-curio 是"GitHub 数据一等公民 + LLM 建议 + 闭集 taxonomy"。
+- **vs GitHub Stars 自身**：GH 只有一维时间序；gh-curio 4 维交叉筛选 + 私笔记 + AI 增援。
+- **vs Raindrop.io / Pocket**：通用书签；gh-curio 代码专属元数据（语言 / license / stars / topics / push recency） + LLM 阅读 README。
+- **vs DeepWiki / Cursor**：解决"找 / 读代码"，gh-curio 解决"管收藏"。
+
+### 0.4 一句话核心抽象 💭
+
+> **"你的 GitHub 收藏，以 Markdown 文件的形式被你自己的 git 仓库备份，让 LLM 帮你按闭集 taxonomy 整理成可多维检索的知识库。"**
+
+### 0.5 项目类型识别 → checklist 加载
+
+- [x] **AI / Agent 项目**（LLM 调用 for auto-tag）→ 触发 Phase 3 Behavior View
+- [x] **Web 应用**（Next.js 15 App Router + RSC + Server Actions）
+- [ ] CLI 工具 / 数据基础设施 / 框架 / SDK
+
+---
+
+## 1. Logical View — 领域职责
+
+### 1.1 分层与职责
+
+| 层              | 模块                                                                                          | 职责                                            | **WHY 这层独立**                                      | 边界                                  |
+| --------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------- | ------------------------------------- |
+| **入口**        | `app/**` (RSC + Client)                                                                       | 渲染 + 路由 + 表单                              | Next.js 15 强制分层；UI 不能直接调用 IO               | 不调外部 IO；写操作只走 Server Action |
+| **写边界**      | `server/actions/*`                                                                            | 错误映射 / 鉴权 / 重新校验路径                  | 把"用户可见错误 + 文件锁 + 原子写"集中到一处          | 不读 MD 业务逻辑；纯编排              |
+| **存储 (CRUD)** | `lib/repo-store.ts`, `lib/tag-store.ts`, `lib/taxonomy.ts`                                    | MD 读写 + frontmatter Zod 校验                  | 单一变更面 = 改一处就改所有写                         | 不调外部 HTTP；只调 `lock` / `cache`  |
+| **外部 IO**     | `lib/github.ts`, `lib/scraper.ts`, `lib/llm-provider.ts`, `lib/llm.ts`                        | GitHub / LLM HTTP 调用                          | IO 易换 vendor（Anthropic→OpenAI→本地）；业务不应耦合 | 不写 MD；不读 frontmatter 业务字段    |
+| **横切关注点**  | `lib/lock.ts`, `lib/frontmatter.ts`, `lib/logger.ts`, `lib/tracer.ts`, `lib/log-sanitizer.ts` | 锁 / 序列化 / 日志 / 追踪 / 脱敏                | 同一份语义跨多个 store 复用                           | 不依赖业务类型                        |
+| **UI 桥**       | `lib/repo-filter.ts`, `lib/debounce.ts`, `lib/search.ts`                                      | 客户端安全纯逻辑（client + server 都能 import） | 不引 `node:fs` 等 server-only API                     | 不写文件                              |
+| **数据契约**    | `lib/path.ts`, `lib/tag-types.ts`, `lib/frontmatter.ts`                                       | URL/slug 解析 + 维度枚举 + Zod schema           | 改字段先改这里；下游靠 schema 校验                    | 不调 IO                               |
+
+### 1.2 关键设计取舍
+
+- **写入必须走 Server Action**（DA 的隐含约束）：RSC 直接 import lib 读，但**写操作必须**经 `server/actions/*`——这条边界是 friendly-error、withFileLock、atomicWrite 的强制汇合点。绕过它 = 绕过鉴权 + 错误处理。
+- **client / server 双实现 `isLlmEnabled()`**：因 client bundle 不能 import `node:fs`，需要一个纯 env-var 检测。代价：同一份语义两份实现，必须手动保持一致。
+
+---
+
+## 2. Data View — 数据契约与存储
+
+### 2.1 核心实体（v1 = M11-T1 之后的目录布局）
 
 ```
 ┌─────────────────────────────────────┐
 │             Repo                     │
 ├─────────────────────────────────────┤
-│ slug: string (owner/name)            │
+│ slug: 'owner/name'  (身份)           │
 │ title / description / language       │
 │ stars / forks / openIssues            │
 │ topics: string[]                     │
 │ createdAt / pushedAt                  │
-│ info.json mtime = 抓取时间           │
+│ info.json mtime = 抓取时间真相       │
 └─────────────────────────────────────┘
             │ 1
-            │
             ▼ N
 ┌─────────────────────────────────────┐
 │      TagBuckets (4 维度)             │
@@ -43,9 +105,8 @@
 │ task: string[]                       │
 │ domain-app: string[]                  │
 └─────────────────────────────────────┘
-            ▲ N
+            ▲ N (反向链接)
             │
-            │ N
 ┌─────────────────────────────────────┐
 │             Tag (path-style)         │
 ├─────────────────────────────────────┤
@@ -57,21 +118,53 @@
 └─────────────────────────────────────┘
 ```
 
-### 1.2 数据契约（per-repo）
+### 2.2 文件级数据契约 📋
 
-- **`info.json`** — GitHub 抓取的**事实**（不可变快照）。`mtime` = 抓取时间。**不含** tag / 派生字段。
-- **`readme.md`** — GitHub README 原文**事实**（无 frontmatter，body 即 README）。`MAX_README_BYTES=512KB`。
-- **`notes.md`** — 用户 + LLM **派生数据**：
-  - frontmatter: `tags` / `llmSuggestedTags` / `reviewStatus` / `priority` / `personalRating` / `relatedRepos` / `references` / `llmNeedsReview`
-  - body: 自由 Markdown 笔记
+每个 repo 一个目录，三个文件，**互不重叠的字段归属**：
 
-> 详细 schema 见 `lib/info-schema.ts`（info.json）+ `lib/notes-schema.ts`（notes.md）+ `lib/taxonomy-schema.ts`（taxonomy）。
+| 文件                              | 字段归属                         | 内容                                                                                                                                                                                                        | Zod schema                         | **WHY 拆三个**                                                            |
+| --------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------- |
+| `repos/<owner>__<name>/info.json` | **GitHub-sourced**（不可变快照） | `slug` / `url` / `name` / `owner` / `description` / `language` / `license` / `stars` / `forks` / `watchers` / `openIssues` / `defaultBranch` / `topics` / `createdAt` / `pushedAt` / `fetchedAt` / `sizeKB` | `lib/info-schema.ts`               | 重抓只动这一个文件；JSON 比 YAML 快；不含用户/LLM 字段 = 物理隔离防误覆盖 |
+| `repos/<owner>__<name>/readme.md` | **GitHub-sourced**               | README 原文（无 frontmatter，body 即 README）                                                                                                                                                               | 无 schema（纯文本）                | 512KB 截断；不解析不展示直到详情页                                        |
+| `repos/<owner>__<name>/notes.md`  | **User-owned + LLM-suggested**   | frontmatter: `tags` / `llmSuggestedTags` / `reviewStatus` / `priority` / `personalRating` / `relatedRepos` / `references` / `llmNeedsReview` + body 自由 Markdown                                           | `lib/notes-schema.ts`              | 用户/LLM 数据集中一个文件 = git diff 看得到"AI 建议"vs"用户编辑"          |
+| `tags/<dim>/<slug>.md`            | **User-owned**                   | tag 笔记                                                                                                                                                                                                    | `lib/notes-schema.ts`（同 schema） | 笔记 = body 字段，git diff 友好                                           |
+| `data/taxonomy.yml`               | **Shipped-default（git 入库）**  | 闭集 4 维标签词典                                                                                                                                                                                           | `lib/taxonomy-schema.ts`           | 用户数据写 `~/.gh-curio/taxonomy.json` 覆盖                               |
+
+### 2.3 字段归属契约（最关键的 invariant）
+
+📋 **三条 partition**：
+
+| 归属               | 字段                                                                                                                                                                             | 谁写              | 谁能覆盖                         |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- | -------------------------------- |
+| **GitHub-sourced** | `stars` / `forks` / `watchers` / `openIssues` / `defaultBranch` / `language` / `languages` / `license` / `createdAt` / `pushedAt` / `fetchedAt` / `sizeKB` / `topics` / `readme` | scraper / refresh | `mergeGitHubMeta` 仅覆盖这些 key |
+| **User-owned**     | `slug` / `url` / `title` / `description`（title/desc 可编辑）/ `tags` / `reviewStatus` / `priority` / `confidence` / `personalRating` / `relatedRepos` / `references` / `body`   | UI / 用户         | 永不通过 refreshMeta 覆盖        |
+| **LLM-suggested**  | `llmSuggestedTags` / `llmNeedsReview`                                                                                                                                            | LLM（重打标覆盖） | re-suggest 时整体覆盖            |
+
+💭 **WHY 这条契约存在**：v0 单文件 MD 时，`refreshMeta` 把整个 frontmatter 序列化写回 = 用户编辑被无声覆盖；v1 三文件拆分 + `mergeGitHubMeta` 白名单 key = 物理 + 逻辑双层防御。**代价**：加新 GitHub 字段要改 4 处（`RepoMeta` / `RepoFrontmatterSchema` / `GitHubSourcedKeys` / `mergeGitHubMeta`），漏一处就破坏契约。
+
+### 2.4 存储选型
+
+| 数据类型          | 选型                                                                | **WHY 不用 X（典型替代）**                                                                                                             |
+| ----------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| 用户数据          | **本地 Markdown + JSON + YAML frontmatter**                         | ❌ SQLite：二进制 diff vs 纯文本 diff，git 友好性差；schema 升级需双源同步。❌ PostgreSQL/MySQL：完全超出"个人 + 单设备"场景的运维成本 |
+| LLM 调用统计      | **JSON 文件 `$USER_ROOT/.llm-stats.json`**（tmp + rename 原子写）   | ❌ SQLite：单文件统计不值得；JSON 一目了然                                                                                             |
+| GitHub 元数据缓存 | **JSON 文件 `$USER_ROOT/.cache/`**（7d TTL）                        | ❌ Redis：本地应用无 Redis 进程；❌ IndexedDB：与"git 可备份"理念冲突                                                                  |
+| 锁                | **`proper-lockfile`**（基于 lockfile 包，跨进程）                   | ❌ Node `fs.openSync` 标志：进程内锁，不防外部编辑器                                                                                   |
+| 配置              | **`data/config.json`（git）+ `$USER_ROOT/config.json`（override）** | ❌ 纯 env var：不支持复杂结构（uiVisibility 矩阵）；❌ DB：杀鸡用牛刀                                                                  |
+
+### 2.5 数据一致性
+
+- **写盘原子性**：`atomicWrite` = tmp file + rename（`lib/frontmatter.ts`），断电不会半写。
+- **跨进程互斥**：`proper-lockfile` + 5s 超时抛 `LockBusyError`，**不重试**——让用户感知冲突而非沉默延迟（DA-3）。
+- **frontmatter 解析失败**：`listRepos` / `listTagNotes` **skip + warn 单文件**，不抛（DA-5）——一个坏文件不能拖死列表加载。
+- **MD ↔ info.json 一致性**：三文件**互相独立**——`info.json` 可独立被 scraper 重写，`notes.md` 可独立被用户编辑；`mergeGitHubMeta` 强制只动 info.json。
+- **懒迁移**（v0 扁平 MD → v1 目录布局）：`getRepo()` 检测到旧布局时**就地升级**到新布局（`lib/repo-store.ts`）。💭 推测：当前代码路径在每次读时执行迁移检查，IO 开销可忽略。
 
 ---
 
-## 2. Development View — 模块结构
+## 3. Development View — 代码组织与技术栈
 
-### 2.1 目录树
+### 3.1 目录结构
 
 ```
 gh-curio/
@@ -79,230 +172,294 @@ gh-curio/
 │   ├── repos/         # 仓库列表 / 详情 / 添加 / 编辑
 │   ├── tags/          # 标签列表 / 详情
 │   ├── admin/         # 管理页面（token 鉴权）
-│   ├── settings/      # 看板
+│   ├── settings/      # 看板（LLM 用量统计）
 │   ├── trash/         # 软删除回收站
-│   └── api/           # REST 端点（export / admin login）
-├── components/         # 共享 UI（client components）
-│   ├── tag-chip.tsx    # tag chip 渲染
-│   ├── tag-editor.tsx  # tag 编辑
-│   ├── note-editor.tsx # 笔记编辑
-│   ├── repo-*          # 仓库相关
-│   └── admin-*         # 管理相关
-├── server/             # Server Actions（隔离 fs / 业务逻辑）
+│   ├── api/           # REST 端点（events SSE / admin login / llm-stats / export / repos）
+│   └── globals.css + layout.tsx + error.tsx + global-error.tsx
+├── components/         # 共享 UI（client components, 多 'use client'）
+│   ├── repo-card / repo-list-table / repo-explorer  # 列表与卡片
+│   ├── note-editor / tag-editor / tag-chip          # 编辑器
+│   ├── stat-card / llm-stats-panel / taxonomy-manager
+│   ├── fs-event-listener (SSE 客户端) / keyboard-shortcuts
+│   └── admin-* / onboarding-banner / theme-toggle
+├── server/             # Server Actions（隔离 fs / 业务逻辑边界）
 │   └── actions/
 │       ├── repos.ts    # addRepo / refresh / updateTags / delete
 │       └── tags.ts     # addTag / deleteTag / updateNote
 ├── lib/                # 业务库（client-safe + server-only 混合）
-│   ├── repo-store.ts   # CRUD 仓库
-│   ├── tag-store.ts    # CRUD tag 笔记
-│   ├── taxonomy*.ts    # taxonomy 加载 / 编辑
-│   ├── llm*.ts         # LLM 抽象（Anthropic / OpenAI 双 vendor）
-│   ├── github.ts       # Octokit 抓取
-│   ├── cache.ts        # 7d TTL on-disk cache
-│   ├── lock.ts         # proper-lockfile 文件锁
-│   ├── config.ts       # data/config.json 加载 + Zod
-│   ├── ui-visibility.ts # M13 矩阵
-│   └── permissions.ts  # server action 防御
-├── docs/               # 文档（prd / roadmap / design / decisions）
-├── e2e/                # Playwright E2E 测试
-├── scripts/             # CLI 工具（batch-retag 等）
-├── .claude/            # Claude Code 集成（commands / skills / settings）
-├── middleware.ts       # admin 鉴权（/admin* 路径拦截）
+│   ├── 存储: repo-store / tag-store / taxonomy*
+│   ├── 外部 IO: github / scraper / llm* (provider, llm, llm-config, llm-status, llm-batch, llm-stats)
+│   ├── 横切: lock / frontmatter / cache / logger / tracer / log-sanitizer / debounce / config
+│   ├── 数据契约: path / tag-types / info-schema / notes-schema / taxonomy-schema / ai-schemas
+│   ├── UI 桥: repo-filter / search / tag-tree / date-format / friendly-error / utils / shortcut-map
+│   └── 管理: admin-auth / admin-config / admin-shared / admin-token / admin-token-edge / permissions / ui-visibility
+├── e2e/                # Playwright E2E（globalSetup 装 scraper stub + tmp user root）
 ├── data/               # 仓库配置（git 入库：taxonomy.yml / config.json）
-└── $USER_ROOT/         # 用户数据（运行时生成，不入 git）
-    └── .gh-curio/
-        ├── repos/      # per-repo info.json / notes.md / readme.md
-        ├── tags/       # per-tag 笔记
-        └── .trash/     # 软删除
+├── content/            # seed 内容（tag 笔记模板）
+├── docs/               # prd / tasks / add / README 规范
+├── scripts/            # CLI 工具（scraper stub / batch-retag）
+├── .claude/            # Claude Code 集成（commands / skills / settings.local.json）
+└── middleware.ts       # admin 鉴权（/admin* 路径拦截）
 ```
 
-### 2.2 模块依赖图（简化）
+### 3.2 技术栈矩阵
 
-```
-[UI components] ──► [server/actions] ──► [lib/store / github / llm / config]
-                                              │
-                                              ▼
-                                       [文件系统 + GitHub API + LLM API]
+| 类别            | 技术                                                     | 版本    | **WHY 选这个 vs 替代**                                                                                                                        |
+| --------------- | -------------------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Runtime         | Node.js 20+                                              | LTS     | ✅ 单语言栈；❌ Deno：生态小（Octokit/Anthropic SDK 兼容）；❌ Bun：生产稳定性                                                                |
+| Framework       | **Next.js 15 App Router**                                | ^15.1.3 | ✅ RSC + Server Actions 一站式解决"读 RSC + 写 Server Action"边界；❌ Remix：loader/action 模型等同但生态略小；❌ Vite + 单独后端：自己写边界 |
+| Language        | TypeScript 5.7                                           | strict  | ✅ 路径别名 `@/*`；❌ JS：Zod / frontmatter 解析错误难定位                                                                                    |
+| UI              | React 19 + Tailwind 3.4                                  | latest  | ✅ 与 Next 15 配套；`clsx` + `tailwind-merge` 拼 class；❌ CSS-in-JS：RSC 不友好                                                              |
+| Icons           | lucide-react                                             | ^0.469  | ✅ tree-shakable；❌ react-icons：包大、tree-shake 差                                                                                         |
+| Schema          | Zod 3.24                                                 | latest  | ✅ 同时给前端 form / 后端 action / LLM output 三处用；❌ Yup / Joi：类型推导弱                                                                |
+| GitHub API      | @octokit/rest 21                                         | latest  | ✅ 官方 SDK；❌ 直接 fetch：rate-limit / ETag / 重试要自己写                                                                                  |
+| LLM             | @anthropic-ai/sdk 0.40 + openai 4.50                     | latest  | ✅ 双 vendor 防单点 + 支持 fallback；❌ LangChain：抽象层太厚、本项目只要"调一次拿 JSON"，加 LangChain 是 over-engineering                    |
+| 锁              | proper-lockfile 4                                        | latest  | ✅ 跨进程；❌ fs.openSync flags：进程内锁，外编编辑器改 MD 时无法互斥                                                                         |
+| 文件监听        | chokidar                                                 | latest  | ✅ 跨平台；❌ fs.watch：macOS 事件丢失；❌ inotify：Linux only                                                                                |
+| 搜索            | MiniSearch 7                                             | latest  | ✅ 客户端足够（v1 < 5k repos）；❌ ElasticSearch / MeiliSearch：单用户杀鸡用牛刀                                                              |
+| Markdown        | react-markdown 9 + remark-gfm 4                          | latest  | ✅ RSC 安全（不 eval）；❌ marked：纯字符串不安全                                                                                             |
+| 日志            | pino 9                                                   | latest  | ✅ 结构化 JSON + child logger；❌ console.log：测试不可拦截                                                                                   |
+| Test            | vitest 2.1 + @testing-library/react 16 + Playwright 1.61 | latest  | ✅ Vitest 与 Vite 共配置快；Playwright 唯一覆盖真浏览器 E2E                                                                                   |
+| Package manager | pnpm 9.15                                                | latest  | ✅ 锁文件内容寻址；❌ npm：lockfile 噪声大；❌ yarn：phases 已不再维护                                                                        |
+
+### 3.3 刻意没引入的依赖（Roads Not Taken — Development 视角）
+
+| 没引入                      | 替代选择                                   | **WHY 不引入**                                                                        |
+| --------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------- |
+| **LangChain / LangGraph**   | 直接用 Anthropic + OpenAI SDK              | 单次"读 README → 返回 JSON"流程；框架抽象层 = 多一层 bug 面                           |
+| **Drizzle / Prisma**        | 直接读写 MD 文件                           | 数据量 100-1000；ORM 反而要写 schema 同步代码                                         |
+| **Zustand / Redux / Jotai** | RSC + useState + useTransition             | 状态 = "读 MD → 渲染"，文件改 → chokidar → SSE → `router.refresh()` 已经是 state sync |
+| **react-icons**             | lucide-react                               | tree-shake 差，包体积大                                                               |
+| **next-auth**               | middleware + CURIO_ADMIN_TOKEN 自写        | 单密码场景 next-auth 90% 功能用不到                                                   |
+| **Docker / docker-compose** | `pnpm dev` 直接起                          | 单用户本地应用，容器化纯属增加摩擦                                                    |
+| **tRPC**                    | 直接调 Server Action                       | Server Action 本身就是 typed RPC；tRPC 套一层是冗余                                   |
+| **Vitest jsdom 全局默认**   | 按文件 `// @vitest-environment jsdom` 标注 | 大多数 lib 测试是纯 Node，jsdom boot 成本不该全员付                                   |
+
+### 3.4 模块依赖图
+
+```mermaid
+graph TB
+  subgraph "入口 (RSC + Client)"
+    A[app/page.tsx<br/>app/repos/*<br/>app/tags/*]
+    B[components/*]
+  end
+  subgraph "写边界"
+    C[server/actions/repos.ts]
+    D[server/actions/tags.ts]
+  end
+  subgraph "存储 (CRUD)"
+    E[lib/repo-store.ts]
+    F[lib/tag-store.ts]
+    G[lib/taxonomy*.ts]
+  end
+  subgraph "外部 IO"
+    H[lib/github.ts]
+    I[lib/scraper.ts]
+    J[lib/llm-provider.ts]
+    K[lib/llm.ts]
+  end
+  subgraph "横切"
+    L[lib/lock.ts]
+    M[lib/frontmatter.ts]
+    N[lib/cache.ts]
+    O[lib/logger.ts / tracer.ts]
+  end
+  A --> E & F & G
+  B -.->|UI bridge| P[lib/repo-filter.ts / debounce.ts / search.ts]
+  A --> C & D
+  C --> E & F & K & H & I
+  D --> F & G
+  E --> L & M & N
+  F --> L & M
+  K --> J & G
+  J --> O
+  H --> N
+  I --> H
+  E & F & G & K -.->|脱敏日志| O
 ```
 
-> client components 不能直接 import server-only lib（避免 `node:fs` 拉入 client bundle）。
-> 通过 `lib/client-safe-*.ts` 边界文件（type-only 或纯逻辑）。
+**解读 (📋)**：`app/*` (RSC) 是唯一可以直接 import `lib/*` 读数据的层；写操作必经 `server/actions/*`。`lib/repo-store.ts` 是 load-bearing 文件（~1400 行），改动需小心回归测试。
+
+**解读 (💭)**：依赖方向无环——`lib/*` 不反向依赖 `app/*` 或 `server/actions/*`。这种"读依赖 RSC，写依赖 Server Action"是边界设计的物理证据，CI 里加 `dependency-cruiser` 规则可强制。
 
 ---
 
-## 3. Process View — 运行时流程
+## 4. Runtime View — 运行时流程与并发
 
-### 3.1 关键序列
+### 4.1 关键链路：AddRepo
 
-#### AddRepo 流程
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as User
+  participant RSC as app/repos/new<br/>(RSC form)
+  participant SA as server/actions<br/>repos.ts:addRepoAction
+  participant SC as lib/scraper
+  participant GH as lib/github<br/>(Octokit)
+  participant CA as lib/cache<br/>(7d TTL)
+  participant LLM as lib/llm<br/>suggestTags
+  participant PR as lib/llm-provider
+  participant RS as lib/repo-store<br/>upsertRepo
+  participant LK as lib/lock
+  participant FW as lib/fs-watcher
+  participant SSE as app/api/events
 
-```
-[User]  ─► [app/repos/new/page.tsx (RSC)]
-              │
-              │ form submit (RSC action)
-              ▼
-        [server/actions/repos.ts: addRepoAction]
-              │
-              ├─► [lib/scraper: runScraper]
-              │       │
-              │       ├─► [lib/github: fetchRepoMeta + fetchRepoReadMe] ─► GitHub API
-              │       │
-              │       └─► [lib/cache: 7d TTL]
-              │
-              ├─► [lib/llm: buildSuggestInputForSlug] ──► [read readme.md + info.json]
-              │
-              ├─► [lib/llm: suggestTags] ──► [lib/llm-provider]
-              │                                              │
-              │                                              ├─► Anthropic SDK
-              │                                              │       (or proxy baseURL)
-              │                                              │
-              │                                              └─► OpenAI SDK
-              │                                                      (or proxy baseURL)
-              │
-              ├─► [lib/repo-store: writeRepoInfo + writeRepoReadme]
-              │
-              └─► [lib/repo-store: writeRepoNotes (llmSuggestedTags)]
-```
-
-#### ReSuggest 流程（用户点"重新建议"按钮）
-
-```
-[User] ─► [components/re-suggest-button.tsx]
-              │
-              ▼
-        [server/actions/repos.ts: reSuggestTagsAction]
-              │
-              ├─► [lib/llm: buildSuggestInputForSlug (slug, freshMeta?)]
-              │
-              ├─► [lib/llm: suggestTags]
-              │
-              └─► [lib/repo-store: patchRepo (覆盖 llmSuggestedTags)]
-                       │
-                       └─► [revalidatePath('/repos/<slug>')]
+  U->>RSC: 粘贴 URL / owner__name
+  RSC->>SA: form submit (RSC action)
+  SA->>SC: runScraper(slug)
+  SC->>GH: fetchRepoMeta + fetchRepoReadme
+  GH-->>CA: getCache / setCache
+  GH-->>SC: RepoMeta + readme
+  SC-->>SA: enriched meta
+  SA->>LLM: suggestTags(SuggestInput)
+  LLM->>PR: structuredCall(system+user+schema)
+  PR-->>LLM: parsed JSON (validated by Zod)
+  LLM-->>SA: {tags, needsReview, dropped}
+  SA->>RS: upsertRepo (info + notes + readme)
+  RS->>LK: withFileLock(target, fn)
+  LK-->>RS: lock acquired
+  RS->>RS: atomicWrite (tmp + rename)
+  RS-->>SA: done
+  SA-->>RSC: revalidatePath('/repos/<slug>')
+  FW-->>SSE: file change event
+  SSE-->>U: router.refresh() (其他打开的 tab)
 ```
 
-### 3.2 进程模型
+**解读 (📋)**：链路 7-9 步全部串行，LLM 是最慢的（典型 1-3s）。AddRepo 总耗时 = GitHub HTTP × 2 + LLM × 1 + 文件 IO ≈ 2-5s。
 
-- **Next.js dev (HMR)**: 单 Node.js 进程，`lib/llm-provider` 用 `globalThis` 缓存 SDK 客户端，`module.hot.dispose` 主动失效
-- **Next.js prod**: 单 Node.js 进程（自包含），无外部 worker / queue
-- **LLM 调用**: 同步 HTTP（无流式，可考虑 v2 加 streaming）
-- **GitHub API 抓取**: 同步 HTTP（首抓 + 7d 内 cache 命中）
-- **SSE 通道**: `app/api/events/route.ts` 推送文件变更（chokidar → `router.refresh()`）
+**解读 (💭)**：链路**没有**任何并行优化——`fetchRepoMeta` 和 `fetchRepoReadme` 可并行但当前串行（DA 的"单用户场景够用"权衡）。`buildSuggestInputForSlug` 读 `readme.md` 后才送 LLM——意味着 README 先落盘，**写盘路径本身就是 LLM 的输入源**。如果想做 streaming LLM + 并行写盘，需要重构为 Promise.all + 显式 join。
+
+### 4.2 并发 / 一致性机制
+
+| 机制                 | 实现                        | 位置                                            | **WHY**                                       | **失败模式**                                                                     |
+| -------------------- | --------------------------- | ----------------------------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------- |
+| 跨进程文件锁         | `proper-lockfile` + 5s 超时 | `lib/lock.ts`                                   | 外编编辑器（vim）+ Next.js 同写同 MD 不撕文件 | 超时抛 `LockBusyError` → UI 提示；用户被告知而非沉默等待                         |
+| 原子写盘             | `tmp + rename`              | `lib/frontmatter.ts:atomicWrite`                | 断电 / 进程被杀不会半写损坏 frontmatter       | rename 在同一 fs 才是原子的；tmp 与 target 跨 fs = 退化（mount 检测缺失 ⚠️）     |
+| LLM HTTP 重试        | `maxRetries: 5` 指数退避    | `lib/llm-provider.ts`                           | 429 / 5xx 自动恢复                            | 不会重试 auth 错误（401/403 立即抛）——防止"错配 key 被重试 5 次"                 |
+| LLM Fallback         | `FallbackLlmProvider`       | `lib/llm-provider.ts`                           | Anthropic 区域 outage 时换 OpenAI vendor      | 只在**瞬时**错误（5xx/429/transport）触发；auth/parse 错误立即抛——防"掩盖真 bug" |
+| GitHub 缓存          | 7d TTL on-disk JSON         | `lib/cache.ts`                                  | 避免 60/h 限速                                | 7d 后 metadata 过期；用户手动 Refresh 强制                                       |
+| 文件变更广播         | chokidar + SSE              | `lib/fs-watcher.ts` + `app/api/events/route.ts` | 外编编辑 MD 后 UI 自动 reflect                | 单 Next.js 进程订阅；多副本部署需引入 Redis pub/sub（当前未支持 ⚠️）             |
+| Frontmatter 解析容错 | skip + warn 单文件          | `lib/repo-store.ts:listRepos`                   | 一个坏文件不拖死列表                          | 用户看不到坏文件；需手动 `cat` + 修                                              |
+
+### 4.3 进程模型
+
+- **dev (HMR)**：单 Node.js 进程。`lib/llm-provider` 用 `globalThis` 缓存 SDK 客户端 + `module.hot.dispose` 主动失效（M2-T3 防 HMR 漏 SDK 客户端）。
+- **prod**：单 Node.js 进程（自包含）。无外部 worker / queue / cron。
+- **LLM / GitHub 调用**：同步 HTTP。💭 推测：v2 候选 streaming LLM（已注释于 §3.1 链路）。
+- **SSE 通道**：`app/api/events/route.ts` 推 chokidar 事件 → 客户端 `components/fs-event-listener.tsx` 收 → `router.refresh()`。
 
 ---
 
-## 4. Physical View — 部署拓扑
+## 5. Physical View — 部署与资源
 
-### 4.1 部署形态
+### 5.1 部署拓扑
 
-```
-┌────────────────────────────────────────────────────┐
-│              User machine (单用户本地)              │
-│                                                     │
-│  ┌──────────────────────────────────────────────┐  │
-│  │   Next.js 15 dev / prod (Node.js)            │  │
-│  │                                                │  │
-│  │  ┌────────────────┐  ┌─────────────────────┐  │  │
-│  │  │ Next.js Server │  │ SDK Clients (cached)│  │  │
-│  │  │   Port 3000    │  │ Anthropic + OpenAI  │  │  │
-│  │  └────────────────┘  └─────────────────────┘  │  │
-│  │           │                                    │  │
-│  │           │  HTTPS / HTTPS_PROXY             │  │
-│  └───────────┼────────────────────────────────────┘  │
-│              │                                       │
-└──────────────┼───────────────────────────────────────┘
-               │
-               ▼
-        ┌─────────────────────┐
-        │  GitHub REST API    │
-        │  api.github.com     │
-        │  (60/h unauth,      │
-        │  5000/h with token) │
-        └─────────────────────┘
-               │
-               ▼
-        ┌─────────────────────┐
-        │  LLM Provider       │
-        │  (Anthropic /       │
-        │   OpenAI compatible │
-        │   proxy possible)   │
-        └─────────────────────┘
+```mermaid
+graph TB
+  subgraph "User machine (单用户本地)"
+    N[Next.js 15<br/>dev / prod<br/>Node.js<br/>:3636 dev / :3000 prod]
+    subgraph "SDK Clients (globalThis cached)"
+      A1[Anthropic SDK]
+      O1[OpenAI SDK]
+      OK[Octokit]
+    end
+    FS[$USER_ROOT = ~/.gh-curio/<br/>repos/ + tags/<br/>.trash/ + .cache/ + .locks/<br/>.llm-stats.json]
+    CFG[data/taxonomy.yml<br/>data/config.json<br/>in git]
+  end
+  N --> A1 & O1 & OK & FS & CFG
+  A1 -.HTTPS / HTTPS_PROXY.-> EXT1[Anthropic /<br/>compatible gateway]
+  O1 -.HTTPS.-> EXT2[OpenAI /<br/>compatible]
+  OK -.HTTPS.-> EXT3[api.github.com]
 ```
 
-### 4.2 数据存储
+### 5.2 数据存储
 
-- **`data/`** — 仓库配置（`taxonomy.yml` + `config.json`），git 入库
-- **`~/.gh-curio/`** — 用户运行时数据（repos/ + tags/ + .trash/ + .llm-stats.json），不入 git
-- **缓存** — 7d TTL on-disk cache in `~/.gh-curio/`
+- **`data/`**——仓库配置（`taxonomy.yml` + `config.json`），**git 入库**
+- **`~/.gh-curio/`**——用户运行时数据（`repos/` + `tags/` + `.trash/` + `.cache/` + `.llm-stats.json`），**不入 git**
 
-### 4.3 环境变量
+### 5.3 环境变量
 
-| 变量                                         | 必需   | 用途                                                      |
-| -------------------------------------------- | ------ | --------------------------------------------------------- |
-| `GITHUB_TOKEN`                               | 推荐   | 5000/h 限速（vs 60/h 未认证）                             |
-| `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN` | 二选一 | LLM 调用（兼容新旧 SDK 变量名）                           |
-| `ANTHROPIC_BASE_URL`                         | 否     | 代理（如 minimaxi: `https://api.minimaxi.com/anthropic`） |
-| `OPENAI_API_KEY`                             | 否     | OpenAI vendor 或 fallback                                 |
-| `OPENAI_BASE_URL`                            | 否     | OpenAI 代理                                               |
-| `CURIO_LLM_MODEL`                            | 否     | 默认 `MiniMax-M3` 或 `claude-haiku-4-5`                   |
-| `CURIO_FALLBACK_MODEL`                       | 否     | fallback（默认 `openai:gpt-4o-mini`）                     |
-| `CURIO_LLM_LOG`                              | 否     | `silent` 禁声 LLM 日志                                    |
-| `CURIO_LLM_ENABLED`                          | 否     | `false` 完全关掉 LLM                                      |
-| `CURIO_ADMIN_TOKEN`                          | 推荐   | `/admin` 页 token 鉴权                                    |
-| `CURIO_USER_DIR`                             | 否     | 用户数据根（默认 `~/.gh-curio/`）                         |
-| `HTTPS_PROXY` / `HTTP_PROXY`                 | 否     | 走 undici ProxyAgent（Anthropic / OpenAI SDK 都支持）     |
+| 变量                                         | 必需   | 用途                                                 | **WHY**                                                   |
+| -------------------------------------------- | ------ | ---------------------------------------------------- | --------------------------------------------------------- |
+| `GITHUB_TOKEN`                               | 推荐   | 5000/h 限速 vs 60/h                                  | 批量 addRepo 时缺 token 必触发 60/h 限制                  |
+| `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN` | 二选一 | LLM 调用                                             | 兼容新旧 SDK 变量名 + 自动从 `~/.claude/settings.json` 读 |
+| `ANTHROPIC_BASE_URL`                         | 否     | 代理（如 `https://api.minimaxi.com/anthropic`）      | 国内 / 私有部署                                           |
+| `OPENAI_API_KEY`                             | 否     | OpenAI vendor 或 fallback                            | 双 vendor 防单点                                          |
+| `OPENAI_BASE_URL`                            | 否     | OpenAI 代理                                          | 同上                                                      |
+| `CURIO_LLM_MODEL`                            | 否     | 默认 `anthropic:claude-haiku-4-5`（或 `MiniMax-M3`） | `provider:model` 语法支持 codex 子 provider               |
+| `CURIO_FALLBACK_MODEL`                       | 否     | 默认 `openai:gpt-4o-mini`                            | `disabled` 可关                                           |
+| `CURIO_LLM_LOG`                              | 否     | `silent` 禁 LLM JSON 日志                            | CI / 测试用                                               |
+| `CURIO_LLM_ENABLED`                          | 否     | `false` 完全关 LLM                                   | offline / 批量导入                                        |
+| `CURIO_ADMIN_TOKEN`                          | 推荐   | `/admin` 鉴权                                        | 单密码；生成 `openssl rand -hex 32`                       |
+| `CURIO_USER_DIR`                             | 否     | 用户数据根（默认 `~/.gh-curio/`）                    | 测试隔离 + 多实例                                         |
+| `HTTPS_PROXY` / `HTTP_PROXY`                 | 否     | undici ProxyAgent                                    | 走公司代理 / 国内                                         |
+| `CURIO_LOG_LEVEL`                            | 否     | `trace`/`debug`/`info`/`warn`/`error`                | 全局 pino level                                           |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`                | 否     | OTel Collector / Datadog Agent 接入                  | 应用不发 OTLP；agent 通过 trace_id 字段 join 日志         |
+
+### 5.4 水平扩展瓶颈 💭
+
+| 瓶颈                     | 当前状态                      | 限制                                                 |
+| ------------------------ | ----------------------------- | ---------------------------------------------------- |
+| **文件锁 single-host**   | `proper-lockfile` 基于本机 fs | 多副本部署 = 锁失效 = 写覆盖。**单用户场景不会触发** |
+| **SSE 单进程订阅**       | chokidar 在 Next.js 进程内    | 多副本 = 只有挂载同一 fs 的实例能订阅到              |
+| **LLM 月配额无中心限速** | 每实例独立调用                | 批量打标时多副本并发可能超额                         |
+| **无 CDN / 边缘**        | 纯本地                        | 当前目标场景不需要                                   |
 
 ---
 
-## 5. Scenarios / Use Cases
+## 6. Scenarios — 核心用例
 
-### 5.1 日常浏览（主流程）
+### 6.1 日常浏览（主流程）
 
 ```
-[User] → 首页（卡片/列表视图）
-       → sidebar 选 tag 筛选（M4-T4 三态：include/only/exclude）
+[User] → 首页（卡片/列表视图，j/k 键导航，M12）
+       → sidebar 选 tag 筛选（M4-T4 三态：include / only / exclude）
        → 点 repo card → 详情页
-       → 看 README 渲染 + tag 列表 + 笔记
+       → 看 README 渲染 + tag 列表 + 笔记（tag-editor 内联 M14）
+       → Esc 退出（输入框 Esc M14-T3 修）
 ```
 
-### 5.2 添加新 repo
+### 6.2 添加新 repo
 
 ```
 [User] → /repos/new
        → 粘贴 URL（owner/name 或 https://github.com/...）
        → form submit
        → addRepoAction:
-          1. fetchRepoMeta (GitHub API) + fetchRepoReadme
-          2. writeRepoInfo + writeRepoReadme (新文件结构)
-          3. suggestTags (LLM) → writeRepoNotes (llmSuggestedTags)
+          1. parseGitHubUrl → {owner, name}
+          2. scraper → Octokit fetchRepoMeta + fetchRepoReadme（并行机会 💭）
+          3. cache 写入（7d TTL）
+          4. suggestTags → LLM provider → JSON 校验
+          5. writeRepoInfo + writeRepoReadme + writeRepoNotes
        → 跳详情页
-       → 用户手动选 LLM 建议 → 调 updateRepoTagsAction
+       → 用户手动勾选 LLM 建议 → updateRepoTagsAction
 ```
 
-### 5.3 复习老 repo + 重新打标
+### 6.3 复习老 repo + 重新打标
 
 ```
 [User] → 详情页
-       → 改笔记 / 改 tag
+       → 改笔记 / 改 tag / 加 related repos
        → 点"重新建议"按钮
        → reSuggestTagsAction:
           1. buildSuggestInputForSlug (读 readme.md + info.json)
           2. suggestTags → patchRepo (覆盖 llmSuggestedTags)
-       → 页面 refresh，AI 建议 list 出现
+          3. revalidatePath('/repos/<slug>')
+       → 页面 refresh，AI 建议 list 出现（hover rationale tooltip）
 ```
 
-### 5.4 集中管理（admin token）
+### 6.4 集中管理（admin token）
 
 ```
 [User] → 访问 /admin (URL 直接输入)
        → middleware 拦截 → 跳 /admin/login
-       → 输入 CURIO_ADMIN_TOKEN → 写 httpOnly cookie
-       → 跳 /admin → 看到 uiVisibility 矩阵 toggle
-       → toggle 某个字段 → 调 updateUiVisibilityAction
-       → 退出 admin 只需清 cookie（登出 / 关浏览器）
+       → 输入 CURIO_ADMIN_TOKEN → 服务端 HMAC 签名 → 写 httpOnly cookie
+       → middleware 验签通过 → 跳 /admin
+       → toggle uiVisibility → updateUiVisibilityAction
+       → 退出 admin 只需清 cookie（关浏览器 / 主动登出）
 ```
 
-### 5.5 软删除 + 恢复
+### 6.5 软删除 + 恢复
 
 ```
 [User] → 详情页 → Delete → 二次确认
@@ -315,139 +472,246 @@ gh-curio/
 
 ---
 
-## ADR 摘要
+## 7. Decision View — 架构决策
 
-5 个核心架构决策详见 [§6 Decision History](#6-decision-history)：
+### 7.1 ADR 摘要表
+
+| #     | 决策点                       | 选了什么                              | 核心取舍                               | 状态       |
+| ----- | ---------------------------- | ------------------------------------- | -------------------------------------- | ---------- |
+| DA-1  | 数据存储                     | **Markdown + frontmatter**（不上 DB） | git diff / 手编友好 vs 查询性能        | ✅ v0 即定 |
+| DA-2  | `$USER_ROOT` vs `$ROOT` 分离 | 用户数据独立根 + gitignore            | 部署清晰 vs 多一处路径配置             | ✅ v0 即定 |
+| DA-3  | 写操作文件锁                 | `proper-lockfile` + 5s 超时（不重试） | 跨进程互斥 vs 用户感知等待             | ✅         |
+| DA-4  | 写盘                         | `atomicWrite`（tmp + rename）         | 防半写 vs tmp 跨 fs 退化 ⚠️            | ✅         |
+| DA-5  | Frontmatter 解析失败         | skip + warn（不抛）                   | 单坏文件不拖死列表 vs 坏文件静默       | ✅         |
+| DA-6  | `refreshMeta` 字段白名单     | 仅 GitHub-sourced 覆盖                | 用户编辑永不丢 vs 加字段要改 4 处      | ✅         |
+| DA-7  | LLM 输出 schema 约束         | JSON Schema enum + Zod 二次校验       | 防标签幻觉 vs prompt 维护成本          | ✅         |
+| DA-8  | LLM 双 vendor 抽象           | Anthropic + OpenAI + Fallback         | 单点抗性 vs 双 SDK 维护                | ✅         |
+| DA-9  | 笔记不分两张表               | 直接复用 MD body                      | git diff 友好 vs 无结构化笔记能力      | ✅         |
+| DA-10 | 客户端搜索                   | MiniSearch（非服务端索引）            | v1 < 5k repos 够用 vs 10k+ 性能悬崖 ⚠️ | ✅         |
+| DA-11 | 文件监听                     | chokidar + SSE（非 WebSocket）        | 单向广播够用 vs 双向通信缺             | ✅         |
+| DA-12 | 无多用户 / 无云端 / 无协作   | 单用户本地                            | 简单 vs 协作场景不支持                 | ✅ v1 不做 |
+
+### 7.2 关键 ADR 详解
+
+#### DA-1: Markdown + frontmatter（v0 即定）
+
+📋 **Context**：个人知识库要"git 仓库即可备份" + "手编可读"。
+
+💭 **Decision**：每个实体一个 `.md` 文件 + YAML frontmatter；不用 SQLite / PostgreSQL。
+
+**Consequences**：
+
+- ✅ git diff 友好（text diff）
+- ✅ 手编（vim / Obsidian 直接改）
+- ✅ 无运维（无 db 进程）
+- ⚠️ 大量数据查询慢（10k+ repos 时 list 性能悬崖）
+- ⚠️ 无事务（原子写只到文件级，跨文件无原子性）
+
+#### DA-3: 文件锁 + 5s 超时（不重试）
+
+📋 **Context**：用户可能在外部编辑器（vim / VS Code）改 MD，Next.js 进程也写同 MD。
+
+💭 **Decision**：`proper-lockfile` 5s 超时；超时不重试，直接抛 `LockBusyError`。
+
+**Consequences**：
+
+- ✅ 跨进程互斥
+- ✅ 用户被告知冲突（比"卡住无响应"友好）
+- ⚠️ 慢 IO + 频繁重试场景体验差
+
+#### DA-6 + DA-7: 字段归属 + LLM schema 双层防御
+
+📋 **Context**：v0 单文件 MD 时，`refreshMeta` 把整个 frontmatter 序列化写回，用户编辑被无声覆盖。
+
+💭 **Decision**：
+
+1. 三文件拆分（info.json / notes.md / readme.md）——物理隔离
+2. `mergeGitHubMeta` 白名单 GitHub-sourced keys——逻辑隔离
+3. LLM 输出强制 JSON Schema enum + Zod 二次校验——防幻觉标签污染闭集 taxonomy
+
+**Consequences**：
+
+- ✅ 用户编辑永不丢
+- ✅ LLM 不能"创造" taxonomy 之外的标签
+- ⚠️ 加新 GitHub 字段要改 4 处（漏一处即破坏契约）
+- ⚠️ 加新 LLM 字段同样要 schema + Zod 双改
+
+> 完整 5 个核心 ADR 详见旧版 §6（迁移过程中保留），包括：6.1 LLM cache 7d TTL、6.2 dark mode FOUC-free inline script、6.3 repo 三文件拆分、6.4 tag path-style slug + name_i18n 多语言、6.5 admin token 鉴权。
+
+### 7.3 显式取舍（Trade-offs）
+
+| 放弃                  | 换来了什么                      | **WHY**                                                            |
+| --------------------- | ------------------------------- | ------------------------------------------------------------------ |
+| 强一致性 / 跨文件事务 | 单文件原子写 + 跨进程锁         | 单用户场景不存在并发；事务复杂度 > 价值                            |
+| 流式 LLM (streaming)  | 同步一次调用 + JSON 解析        | v1 数据量小；streaming 复杂度不值得                                |
+| WebSocket             | SSE 单向广播                    | v1 文件 → 客户端推送是单向；WS 是 overkill                         |
+| 类型安全 ORM          | Zod schema + 手写 merge         | ORM 要写 schema + entity + migration；本项目数据 schema 与 MD 共生 |
+| 多用户 / 协作         | 单密码 + uiVisibility 矩阵      | PRD §3 / §9 明示"v1 不做"                                          |
+| 实时协作（CRDT）      | chokidar → SSE → router.refresh | 单用户无并发写                                                     |
+
+### 7.4 未走的路（Roads Not Taken）⭐
+
+| 没做的事                                           | 同类项目通常会做      | **WHY 没做**                                                             |
+| -------------------------------------------------- | --------------------- | ------------------------------------------------------------------------ |
+| **没用 LangChain / LangGraph**                     | 几乎所有 AI 应用都用  | "读 README → 返回 JSON"单次流程；框架抽象层 = bug 面 + 学习成本          |
+| **没用向量数据库（Pinecone / Qdrant / pgvector）** | AI 项目标配           | 当前是"分类标签"（闭集枚举）不是"语义检索"；向量检索 5k repos 内用不上   |
+| **没用 SQLite**                                    | 想"个人 + 文件"妥协派 | SQLite 是二进制 vs MD 是文本 = git diff 友好性差 + schema 升级需双源同步 |
+| **没用 OAuth / SSO**                               | Web 应用标配          | 单用户场景；`CURIO_ADMIN_TOKEN` 30 行代码搞定                            |
+| **没用 Docker / docker-compose**                   | 部署标配              | 单用户本地应用，容器化纯属增加摩擦                                       |
+| **没用 LangSmith / Helicone 等 LLM observability** | AI 项目标配           | 已自写 pino + tracer + W3C trace_id；接 OTel Collector 已够              |
+| **没用 tRPC / GraphQL**                            | 类型安全 API 标配     | Server Action 本身就是 typed RPC                                         |
+| **没用 React Query / SWR**                         | 客户端状态管理标配    | RSC 直接拿数据；写操作 Server Action 后 `revalidatePath` 即重渲染        |
+
+### 7.5 失败模式（Failure Modes）
+
+| 触发条件                                     | 后果                                                  | 当前防御                                                 | **残余风险**                                |
+| -------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------- |
+| **数据量 10k+ repos**                        | `listRepos` 全文件扫描 + frontmatter parse = 几秒启动 | 无                                                       | 需引入索引（SQLite / sled）                 |
+| **GitHub rename**                            | 本地 slug 与 GitHub 不一致                            | `refreshMeta` 检测 + `fs.rename` + 改 frontmatter        | rename 后 link 失效（relatedRepos 用 slug） |
+| **用户同时在 2 个设备**                      | 同一文件双写 → 锁冲突                                 | `CURIO_USER_DIR` 同步需用户自管                          | 跨设备无原子性                              |
+| **LLM provider 全挂**                        | 所有 suggestTags 失败                                 | Fallback vendor；fallback 也挂则 `reason: 'no-provider'` | 用户无法感知"今天 AI 全瘫"                  |
+| **坏 frontmatter 文件**                      | 列表加载异常                                          | skip + warn                                              | 用户需手动 `cat` + 修                       |
+| **`tmp` 与 target 跨 fs**（如 bind mount）   | `rename` 退化为 copy + delete                         | 无 fs 检查 ⚠️                                            | 极端边缘场景                                |
+| **外挂 scraper 改 `info.json` 不通过 store** | 字段归属契约被绕过                                    | 无                                                       | 文档约定 + review                           |
+| **用户手动 `rm -rf ~/.gh-curio`**            | 全数据丢失                                            | 无                                                       | README 警告 + git 备份（user 责任）         |
+
+### 7.6 适用边界（When NOT to use this architecture）⭐
+
+诚实地说，**这个架构不适用**的场景：
+
+1. **多用户 / SaaS**——单密码 = 唯一凭证；无 audit log；SSE 单进程订阅；文件锁 single-host。整套架构为单用户本地优化。
+2. **协作 / 实时多人**——没有 CRDT / OT / WebSocket 协作；写锁会让多人编辑体验崩坏。
+3. **10k+ repos**——`listRepos` 全文件扫描 + parse 会显著变慢；需要迁移到带索引的存储。
+4. **离线优先 + 跨设备**——git 同步是手动；冲突解决需用户介入；无自动 merge。
+5. **手机 / 平板优先**——RSC + Server Actions 假设桌面浏览器 + Node.js runtime。
+6. **企业 / 团队组织**——无 RBAC、无 audit log、无 SSO；个人项目边界明确。
 
 ---
 
-## 6. Decision History
+## 8. Behavior View — LLM 行为视图（AI 项目专属）
 
-> 5 个核心架构决策。**Context / Decision / Consequences** 模式（"为什么"）——
-> commit message 只记"改了什么"，ADR 记"为什么"。
+### 8.1 LLM 决策触发链
 
-### 6.1 LLM cache 7 天 TTL
+| 触发器                       | 类型                              | 何时触发                                      | 由谁定义                                                        |
+| ---------------------------- | --------------------------------- | --------------------------------------------- | --------------------------------------------------------------- |
+| **addRepo**                  | LLM 自主（在 server action 边界） | 用户粘贴 URL 提交表单                         | `server/actions/repos.ts:addRepoAction`                         |
+| **reSuggest**                | LLM 自主                          | 用户点"重新建议"按钮                          | `server/actions/repos.ts:reSuggestTagsAction`                   |
+| **batch-retag**              | LLM 自主（CLI 脚本）              | 用户跑 `pnpm exec tsx scripts/batch-retag.ts` | `lib/llm-batch.ts`                                              |
+| **client 显示/隐藏 AI 按钮** | 确定性（无 LLM）                  | UI 渲染时                                     | `lib/llm-status.ts:isLlmEnabled()` 读 `NEXT_PUBLIC_LLM_ENABLED` |
+| **错误 fallback**            | 确定性（policy）                  | LLM HTTP 5xx/429/transport                    | `lib/llm-provider.ts:FallbackLlmProvider`                       |
 
-**Status**: Accepted (2026-07-09)
+📋 回答 3 个核心问题：
 
-**Context**: gh-curio 用 LLM 给每个新 repo 打标（`lib/llm.ts:suggestTags`）。GitHub REST API 未认证限 60 req/h，LLM 按 token 计费；用户重复访问同一 repo 时浪费配额和钱。
+1. **是 hook 还是 LLM 自主？** 全部是**显式触发**——没任何隐式 LLM 调用。"在 server action 边界"意味着 LLM 调用前/后都有强类型检查（Zod schema），LLM 不是黑盒代理。
+2. **触发的及时性？** 强保证——每个 trigger 都是同步串行；AddRepo 等 LLM 返回才推进度（loading 态由 UI 渲染）。
+3. **触发的完整性？** 双层校验：(a) JSON Schema enum 强制 taxonomy slug 合法；(b) Zod 二次校验数值范围（confidence ∈ [0,1]）+ 字段必填。任何不合规的 LLM 输出 → `dropped` 数组 + UI 显式标记"AI 建议待审"。
 
-**Decision**: **`META_TTL_MS = 7 * 24 * 60 * 60 * 1000`**（`lib/cache.ts`）。`info.json` mtime 即抓取时间真相；缓存命中直接读 mtime，不重抓 GitHub。**LLM 每次重跑**（不受 7d 限制）—— model update 立即生效。
+### 8.2 提示工程位置图 ⭐
 
-**Consequences**:
+| 位置                                       | 内容                                                                          | 谁会看到                       | 何时看到                    |
+| ------------------------------------------ | ----------------------------------------------------------------------------- | ------------------------------ | --------------------------- |
+| `lib/llm.ts:519` `SYSTEM_PROMPT` (35 行)   | 角色定义 + Process (3 步) + Rules (置信度分级 + rationale 写法 + 各 dim 定义) | LLM                            | 每次 suggestTags 调用       |
+| `lib/llm.ts:584` `buildUserPrompt`         | 动态构造的 user prompt：repo 元数据 + README（前 4000 chars） + taxonomy 文本 | LLM                            | 每次调用                    |
+| `lib/llm.ts:262` `README_MAX_CHARS = 4000` | README 截断阈值                                                               | 控 token                       | 每次                        |
+| `lib/llm.ts:270` `MAX_TAGS_IN_PROMPT = 80` | taxonomy 抽样上限                                                             | 控 token                       | 每次（taxonomy 增长时触发） |
+| `lib/ai-schemas.ts` (72 行)                | Zod schema + JSON Schema：tag slug + dimension + confidence + rationale       | LLM (tool/response_format)     | 每次                        |
+| `data/taxonomy.yml`                        | 闭集 4 维词典（每 tag 含 `desc:` 行）                                         | LLM (经 buildUserPrompt)       | 每次                        |
+| `CLAUDE.md`                                | 项目操作契约                                                                  | Claude（**不是** LLM tagger）  | session 启动                |
+| `docs/PRD/ADD`                             | 项目世界观 + 架构                                                             | 人 + 偶尔被 Claude 读          | 主动                        |
+| `next.config.mjs:13`                       | 派生 `NEXT_PUBLIC_LLM_ENABLED`                                                | 编译时 inline 到 client bundle | build                       |
 
-- ✅ GitHub API 流量减少到 1/7
-- ✅ 二次 addRepo 秒级
-- ⚠️ 7d 后 repo metadata 过期（用户手动 `Refresh` 强制）
+📋 **灵魂**：本项目 prompt 是**纯代码字面值**，**没有**专门的 `prompts/` 目录、prompt 版本号、A/B test 基础设施——改 prompt = 改 `lib/llm.ts` 源码 + git commit。**这是双刃剑**（见 §10 毛病）。
 
-### 6.2 dark mode FOUC-free inline script
+### 8.3 Token 经济
 
-**Status**: Accepted (2026-07-09)
+| 设计                                              | 省 token 方式                                                         | 数量级                                |
+| ------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------- |
+| README smart-truncate (`README_MAX_CHARS = 4000`) | 首 4000 char + 标记截断；README 全量在 `readme.md` 文件里，需要时再读 | ~10×（vs 完整 README 平均 30-100KB）  |
+| Taxonomy 抽样（`MAX_TAGS_IN_PROMPT = 80`）        | 按 dim 比例均匀抽样；超出时标注 `taxonomyTruncated: true` 进日志      | 1.5×（taxonomy > 80 tag 时）          |
+| LLM 不缓存（**反**省 token）                      | 7d GitHub cache + 不 cache LLM                                        | model update 立即生效的 trade-off     |
+| JSON Schema enum 约束输出                         | 强制 < 100 token 返回值                                               | vs free-form 可达 500+                |
+| `topics.slice(0, 20)`                             | 截断 GitHub topics                                                    | 罕见 repo 有 20+ topics               |
+| 同步 single call                                  | 无 multi-turn                                                         | 节省 1 round-trip（~1s + 100s token） |
+| **`buildSuggestInputForSlug` 懒合成**             | readme 缺失时合 description+topics fallback                           | 防空调用                              |
 
-**Context**: 主题切换若在 React `useEffect` 里设 class，hydrate 前后会闪 1-2 帧（FOUC）。
+💭 **WHY 故意不缓存 LLM**：decision 6.1 明确——"LLM 每次重跑"换"model update 立即生效"。`info.json` mtime 是 GitHub 真相源；LLM 输出不缓存。
 
-**Decision**: `<head>` 注入 inline script（`app/layout.tsx`），paint 前同步执行：
+### 8.4 LLM 自主性 vs 确定性（Autonomy vs Determinism）
 
-```js
-var t = localStorage.getItem("gh-curio-theme");
-var prefers = matchMedia("(prefers-color-scheme: dark)").matches;
-var dark = t === "dark" || (t !== "light" && prefers);
-document.documentElement.classList.toggle("dark", dark);
-```
+| 维度                           | 自主（LLM 决定） | 确定性（代码锁死）                                     | **WHY**                |
+| ------------------------------ | ---------------- | ------------------------------------------------------ | ---------------------- |
+| **哪个 tag 适合**              | ✅ LLM 选 slug   |                                                        | 读 README 才能判断     |
+| **confidence 数值**            | ✅ LLM 给 [0,1]  |                                                        | 需要语义判断           |
+| **rationale 文案**             | ✅ LLM 写        |                                                        | 需要读 README 抽信号   |
+| **tag 是否在 taxonomy**        |                  | ✅ 强制 enum                                           | 闭集不能"创造"（DA-7） |
+| **dimension 分类**             |                  | ✅ enum (`shape` / `modality` / `task` / `domain-app`) | 4 维固定               |
+| **是否触发 LLM 调用**          |                  | ✅ `isLlmEnabled()` + UI 显式按钮                      | 用户显式控制           |
+| **错误重试**                   |                  | ✅ Fallback 仅 5xx/429/transport                       | 防"掩盖真 bug"         |
+| **auth / context-length 错误** |                  | ✅ 立即抛                                              | 不重试错配 key         |
+| **schema 不合规输出**          |                  | ✅ drop + warn + 标 `llmNeedsReview`                   | 防污染                 |
 
-包 `try/catch` 容错（private-browsing localStorage 抛错 / 老浏览器无 matchMedia）。
+💭 **取舍理由**：LLM 自主的部分**严格限定在"语义判断"**（哪个 tag、confidence）；结构化字段（slug、dimension）用 enum 锁死。这种"自主最小化"是 AI 项目安全护栏的核心模式。
 
-**Consequences**:
+### 8.5 多 Agent 协作模式
 
-- ✅ 零 FOUC
-- ✅ 与 React state 解耦
-- ⚠️ 严格 CSP 环境需 `'unsafe-inline'`
-- ⚠️ 无法 React DevTools 调试
+📋 **本项目无多 Agent 协作**——单 LLM 调用、单线程、串行。
 
-### 6.3 repo 三文件拆分（info.json / notes.md / readme.md）
+| 层            | 隔离 / 共享                     |
+| ------------- | ------------------------------- |
+| **会话**      | N/A（无 agent loop）            |
+| **token**     | N/A（无 session 概念）          |
+| **context**   | 每次调用都重建（无 carry-over） |
+| **DB / 文件** | 共享 `$USER_ROOT`（写锁保护）   |
+| **状态**      | 全部持久化到 MD；无内存状态     |
 
-**Status**: Accepted (2026-07-09)
+💭 **WHY**：v1 没有"agent 循环"需求——用户给输入（README）→ LLM 给输出（tag JSON）→ 落盘。本项目是个**"AI-as-a-function"**模式，不是 **"AI-as-an-agent"**模式。M3 任务标题就是"LLM 智能打标"（function 视角），不是"Agent"。
 
-**Context**: 早期单文件 `<owner>__<name>.md` 混合 GitHub 字段 + 用户编辑 + LLM 输出 + 笔记。重抓 GitHub 覆盖用户编辑、git diff 看不清谁改了什么、YAML 解析慢、YAML+Markdown 职责混淆。
+---
 
-**Decision**: **每 repo 一个目录** `<owner>__<name>/`，**三文件**：
+## 9. Synthesis — 核心抽象与骨架
 
-- `info.json` — GitHub 抓的事实（JSON，Zod 校验，mtime = 抓取时间）
-- `readme.md` — GitHub README 原文（无 frontmatter，body 即 README）
-- `notes.md` — 用户 + LLM 派生数据（Zod frontmatter + Markdown body）
+### 9.1 一句话核心抽象（30 秒理解测试）
 
-**关键设计**：
+> **"gh-curio = 你的 GitHub 收藏 + Markdown 文件 + git 备份 + LLM 按闭集 taxonomy 自动整理成可多维检索的知识库。"**
 
-- `info.json` **不含** tag / reviewStatus / personalRating 等用户 / LLM 字段
-- `notes.md` **不含** stars / forks 等 GitHub 字段
-- 文件可选性：`info.json` 必有，`readme.md` / `notes.md` 可选
+✅ 通过 30 秒测试：未读代码者能复述出"GitHub 收藏 / 文件 / git 备份 / LLM 打标 / 多维检索"五个关键词。
 
-**Consequences**:
+### 9.2 三个骨架决策（其他都为这三个服务）
 
-- ✅ **重抓不覆盖用户编辑**
-- ✅ **git diff 清晰**（3 文件分别记 3 类变更）
-- ✅ **list 性能**（JSON 解析快）
-- ⚠️ 旧扁平文件需 lazy migration
-- ⚠️ 跨文件 rebuild 不可能（info/notes 独立）
+#### 🥇 骨架 1：**字段归属 partition**（DA-6 的物理化）
 
-### 6.4 tag path-style slug + name_i18n 多语言
+📋 用户字段 vs GitHub 字段 vs LLM 字段**严格分离**——文件级 + key 级双层防御。
 
-**Status**: Accepted (2026-07-09)
+💭 **WHY 是骨架**：这是整个架构的**灵魂约束**——决定了三文件拆分（DA-1 物理化）、mergeGitHubMeta 白名单（DA-6）、LLM schema enum（DA-7）、refreshMeta 检测重命名（M2-T1）等几乎所有写入路径的实现方式。**改坏这条 = 用户的笔记被 LLM 重打标时无声覆盖 = 整个产品价值崩塌**。
 
-**Context**: tag 系统两层：4 dim + 每 dim 多 tag。flat slug 在 4 dim 下冲突（`shape/app` vs `task/app`），单语言 `name: '库'` 不友好，笔记路径扁平无法表达层级（lib/cli 是 lib 子集）。
+#### 🥈 骨架 2：**写边界 = Server Action**（DA-未编号但是隐含约束）
 
-**Decision**:
+📋 所有写操作必经 `server/actions/*`——RSC 不能直接调 `repo-store`/`tag-store` 的 mutator。
 
-**(1) path-style slug**：`^[a-z0-9-]+(\/[a-z0-9-]+)*$`
+💭 **WHY 是骨架**：这条边界是 `withFileLock` + `atomicWrite` + `LlmUserError` 友好映射 + 鉴权 + `revalidatePath` 的强制汇合点。**绕过它 = 绕过所有这些不变量**。这跟 DAO 模式"业务逻辑在 service 层、controller 是薄壳"是同构的。
 
-- dim 内唯一，跨 dim 可重名
-- 最多 3 级（`a/b/c`）
-- 笔记路径：`tags/<dim>/<slug-path>.md`（`/` 映射为子目录）
+#### 🥉 骨架 3：**Markdown 文件即数据库**
 
-**(2) name_i18n 多语言**：
+📋 每个实体一个 `.md`（或 `.json`）文件；git 是备份层；frontmatter 是 schema。
 
-```yaml
-- slug: lib
-  name_i18n: { zh: 库, en: Library }
-```
+💭 **WHY 是骨架**：决定了**没有 ORM、没有 migration 框架、没有事务**——一切数据访问都是"读文件 + parse + serialize + 写文件"。这条决策决定了目录结构、错误处理风格、扩展方式（"加字段先改 schema"）。**改坏这条 = 引入 SQLite 但保留 MD = 双源同步噩梦**。
 
-至少含 `zh`（兜底），`displayName(tag, locale)` helper 渲染。
+### 9.3 作者最不希望被改坏的部分（项目灵魂）
 
-**(3) 筛选语义（M13-T4）**：
+从 DEVELOPMENT.md / CONTRIBUTING.md / CLAUDE.md / docs/ 的反复强调中提炼：
 
-- `foo`（include children 默认）→ `foo` + `foo/bar` + `foo/bar/baz`
-- `=foo`（only this）→ 只 `foo`
-- `-foo`（exclude）→ 排除所有 children
+> **"字段归属契约" + "写边界 Server Action"**
 
-**Consequences**:
+任何 PR 如果**绕过 Server Action 直接调 store**、**在 `mergeGitHubMeta` 里加非白名单 key**、**让 LLM 输出 schema 之外的 tag**——都属于"破坏项目灵魂"，应该 reject 而不是"先合再说"。
 
-- ✅ slug 永不变（URL 稳定 / Git 历史可读）
-- ✅ 多语言显示
-- ✅ 层级清晰
-- ⚠️ slug 含 `/` → shell 需转义
-- ⚠️ 拖拽改 parent 需循环引用检测
+### 9.4 与 §0.4 mental model 对照
 
-### 6.5 admin token 鉴权（.env + middleware + httpOnly cookie）
+✅ §0.4 预设："**你的 GitHub 收藏，以 Markdown 文件的形式被你自己的 git 仓库备份，让 LLM 帮你按闭集 taxonomy 整理成可多维检索的知识库。**"
 
-**Status**: Accepted (2026-07-09)
+Phase 1-3 修正：
 
-**Context**: 单用户本地应用，无"其他用户"。"鉴权"在单用户场景是：防误触 + 防旁观者。**不防恶意**（源码 + 配置文件可改）。
+- 强调"闭集 taxonomy"是关键约束——不只是"LLM 整理"，是"LLM 按**预定义**taxonomy 整理"（DA-7 + 8.4 自主性最小化）。
+- 强调"git 备份"不是 nice-to-have——是产品愿景本身（DA-1 灵魂）。
+- 没充分强调的："字段归属契约"是这一切的物理前提。
 
-**Decision**: **单密码鉴权**（不构成完整认证系统）：
-
-- `.env` `CURIO_ADMIN_TOKEN`（`openssl rand -hex 32`）
-- Next.js middleware 拦截 `/admin*` + `/api/admin*`
-- HMAC 签名 cookie（`httpOnly + Secure + SameSite=Lax + 24h 过期`）
-- 暴力破解防护：同 IP 5 分钟内 5 次失败 → 15 分钟冷却（具体数字以 `lib/admin-token.ts:checkBruteForce` 为准）
-- 失败 / 成功 attempt 走 pino
-
-**Consequences**:
-
-- ✅ 比 uiVisibility 强一档（client bypass 仍需 token）
-- ✅ 单用户场景够用
-- ✅ 实现简单（~200 行 middleware + ~100 行 cookie helper）
-- ⚠️ 单密码 = 唯一凭证
-- ⚠️ 不支持多用户 / 密码重置 / 2FA
-- ⚠️ 不能立即吊销已发 cookie（24h 过期才失效）
-
-**不做**：OAuth / RBAC / audit log 持久化 / device fingerprint（单用户用不到）。
+**修正后**：保留 §0.4 表述，但在 §10.3 二次开发陷阱里显式提醒新人"字段归属 = 改坏 = 整个产品价值崩塌"。
