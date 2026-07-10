@@ -6,6 +6,7 @@ import { childLogger } from './logger';
 import { withSpan } from './tracer';
 import { recordUsage } from './llm-stats';
 import { getRepo } from './repo-store';
+import { getSystemPrompt, buildUserPrompt, ACTIVE_PROMPT_VERSION } from './prompts';
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Error classification                                                       */
@@ -259,7 +260,9 @@ export async function buildSuggestInputForSlug(
 const DEFAULT_MODEL = 'anthropic:claude-haiku-4-5';
 const RATIONALE_MAX = 280;
 const CONFIDENCE_THRESHOLD = 0.6;
-const README_MAX_CHARS = 4000;
+// IF-03-05 — README_MAX_CHARS now lives in `lib/llm-text.ts` so the prompt
+// builder (`lib/prompts/user.ts`) can read it without pulling in this whole
+// module (and the Anthropic / OpenAI SDKs that come with it).
 /**
  * Cap on how many tags we render into the prompt. With descriptions, 80 tags
  * weigh in at ~10-15k chars — comfortable under most model context budgets and
@@ -362,16 +365,7 @@ function getModel(): string {
  * (`\n##` or `\n\n`) so we don't slice a paragraph mid-sentence. Falls back
  * to a hard cut if the README has no natural break.
  */
-function truncateReadme(readme: string, max: number): string {
-  if (readme.length <= max) return readme;
-  const window = readme.slice(0, max);
-  // Prefer section breaks (## heading), then paragraph breaks, then sentence ends.
-  const sectionBreak = window.lastIndexOf('\n## ');
-  if (sectionBreak > max * 0.5) return window.slice(0, sectionBreak);
-  const paragraphBreak = window.lastIndexOf('\n\n');
-  if (paragraphBreak > max * 0.5) return window.slice(0, paragraphBreak);
-  return window;
-}
+// truncateReadme moved to `lib/llm-text.ts` (IF-03-05).
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Taxonomy prompt                                                           */
@@ -513,118 +507,18 @@ function renderTaxonomySections(byDim: Record<Dimension, Tag[]>): string {
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
-/*  System prompt — the "smart" bit                                          */
+/*  System / User prompts                                                     */
 /* ────────────────────────────────────────────────────────────────────────── */
 
-const SYSTEM_PROMPT = `You are a tagger for a personal GitHub-repo knowledge base. Your job: read the repo's README + GitHub metadata, then suggest tags from the PROVIDED taxonomy.
-
-## Process (do NOT skip)
-
-1. **Understand first** (think it through silently — do NOT output this): in 1-2 sentences, what does this repo do? What problem does it solve? Who is the user? What category?
-2. **Map to taxonomy**: for each dimension, pick 0-3 slugs that best fit. Use the tag's \`desc:\` line to distinguish between similar slugs (e.g. "embedding" vs "retrieval").
-3. **Justify each pick**: cite a SPECIFIC signal in the rationale. Generic phrases are not acceptable.
-
-## Rules
-
-- Use ONLY slugs from the PROVIDED taxonomy. Never invent slugs. If nothing fits a dimension, either leave it empty or pick the closest existing slug with low confidence.
-- One slug per dimension is the default. Multiple slugs per dimension are only correct when the taxonomy clearly supports it (e.g. a multi-modal model that is both \`text\` and \`vision\`).
-- confidence in [0, 1]:
-    - 1.0   = obvious (README literally says "this is a <tag>" OR the tag's name appears verbatim in the README)
-    - 0.7-0.9 = strong inference (the repo's domain/feature set is a well-known match for this tag)
-    - 0.5-0.6 = plausible but not certain (loose match)
-    - < 0.5  = speculative — prefer to OMIT unless the dimension is empty
-- rationale: ONE short sentence (< 280 chars) citing a SPECIFIC signal:
-    - GOOD: "README line 12: 'state-of-the-art sentence embeddings'"
-    - GOOD: "Topics include 'ocr' and 'text-recognition'"
-    - GOOD: "Repo name 'transformers' + 80k stars → library, text+vision, retrieval/generation"
-    - BAD:  "Looks like a library"
-    - BAD:  "Useful for development"
-    - BAD:  Starts with "README:" or "Topics:" — phrase the rationale as a
-      natural sentence ("Repo name + topics imply X", "Description + 80k stars
-      suggest Y"), not a key-value dump. The signal can be inside the
-      sentence, but the sentence itself must read like prose.
-- needsReview = true if any confidence < 0.6 OR the README is too short/vague to be confident.
-
-## Taxonomy reading tips
-
-- \`shape\` describes what the repo IS (lib / app / framework / agent / infra) — not what it does. A web app is \`app\`, a CLI tool is \`app\`, a reusable package is \`lib\`, a "framework for X" is \`framework\`, a LLM that calls tools is \`agent\`, deployment / CI / OS-level tooling is \`infra\`.
-- \`modality\` describes the input/output TYPE (text / vision / audio / video / multimodal). Pure-software repos with no I/O modality (e.g. a JSON parser) often have no modality tag.
-- \`task\` describes the FUNCTION (the verb of what the repo does). \`embedding\` means "produces vector representations"; \`retrieval\` means "finds and ranks"; \`generation\` means "produces new content".
-- \`domain-app\` is the END-USER DOMAIN (design / finance / devtools / etc.) — only tag if the README EXPLICITLY targets a specific user domain. A general-purpose tool with no domain focus gets no domain-app tag.`;
-
-/* ────────────────────────────────────────────────────────────────────────── */
-/*  User prompt                                                               */
-/* ────────────────────────────────────────────────────────────────────────── */
-
-/** Format a date for the prompt, or empty string if missing/invalid. */
-function fmtDate(iso: string | undefined | null): string {
-  if (!iso) return '';
-  const t = Date.parse(iso);
-  if (Number.isNaN(t)) return '';
-  return new Date(t).toISOString().slice(0, 10);
-}
-
-function fmtStars(n: number | undefined): string {
-  if (typeof n !== 'number') return '';
-  if (n >= 10000) return `${Math.round(n / 1000)}k stars (very popular)`;
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}k stars (popular)`;
-  if (n > 0) return `${n} stars`;
-  return '';
-}
-
-function fmtRecency(iso: string | undefined): string {
-  const d = fmtDate(iso);
-  if (!d) return '';
-  const days = Math.floor((Date.now() - Date.parse(d)) / (24 * 60 * 60 * 1000));
-  if (days < 30) return `${d} (actively maintained, ${days}d ago)`;
-  if (days < 365) return `${d} (${Math.round(days / 30)}mo ago)`;
-  return `${d} (${Math.round(days / 365)}y ago — possibly stale)`;
-}
-
-function buildUserPrompt(input: SuggestInput, taxonomyText: string): string {
-  const lines: string[] = [];
-  lines.push('## Repository metadata');
-  if (input.repoTitle) lines.push(`- Name: ${input.repoTitle}`);
-  lines.push(`- Description: ${input.description || '(none)'}`);
-  lines.push(`- Language: ${input.language ?? 'unknown'}`);
-  if (input.license) lines.push(`- License: ${input.license}`);
-  const popularity = fmtStars(input.stars);
-  if (popularity) lines.push(`- Popularity: ${popularity}`);
-  const recency = fmtRecency(input.pushedAt);
-  if (recency) lines.push(`- Last push: ${recency}`);
-  if (input.topics.length > 0) {
-    lines.push(`- Topics (${input.topics.length}): ${input.topics.slice(0, 20).join(', ')}`);
-  } else {
-    lines.push('- Topics: (none)');
-  }
-
-  lines.push('');
-  lines.push('## README (smart-truncated to first ' + String(README_MAX_CHARS) + ' chars)');
-  const readme = truncateReadme(input.readme || '', README_MAX_CHARS);
-  lines.push('"""');
-  lines.push(readme);
-  lines.push('"""');
-
-  lines.push('');
-  lines.push('## Taxonomy (closed vocabulary — pick by exact slug)');
-  lines.push(taxonomyText);
-
-  lines.push('');
-  lines.push('## Output (CRITICAL — follow exactly)');
-  lines.push('Return a SINGLE JSON object with this exact shape:');
-  lines.push('{');
-  lines.push('  "tags": [');
-  lines.push('    { "slug": "<tag-slug>", "dimension": "shape|modality|task|domain-app", "confidence": 0.0–1.0, "rationale": "<≤280 chars citing a SPECIFIC signal>" },');
-  lines.push('    ...');
-  lines.push('  ],');
-  lines.push('  "needsReview": true|false');
-  lines.push('}');
-  lines.push('Do NOT return a per-dimension object (e.g. {"shape": {...}, "modality": {...}}).');
-  lines.push('Do NOT wrap in ```json``` fences — return raw JSON only.');
-  lines.push('One JSON object, no prose before or after.');
-
-  return lines.join('\n');
-}
+/* IF-03-05 — `SYSTEM_PROMPT`, `buildUserPrompt`, `fmtStars`, `fmtRecency`
+ * all moved out so the prompt template can be versioned (system.v1.md /
+ * system.v2.md) and golden-set-tested without pulling in this whole module
+ * (Anthropic / OpenAI SDKs). See:
+ *   - `lib/prompts/system.v1.md`        — versioned system prompt
+ *   - `lib/prompts/user.ts`             — buildUserPrompt + formatters
+ *   - `lib/prompts/index.ts`            — ACTIVE_PROMPT_VERSION + getSystemPrompt()
+ *   - `lib/llm-text.ts`                 — README_MAX_CHARS + truncateReadme + fmt*
+ */
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Public entry                                                              */
@@ -714,7 +608,7 @@ export async function suggestTags(input: SuggestInput): Promise<SuggestResult> {
       // directly, OpenAI's SDK wraps it under `response_format.json_schema`.
       const result = await provider.structuredCall({
         model: stripModelPrefix(model),
-        system: SYSTEM_PROMPT,
+        system: getSystemPrompt(),
         user: userPrompt,
         maxTokens: 1024,
         jsonSchema: SUGGEST_TAGS_SCHEMA as unknown as Record<string, unknown>,
@@ -804,7 +698,7 @@ export async function buildSuggestPrompt(input: SuggestInput): Promise<{
   const tags = await listTags();
   const taxonomyResult = taxonomyForPrompt(tags);
   return {
-    system: SYSTEM_PROMPT,
+    system: getSystemPrompt(),
     user: buildUserPrompt(input, taxonomyResult.text),
     taxonomyTruncated: taxonomyResult.truncated,
     originalTagCount: taxonomyResult.originalCount,

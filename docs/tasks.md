@@ -858,7 +858,7 @@
 - UC
   - [x] UC-04-03 — tag 编辑框内一键应用 AI 建议（hover rationale + confidence）
 - IF
-  - [ ] IF-03-05 — Prompt 工程基础（system/user 模板集中管理 + 版本控制 + golden set 评测）
+  - [x] IF-03-05 — Prompt 工程基础（system/user 模板集中管理 + 版本控制 + golden set 评测）
   - [ ] IF-04-06 — tag chip hover tooltip 组件（@radix-ui/react-tooltip 或手写 HoverCard）
 
 #### Backlog

@@ -1,0 +1,63 @@
+[
+  {
+    "name": "sentence-transformers",
+    "description": "Multilingual sentence & image embeddings using BERT / XLM-RoBERTa / CLIP",
+    "readme": "# sentence-transformers\n\nState-of-the-art sentence, paragraph, and image embeddings using BERT, RoBERTa, XLM-RoBERTa, and CLIP.\n\nUsed for semantic search, clustering, and retrieval-augmented generation.\n\n```python\nfrom sentence_transformers import SentenceTransformer\nmodel = SentenceTransformer('all-MiniLM-L6-v2')\nembeddings = model.encode(['hello world', 'goodbye world'])\n```\n",
+    "language": "Python",
+    "topics": ["nlp", "embeddings", "transformers"],
+    "license": "Apache-2.0",
+    "stars": 14500,
+    "pushedAt": "2025-09-12T00:00:00Z",
+    "expected": {
+      "mustInclude": [
+        { "dimension": "shape", "slug": "lib" },
+        { "dimension": "task", "slug": "embedding" }
+      ],
+      "mustNotInclude": [
+        { "dimension": "shape", "slug": "app" }
+      ],
+      "rationaleSignalCheck": "rationale should mention 'embedding' or 'transformer' verbatim"
+    }
+  },
+  {
+    "name": "ripgrep",
+    "description": "ripgrep is a line-oriented search tool using Rust's regex library",
+    "readme": "# ripgrep\n\n`rg` is a line-oriented search tool that recursively searches your current directory for a regex pattern. By default, ripgrep will respect gitignore rules and automatically skip hidden files, binary files, and directories.\n\nIt is a faster alternative to grep, built on top of Rust's regex library.\n",
+    "language": "Rust",
+    "topics": ["cli", "search", "grep"],
+    "license": "MIT",
+    "stars": 52000,
+    "pushedAt": "2026-01-04T00:00:00Z",
+    "expected": {
+      "mustInclude": [
+        { "dimension": "shape", "slug": "app" },
+        { "dimension": "task", "slug": "retrieval" }
+      ],
+      "mustNotInclude": [
+        { "dimension": "shape", "slug": "lib" },
+        { "dimension": "modality", "slug": "text" }
+      ],
+      "rationaleSignalCheck": "rationale should cite 'grep' or 'search' verbatim from README"
+    }
+  },
+  {
+    "name": "huggingface-diffusers",
+    "description": "Diffusers: State-of-the-art diffusion models for image and audio generation in PyTorch",
+    "readme": "# 🤗 Diffusers\n\nThe most powerful diffusion models at your fingertips — text-to-image, image-to-image, inpainting, text-to-audio, and more.\n\nSupports Stable Diffusion, SDXL, FLUX, Kandinsky, and dozens of other models out of the box.\n",
+    "language": "Python",
+    "topics": ["diffusion", "image-generation", "pytorch", "text-to-image"],
+    "license": "Apache-2.0",
+    "stars": 28000,
+    "pushedAt": "2025-11-22T00:00:00Z",
+    "expected": {
+      "mustInclude": [
+        { "dimension": "modality", "slug": "multimodal" },
+        { "dimension": "task", "slug": "generation" }
+      ],
+      "mustNotInclude": [
+        { "dimension": "task", "slug": "retrieval" }
+      ],
+      "rationaleSignalCheck": "rationale should cite 'diffusion' or 'image' verbatim"
+    }
+  }
+]
