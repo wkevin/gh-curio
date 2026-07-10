@@ -16,10 +16,11 @@
  * `Tag` is imported as a type only — `lib/taxonomy.ts` pulls in `node:fs`
  * and must not enter the client bundle. The type is erased at build time.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronDown, ChevronRight, Loader2, Search, Sparkles } from 'lucide-react';
 import { TagChip } from './tag-chip';
+import { HoverCard } from './hover-card';
 import { useDebouncedCallback, TAGS_DEBOUNCE_MS } from '@/lib/debounce';
 import { updateRepoTagsAction } from '@/server/actions/repos';
 import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
@@ -244,7 +245,7 @@ export function TagEditor({
           {aiBarOpen && (
             <div className="mt-2 flex flex-wrap gap-1.5">
               {remainingSuggestions.map((s) => (
-                <Tooltip
+                <HoverCard
                   key={`sug-${s.dimension}:${s.slug}`}
                   content={
                     s.rationale
@@ -269,7 +270,7 @@ export function TagEditor({
                     <span className="opacity-70">{s.dimension}:</span>
                     <code className="font-mono">{s.slug}</code>
                   </button>
-                </Tooltip>
+                </HoverCard>
               ))}
             </div>
           )}
@@ -401,43 +402,4 @@ function normalizeBuckets(t: TagBuckets): TagBuckets {
     task: t.task ?? [],
     'domain-app': t['domain-app'] ?? [],
   };
-}
-
-/**
- * M14-T1 — minimal hand-rolled hover tooltip (no @radix-ui/react-tooltip
- * dependency). Shows on pointer enter after a 300ms delay, hides on leave.
- * Pure presentational: the trigger stays focusable for keyboard users,
- * though we don't yet wire `Esc` to dismiss — acceptable for an
- * informational tooltip that doesn't trap focus.
- */
-function Tooltip({ content, children }: { content: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const show = () => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => setOpen(true), 300);
-  };
-  const hide = () => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    setOpen(false);
-  };
-  return (
-    <span
-      className="relative inline-flex"
-      onMouseEnter={show}
-      onMouseLeave={hide}
-      onFocus={show}
-      onBlur={hide}
-    >
-      {children}
-      {open && (
-        <span
-          role="tooltip"
-          className="pointer-events-none absolute left-1/2 top-full z-50 mt-1 w-max max-w-xs -translate-x-1/2 rounded-md border border-border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-md"
-        >
-          {content}
-        </span>
-      )}
-    </span>
-  );
 }
