@@ -16,9 +16,9 @@
  * `Tag` is imported as a type only — `lib/taxonomy.ts` pulls in `node:fs`
  * and must not enter the client bundle. The type is erased at build time.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2, Search } from 'lucide-react';
+import { ChevronDown, ChevronRight, Loader2, Search, Sparkles } from 'lucide-react';
 import { TagChip } from './tag-chip';
 import { useDebouncedCallback, TAGS_DEBOUNCE_MS } from '@/lib/debounce';
 import { updateRepoTagsAction } from '@/server/actions/repos';
@@ -27,6 +27,17 @@ import type { TagBuckets } from '@/lib/frontmatter';
 import type { ClientTag as Tag } from '@/lib/taxonomy-schema';
 import { displayName as displayTagName } from '@/lib/taxonomy-schema';
 import { friendlyActionError } from '@/lib/friendly-error';
+
+/**
+ * M14-T1 — the shape the detail page already uses for `doc.llmSuggestedTags`
+ * (kept loose to avoid leaking server-only types into this client component).
+ */
+export interface LlmSuggestion {
+  slug: string;
+  dimension: string;
+  confidence: number;
+  rationale?: string;
+}
 
 export interface TagEditorProps {
   slug: string;
@@ -44,6 +55,14 @@ export interface TagEditorProps {
    * the action itself rejects via `requirePermission` (defence in depth).
    */
   readOnly?: boolean;
+  /**
+   * M14-T1 — AI-suggested tags from the latest `llmSuggestedTags` frontmatter.
+   * When non-empty, the editor shows a collapsible "AI 建议" bar above the
+   * current tags. Each suggested chip has a dashed border + Sparkles icon;
+   * clicking it applies the tag (which moves it from "suggested" to "applied"
+   * via the normal `addTag` flow).
+   */
+  initialLlmSuggestedTags?: LlmSuggestion[];
 }
 
 export function TagEditor({
@@ -52,12 +71,19 @@ export function TagEditor({
   taxonomy,
   save,
   readOnly = false,
+  initialLlmSuggestedTags = [],
 }: TagEditorProps) {
   const router = useRouter();
   const [tags, setTags] = useState<TagBuckets>(normalizeBuckets(initialTags));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  // M14-T1 — collapsible AI-suggested bar. Default open when there are
+  // suggestions so the user sees them on first visit; collapse if they
+  // explicitly close it.
+  const [aiBarOpen, setAiBarOpen] = useState(
+    initialLlmSuggestedTags.length > 0,
+  );
 
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -170,6 +196,19 @@ export function TagEditor({
   const hasAnyCurrent = ALL_DIMS.some((d) => (tags[d] ?? []).length > 0);
   const hasAnyAddable = ALL_DIMS.some((d) => addableByDim[d].length > 0);
 
+  // M14-T1 — hide AI suggestions that the user has already applied. We
+  // compare against the live `tags` state (which updates as soon as the
+  // debounced save kicks off), so the suggested chip "disappears" the moment
+  // it's clicked. After `router.refresh()` lands with the new frontmatter,
+  // `initialLlmSuggestedTags` will already reflect the change.
+  const remainingSuggestions = useMemo(() => {
+    return initialLlmSuggestedTags.filter((s) => {
+      const applied = tags[s.dimension as Dimension] ?? [];
+      return !applied.includes(s.slug);
+    });
+  }, [initialLlmSuggestedTags, tags]);
+  const hasAnySuggestion = remainingSuggestions.length > 0;
+
   return (
     <section className="rounded-xl border bg-card p-5">
       <div className="flex items-center justify-between gap-2">
@@ -181,6 +220,61 @@ export function TagEditor({
           </span>
         )}
       </div>
+
+      {/* M14-T1 — AI 建议 bar. Hidden entirely in readOnly mode (admins may
+          want to browse but not edit; suggestions carry no authority). */}
+      {!readOnly && hasAnySuggestion && (
+        <div className="mt-3 rounded-md border border-dashed bg-muted/30 px-3 py-2">
+          <button
+            type="button"
+            onClick={() => setAiBarOpen((v) => !v)}
+            aria-expanded={aiBarOpen}
+            className="inline-flex w-full items-center justify-between gap-2 text-left text-xs font-medium focus:outline-none"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <Sparkles className="h-3.5 w-3.5 text-violet-500" aria-hidden="true" />
+              AI 建议（{remainingSuggestions.length}）
+            </span>
+            {aiBarOpen ? (
+              <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+            )}
+          </button>
+          {aiBarOpen && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {remainingSuggestions.map((s) => (
+                <Tooltip
+                  key={`sug-${s.dimension}:${s.slug}`}
+                  content={
+                    s.rationale
+                      ? `${s.rationale}（置信度 ${(s.confidence * 100).toFixed(0)}%）`
+                      : `置信度 ${(s.confidence * 100).toFixed(0)}%`
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={() => addTag(s.dimension as Dimension, s.slug)}
+                    aria-label={`应用 AI 建议的 ${s.dimension}:${s.slug} 标签`}
+                    data-llm-suggested="true"
+                    data-llm-rationale={s.rationale ?? ''}
+                    data-llm-confidence={String(s.confidence)}
+                    className="inline-flex items-center gap-1 rounded-md border border-dashed px-2 py-0.5 text-xs font-medium transition-all hover:opacity-80 focus:outline-none"
+                    style={{
+                      background: `hsl(var(--tag-${s.dimension}) / 0.10)`,
+                      color: `hsl(var(--tag-${s.dimension}-fg))`,
+                    }}
+                  >
+                    <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span className="opacity-70">{s.dimension}:</span>
+                    <code className="font-mono">{s.slug}</code>
+                  </button>
+                </Tooltip>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {!hasAnyCurrent ? (
         <p className="mt-2 text-sm text-muted-foreground">还没有 tag，从下方列表里选一些吧。</p>
@@ -307,4 +401,43 @@ function normalizeBuckets(t: TagBuckets): TagBuckets {
     task: t.task ?? [],
     'domain-app': t['domain-app'] ?? [],
   };
+}
+
+/**
+ * M14-T1 — minimal hand-rolled hover tooltip (no @radix-ui/react-tooltip
+ * dependency). Shows on pointer enter after a 300ms delay, hides on leave.
+ * Pure presentational: the trigger stays focusable for keyboard users,
+ * though we don't yet wire `Esc` to dismiss — acceptable for an
+ * informational tooltip that doesn't trap focus.
+ */
+function Tooltip({ content, children }: { content: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const show = () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => setOpen(true), 300);
+  };
+  const hide = () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    setOpen(false);
+  };
+  return (
+    <span
+      className="relative inline-flex"
+      onMouseEnter={show}
+      onMouseLeave={hide}
+      onFocus={show}
+      onBlur={hide}
+    >
+      {children}
+      {open && (
+        <span
+          role="tooltip"
+          className="pointer-events-none absolute left-1/2 top-full z-50 mt-1 w-max max-w-xs -translate-x-1/2 rounded-md border border-border bg-popover px-2.5 py-1.5 text-xs text-popover-foreground shadow-md"
+        >
+          {content}
+        </span>
+      )}
+    </span>
+  );
 }

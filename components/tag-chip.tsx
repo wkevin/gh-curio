@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Check, CircleDot, XCircle } from 'lucide-react';
+import { Check, CircleDot, Sparkles, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { TagMode } from '@/lib/repo-filter';
 import type { Dimension } from '@/lib/tag-types';
@@ -30,6 +30,14 @@ interface TagChipProps {
    *  (`Check` / `CircleDot` / `XCircle`). Used by `TagFilterBar` to surface
    *  the three-state selection in the "Active:" pill row. */
   mode?: TagMode;
+  /** M14-T1 — render the chip as an LLM suggestion. Adds a `Sparkles`
+   *  prefix, a dashed border, and `data-llm-suggested` / `data-llm-rationale`
+   *  data attributes for downstream tooling (E2E assertions, hover
+   *  tooltips). Used by `TagEditor` to render `llmSuggestedTags` inline. */
+  suggested?: boolean;
+  /** Optional rationale string, attached as `data-llm-rationale` when
+   *  `suggested` is true. */
+  rationale?: string;
 }
 
 /**
@@ -56,6 +64,8 @@ export function TagChip({
   className,
   size = 'sm',
   mode,
+  suggested = false,
+  rationale,
 }: TagChipProps) {
   const sizeClass = size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-sm';
   const style = {
@@ -65,8 +75,11 @@ export function TagChip({
   const ModeIcon =
     mode === 'include' ? Check : mode === 'only' ? CircleDot : mode === 'exclude' ? XCircle : null;
   const displayLabel = tag ? displayTagName(tag, locale) : null;
+  // M14-T1: dashed border + Sparkles icon when rendered as an AI suggestion.
+  const suggestedClass = suggested ? 'border border-dashed' : '';
   const inner = (
     <>
+      {suggested && <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />}
       {ModeIcon && <ModeIcon className="h-3 w-3 shrink-0" aria-hidden="true" />}
       <span className="opacity-85">{dimension}:</span>
       <code className="font-mono">{slug}</code>
@@ -92,6 +105,13 @@ export function TagChip({
     </button>
   ) : null;
 
+  // M14-T1: data attributes for E2E + hover tooltip.
+  const dataAttrs: Record<string, string> = {};
+  if (suggested) {
+    dataAttrs['data-llm-suggested'] = 'true';
+    if (rationale) dataAttrs['data-llm-rationale'] = rationale;
+  }
+
   if (href) {
     return (
       <span className="inline-flex items-center gap-1">
@@ -100,9 +120,11 @@ export function TagChip({
           className={cn(
             'inline-flex items-center gap-1 rounded-md font-medium',
             sizeClass,
+            suggestedClass,
             className,
           )}
           style={style}
+          {...dataAttrs}
         >
           {inner}
         </Link>
@@ -116,9 +138,11 @@ export function TagChip({
       className={cn(
         'inline-flex items-center gap-1 rounded-md font-medium',
         sizeClass,
+        suggestedClass,
         className,
       )}
       style={style}
+      {...dataAttrs}
     >
       {inner}
       {removeButton}

@@ -15,7 +15,6 @@ import { notFound } from 'next/navigation';
 import { getRepoAction, updateRepoNotesAction } from '@/server/actions/repos';
 import { TagChip } from '@/components/tag-chip';
 import { RefreshButton } from '@/components/refresh-button';
-import { ReSuggestButton } from '@/components/re-suggest-button';
 import { DeleteRepoButton } from '@/components/delete-repo-button';
 import { NoteEditor } from '@/components/note-editor';
 import { TagEditor } from '@/components/tag-editor';
@@ -114,72 +113,19 @@ export async function RepoDetailBody({ slug }: { slug: string }) {
             `config.uiVisibility.canEditRepoTags`. The server action
             re-checks the same flag, so the read-only UI is a UX nicety
             backed by a server-side guard.
+
+            M14-T1: AI-suggested tags + re-suggest button are now embedded
+            inside `TagEditor` itself (collapsible "AI 建议" bar at the top).
+            The standalone section that used to live below the editor is
+            gone — see `components/tag-editor.tsx` for the new behaviour.
           */}
           <TagEditor
             slug={doc.slug}
             initialTags={doc.tags}
             taxonomy={tagMeta}
             readOnly={!ui.canEditRepoTags}
+            initialLlmSuggestedTags={doc.llmSuggestedTags ?? []}
           />
-
-          {/* LLM suggestions */}
-          {doc.llmSuggestedTags && doc.llmSuggestedTags.length > 0 && (
-            <section className="rounded-xl border bg-card p-5">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold">Claude 建议的 tag</h2>
-                <ReSuggestButton slug={doc.slug} />
-              </div>
-              <ul className="mt-3 space-y-2 text-sm">
-                {doc.llmSuggestedTags.map((t) => {
-                  const meta = metaByKey.get(`${t.dimension}:${t.slug}`);
-                  return (
-                    <li
-                      key={`${t.dimension}:${t.slug}`}
-                      className="flex flex-wrap items-baseline gap-2"
-                    >
-                      <TagChip
-                        dimension={t.dimension as Dimension}
-                        slug={t.slug}
-                        href={`/tags/${t.dimension}/${t.slug}`}
-                      />
-                      {meta && (
-                        <span className="font-medium">
-                          {meta.name}
-                          {meta.description ? (
-                            <span className="ml-1 text-xs font-normal text-muted-foreground">
-                              ({meta.description})
-                            </span>
-                          ) : null}
-                        </span>
-                      )}
-                      <span className="ml-auto text-xs text-muted-foreground">
-                        {(t.confidence * 100).toFixed(0)}%
-                      </span>
-                      {t.rationale && (
-                        <span className="basis-full text-xs text-muted-foreground">
-                          — {t.rationale}
-                        </span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
-
-          {/* Show the re-suggest button even when there are no current suggestions
-              (e.g. the LLM was disabled at import time, or the cache is stale). */}
-          {(!doc.llmSuggestedTags || doc.llmSuggestedTags.length === 0) && (
-            <section className="rounded-xl border bg-card p-5">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold">Claude 建议的 tag</h2>
-                <ReSuggestButton slug={doc.slug} />
-              </div>
-              <p className="mt-3 text-sm text-muted-foreground">
-                暂无建议。点击 <span className="rounded bg-muted px-1 text-xs">重新建议</span> 即可让 Claude 基于 MD 文件中已有的元数据再算一遍。
-              </p>
-            </section>
-          )}
 
           {/* Notes */}
           {/*

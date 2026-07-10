@@ -5,14 +5,18 @@
  * already cached in the MD file (no GitHub fetch). Distinct from
  * `RefreshButton`, which re-fetches GitHub data first.
  *
- * On success the page is refreshed so the server-rendered
- * "Claude suggested" section picks up the new `llmSuggestedTags` from the
- * updated frontmatter.
+ * On success the page is refreshed so the `TagEditor`'s AI-suggested row
+ * picks up the new `llmSuggestedTags` from the updated frontmatter.
  *
  * LLM errors no longer throw from `reSuggestTagsAction` — they come back as
  * `result.llmError` with a pre-translated Chinese message. We surface that
  * here as a small inline amber tooltip-style indicator next to the button.
  * Repo-level errors (bad slug, repo not found) still throw.
+ *
+ * M14-T1: this button is now embedded inside the `TagEditor` AI-suggested
+ * bar (replaces the previously standalone "Claude 建议的 tag" section on the
+ * detail page). The component itself stays a reusable primitive — the
+ * page just no longer hosts its own wrapping section.
  *
  * UX: the underlying Server Action is opaque (one network call, returns
  * ReSuggestResult). We split the perceived flow into four phases so the user
@@ -90,7 +94,7 @@ export function ReSuggestButton({ slug }: { slug: string }) {
       case 'preparing':
         return '准备中…';
       case 'asking':
-        return '询问 Claude 中…';
+        return '询问 AI 中…';
       case 'saving':
         return '保存中…';
       case 'done':
@@ -108,7 +112,7 @@ export function ReSuggestButton({ slug }: { slug: string }) {
         onClick={onClick}
         disabled={isBusy}
         className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1 text-xs font-medium hover:bg-accent focus:outline-none disabled:opacity-50"
-        title="基于 MD 文件中已有的元数据，让 Claude 重新跑一遍 tag 建议，不打 GitHub。"
+        title="基于 MD 文件中已有的元数据，让 AI 重新跑一遍 tag 建议，不打 GitHub。"
       >
         {showSpinner ? (
           <Loader2 className="h-3 w-3 animate-spin" />
