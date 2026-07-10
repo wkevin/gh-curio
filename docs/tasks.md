@@ -735,7 +735,7 @@
 
 ## 2. MileStone
 
-### 2.1 M1 — "Seedling" (v0.x → v1.0-rc, 2026-04 → 2026-07) ✅ DONE
+### M1
 
 > **代号**: Seedling（萌芽）
 >
@@ -743,148 +743,156 @@
 >
 > **Versions**: v0.1（骨架）· v0.5（数据层 + LLM 链路）· v0.9（编辑器 + 标签 + admin）· v1.0-rc
 
-#### 初次实现（initial ship）
+#### v0.1 - 初次实现
 
-UC:
+- UC:
+  - [x] UC-01-01 — 粘贴 URL 添加 repo
+  - [x] UC-01-02 — 列表视图切换
+  - [x] UC-01-03 — 详情页（README + tag + 笔记 + 元数据）
+  - [x] UC-01-04 — 手动刷新元数据
+  - [x] UC-01-05 — 删除 repo（软删除）
+  - [x] UC-02-01 — 4 维标签筛选
+  - [x] UC-02-02 — tag 详情页（反向链接）
+  - [x] UC-02-03 — tag 笔记编辑
+  - [x] UC-02-04 — 添加/删除自定义 tag
+  - [x] UC-02-05 — 拖拽改层级 + 多语言
+  - [x] UC-03-01 — repo 笔记（防抖 + 预览）
+  - [x] UC-03-02 — repo tag 编辑（防抖 + aria-pressed）
+  - [x] UC-03-03 — git 跨设备同步（隐式支持）
+  - [x] UC-04-01 — LLM 推荐 tag 列表
+  - [x] UC-04-02 — 重新建议按钮
+  - [x] UC-04-04 — LLM 月度 token 用量
+  - [x] UC-04-05 — 友好中文错误消息
+  - [x] UC-05-01 — 全文搜索
+  - [x] UC-05-02 — 表头排序
+  - [x] UC-05-03 — 虚拟滚动 + 键盘导航
+  - [x] UC-06-01 — 导出 CSV / JSON
+  - [x] UC-06-02 — 增量同步（since 时间戳）
+  - [x] UC-06-03 — 批量补打 tag
+  - [x] UC-07-01 — dark / light 切换（无 FOUC）
+  - [x] UC-07-02 — 键盘快捷键（j/k/o/n/c/e/f/?）
+  - [x] UC-07-03 — 屏幕阅读器支持
+  - [x] UC-07-04 — onboarding 引导
+  - [x] UC-08-01 — 恢复误删 repo
+  - [x] UC-08-02 — 永久删除
+  - [x] UC-08-03 — 清空回收站
+  - [x] UC-09-01 — admin 单密码登录
+  - [x] UC-09-02 — uiVisibility 矩阵
+  - [x] UC-09-03 — admin 暴力破解防护
+- IF:
+  - [x] IF-01-01 — 三文件拆分
+  - [x] IF-01-02 — 字段归属契约
+  - [x] IF-01-03 — 原子写盘
+  - [x] IF-01-04 — 跨进程文件锁
+  - [x] IF-01-05 — Zod frontmatter 校验
+  - [x] IF-01-06 — Lazy migration
+  - [x] IF-02-01 — Octokit 抓取
+  - [x] IF-02-02 — 7d TTL cache
+  - [x] IF-02-03 — Scraper 抽象
+  - [x] IF-02-04 — Rename 检测
+  - [x] IF-02-05 — User-Agent 标识
+  - [x] IF-02-06 — Rate-limit / 404 / 403 错误路径
+  - [x] IF-03-01 — 双 vendor + fallback
+  - [x] IF-03-02 — JSON Schema enum + Zod 二次校验
+  - [x] IF-03-03 — 大词表采样 + README 截断
+  - [x] IF-03-04 — 月度 token 用量统计
+  - [x] IF-03-06 — LLM provider 抽象
+  - [x] IF-04-01 — HMR-stable SDK 缓存
+  - [x] IF-04-02 — LRU 内存缓存
+  - [x] IF-04-03 — 列表 5s TTL
+  - [x] IF-04-04 — 虚拟滚动
+  - [x] IF-04-05 — 详情页骨架优先
+  - [x] IF-05-01 — error boundary
+  - [x] IF-05-02 — LlmUserError 友好映射
+  - [x] IF-05-03 — 错误类型化
+  - [x] IF-06-01 — pino 日志
+  - [x] IF-06-02 — W3C tracer
+  - [x] IF-06-03 — OTel 兼容
+  - [x] IF-06-04 — LLM 调用日志
+  - [x] IF-07-01 — 日志脱敏
+  - [x] IF-07-02 — admin 暴力破解防护
+  - [x] IF-07-03 — admin cookie HMAC
+  - [x] IF-07-04 — server action 防御
+  - [x] IF-08-01 — ESLint + Prettier + EditorConfig
+  - [x] IF-08-02 — CI 工作流
+  - [x] IF-08-03 — Dependabot
+  - [x] IF-08-04 — pnpm 锁文件
+  - [x] IF-09-01 — vitest 单测
+  - [x] IF-09-02 — Playwright E2E
+  - [x] IF-09-03 — 组件测试
+  - [x] IF-09-04 — server action 单测
+  - [x] IF-10-01 — TanStack Table
+  - [x] IF-10-02 — MiniSearch
+  - [x] IF-10-03 — Lucide-react
 
-- [x] UC-01-01 — 粘贴 URL 添加 repo
-- [x] UC-01-02 — 列表视图切换
-- [x] UC-01-03 — 详情页（README + tag + 笔记 + 元数据）
-- [x] UC-01-04 — 手动刷新元数据
-- [x] UC-01-05 — 删除 repo（软删除）
-- [x] UC-02-01 — 4 维标签筛选
-- [x] UC-02-02 — tag 详情页（反向链接）
-- [x] UC-02-03 — tag 笔记编辑
-- [x] UC-02-04 — 添加/删除自定义 tag
-- [x] UC-02-05 — 拖拽改层级 + 多语言
-- [x] UC-03-01 — repo 笔记（防抖 + 预览）
-- [x] UC-03-02 — repo tag 编辑（防抖 + aria-pressed）
-- [x] UC-03-03 — git 跨设备同步（隐式支持）
-- [x] UC-04-01 — LLM 推荐 tag 列表
-- [x] UC-04-02 — 重新建议按钮
-- [x] UC-04-04 — LLM 月度 token 用量
-- [x] UC-04-05 — 友好中文错误消息
-- [x] UC-05-01 — 全文搜索
-- [x] UC-05-02 — 表头排序
-- [x] UC-05-03 — 虚拟滚动 + 键盘导航
-- [x] UC-06-01 — 导出 CSV / JSON
-- [x] UC-06-02 — 增量同步（since 时间戳）
-- [x] UC-06-03 — 批量补打 tag
-- [x] UC-07-01 — dark / light 切换（无 FOUC）
-- [x] UC-07-02 — 键盘快捷键（j/k/o/n/c/e/f/?）
-- [x] UC-07-03 — 屏幕阅读器支持
-- [x] UC-07-04 — onboarding 引导
-- [x] UC-08-01 — 恢复误删 repo
-- [x] UC-08-02 — 永久删除
-- [x] UC-08-03 — 清空回收站
-- [x] UC-09-01 — admin 单密码登录
-- [x] UC-09-02 — uiVisibility 矩阵
-- [x] UC-09-03 — admin 暴力破解防护
+#### v0.2 - 优化与 bug fix（iterations during M1）
 
-IF:
+- UC
+  - [x] UC-03-02 — fix: "Saving…" 状态卡死不消失的 bug
+  - [x] UC-02-01 — 升级: tag 筛选默认 include children + path-style slug 显示（M11-T5）
+  - [x] UC-02-04 — fix: 重命名后 link 失效 (relatedRepos 用 slug 需同步)
+  - [x] UC-02-05 — upgrade: taxonomy schema 升级为 path-style slug + 多语言 `name_i18n`（M11-T3 / M11-T6）
+  - [x] UC-03-01 — upgrade: 笔记路径 `tags/<dim>/<slug-path>.md` 改造（M11-T4）
+  - [x] UC-04-02 — upgrade: readme 输入从 `<2KB seed` 改为 `readme.md` 完整内容（M11-T2 提升 LLM tagger 信号）
+  - [x] UC-04-05 — upgrade: LlmUserError 推广到鉴权 / scraper 404 / 网络错误
+  - [x] UC-04-05 — upgrade: 错误信息脱敏后写 stderr JSON（IF-07-01）
+  - [x] UC-05-02 — upgrade: 排序支持 8 字段 + asc/desc + 空值永远末位
+  - [x] UC-05-03 — upgrade: 键盘快捷键从基础 3 个扩到 j/k/o/n/c/e/f/? + cheat sheet
+  - [x] UC-06-03 — upgrade: Anthropic 单批上限 `MAX_BATCH_SIZE = 10_000` 报错
+  - [x] UC-07-01 — upgrade: `<head>` inline script FOUC-free
+  - [x] UC-09-02 — upgrade: nav 栏 / 列表 CTA / 详情页 Delete / tag-editor 只读 / 回收站 都按矩阵渲染
+  - [x] UC-09-03 — upgrade: admin 失败 / 成功 attempt 走 pino
+- IF
+  - [x] IF-02-02 — upgrade: `getCachedRepoMeta()` 兜底读 on-disk JSON cache
+  - [x] IF-02-03 — upgrade: `scraper.memCache` 改 LRU（2000 条上限）
+  - [x] IF-02-04 — upgrade: rename 检测 + 文件 mv + frontmatter 更新
+  - [x] IF-03-02 — upgrade: `lib/llm.ts:logLlmCall` 走 sanitize + pino
+  - [x] IF-03-06 — upgrade: `ANTHROPIC_AUTH_TOKEN` alias + `BUB_MODEL` legacy alias
+  - [x] IF-04-01 — upgrade: `module.hot.dispose` 主动失效
+  - [x] IF-06-04 — upgrade: 替换裸 `console.warn` 走 pino（child logger 带 module 名）
+  - [x] IF-09-02 — upgrade: E2E 增加 `admin canEditRepoTags=false` → tag-editor 只读 / `canAddRepo=false` → nav 与 CTA 隐藏 / client bypass 验证
+  - [x] IF-09-03 — upgrade: tag-editor + re-suggest-button 组件测试
 
-- [x] IF-01-01 — 三文件拆分
-- [x] IF-01-02 — 字段归属契约
-- [x] IF-01-03 — 原子写盘
-- [x] IF-01-04 — 跨进程文件锁
-- [x] IF-01-05 — Zod frontmatter 校验
-- [x] IF-01-06 — Lazy migration
-- [x] IF-02-01 — Octokit 抓取
-- [x] IF-02-02 — 7d TTL cache
-- [x] IF-02-03 — Scraper 抽象
-- [x] IF-02-04 — Rename 检测
-- [x] IF-02-05 — User-Agent 标识
-- [x] IF-02-06 — Rate-limit / 404 / 403 错误路径
-- [x] IF-03-01 — 双 vendor + fallback
-- [x] IF-03-02 — JSON Schema enum + Zod 二次校验
-- [x] IF-03-03 — 大词表采样 + README 截断
-- [x] IF-03-04 — 月度 token 用量统计
-- [x] IF-03-06 — LLM provider 抽象
-- [x] IF-04-01 — HMR-stable SDK 缓存
-- [x] IF-04-02 — LRU 内存缓存
-- [x] IF-04-03 — 列表 5s TTL
-- [x] IF-04-04 — 虚拟滚动
-- [x] IF-04-05 — 详情页骨架优先
-- [x] IF-05-01 — error boundary
-- [x] IF-05-02 — LlmUserError 友好映射
-- [x] IF-05-03 — 错误类型化
-- [x] IF-06-01 — pino 日志
-- [x] IF-06-02 — W3C tracer
-- [x] IF-06-03 — OTel 兼容
-- [x] IF-06-04 — LLM 调用日志
-- [x] IF-07-01 — 日志脱敏
-- [x] IF-07-02 — admin 暴力破解防护
-- [x] IF-07-03 — admin cookie HMAC
-- [x] IF-07-04 — server action 防御
-- [x] IF-08-01 — ESLint + Prettier + EditorConfig
-- [x] IF-08-02 — CI 工作流
-- [x] IF-08-03 — Dependabot
-- [x] IF-08-04 — pnpm 锁文件
-- [x] IF-09-01 — vitest 单测
-- [x] IF-09-02 — Playwright E2E
-- [x] IF-09-03 — 组件测试
-- [x] IF-09-04 — server action 单测
-- [x] IF-10-01 — TanStack Table
-- [x] IF-10-02 — MiniSearch
-- [x] IF-10-03 — Lucide-react
+#### v0.3 - AI 标签建议与编辑器的深度集成 + Prompt 工程基础设施。
 
-#### 优化与 bug fix（iterations during M1）
+- UC
+  - [ ] UC-04-03 — tag 编辑框内一键应用 AI 建议（hover rationale + confidence）
+- IF
+  - [ ] IF-03-05 — Prompt 工程基础（system/user 模板集中管理 + 版本控制 + golden set 评测）
+  - [ ] IF-04-06 — tag chip hover tooltip 组件（@radix-ui/react-tooltip 或手写 HoverCard）
 
-- [x] UC-03-02 — fix: "Saving…" 状态卡死不消失的 bug
-- [x] UC-02-01 — 升级: tag 筛选默认 include children + path-style slug 显示（M11-T5）
-- [x] UC-02-04 — fix: 重命名后 link 失效 (relatedRepos 用 slug 需同步)
-- [x] UC-02-05 — upgrade: taxonomy schema 升级为 path-style slug + 多语言 `name_i18n`（M11-T3 / M11-T6）
-- [x] UC-03-01 — upgrade: 笔记路径 `tags/<dim>/<slug-path>.md` 改造（M11-T4）
-- [x] UC-04-02 — upgrade: readme 输入从 `<2KB seed` 改为 `readme.md` 完整内容（M11-T2 提升 LLM tagger 信号）
-- [x] UC-04-05 — upgrade: LlmUserError 推广到鉴权 / scraper 404 / 网络错误
-- [x] UC-04-05 — upgrade: 错误信息脱敏后写 stderr JSON（IF-07-01）
-- [x] UC-05-02 — upgrade: 排序支持 8 字段 + asc/desc + 空值永远末位
-- [x] UC-05-03 — upgrade: 键盘快捷键从基础 3 个扩到 j/k/o/n/c/e/f/? + cheat sheet
-- [x] UC-06-03 — upgrade: Anthropic 单批上限 `MAX_BATCH_SIZE = 10_000` 报错
-- [x] UC-07-01 — upgrade: `<head>` inline script FOUC-free
-- [x] UC-09-02 — upgrade: nav 栏 / 列表 CTA / 详情页 Delete / tag-editor 只读 / 回收站 都按矩阵渲染
-- [x] UC-09-03 — upgrade: admin 失败 / 成功 attempt 走 pino
-- [x] IF-02-02 — upgrade: `getCachedRepoMeta()` 兜底读 on-disk JSON cache
-- [x] IF-02-03 — upgrade: `scraper.memCache` 改 LRU（2000 条上限）
-- [x] IF-02-04 — upgrade: rename 检测 + 文件 mv + frontmatter 更新
-- [x] IF-03-02 — upgrade: `lib/llm.ts:logLlmCall` 走 sanitize + pino
-- [x] IF-03-06 — upgrade: `ANTHROPIC_AUTH_TOKEN` alias + `BUB_MODEL` legacy alias
-- [x] IF-04-01 — upgrade: `module.hot.dispose` 主动失效
-- [x] IF-06-04 — upgrade: 替换裸 `console.warn` 走 pino（child logger 带 module 名）
-- [x] IF-09-02 — upgrade: E2E 增加 `admin canEditRepoTags=false` → tag-editor 只读 / `canAddRepo=false` → nav 与 CTA 隐藏 / client bypass 验证
-- [x] IF-09-03 — upgrade: tag-editor + re-suggest-button 组件测试
+#### Backlog
+
+- UC
+  - [ ] UC-01-06 [P3] 用户能对比多个 repo 卡片（side-by-side 视图）
+  - [ ] UC-04-06 [P3] 用户能选不同 taxonomy（如个人 / 团队 / 自定义子集）
+  - [ ] UC-05-04 [P3] 用户能保存筛选条件为"视图"（如"我的 AI 收藏"）
+  - [ ] UC-06-04 [P3] 用户能从 Notion / Obsidian 导入现有笔记
+  - [ ] UC-07-05 [P3] 用户能自定义主题色（不仅 dark/light）
+  - [ ] UC-08-04 [P3] 回收站项自动 N 天后清理
+  - [ ] UC-09-04 [P3] 用户能用 OAuth 登录 GitHub 同步 star 列表
+  - [ ] UC-09-05 [P3] admin 能看到 audit log（谁在何时改了什么）
+- IF
+  - [ ] IF-01-07 [P3] 数据 schema 加 `updatedAt` + 软删除字段
+  - [ ] IF-01-08 [P3] 跨文件事务（如 info.json + notes.md 同时写）
+  - [ ] IF-02-07 [P3] GitHub GraphQL API（一次拿全元数据，省 rate limit）
+  - [ ] IF-02-08 [P3] GitHub webhook 监听（替代手动 refresh）
+  - [ ] IF-03-07 [P3] LLM prompt A/B test 基础设施（流量分桶）
+  - [ ] IF-03-08 [P3] LLM 调用成本预算告警（超 $X/月邮件通知）
+  - [ ] IF-04-06 [P3] SQLite 索引层（10k+ repos 时 `listRepos` 加速）
+  - [ ] IF-04-07 [P3] Web Worker 跑搜索 / 排序（主线程不卡）
+  - [ ] IF-06-05 [P3] Sentry / 错误聚合接入
+  - [ ] IF-07-05 [P3] Rate limit 中间件（防 admin / API 被刷）
+  - [ ] IF-08-05 [P3] Docker 镜像打包（简化部署）
+  - [ ] IF-09-05 [P3] 视觉回归测试（Playwright screenshot diff）
+  - [ ] IF-09-06 [P3] 性能基准测试（首屏 < 500ms 等 KPI 跟踪）
+  - [ ] IF-10-04 [P3] Tiptap / Lexical 替换 react-markdown（更丰富的笔记编辑体验）
 
 ---
 
-### 2.2 M2 — "Cabinet" (v1.0 → v1.1, 2026-Q3) ⏳ IN PROGRESS
+### M2 - 跨设备同步 + 大库性能 + 扩展生态。
 
-> **代号**: Cabinet（珍奇柜）
->
-> **主题**: AI 标签建议与编辑器的深度集成 + Prompt 工程基础设施。
->
-> **Versions**: v1.0 GA · v1.1
-
-#### 初次实现（initial ship）
-
-- [ ] UC-04-03 — tag 编辑框内一键应用 AI 建议（hover rationale + confidence）
-- [ ] IF-03-05 — Prompt 工程基础（system/user 模板集中管理 + 版本控制 + golden set 评测）
-- [ ] IF-04-06 — tag chip hover tooltip 组件（@radix-ui/react-tooltip 或手写 HoverCard）
-
-#### 优化与 bug fix（iterations during M2）
-
-_(暂无；M2 上线后追加)_
-
----
-
-### 2.3 M3 — "Atlas" (v2.0+, 2026-Q4+) 📋 PLANNED
-
-> **代号**: Atlas（寰宇）
->
-> **主题**: 跨设备同步 + 大库性能 + 扩展生态。
->
-> **Versions**: v2.0（跨设备）· v2.1（性能）· v2.2（扩展 API）
-
-#### 初次实现（initial ship）
+#### Backlog
 
 - [ ] UC-XX-01 — 跨设备同步（git / iCloud / Dropbox / Obsidian LiveSync 集成）
 - [ ] UC-XX-02 — LLM 流式输出（实时显示建议生成过程）
@@ -892,40 +900,8 @@ _(暂无；M2 上线后追加)_
 - [ ] IF-XX-01 — 向量检索（10k+ repos 用 MiniSearch 已不够）
 - [ ] IF-XX-02 — 插件 / 扩展 API（第三方自定义 scraper / tag editor / exporter）
 
-#### 优化与 bug fix（iterations during M3）
-
-_(暂无；M3 上线后追加)_
-
 ---
 
-### 2.4 Backlog
+### M3
 
-> 未归入任何 Milestone 的远期 / 探索性条目；候选可能并入未来 Milestone，也可能废弃。
-
-#### 用户视角
-
-- [ ] UC-01-06 [P3] 用户能对比多个 repo 卡片（side-by-side 视图）
-- [ ] UC-04-06 [P3] 用户能选不同 taxonomy（如个人 / 团队 / 自定义子集）
-- [ ] UC-05-04 [P3] 用户能保存筛选条件为"视图"（如"我的 AI 收藏"）
-- [ ] UC-06-04 [P3] 用户能从 Notion / Obsidian 导入现有笔记
-- [ ] UC-07-05 [P3] 用户能自定义主题色（不仅 dark/light）
-- [ ] UC-08-04 [P3] 回收站项自动 N 天后清理
-- [ ] UC-09-04 [P3] 用户能用 OAuth 登录 GitHub 同步 star 列表
-- [ ] UC-09-05 [P3] admin 能看到 audit log（谁在何时改了什么）
-
-#### 系统内在
-
-- [ ] IF-01-07 [P3] 数据 schema 加 `updatedAt` + 软删除字段
-- [ ] IF-01-08 [P3] 跨文件事务（如 info.json + notes.md 同时写）
-- [ ] IF-02-07 [P3] GitHub GraphQL API（一次拿全元数据，省 rate limit）
-- [ ] IF-02-08 [P3] GitHub webhook 监听（替代手动 refresh）
-- [ ] IF-03-07 [P3] LLM prompt A/B test 基础设施（流量分桶）
-- [ ] IF-03-08 [P3] LLM 调用成本预算告警（超 $X/月邮件通知）
-- [ ] IF-04-06 [P3] SQLite 索引层（10k+ repos 时 `listRepos` 加速）
-- [ ] IF-04-07 [P3] Web Worker 跑搜索 / 排序（主线程不卡）
-- [ ] IF-06-05 [P3] Sentry / 错误聚合接入
-- [ ] IF-07-05 [P3] Rate limit 中间件（防 admin / API 被刷）
-- [ ] IF-08-05 [P3] Docker 镜像打包（简化部署）
-- [ ] IF-09-05 [P3] 视觉回归测试（Playwright screenshot diff）
-- [ ] IF-09-06 [P3] 性能基准测试（首屏 < 500ms 等 KPI 跟踪）
-- [ ] IF-10-04 [P3] Tiptap / Lexical 替换 react-markdown（更丰富的笔记编辑体验）
+#### Backlog
