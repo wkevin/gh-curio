@@ -5,7 +5,10 @@ import { Github, Library, Plus, Settings as SettingsIcon, Shield, Tags } from 'l
 import { FsEventListener } from '@/components/fs-event-listener';
 import { ThemeToggle, THEME_STORAGE_KEY } from '@/components/theme-toggle';
 import { KeyboardShortcuts } from '@/components/keyboard-shortcuts';
+import { LocaleProvider } from '@/lib/i18n/locale-client';
+import { LocaleToggle } from '@/components/locale-toggle';
 import { loadConfig } from '@/lib/config';
+import { loadUserConfig } from '@/lib/user-config';
 import { getUiVisibility } from '@/lib/ui-visibility';
 import {
   ADMIN_COOKIE_NAME,
@@ -41,10 +44,25 @@ export const metadata: Metadata = {
 const themeBootstrap = `(function(){try{var s=null;try{s=localStorage.getItem('${THEME_STORAGE_KEY}');}catch(e){}var t=s||__THEME__;var m=t==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;var d=t==='dark'||(t==='system'&&m);var c=document.documentElement.classList;if(d){c.add('dark');}else{c.remove('dark');}}catch(e){}})();`;
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const [config, ui, cookieStore] = await Promise.all([
+  // IF-10-07 — load the user's config on every server render so the
+  // active locale is in the FIRST PAINT. Failures here are
+  // recoverable (default `zh` is applied) but we surface the error
+  // through the provider so the LocaleToggle can display it.
+  const loadUserConfigSafely = async () => {
+    try {
+      return { config: await loadUserConfig(), error: null as string | null };
+    } catch (e) {
+      return {
+        config: { locale: 'zh' as const },
+        error: `加载用户配置失败：${(e as Error).message}`,
+      };
+    }
+  };
+  const [config, ui, cookieStore, userConfig] = await Promise.all([
     loadConfig(),
     getUiVisibility(),
     cookies(),
+    loadUserConfigSafely(),
   ]);
   // M13-T2: the admin icon button always shows (per spec — single-user
   // project, admin is always reachable). We peek at the cookie here so
@@ -59,8 +77,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const adminHref = isAdminAuthenticated ? '/admin' : '/admin/login';
   const htmlClass = config.theme === 'dark' ? 'dark' : undefined;
   const bootstrap = themeBootstrap.replace('__THEME__', JSON.stringify(config.theme));
+  // Map locale to the `<html lang>` attribute the browser uses for
+  // hyphenation / screen-reader pronunciation / search-engine hints.
+  // 'zh' → 'zh-CN' (the existing default), 'en' → 'en'.
+  const htmlLang = userConfig.config.locale === 'en' ? 'en' : 'zh-CN';
   return (
-    <html lang="zh-CN" suppressHydrationWarning className={htmlClass}>
+    <html lang={htmlLang} suppressHydrationWarning className={htmlClass}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: bootstrap }} />
       </head>
@@ -80,6 +102,14 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             dialog when `?` is pressed; otherwise mounts a single keydown
             listener and stays invisible. */}
         <KeyboardShortcuts />
+        {/* IF-10-06 / UC-07-07 / UC-07-08 — locale provider wraps the
+            entire UI so every component below can call useLocale().
+            The initial locale is resolved on the server (RSC reads
+            $USER_ROOT/config.json), so the first paint already has the
+            correct language. After the user toggles, router.refresh()
+            re-renders all server components under this layout with the
+            new locale — no full page reload. */}
+        <LocaleProvider initialLocale={userConfig.config.locale} initialError={userConfig.error}>
         <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur supports-[backdrop-filter]:bg-background/60">
           <div className="mx-auto flex h-14 max-w-screen-2xl items-center gap-6 px-6">
             <Link href="/" className="flex items-center gap-2 rounded-md font-semibold focus:outline-none">
@@ -133,6 +163,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <Shield className="h-4 w-4" />
               </Link>
               <ThemeToggle />
+              {/* UC-07-07 — language dropdown. Client component; reads
+                  locale from context so the label re-renders on toggle
+                  without a server round-trip. */}
+              <LocaleToggle />
               <Link
                 href="https://github.com"
                 target="_blank"
@@ -174,6 +208,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <footer className="border-t py-4 text-center text-xs text-muted-foreground">
           <p>gh-curio · 个人 GitHub 仓库知识库</p>
         </footer>
+        </LocaleProvider>
       </body>
     </html>
   );

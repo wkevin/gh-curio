@@ -233,6 +233,19 @@ export function configAbsolutePath(): string {
   return path.join(ROOT, "data", "config.json");
 }
 
+/**
+ * Absolute path to the USER-level config JSON (locale, future per-user
+ * prefs). Distinct from `configAbsolutePath()` which is the shipped
+ * `data/config.json`. This file lives under USER_ROOT (gitignored) so
+ * per-user changes never get committed.
+ *
+ * Created on demand by `lib/user-config.ts:saveUserConfig`; missing
+ * file is treated as `DEFAULT_USER_CONFIG` (locale: 'zh') by the loader.
+ */
+export function userConfigAbsolutePath(): string {
+  return path.join(USER_ROOT, "config.json");
+}
+
 /** Absolute path to a trash location for `originalAbsPath` (under USER_ROOT).
  *
  *  Legacy (M11-T1 and earlier): `<base>-<ts>.md` for a soft-deleted

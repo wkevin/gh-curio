@@ -932,19 +932,19 @@
   - [ ] UC-04-06 [P3] — 用户能选不同 taxonomy（如个人 / 团队 / 自定义子集）
   - [ ] UC-05-04 [P3] — 用户能保存筛选条件为"视图"（如"我的 AI 收藏"）
   - [ ] UC-07-05 [P3] — 用户能自定义主题色（不仅 dark/light）
-  - [ ] UC-07-07 [P2] — 语言下拉入口（zh / en）—— 从 v0.3 移入并重新编号（避开与主题色 ID 冲突）
-  - [ ] UC-07-08 [P2] — 切换后整页立即重渲染（无 reload）—— 从 v0.3 移入并重新编号
-  - [ ] UC-07-07 — upgrade: locale 下拉支持键盘导航（j/k 或 ↑↓）
+  - [x] UC-07-07 [P2] — 语言下拉入口（zh / en）—— 从 v0.3 移入并重新编号（避开与主题色 ID 冲突）
+  - [x] UC-07-08 [P2] — 切换后整页立即重渲染（无 reload）—— 从 v0.3 移入并重新编号
+  - [x] UC-07-07 — upgrade: locale 下拉支持键盘导航（j/k 或 ↑↓）
 - IF:
   - [x] IF-03-05 — Prompt 工程基础（system/user 模板集中管理 + 版本控制 + golden set 评测）
   - [x] IF-04-06 — tag chip hover tooltip 组件（@radix-ui/react-tooltip 或手写 HoverCard）
   - [ ] IF-03-07 — LLM prompt A/B test 基础设施（流量分桶）—— 从 M1 Backlog 并入 v0.3
   - [ ] IF-10-04 [P3] — Tiptap / Lexical 替换 react-markdown（更丰富的笔记编辑体验）
   - [ ] IF-10-05 [P2] — note-mindmap 组件（markmap-view + markmap-lib，按 markdown 标题层级展开）
-  - [ ] IF-10-06 [P2] — LocaleProvider + useLocale hook —— 从 v0.3 移入
-  - [ ] IF-10-07 [P2] — locale 持久化到 `$USER_ROOT/config.json`（server 首屏直接读）—— 从 v0.3 移入
-  - [ ] IF-10-06 — upgrade: 缺 key 时开发模式 `console.error`，生产模式 console.warn
-  - [ ] IF-10-07 — upgrade: locale 写入失败时回滚 + 友好提示（参考 uiVisibility 写入的错误处理）
+  - [x] IF-10-06 [P2] — LocaleProvider + useLocale hook —— 从 v0.3 移入
+  - [x] IF-10-07 [P2] — locale 持久化到 `$USER_ROOT/config.json`（server 首屏直接读）—— 从 v0.3 移入
+  - [x] IF-10-06 — upgrade: 缺 key 时开发模式 `console.error`，生产模式 console.warn
+  - [x] IF-10-07 — upgrade: locale 写入失败时回滚 + 友好提示（参考 uiVisibility 写入的错误处理）
 
 #### v0.4 - Scale + Integration（规模化 + 外部数据接入）
 

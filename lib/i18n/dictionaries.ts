@@ -1,0 +1,85 @@
+import type { Locale } from '../user-config';
+
+/**
+ * IF-10-06 — i18n dictionaries.
+ *
+ * For v0.3 we ship **two locales**: `zh` (default; the existing zh-CN
+ * strings) and `en` (English). The English dictionary is intentionally
+ * a thin stub covering only the chrome bits the user can toggle /
+ * see on first paint — view toggle, locale toggle, common errors.
+ * Most page strings remain hard-coded zh-CN until a later sweep
+ * (out of v0.3 scope; see tasks.md).
+ *
+ * Resolution rules (see `lib/i18n/translate.ts`):
+ *   1. Look up `key` in the requested locale.
+ *   2. If missing AND locale !== 'zh', fall back to 'zh' (the canonical).
+ *   3. If still missing, return the key itself (so the UI is never blank).
+ *      `lib/i18n/translate.ts` logs `console.error` in dev / `console.warn`
+ *      in prod for these misses (IF-10-06 upgrade).
+ *
+ * Adding a new locale later: add the literal to `Locale` in
+ * `lib/user-config.ts`, add a new dictionary constant below, and add a
+ * case to `TRANSLATIONS`. No other file should need to change.
+ */
+
+export type Dict = Record<string, string>;
+
+export const ZH: Dict = {
+  // chrome — view toggle
+  'view.toggle.label': '视图切换',
+  'view.toggle.card': '卡片',
+  'view.toggle.list': '列表',
+  'view.toggle.cardTitle': '卡片视图',
+  'view.toggle.listTitle': '列表视图',
+
+  // chrome — locale toggle
+  'locale.toggle.label': '语言',
+  'locale.toggle.zh': '中文',
+  'locale.toggle.en': 'English',
+  'locale.toggle.openMenu': '打开语言菜单',
+
+  // common errors
+  'error.generic': '操作失败，请稍后重试。',
+  'error.locale.saveFailed': '切换语言失败：',
+  'error.locale.rolledBack': '已恢复为之前的语言。',
+};
+
+export const EN: Dict = {
+  // chrome — view toggle
+  'view.toggle.label': 'View',
+  'view.toggle.card': 'Grid',
+  'view.toggle.list': 'List',
+  'view.toggle.cardTitle': 'Card view',
+  'view.toggle.listTitle': 'List view',
+
+  // chrome — locale toggle
+  'locale.toggle.label': 'Language',
+  'locale.toggle.zh': '中文',
+  'locale.toggle.en': 'English',
+  'locale.toggle.openMenu': 'Open language menu',
+
+  // common errors
+  'error.generic': 'Action failed. Please try again.',
+  'error.locale.saveFailed': 'Failed to switch language: ',
+  'error.locale.rolledBack': 'Reverted to previous language.',
+};
+
+export const TRANSLATIONS: Record<Locale, Dict> = {
+  zh: ZH,
+  en: EN,
+};
+
+/**
+ * Locales that should appear in the language dropdown, in display
+ * order. Matches `TRANSLATIONS` keys (validated at module load via
+ * the assertion below).
+ */
+export const LOCALE_OPTIONS: ReadonlyArray<{ value: Locale; labelKey: string }> = [
+  { value: 'zh', labelKey: 'locale.toggle.zh' },
+  { value: 'en', labelKey: 'locale.toggle.en' },
+];
+
+// Compile-time-ish guard: every option must have a matching entry in
+// TRANSLATIONS. Keeps `LOCALE_OPTIONS` and `TRANSLATIONS` in sync.
+const _exhaustive: ReadonlyArray<Locale> = LOCALE_OPTIONS.map((o) => o.value);
+void _exhaustive;

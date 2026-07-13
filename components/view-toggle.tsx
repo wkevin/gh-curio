@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { LayoutGrid, List } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { setViewPreference } from '@/server/actions/preferences';
+import { useLocale } from '@/lib/i18n/locale-client';
 
 type ViewMode = 'card' | 'list';
 
@@ -35,6 +36,7 @@ export function ViewToggle({
   listHref: string;
 }) {
   const router = useRouter();
+  const { t } = useLocale();
   const [isPending, startTransition] = useTransition();
 
   const handleClick =
@@ -55,7 +57,7 @@ export function ViewToggle({
   return (
     <div
       role="group"
-      aria-label="视图切换"
+      aria-label={t('view.toggle.label')}
       className="inline-flex rounded-md border bg-card p-0.5"
       data-pending={isPending || undefined}
     >
@@ -70,10 +72,10 @@ export function ViewToggle({
             ? 'bg-foreground text-background'
             : 'text-muted-foreground hover:text-foreground',
         )}
-        title="卡片视图"
+        title={t('view.toggle.cardTitle')}
       >
         <LayoutGrid className="h-3.5 w-3.5" />
-        卡片
+        {t('view.toggle.card')}
       </Link>
       <Link
         href={listHref}
@@ -86,10 +88,10 @@ export function ViewToggle({
             ? 'bg-foreground text-background'
             : 'text-muted-foreground hover:text-foreground',
         )}
-        title="列表视图"
+        title={t('view.toggle.listTitle')}
       >
         <List className="h-3.5 w-3.5" />
-        列表
+        {t('view.toggle.list')}
       </Link>
     </div>
   );
