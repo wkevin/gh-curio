@@ -61,6 +61,7 @@
 5. **键盘可达** — 常见页面操作（添加 / 删除 / 主题切换 / 搜索 / 列表导航 / 编辑等）有专门的键盘快捷键，不依赖鼠标
 6. **操作可配置可见性** — 写操作（添加 / 删除 repo、添加 / 删除 tag、编辑 taxonomy 等）默认仅在管理页可见，普通页通过 `config.uiVisibility` 控制哪些操作暴露；管理页始终可用所有操作
 7. **AI 建议在 tag 框内集成** — "AI 建议"按钮在 tag-editor 内部，点后被建议的 tag 在列表里做特殊标记（虚线 border + Sparkles 图标），用户直接点击被标记的 tag 即完成添加；rationale 通过 hover tag chip 的 tooltip 显示（不占独立 section 空间）。LLM 品牌名（"Claude"）不出现在用户可见文案中，仅在 system prompt / JSDoc 注释作为技术引用。
+8. **笔记预览多模态** — Markdown 笔记预览支持 "Markdown 渲染" / "脑图视图" 两种模式手动切换（tab + localStorage 持久化），脑图自动按 markdown 标题层级展开为节点；帮助用户在一周后快速回忆笔记大纲结构，而不需要逐段读完整 Markdown。
 
 ## 非目标
 
@@ -74,6 +75,7 @@
 2. **回想某类项目** → 切到 Tags 视图 → 按 task/generation 过滤 → 找 5 个候选
 3. **复习老 repo** → 详情页 → 看之前笔记 → Re-suggest (README 改了的话)
    - **应用 AI 建议**：详情页 tag-editor 顶部出现 "AI 建议（N）" 横栏（默认折叠）；用户点 `✦ AI 建议` 触发 re-suggest，被建议的 tag 在 tag 列表里做标记（Sparkles 图标 + 虚线 border）；用户**直接点击**被标记的 tag → 一键加到 `tags` 字段；rationale 通过鼠标 hover tag chip 的 tooltip 显示（≤ 280 字符 + confidence %）
+   - **笔记预览多模态**：详情页笔记区上方有 "Markdown / 脑图" 切换 tab；默认 Markdown，点脑图 tab 后右侧预览区渲染为可缩放脑图（按 `#/##/###` 层级展开节点）；切换选择写入 localStorage，下次打开沿用；脑图只读，不可编辑。
 4. **整理收藏** → 批量改 tag / 批量删 → 回收站兜底
 5. **日常浏览 vs 集中管理** → 默认在仓库列表浏览（删除 / 编辑 tag 等"危险"操作 button 隐藏，避免误触） → 切到 `/admin` 临时启用管理 UI → 完成批量操作 → 退出 admin（仅个人项目，admin 仅是 UI 切换，不做真正鉴权）
 

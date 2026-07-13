@@ -218,6 +218,7 @@ gh-curio/
 | 文件监听        | chokidar                                                 | latest  | ✅ 跨平台；❌ fs.watch：macOS 事件丢失；❌ inotify：Linux only                                                                                |
 | 搜索            | MiniSearch 7                                             | latest  | ✅ 客户端足够（v1 < 5k repos）；❌ ElasticSearch / MeiliSearch：单用户杀鸡用牛刀                                                              |
 | Markdown        | react-markdown 9 + remark-gfm 4                          | latest  | ✅ RSC 安全（不 eval）；❌ marked：纯字符串不安全                                                                                             |
+| 脑图            | markmap-view 0.16 + markmap-lib 0.16                     | latest  | ✅ 输入 Markdown → 自动按 `#/##/###` 层级构建节点树，与现有笔记 body 零额外解析；❌ mermaid：需改写为 mermaid 语法，破坏现有笔记即写即得                                            |
 | 日志            | pino 9                                                   | latest  | ✅ 结构化 JSON + child logger；❌ console.log：测试不可拦截                                                                                   |
 | Test            | vitest 2.1 + @testing-library/react 16 + Playwright 1.61 | latest  | ✅ Vitest 与 Vite 共配置快；Playwright 唯一覆盖真浏览器 E2E                                                                                   |
 | Package manager | pnpm 9.15                                                | latest  | ✅ 锁文件内容寻址；❌ npm：lockfile 噪声大；❌ yarn：phases 已不再维护                                                                        |
@@ -449,6 +450,9 @@ graph TB
        → 用户点 `✦ AI 建议` 展开 → 被建议的 tag 在列表里做标记（Sparkles + 虚线 border）
        → rationale 通过 hover tag chip 的 tooltip 显示（≤ 280 字符 + confidence %）
        → 用户点被标记的 tag → 一键加到 `tags` 字段 + 该 chip `suggested` 标记消失
+       → 笔记预览区上方 tab 切换 "Markdown / 脑图"
+       → 选脑图 → markmap 渲染当前 body 为可缩放节点树（只读）
+       → 切换状态写 localStorage（key=`note-preview-mode`，值=`markdown|mindmap`），下次打开详情页沿用
 ```
 
 **与原设计的取舍**：AI 建议入口放在 tag-editor 内部（横栏）而非详情页独立 section（详见 §7.X ADR），避免用户视线在"已选 tags"与"建议 list"之间来回跳转。

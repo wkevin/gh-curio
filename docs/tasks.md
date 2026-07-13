@@ -156,6 +156,17 @@
     - 因 IF-01-01 三文件拆分（info.json + notes.md + readme.md），git diff 友好
     - 用户自行 `git add` + `commit` + `push`；无自动 sync
 
+- **UC-03-04** [P2]
+  - **作为** 一段时间后回头看笔记的开发者
+  - **我希望** 在详情页笔记预览上方切换 "Markdown / 脑图" 视图，脑图自动按 markdown 标题层级展开节点
+  - **以便** 一眼把握笔记大纲，不用通读全部正文；切换选择持久化，下次打开沿用
+  - **实现细节**:
+    - `components/note-editor.tsx`（client component）右侧预览区上方加 tab：`Markdown` / `脑图`
+    - 脑图渲染走 `components/note-mindmap.tsx`，基于 markmap-view + markmap-lib（见 IF-10-05）
+    - 切换模式写 `localStorage`（key=`note-preview-mode`，值=`markdown|mindmap`）；初始默认值 `markdown`
+    - 脑图只读，不可编辑；编辑只能在 Markdown tab 下进行
+    - 仅对 `repos/<slug>/notes.md` 与 `tags/<dim>/<slug>.md` 的 body 生效（不读 frontmatter 头部）
+
 #### UC-04: LLM 智能打标
 
 - **UC-04-01** [P1]
@@ -731,6 +742,16 @@
     - `lucide-react ^0.469`
     - tree-shakable；包体积小
 
+- **IF-10-05** [P2]
+  - **特性描述**: 笔记预览的脑图视图组件，基于 markmap 将 markdown 标题层级自动展开为可缩放节点树。
+  - **实现细节**:
+    - `markmap-view ^0.16` + `markmap-lib ^0.16`（add.md §3.2 技术栈矩阵已登记）
+    - `components/note-mindmap.tsx`（client component，`'use client'`）
+    - 输入 = `string`（markdown body），用 `Transformer` 转 `INode` 树后 `Markmap.create` 挂载
+    - 节点树生成完全在客户端，不消耗 server action；笔记 body ≥ 5KB 时 debounce 200ms 防频繁重渲染
+    - 单测：`components/__tests__/note-mindmap.test.tsx` —— 输入空 markdown / 仅标题 / 含代码块 / 含表格 / 大文档（10k 字符）的渲染快照
+    - 与 IF-10-01（TanStack Table）一致走 jsdom 测试环境（`// @vitest-environment jsdom`）
+
 ---
 
 ## 2. MileStone
@@ -865,6 +886,7 @@
 
 - UC
   - [ ] UC-01-06 [P3] 用户能对比多个 repo 卡片（side-by-side 视图）
+  - [ ] UC-03-04 [P2] 笔记预览多模态（Markdown / 脑图 tab 切换 + localStorage 持久化）
   - [ ] UC-04-06 [P3] 用户能选不同 taxonomy（如个人 / 团队 / 自定义子集）
   - [ ] UC-05-04 [P3] 用户能保存筛选条件为"视图"（如"我的 AI 收藏"）
   - [ ] UC-06-04 [P3] 用户能从 Notion / Obsidian 导入现有笔记
@@ -887,6 +909,7 @@
   - [ ] IF-09-05 [P3] 视觉回归测试（Playwright screenshot diff）
   - [ ] IF-09-06 [P3] 性能基准测试（首屏 < 500ms 等 KPI 跟踪）
   - [ ] IF-10-04 [P3] Tiptap / Lexical 替换 react-markdown（更丰富的笔记编辑体验）
+  - [ ] IF-10-05 [P2] note-mindmap 组件（markmap-view + markmap-lib，按 markdown 标题层级展开）
 
 ---
 
