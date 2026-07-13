@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { ArrowRight, Sparkles, LayoutGrid, List, BookOpen } from 'lucide-react';
+import { cookies } from 'next/headers';
+import { ArrowRight, Sparkles, BookOpen } from 'lucide-react';
 import { listReposAction } from '@/server/actions/repos';
 import { getRepoSearchDocs } from '@/lib/repo-store';
 import { loadTaxonomy } from '@/lib/taxonomy';
@@ -11,15 +12,32 @@ import {
 import { RepoExplorer } from '@/components/repo-explorer';
 import { TagFilterBar } from '@/components/tag-filter-bar';
 import { OnboardingBanner } from '@/components/onboarding-banner';
+import { ViewToggle } from '@/components/view-toggle';
 import { getUiVisibility } from '@/lib/ui-visibility';
-import { cn } from '@/lib/utils';
 
 type SearchParams = Promise<{ tag?: string | string[]; view?: string; sort?: string }>;
 type ViewMode = 'card' | 'list';
 
+/**
+ * UC-01-02 — view resolution order:
+ *   1. `?view=` query param (explicit, bookmarkable)
+ *   2. `gh-curio-view` cookie (sticky across navigation)
+ *   3. default to 'card'
+ *
+ * Keeping the same source-of-truth shape (`'card' | 'list'`) lets the
+ * query param win when present — the user can override the cookie for
+ * one session by visiting `/?view=card`.
+ */
+function resolveView(spView: string | undefined, cookieView: string | undefined): ViewMode {
+  if (spView === 'list' || spView === 'card') return spView;
+  if (cookieView === 'list' || cookieView === 'card') return cookieView;
+  return 'card';
+}
+
 export default async function HomePage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
-  const view: ViewMode = sp.view === 'list' ? 'list' : 'card';
+  const cookieView = (await cookies()).get('gh-curio-view')?.value;
+  const view = resolveView(sp.view, cookieView);
   const sort = parseSort(sp.sort);
   const [repos, taxonomy, searchDocs, ui] = await Promise.all([
     listReposAction(),
@@ -117,55 +135,6 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
           </section>
         </div>
       )}
-    </div>
-  );
-}
-
-function ViewToggle({
-  current,
-  cardHref,
-  listHref,
-}: {
-  current: ViewMode;
-  cardHref: string;
-  listHref: string;
-}) {
-  return (
-    <div
-      role="group"
-      aria-label="视图切换"
-      className="inline-flex rounded-md border bg-card p-0.5"
-    >
-      <Link
-        href={cardHref}
-        aria-current={current === 'card' ? 'page' : undefined}
-        aria-pressed={current === 'card'}
-        className={cn(
-          'inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors focus:outline-none',
-          current === 'card'
-            ? 'bg-foreground text-background'
-            : 'text-muted-foreground hover:text-foreground',
-        )}
-        title="卡片视图"
-      >
-        <LayoutGrid className="h-3.5 w-3.5" />
-        卡片
-      </Link>
-      <Link
-        href={listHref}
-        aria-current={current === 'list' ? 'page' : undefined}
-        aria-pressed={current === 'list'}
-        className={cn(
-          'inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors focus:outline-none',
-          current === 'list'
-            ? 'bg-foreground text-background'
-            : 'text-muted-foreground hover:text-foreground',
-        )}
-        title="列表视图"
-      >
-        <List className="h-3.5 w-3.5" />
-        列表
-      </Link>
     </div>
   );
 }

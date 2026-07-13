@@ -921,7 +921,7 @@
 > - 聚焦"用户每天高强度用时还会想要的功能"——对比视图、自定义主题、保存视图、笔记编辑器升级、笔记多模态预览，以及 locale 切换（zh / en，从原 v0.3 / M15 移入并重新编号避开 ID 冲突）。
 
 - BugFix:
-  - [ ] UC-01-02 — fix: `?view=card|table` query param 跨页面导航丢失，回到首页默认 view
+  - [x] UC-01-02 — fix: `?view=card|table` query param 跨页面导航丢失，回到首页默认 view
   - [ ] UC-03-01 — fix: admin readOnly 锁定时 note editor 仍能切换 markdown/mindmap tab
   - [ ] IF-04-04 — fix: 虚拟滚动在筛选变化时 scroll position 跳回顶部而非保留
   - [ ] IF-01-03 — fix: `atomicWrite` tmp 与 target 跨 fs 时 `rename` 退化为 copy + delete，但缺 mount 检测（add.md §DA-4 ⚠️ 提到，待修）
