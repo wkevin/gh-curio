@@ -381,13 +381,24 @@ export function RepoListTable({
     return () => ro.disconnect();
   }, []);
 
-  // If the data shrinks (e.g. filter cleared) we may be scrolled past the
-  // bottom — snap back so we don't see the dead space.
+  // IF-04-04 — preserve the user's scroll position across filter changes.
+  // The previous implementation clamped `scrollTop` to `max`, which (when
+  // the new data was much shorter than the old) jumped all the way back
+  // to row 0 — context lost. We instead preserve the **first visible row
+  // index** so the user stays anchored to roughly the same content; if
+  // the preserved index is past the new end, we clamp to the last
+  // visible row instead.
+  //
+  // On initial mount scrollTop is 0 so we no-op (no preservation needed
+  // and no risk of a stale ref).
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const max = Math.max(0, rows.length * ROW_HEIGHT_PX - el.clientHeight);
-    if (el.scrollTop > max) el.scrollTop = max;
+    if (el.scrollTop === 0) return;
+    const oldFirstVisible = Math.floor(el.scrollTop / ROW_HEIGHT_PX);
+    const targetIdx = Math.min(oldFirstVisible, Math.max(0, rows.length - 1));
+    const newMax = Math.max(0, rows.length * ROW_HEIGHT_PX - el.clientHeight);
+    el.scrollTop = Math.min(targetIdx * ROW_HEIGHT_PX, newMax);
   }, [rows.length]);
 
   const totalHeight = rows.length * ROW_HEIGHT_PX;

@@ -923,7 +923,7 @@
 - BugFix:
   - [x] UC-01-02 — fix: `?view=card|table` query param 跨页面导航丢失，回到首页默认 view
   - [ ] UC-03-01 — fix: admin readOnly 锁定时 note editor 仍能切换 markdown/mindmap tab
-  - [ ] IF-04-04 — fix: 虚拟滚动在筛选变化时 scroll position 跳回顶部而非保留
+  - [x] IF-04-04 — fix: 虚拟滚动在筛选变化时 scroll position 跳回顶部而非保留
   - [ ] IF-01-03 — fix: `atomicWrite` tmp 与 target 跨 fs 时 `rename` 退化为 copy + delete，但缺 mount 检测（add.md §DA-4 ⚠️ 提到，待修）
 - UC:
   - [x] UC-04-03 — tag 编辑框内一键应用 AI 建议（hover rationale + confidence）
