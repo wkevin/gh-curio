@@ -1,5 +1,14 @@
 // @vitest-environment jsdom
 
+// markmap-lib ships CommonJS and Vitest can't tree-shake its named
+// exports under jsdom. The UC-03-04 tests don't exercise the mindmap
+// render path itself (that's covered indirectly by the transformer
+// spec) — we only need the NoteEditor buttons to mount and update
+// aria-pressed, so a stub is enough.
+vi.mock('@/components/note-mindmap', () => ({
+  NoteMindmap: () => null,
+}));
+
 /**
  * Component tests for `NoteEditor` (M5-T3 regression + M5-T4 coverage).
  *
@@ -307,5 +316,75 @@ describe('NoteEditor (M5-T4 behaviour)', () => {
     // Error is cleared on success; "Saved" status replaces the alert row.
     expect(queryByText(/保存失败：/)).toBeNull();
     expect(queryByText(/已保存/)).toBeTruthy();
+  });
+});
+
+/**
+ * UC-03-04 — preview mode tab (Markdown / Mindmap) + localStorage
+ * persistence.
+ *
+ * UC-03-01 — readOnly mode locks the tab to 'markdown'. The switcher
+ * is hidden entirely; the rendered preview is always the markdown one.
+ */
+describe('NoteEditor (UC-03-04 + UC-03-01)', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  // Look up the tab buttons by their exact `aria-label` so we don't
+  // collide with the show/hide-preview toggle (which also uses
+  // aria-pressed but has a different label).
+  function findTabButton(container: HTMLElement, label: string) {
+    return container.querySelector<HTMLButtonElement>(
+      `button[aria-label="${label}"]`,
+    );
+  }
+
+  it('mount: defaults to markdown preview when localStorage is empty', () => {
+    const { container } = render(
+      <NoteEditor initialValue="# Title" save={vi.fn(async () => {})} />,
+    );
+    expect(findTabButton(container, 'Markdown 预览')?.getAttribute('aria-pressed')).toBe('true');
+    expect(findTabButton(container, '脑图预览')?.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('mount: restores mindmap preview from localStorage', () => {
+    window.localStorage.setItem('gh-curio-note-preview-mode', 'mindmap');
+    const { container } = render(
+      <NoteEditor initialValue="# Title" save={vi.fn(async () => {})} />,
+    );
+    expect(findTabButton(container, '脑图预览')?.getAttribute('aria-pressed')).toBe('true');
+    expect(findTabButton(container, 'Markdown 预览')?.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('click: switching to mindmap updates aria-pressed and persists to localStorage', () => {
+    const { container } = render(
+      <NoteEditor initialValue="# Title" save={vi.fn(async () => {})} />,
+    );
+    const mmBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.getAttribute('aria-label') === '脑图预览',
+    )!;
+    fireEvent.click(mmBtn);
+    expect(mmBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(window.localStorage.getItem('gh-curio-note-preview-mode')).toBe('mindmap');
+    const mdBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(
+      (b) => b.getAttribute('aria-label') === 'Markdown 预览',
+    )!;
+    expect(mdBtn.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('UC-03-01: readOnly hides the tab switcher and forces markdown view', () => {
+    window.localStorage.setItem('gh-curio-note-preview-mode', 'mindmap');
+    const { container } = render(
+      <NoteEditor initialValue="# Title" save={vi.fn(async () => {})} readOnly />,
+    );
+    // No tab buttons when readOnly.
+    const tabBtns = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).filter(
+      (b) => b.getAttribute('aria-label') === 'Markdown 预览' || b.getAttribute('aria-label') === '脑图预览',
+    );
+    expect(tabBtns).toHaveLength(0);
+    // Even though localStorage says mindmap, the rendered preview is
+    // a ReactMarkdown pane (no <svg data-testid="note-mindmap">).
+    expect(container.querySelector('svg[data-testid="note-mindmap"]')).toBeNull();
   });
 });

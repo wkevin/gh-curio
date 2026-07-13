@@ -33,7 +33,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, Loader2, Network, FileText } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { useDebouncedCallback, NOTES_DEBOUNCE_MS } from '@/lib/debounce';
@@ -42,6 +42,7 @@ import {
   SHORTCUT_EVENT,
   type ShortcutEventDetail,
 } from '@/lib/shortcut-map';
+import { NoteMindmap } from './note-mindmap';
 
 export interface NoteEditorProps {
   initialValue: string;
@@ -74,6 +75,27 @@ export function NoteEditor({
   const [error, setError] = useState<string | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
   const [previewOpen, setPreviewOpen] = useState(true);
+  // UC-03-04 — preview mode tab. Persisted to localStorage so a user
+  // who prefers the mindmap view sees it across reloads / page nav.
+  // 'markdown' is the safe default — the existing rendered preview,
+  // identical to what shipped before the tab.
+  //
+  // Read once on mount; subsequent localStorage changes in another
+  // tab don't sync (single-user project, no need).
+  const [previewMode, setPreviewMode] = useState<'markdown' | 'mindmap'>(() => {
+    if (typeof window === 'undefined') return 'markdown';
+    const stored = window.localStorage.getItem('gh-curio-note-preview-mode');
+    return stored === 'mindmap' ? 'mindmap' : 'markdown';
+  });
+  // Mirror changes back to localStorage so the next mount picks them up.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem('gh-curio-note-preview-mode', previewMode);
+    } catch {
+      /* private browsing — silently degrade to in-memory only */
+    }
+  }, [previewMode]);
   // 1s tick so the relative "Saved Xs ago" label updates without a full re-render
   // storm on every parent state change.
   const [, setTick] = useState(0);
@@ -193,30 +215,87 @@ export function NoteEditor({
     debouncedSave(value);
   }
 
+  // UC-03-01 — readOnly locks the preview tab to 'markdown'. We still
+  // render the markdown view (since the textarea is replaced by a
+  // rendered preview anyway), but the tab switcher must not be
+  // available because there is nothing to "switch to" without a way to
+  // edit the underlying notes — clicking Mindmap would render an
+  // ephemeral tree from text the user can't modify, which is a
+  // misleading affordance.
+  const effectivePreviewMode = readOnly ? 'markdown' : previewMode;
+
   return (
     <section className="rounded-xl border bg-card p-5">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold">{heading}</h2>
         {!readOnly && (
-          <button
-            type="button"
-            onClick={() => setPreviewOpen((p) => !p)}
-            className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs hover:bg-accent focus:outline-none"
-            aria-pressed={previewOpen}
-            aria-label={previewOpen ? '隐藏预览' : '显示预览'}
-          >
-            {previewOpen ? (
-              <>
-                <EyeOff className="h-3 w-3" />
-                隐藏预览
-              </>
-            ) : (
-              <>
-                <Eye className="h-3 w-3" />
-                显示预览
-              </>
-            )}
-          </button>
+          <div className="flex items-center gap-2">
+            {/*
+              UC-03-04 — preview mode tab. Sits next to the show/hide
+              toggle so the user can pick a view before/while the pane
+              is open. `aria-pressed` per-button announces the active
+              mode to screen readers; the surrounding wrapper is a
+              simple inline-flex group (not role=tablist, since the
+              underlying preview is one panel that swaps content).
+            */}
+            <div
+              role="group"
+              aria-label="预览模式"
+              className="inline-flex rounded-md border bg-card p-0.5"
+            >
+              <button
+                type="button"
+                aria-pressed={previewMode === 'markdown'}
+                aria-label="Markdown 预览"
+                title="Markdown 预览"
+                onClick={() => setPreviewMode('markdown')}
+                className={
+                  'inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium focus:outline-none ' +
+                  (previewMode === 'markdown'
+                    ? 'bg-foreground text-background'
+                    : 'text-muted-foreground hover:text-foreground')
+                }
+              >
+                <FileText className="h-3 w-3" />
+                Markdown
+              </button>
+              <button
+                type="button"
+                aria-pressed={previewMode === 'mindmap'}
+                aria-label="脑图预览"
+                title="脑图预览"
+                onClick={() => setPreviewMode('mindmap')}
+                className={
+                  'inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium focus:outline-none ' +
+                  (previewMode === 'mindmap'
+                    ? 'bg-foreground text-background'
+                    : 'text-muted-foreground hover:text-foreground')
+                }
+              >
+                <Network className="h-3 w-3" />
+                脑图
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPreviewOpen((p) => !p)}
+              className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs hover:bg-accent focus:outline-none"
+              aria-pressed={previewOpen}
+              aria-label={previewOpen ? '隐藏预览' : '显示预览'}
+            >
+              {previewOpen ? (
+                <>
+                  <EyeOff className="h-3 w-3" />
+                  隐藏预览
+                </>
+              ) : (
+                <>
+                  <Eye className="h-3 w-3" />
+                  显示预览
+                </>
+              )}
+            </button>
+          </div>
         )}
       </div>
 
@@ -253,18 +332,31 @@ export function NoteEditor({
         )}
 
         {previewOpen && !readOnly && (
-          <div className="min-h-[12rem] rounded-md border bg-muted/30 p-3 text-sm">
-            {value.trim() ? (
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                className="whitespace-pre-wrap break-words text-sm leading-relaxed [&_a]:underline [&_code]:rounded [&_code]:bg-background [&_code]:px-1 [&_h1]:mb-2 [&_h1]:mt-3 [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:mb-2 [&_h2]:mt-3 [&_h2]:text-base [&_h2]:font-semibold [&_h3]:mb-1 [&_h3]:mt-2 [&_h3]:text-sm [&_h3]:font-semibold [&_li]:ml-4 [&_li]:list-disc [&_p]:my-1.5 [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded [&_pre]:bg-background [&_pre]:p-2 [&_ul]:my-1.5"
-              >
-                {value}
-              </ReactMarkdown>
-            ) : (
-              <p className="text-sm text-muted-foreground">暂无内容可预览。</p>
-            )}
-          </div>
+          effectivePreviewMode === 'markdown' ? (
+            <div className="min-h-[12rem] rounded-md border bg-muted/30 p-3 text-sm">
+              {value.trim() ? (
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm]}
+                  className="whitespace-pre-wrap break-words text-sm leading-relaxed [&_a]:underline [&_code]:rounded [&_code]:bg-background [&_code]:px-1 [&_h1]:mb-2 [&_h1]:mt-3 [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:mb-2 [&_h2]:mt-3 [&_h2]:text-base [&_h2]:font-semibold [&_h3]:mb-1 [&_h3]:mt-2 [&_h3]:text-sm [&_h3]:font-semibold [&_li]:ml-4 [&_li]:list-disc [&_p]:my-1.5 [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded [&_pre]:bg-background [&_pre]:p-2 [&_ul]:my-1.5"
+                >
+                  {value}
+                </ReactMarkdown>
+              ) : (
+                <p className="text-sm text-muted-foreground">暂无内容可预览。</p>
+              )}
+            </div>
+          ) : (
+            // UC-03-04 — Mindmap view. Empty notes show a hint instead
+            // of an empty SVG (markmap renders nothing for whitespace
+            // input, which looks like a bug).
+            <div className="min-h-[12rem] rounded-md border bg-muted/30 p-3">
+              {value.trim() ? (
+                <NoteMindmap markdown={value} />
+              ) : (
+                <p className="text-sm text-muted-foreground">暂无内容可预览。</p>
+              )}
+            </div>
+          )
         )}
       </div>
 
