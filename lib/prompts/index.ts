@@ -19,10 +19,13 @@ export const ACTIVE_PROMPT_VERSION = 'v1' as const;
 export type PromptVersion = 'v1' | 'v2';
 
 export function getSystemPrompt(version: PromptVersion = ACTIVE_PROMPT_VERSION): string {
-  // Resolve relative to the compiled module location so this works under
-  // both `next dev` (tsx) and `next start` (compiled output).
-  // `lib/prompts/` lives next to `lib/prompts/index.ts`.
-  const path = join(__dirname, `system.${version}.md`);
+  // Resolve via `process.cwd()` rather than `__dirname`. In Next.js 15 the
+  // server-action bundles are emitted under `.next/server/app/<route>/`, so
+  // `__dirname` of the compiled module points there — NOT to the original
+  // `lib/prompts/` source dir, and `system.v1.md` is not co-located. CWD is
+  // the project root in `next dev`, `next start`, the eval-prompts script,
+  // and the standalone build, so a CWD-relative path is portable.
+  const path = join(process.cwd(), 'lib', 'prompts', `system.${version}.md`);
   const raw = readFileSync(path, 'utf8');
   // The .md file starts with a `# Title` heading + a > ... attribution block
   // for human readers. The LLM should NOT see those — strip everything from

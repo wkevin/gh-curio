@@ -175,7 +175,8 @@ export function AddRepoForm() {
           {!llmEnabled && (
             <p className="mt-2 text-sm text-amber-600 dark:text-amber-400">
               <Sparkles className="inline h-4 w-4" /> LLM 智能打标未启用（缺少{' '}
-              <code>ANTHROPIC_API_KEY</code>）。在 <code>.env</code> 填入即可启用。
+              <code>ANTHROPIC_API_KEY</code> 或 <code>ANTHROPIC_AUTH_TOKEN</code>
+              ）。在 <code>.env</code> 填入即可启用。
             </p>
           )}
 
@@ -379,7 +380,8 @@ export function AddRepoForm() {
 
       {!llmEnabled && (
         <p className="text-xs text-muted-foreground">
-          提示：在 <code>.env</code> 设置 <code>ANTHROPIC_API_KEY</code> 即可启用 AI tag 建议。
+          提示：在 <code>.env</code> 设置 <code>ANTHROPIC_API_KEY</code> 或{' '}
+          <code>ANTHROPIC_AUTH_TOKEN</code> 即可启用 AI tag 建议。
         </p>
       )}
     </form>

@@ -21,6 +21,7 @@ import { useRouter } from 'next/navigation';
 import { ChevronDown, ChevronRight, Loader2, Search, Sparkles } from 'lucide-react';
 import { TagChip } from './tag-chip';
 import { HoverCard } from './hover-card';
+import { ReSuggestButton } from './re-suggest-button';
 import { useDebouncedCallback, TAGS_DEBOUNCE_MS } from '@/lib/debounce';
 import { updateRepoTagsAction } from '@/server/actions/repos';
 import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
@@ -79,12 +80,12 @@ export function TagEditor({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  // M14-T1 — collapsible AI-suggested bar. Default open when there are
-  // suggestions so the user sees them on first visit; collapse if they
-  // explicitly close it.
-  const [aiBarOpen, setAiBarOpen] = useState(
-    initialLlmSuggestedTags.length > 0,
-  );
+  // M14-T1 — "添加 tag" panel collapsed by default to keep the detail page
+  // quiet. The user opts in to see candidates, search, and the re-suggest
+  // button. Once opened, the panel stays open for the lifetime of this
+  // component mount (we don't persist the preference — too granular to be
+  // worth the storage cost).
+  const [addPanelOpen, setAddPanelOpen] = useState(false);
 
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -197,18 +198,22 @@ export function TagEditor({
   const hasAnyCurrent = ALL_DIMS.some((d) => (tags[d] ?? []).length > 0);
   const hasAnyAddable = ALL_DIMS.some((d) => addableByDim[d].length > 0);
 
-  // M14-T1 — hide AI suggestions that the user has already applied. We
-  // compare against the live `tags` state (which updates as soon as the
-  // debounced save kicks off), so the suggested chip "disappears" the moment
-  // it's clicked. After `router.refresh()` lands with the new frontmatter,
-  // `initialLlmSuggestedTags` will already reflect the change.
-  const remainingSuggestions = useMemo(() => {
-    return initialLlmSuggestedTags.filter((s) => {
-      const applied = tags[s.dimension as Dimension] ?? [];
-      return !applied.includes(s.slug);
-    });
-  }, [initialLlmSuggestedTags, tags]);
-  const hasAnySuggestion = remainingSuggestions.length > 0;
+  // M14-T1 — O(1) lookup for AI-suggested candidate tags. A tag that has
+  // already been applied lives in `tags[dim]` and is filtered out of
+  // `addableByDim` (see above), so any match in this map corresponds to an
+  // addable candidate — exactly the set we want to mark visually. The map's
+  // presence check (`!== undefined`) doubles as the "is AI-suggested?" test
+  // for the border + Sparkles decoration.
+  const rationaleByKey = useMemo(() => {
+    const m = new Map<string, { rationale?: string; confidence: number }>();
+    for (const s of initialLlmSuggestedTags) {
+      m.set(`${s.dimension}:${s.slug}`, {
+        rationale: s.rationale,
+        confidence: s.confidence,
+      });
+    }
+    return m;
+  }, [initialLlmSuggestedTags]);
 
   return (
     <section className="rounded-xl border bg-card p-5">
@@ -222,159 +227,147 @@ export function TagEditor({
         )}
       </div>
 
-      {/* M14-T1 — AI 建议 bar. Hidden entirely in readOnly mode (admins may
-          want to browse but not edit; suggestions carry no authority). */}
-      {!readOnly && hasAnySuggestion && (
-        <div className="mt-3 rounded-md border border-dashed bg-muted/30 px-3 py-2">
-          <button
-            type="button"
-            onClick={() => setAiBarOpen((v) => !v)}
-            aria-expanded={aiBarOpen}
-            className="inline-flex w-full items-center justify-between gap-2 text-left text-xs font-medium focus:outline-none"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <Sparkles className="h-3.5 w-3.5 text-violet-500" aria-hidden="true" />
-              AI 建议（{remainingSuggestions.length}）
-            </span>
-            {aiBarOpen ? (
-              <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-            ) : (
-              <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-            )}
-          </button>
-          {aiBarOpen && (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {remainingSuggestions.map((s) => (
-                <HoverCard
-                  key={`sug-${s.dimension}:${s.slug}`}
-                  content={
-                    s.rationale
-                      ? `${s.rationale}（置信度 ${(s.confidence * 100).toFixed(0)}%）`
-                      : `置信度 ${(s.confidence * 100).toFixed(0)}%`
-                  }
-                >
-                  <button
-                    type="button"
-                    onClick={() => addTag(s.dimension as Dimension, s.slug)}
-                    aria-label={`应用 AI 建议的 ${s.dimension}:${s.slug} 标签`}
-                    data-llm-suggested="true"
-                    data-llm-rationale={s.rationale ?? ''}
-                    data-llm-confidence={String(s.confidence)}
-                    className="inline-flex items-center gap-1 rounded-md border border-dashed px-2 py-0.5 text-xs font-medium transition-all hover:opacity-80 focus:outline-none"
-                    style={{
-                      background: `hsl(var(--tag-${s.dimension}) / 0.10)`,
-                      color: `hsl(var(--tag-${s.dimension}-fg))`,
-                    }}
-                  >
-                    <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
-                    <span className="opacity-70">{s.dimension}:</span>
-                    <code className="font-mono">{s.slug}</code>
-                  </button>
-                </HoverCard>
-              ))}
-            </div>
+      {!hasAnyCurrent ? (
+        <p className="mt-2 text-sm text-muted-foreground">还没有 tag，从下方列表里选一些吧。</p>
+      ) : (
+        // Flat list of current tags — no per-dim header row, no dim prefix
+        // on the chip itself. The chip color already conveys the dimension,
+        // and the locale-aware display name (zh / en based on user setting —
+        // currently hard-coded to 'zh' until a settings system lands) is
+        // the only label. Iteration order follows ALL_DIMS so the visual
+        // order is stable: shape → modality → task → domain-app.
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {ALL_DIMS.flatMap((dim) =>
+            (tags[dim] ?? []).map((s) => {
+              const t = taxonomy.find((x) => x.dimension === dim && x.slug === s);
+              return (
+                <TagChip
+                  key={`${dim}:${s}`}
+                  dimension={dim}
+                  slug={s}
+                  tag={t}
+                  size="md"
+                  locale="zh"
+                  showDim={false}
+                  showSlug={false}
+                  href={`/tags/${dim}/${s}`}
+                  onRemove={readOnly ? undefined : () => removeTag(dim, s)}
+                  removeLabel={`从该仓库移除 ${s} 标签`}
+                />
+              );
+            }),
           )}
         </div>
       )}
 
-      {!hasAnyCurrent ? (
-        <p className="mt-2 text-sm text-muted-foreground">还没有 tag，从下方列表里选一些吧。</p>
-      ) : (
-        <div className="mt-3 space-y-3">
-          {ALL_DIMS.map((dim) => {
-            const slugs = tags[dim] ?? [];
-            if (slugs.length === 0) return null;
-            return (
-              <div key={dim}>
-                <div className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  {dim}
+      {/* M14-T1 — "添加 tag" panel. Collapsed by default to keep the detail
+          page quiet. Inside the panel: re-suggest button, search input,
+          candidate tag list. AI-suggested candidates get a dashed border +
+          Sparkles icon (matches the convention previously used in the now-
+          removed standalone AI 建议 bar). Hidden in readOnly mode. */}
+      {!readOnly && (
+        <div className="mt-5 border-t pt-4">
+          <button
+            type="button"
+            onClick={() => setAddPanelOpen((v) => !v)}
+            aria-expanded={addPanelOpen}
+            className="inline-flex w-full items-center justify-between gap-2 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground focus:outline-none"
+          >
+            <span>添加 tag</span>
+            {addPanelOpen ? (
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
+
+          {addPanelOpen && (
+            <div className="mt-3 space-y-3">
+              {/* Re-suggest + search row. ReSuggestButton owns its own LLM
+                  error UI (amber chip) and 5-phase progress feedback, so we
+                  just drop it in. The search input takes the remaining
+                  width on the same row. */}
+              <div className="flex flex-wrap items-center gap-2">
+                <ReSuggestButton slug={slug} />
+                <div className="relative min-w-[12rem] flex-1">
+                  <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="筛选可添加的 tag…"
+                    className="w-full rounded-md border border-input bg-background pl-7 pr-2.5 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none"
+                    aria-label="筛选可添加的 tag"
+                  />
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {slugs.map((s) => {
-                    const t = taxonomy.find((x) => x.dimension === dim && x.slug === s);
+              </div>
+
+              {!hasAnyAddable ? (
+                <p className="text-sm text-muted-foreground">
+                  {q
+                    ? '没有可添加的 tag 匹配你的搜索。'
+                    : '该仓库已应用了词表里的所有 tag。'}
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {ALL_DIMS.map((dim) => {
+                    const list = addableByDim[dim];
+                    if (list.length === 0) return null;
                     return (
-                      <TagChip
-                        key={`${dim}:${s}`}
-                        dimension={dim}
-                        slug={s}
-                        tag={t}
-                        size="md"
-                        href={`/tags/${dim}/${s}`}
-                        onRemove={readOnly ? undefined : () => removeTag(dim, s)}
-                        removeLabel={`从该仓库移除 ${s} 标签`}
-                      />
+                      <div key={dim}>
+                        <div className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                          {dim}
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {list.map((t) => {
+                            const sug = rationaleByKey.get(`${dim}:${t.slug}`);
+                            const isSuggested = sug !== undefined;
+                            const tip = isSuggested
+                              ? `${sug!.rationale ?? ''}（置信度 ${(sug!.confidence * 100).toFixed(0)}%）`
+                              : displayTagName(t, 'zh') +
+                                (t.description ? ` — ${t.description}` : '');
+                            return (
+                              <HoverCard key={`add-${dim}:${t.slug}`} content={tip}>
+                                <button
+                                  type="button"
+                                  aria-pressed={false}
+                                  aria-label={`为该仓库添加 ${t.slug} 标签`}
+                                  data-llm-suggested={isSuggested || undefined}
+                                  data-llm-rationale={sug?.rationale ?? ''}
+                                  data-llm-confidence={
+                                    sug ? String(sug.confidence) : undefined
+                                  }
+                                  onClick={() => addTag(dim, t.slug)}
+                                  className={
+                                    isSuggested
+                                      ? 'inline-flex items-center gap-1 rounded-md border border-dashed px-2 py-0.5 text-xs transition-all focus:outline-none focus-visible:opacity-100'
+                                      : 'rounded-md px-2 py-0.5 text-xs transition-all focus:outline-none focus-visible:opacity-100'
+                                  }
+                                  style={{
+                                    background: `hsl(var(--tag-${dim}) / 0.15)`,
+                                    color: `hsl(var(--tag-${dim}-fg))`,
+                                  }}
+                                >
+                                  {isSuggested && (
+                                    <Sparkles
+                                      className="h-3.5 w-3.5 shrink-0 fill-amber-400 text-amber-500"
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                  <code className="font-mono">{t.slug}</code>
+                                </button>
+                              </HoverCard>
+                            );
+                          })}
+                        </div>
+                      </div>
                     );
                   })}
                 </div>
-              </div>
-            );
-          })}
+              )}
+            </div>
+          )}
         </div>
-      )}
-
-      {/* Add section */}
-      {!readOnly && (
-      <div className="mt-5 border-t pt-4">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          添加 tag
-        </h3>
-        <div className="relative mt-2">
-          <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="筛选可添加的 tag…"
-            className="w-full rounded-md border border-input bg-background pl-7 pr-2.5 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none"
-            aria-label="筛选可添加的 tag"
-          />
-        </div>
-
-        {!hasAnyAddable ? (
-          <p className="mt-3 text-sm text-muted-foreground">
-            {q
-              ? '没有可添加的 tag 匹配你的搜索。'
-              : '该仓库已应用了词表里的所有 tag。'}
-          </p>
-        ) : (
-          <div className="mt-3 space-y-3">
-            {ALL_DIMS.map((dim) => {
-              const list = addableByDim[dim];
-              if (list.length === 0) return null;
-              return (
-                <div key={dim}>
-                  <div className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                    {dim}
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {list.map((t) => (
-                      <button
-                        key={`add-${dim}:${t.slug}`}
-                        type="button"
-                        aria-pressed={false}
-                        aria-label={`为该仓库添加 ${t.slug} 标签`}
-                        title={
-                          displayTagName(t, 'zh') +
-                          (t.description ? ` — ${t.description}` : '')
-                        }
-                        onClick={() => addTag(dim, t.slug)}
-                        className="rounded-md px-2 py-0.5 text-xs transition-all focus:outline-none focus-visible:opacity-100"
-                        style={{
-                          background: `hsl(var(--tag-${dim}) / 0.15)`,
-                          color: `hsl(var(--tag-${dim}-fg))`,
-                        }}
-                      >
-                        <span className="opacity-70">{dim}:</span>
-                        <code className="ml-0.5 font-mono">{t.slug}</code>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
       )}
 
       {error && (

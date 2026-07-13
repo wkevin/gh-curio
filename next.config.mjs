@@ -2,15 +2,27 @@
 const nextConfig = {
   // Server Actions are enabled by default in Next 15; reserved block for future tuning.
   experimental: {},
-  // Trace .md content + taxonomy.yml into the server bundle.
+  // Trace .md content + taxonomy.yml + versioned system prompts into the
+  // server bundle. `lib/prompts/system.v1.md` is read at runtime by
+  // `getSystemPrompt()` (see `lib/prompts/index.ts`) — without this trace,
+  // the standalone build wouldn't ship the prompt file and the LLM tagger
+  // would fail with ENOENT at the first call.
   outputFileTracingIncludes: {
-    '/': ['./content/**/*', './data/**/*'],
+    '/': ['./content/**/*', './data/**/*', './lib/prompts/**/*'],
   },
   // Expose whether the LLM is configured to client bundles so the UI can
   // decide whether to show the "Suggest with AI" affordances. The actual
   // API key is NEVER exposed to the client.
+  //
+  // Both `ANTHROPIC_AUTH_TOKEN` (the newer name, used by ~/.claude/settings.json
+  // and most proxies) and `ANTHROPIC_API_KEY` (the legacy name) are accepted —
+  // must stay in sync with `lib/llm.ts:providerHasKey()` so the client banner
+  // doesn't say "LLM disabled" when only the alias is set.
   env: {
-    NEXT_PUBLIC_LLM_ENABLED: process.env.ANTHROPIC_API_KEY ? 'true' : 'false',
+    NEXT_PUBLIC_LLM_ENABLED:
+      process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN
+        ? 'true'
+        : 'false',
   },
   // Don't fail `next build` on ESLint errors. Lint still runs as a separate
   // step in `.github/workflows/test.yml` so PRs are gated; local builds just

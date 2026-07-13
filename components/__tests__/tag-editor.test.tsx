@@ -58,9 +58,10 @@ describe('TagEditor (M5-T4)', () => {
 
   it('mount: renders current tags as chips and the remaining taxonomy as addable buttons', () => {
     // With one shape tag already applied, the current section shows one
-    // chip; the addable section still offers every OTHER taxonomy tag
-    // (the applied one is filtered out, see `addableByDim`).
-    const { getByLabelText, queryByText } = render(
+    // chip; the addable section (collapsed by default per M14-T1) still
+    // offers every OTHER taxonomy tag once opened (the applied one is
+    // filtered out, see `addableByDim`).
+    const { getByLabelText, queryByText, getByRole } = render(
       <TagEditor slug="o/r" initialTags={{ ...EMPTY, shape: ['cli'] }} taxonomy={TAXONOMY} />,
     );
 
@@ -68,6 +69,10 @@ describe('TagEditor (M5-T4)', () => {
     expect(
       getByLabelText('从该仓库移除 cli 标签'),
     ).toBeTruthy();
+
+    // "添加 tag" panel is collapsed by default — open it for the rest of
+    // the assertions. The trigger is the only button with aria-expanded.
+    fireEvent.click(getByRole('button', { expanded: false }));
 
     // Addable buttons for the still-available taxonomy tags. The `cli` tag
     // must NOT appear as addable because it's already applied.
@@ -82,7 +87,7 @@ describe('TagEditor (M5-T4)', () => {
 
   it('add: clicking an addable tag moves it to current and debounces a save with the merged bucket', async () => {
     const save = vi.fn(async (_input: { slug: string; tags: TagBuckets }) => {});
-    const { getByLabelText, queryByLabelText, getByText } = render(
+    const { getByLabelText, queryByLabelText, getByText, getByRole } = render(
       <TagEditor
         slug="o/r"
         initialTags={{ ...EMPTY, shape: ['cli'] }}
@@ -90,6 +95,9 @@ describe('TagEditor (M5-T4)', () => {
         save={save}
       />,
     );
+
+    // Open the "添加 tag" panel (collapsed by default per M14-T1).
+    fireEvent.click(getByRole('button', { expanded: false }));
 
     // Pre-condition: `library` is addable, no chip for it yet.
     expect(queryByLabelText('从该仓库移除 library 标签')).toBeNull();
@@ -126,7 +134,7 @@ describe('TagEditor (M5-T4)', () => {
 
   it('remove: clicking × on a current chip drops it and debounces a save with the trimmed bucket', async () => {
     const save = vi.fn(async (_input: { slug: string; tags: TagBuckets }) => {});
-    const { getByLabelText, queryByLabelText, getByLabelText: ql } = render(
+    const { getByLabelText, queryByLabelText, getByLabelText: ql, getByRole } = render(
       <TagEditor
         slug="o/r"
         initialTags={{ ...EMPTY, shape: ['cli', 'library'] }}
@@ -134,6 +142,10 @@ describe('TagEditor (M5-T4)', () => {
         save={save}
       />,
     );
+
+    // Open the "添加 tag" panel (collapsed by default per M14-T1) so the
+    // post-remove optimistic re-appearance of the add button is observable.
+    fireEvent.click(getByRole('button', { expanded: false }));
 
     expect(getByLabelText('从该仓库移除 cli 标签')).toBeTruthy();
     expect(getByLabelText('从该仓库移除 library 标签')).toBeTruthy();
@@ -169,9 +181,12 @@ describe('TagEditor (M5-T4)', () => {
     // exactly one save with the bucket reflecting the FINAL local state,
     // not three saves with intermediate buckets.
     const save = vi.fn(async (_input: { slug: string; tags: TagBuckets }) => {});
-    const { getByLabelText } = render(
+    const { getByLabelText, getByRole } = render(
       <TagEditor slug="o/r" initialTags={EMPTY} taxonomy={TAXONOMY} save={save} />,
     );
+
+    // Open the "添加 tag" panel (collapsed by default per M14-T1).
+    fireEvent.click(getByRole('button', { expanded: false }));
 
     // Capture both addable buttons BEFORE any clicks — once `library` is
     // added, the "Add library" button vanishes from the DOM. We must
@@ -209,9 +224,11 @@ describe('TagEditor (M5-T4)', () => {
   });
 
   it('mount: search input filters the addable list without affecting current chips', async () => {
-    const { getByLabelText, queryByLabelText } = render(
+    const { getByLabelText, queryByLabelText, getByRole } = render(
       <TagEditor slug="o/r" initialTags={EMPTY} taxonomy={TAXONOMY} />,
     );
+    // Open the "添加 tag" panel (collapsed by default per M14-T1).
+    fireEvent.click(getByRole('button', { expanded: false }));
     const search = getByLabelText('筛选可添加的 tag');
 
     // All addable tags visible at first.

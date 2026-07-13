@@ -38,6 +38,16 @@ interface TagChipProps {
   /** Optional rationale string, attached as `data-llm-rationale` when
    *  `suggested` is true. */
   rationale?: string;
+  /** M14-T1 — toggle the `{dim}:` prefix. Default `true` (preserves the
+   *  historical `shape:lib` shape for filter-bar / repo-card usages). The
+   *  TagEditor "current tags" section passes `false` because the dim is
+   *  already implied by the chip's color. */
+  showDim?: boolean;
+  /** M14-T1 — toggle the slug (`<code>`) segment. Default `true`. When
+   *  `false`, only the locale-aware display name is rendered. Combined with
+   *  `showDim={false}` this yields a single localized name per chip — the
+   *  shape the TagEditor current-tags section wants. */
+  showSlug?: boolean;
 }
 
 /**
@@ -52,6 +62,11 @@ interface TagChipProps {
  * Display name: when a `tag` prop is provided the chip renders its locale-
  * aware display name next to the slug (e.g. `shape:lib · 库`). Falls back
  * through `name_i18n[locale] → name_i18n.zh → name_i18n.en → slug`.
+ *
+ * `showDim` / `showSlug` are toggle-offs so the same primitive can serve
+ * the filter bar (full `shape:lib · 库`), the repo card (slug only), and
+ * the TagEditor "current tags" section (displayName only — the dim is
+ * already conveyed by color).
  */
 export function TagChip({
   dimension,
@@ -66,6 +81,8 @@ export function TagChip({
   mode,
   suggested = false,
   rationale,
+  showDim = true,
+  showSlug = true,
 }: TagChipProps) {
   const sizeClass = size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-sm';
   const style = {
@@ -77,15 +94,23 @@ export function TagChip({
   const displayLabel = tag ? displayTagName(tag, locale) : null;
   // M14-T1: dashed border + Sparkles icon when rendered as an AI suggestion.
   const suggestedClass = suggested ? 'border border-dashed' : '';
+  // Pre-compute the displayLabel rendering so we can pick the right prefix
+  // outside the JSX (template literals inside JSX `{...}` expressions are
+  // fine in principle, but extracting avoids any parser ambiguity).
+  const displayLabelNode = displayLabel
+    ? showSlug || showDim
+      ? ` · ${displayLabel}`
+      : displayLabel
+    : null;
   const inner = (
     <>
       {suggested && <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />}
       {ModeIcon && <ModeIcon className="h-3 w-3 shrink-0" aria-hidden="true" />}
-      <span className="opacity-85">{dimension}:</span>
-      <code className="font-mono">{slug}</code>
+      {showDim && <span className="opacity-85">{dimension}:</span>}
+      {showSlug && <code className="font-mono">{slug}</code>}
       {displayLabel && (
         <span className="opacity-90" aria-label={`显示名: ${displayLabel}`}>
-          · {displayLabel}
+          {displayLabelNode}
         </span>
       )}
     </>
