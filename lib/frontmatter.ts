@@ -2,6 +2,7 @@ import { z } from "zod";
 import matter from "gray-matter";
 import fs from "node:fs/promises";
 import path from "node:path";
+import * as fsOps from "./fs-ops";
 
 /**
  * Legacy single-MD frontmatter schema + serializer.
@@ -258,22 +259,51 @@ export function serializeTagMd(data: TagFrontmatter, content: string): string {
 /**
  * Write content to `absPath` atomically: write to `<absPath>.tmp` first, then rename.
  * Cleans up the temp file on failure. Creates parent directories as needed.
+ *
+ * IF-01-03 — cross-filesystem fallback. `rename(2)` returns `EXDEV` when tmp
+ * and target sit on different filesystems (bind mount, external drive,
+ * docker volume boundary). The fallback path copies the temp content into
+ * place and unlinks the temp file — NOT atomic, but the alternative is a
+ * hard failure on otherwise-supported configurations. Proactive mount
+ * detection via `statfs` would be heavier than catching the single error
+ * code, so we react.
+ *
+ * Imports the fs ops through `lib/fs-ops` rather than `node:fs/promises`
+ * directly so tests can stub `rename` (Node's built-in exports are
+ * non-configurable, which blocks `vi.spyOn`).
  */
 export async function atomicWrite(absPath: string, content: string): Promise<void> {
-  await fs.mkdir(path.dirname(absPath), { recursive: true });
+  await fsOps.mkdir(path.dirname(absPath), { recursive: true });
   const tmp = `${absPath}.tmp-${process.pid}-${Date.now()}`;
   try {
-    await fs.writeFile(tmp, content, "utf8");
-    await fs.rename(tmp, absPath);
+    await fsOps.writeFile(tmp, content, "utf8");
+    try {
+      await fsOps.rename(tmp, absPath);
+    } catch (renameErr) {
+      if (!isExdev(renameErr)) throw renameErr;
+      // Cross-fs: copy + delete. Order matters — copy first so a partial
+      // failure leaves the previous target intact, then unlink the temp.
+      await fsOps.copyFile(tmp, absPath);
+      await fsOps.unlink(tmp);
+    }
   } catch (err) {
     // Best-effort cleanup of the temp file
     try {
-      await fs.unlink(tmp);
+      await fsOps.unlink(tmp);
     } catch {
       /* ignore */
     }
     throw err;
   }
+}
+
+function isExdev(err: unknown): boolean {
+  return (
+    !!err &&
+    typeof err === 'object' &&
+    'code' in err &&
+    (err as { code?: string }).code === 'EXDEV'
+  );
 }
 
 /** Read a file safely. Returns null if the file does not exist. */

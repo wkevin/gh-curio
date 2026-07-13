@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   parseRepoMd,
   parseRepoMdOrThrow,
@@ -11,6 +11,14 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs/promises';
+
+// Mock `lib/fs-ops` (NOT `node:fs/promises` — its exports are
+// non-configurable and resist `vi.spyOn`). atomicWrite imports fs ops
+// through this seam so we can substitute individual ops per test.
+vi.mock('../fs-ops', async (importActual) => {
+  const actual = await importActual<typeof import('../fs-ops')>();
+  return actual;
+});
 
 const SAMPLE: RepoFrontmatter = {
   slug: 'facebook/react',
@@ -130,5 +138,37 @@ describe('atomicWrite + readFileOrNull', () => {
     const leftover = dir.find((f) => f.includes('fm-test-cleanup') && f.endsWith('.tmp-'));
     expect(leftover).toBeUndefined();
     await fs.unlink(tmp);
+  });
+
+  // IF-01-03 — cross-filesystem fallback. We stub `rename` from the
+  // fs-ops seam to throw `EXDEV` (the error Node returns when
+  // rename(2) crosses a mount boundary) and verify atomicWrite
+  // transparently degrades to copy+unlink instead of bubbling the
+  // rename error to the caller.
+  it('falls back to copy + unlink when rename returns EXDEV', async () => {
+    const fsOps = await import('../fs-ops');
+    const realRename = fsOps.rename;
+    const exdev = Object.assign(new Error('EXDEV: cross-device link not permitted'), {
+      code: 'EXDEV',
+    });
+    const renameSpy = vi.spyOn(fsOps, 'rename').mockImplementationOnce(async () => {
+      throw exdev;
+    });
+    const tmp = path.join(tmpdir(), `fm-test-exdev-${Date.now()}.md`);
+    try {
+      await atomicWrite(tmp, 'cross-fs payload');
+      const got = await readFileOrNull(tmp);
+      expect(got).toBe('cross-fs payload');
+      expect(renameSpy).toHaveBeenCalledTimes(1);
+      // Temp file should be cleaned up after the copyFile + unlink fallback.
+      const dir = await fs.readdir(tmpdir());
+      const leftover = dir.find((f) => f.includes('fm-test-exdev') && f.endsWith('.tmp-'));
+      expect(leftover).toBeUndefined();
+      await fs.unlink(tmp);
+    } finally {
+      renameSpy.mockRestore();
+      // sanity check — restore brought us back to the real impl
+      expect(fsOps.rename).toBe(realRename);
+    }
   });
 });
