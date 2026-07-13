@@ -1,6 +1,6 @@
 # Tasks - 功能特性与里程碑
 
-> 最后更新: 2026-07-09（按 UC/IF/Milestone 范式重组）
+> 最后更新: 2026-07-13（按 UC/IF/Milestone 范式重组 + 加 M15 i18n 段）
 >
 > **文档范式**
 >
@@ -310,6 +310,27 @@
   - **实现细节**:
     - `components/onboarding-banner.tsx`
     - localStorage 标记首次访问
+
+- **UC-07-05** [P2]
+  - **作为** 想用英文界面工作的开发者
+  - **我希望** 在偏好入口（顶 nav 或 `/settings`）看到一个语言下拉 / 开关，可选 zh / en
+  - **以便** 不需要手动改源码 / 配置文件来切语言
+  - **实现细节**:
+    - 新增 `app/settings/page.tsx`（或挂在现有 nav dropdown 下；与 `/admin` 区分——这是 user preferences 不是 admin 开关）
+    - 选项：`<Select value={locale} onChange={setLocale}>` 列出 `'zh' | 'en'`
+    - 当前选中态高亮；保存即生效，不需"应用"按钮
+    - 走 `setLocaleAction` server action → 写 `$USER_ROOT/config.json`
+
+- **UC-07-06** [P2]
+  - **作为** 切换了语言的开发者
+  - **我希望** 当前页所有 UI 文案 / 错误消息 / TagChip 显示名立即重渲染成新语言
+  - **以便** 不需要刷新页面或重新登录
+  - **实现细节**:
+    - 切换 = 写 config.json + 更新 `LocaleProvider` 的 Context state
+    - 所有 `t('key')` 调用通过 `useLocale()` 订阅 locale 变化 → 触发组件 re-render
+    - **不重新走 server round-trip**（首屏 SSR 才是 server 端读 config.json 的时机；切换属于纯 client 行为）
+    - TagChip 的 `locale` prop 从硬编码 `'zh'` 改为 `useLocale()` 返回值
+    - e2e：切 en 后 TagChip 显示英文名；切 zh 后立即回到中文
 
 #### UC-08: 回收站
 
@@ -752,6 +773,24 @@
     - 单测：`components/__tests__/note-mindmap.test.tsx` —— 输入空 markdown / 仅标题 / 含代码块 / 含表格 / 大文档（10k 字符）的渲染快照
     - 与 IF-10-01（TanStack Table）一致走 jsdom 测试环境（`// @vitest-environment jsdom`）
 
+- **IF-10-06** [P2]
+  - **特性描述**: 客户端 `LocaleProvider`（React Context） + `useLocale()` hook，订阅当前 locale，所有调用 `t('key')` 的组件通过 hook 触发 re-render。
+  - **实现细节**:
+    - `components/locale-provider.tsx`（client component，挂载在 root layout 下方）
+    - `useLocale()` 返回 `{ locale: 'zh' | 'en', t: (key: string) => string, setLocale: (l) => void }`
+    - `t(key)` 内部查 `messages[locale][key]`，缺失 key 走 console.warn + fallback 到 zh（避免静默渲染英文）
+    - server 端读 locale 走独立 `lib/locale.ts:readLocale()`（RSC 不通过 Context）
+    - 不引入 `next-intl` / `react-intl` —— 4 维度文本量小，自写 ~150 行比拉依赖轻
+
+- **IF-10-07** [P2]
+  - **特性描述**: locale 持久化到 `$USER_ROOT/config.json`，server 首屏直接读到目标 locale 渲染（无 hydrate 闪烁）。
+  - **实现细节**:
+    - 扩展 `data/config.json` schema：加 `locale?: 'zh' | 'en'` 字段（optional，默认 undefined → 兜底 zh）
+    - 新增 `lib/locale.ts`：server-only 的 `readLocale()` 读 `config.json.locale`，fallback `'zh'`
+    - 新增 `setLocaleAction({ locale })` server action：Zod 校验 → 写 config.json（复用 `atomicWrite` + `withFileLock`，与 `uiVisibility` 同一文件）
+    - **不读** 浏览器 `Accept-Language`：默认 zh 与 v1 现状对齐（add.md §DA-14 决策）
+    - `lib/locale.ts` 列入 `server-only` import（参考 `lib/ui-visibility.ts:isAdminRequest` 模式）
+
 ---
 
 ## 2. MileStone
@@ -878,9 +917,16 @@
 
 - UC
   - [x] UC-04-03 — tag 编辑框内一键应用 AI 建议（hover rationale + confidence）
+  - [ ] UC-07-05 — 语言下拉入口（zh / en）
+  - [ ] UC-07-06 — 切换后整页立即重渲染（无 reload）
+  - [ ] UC-07-05 — upgrade: locale 下拉支持键盘导航（j/k 或 ↑↓）
 - IF
   - [x] IF-03-05 — Prompt 工程基础（system/user 模板集中管理 + 版本控制 + golden set 评测）
   - [x] IF-04-06 — tag chip hover tooltip 组件（@radix-ui/react-tooltip 或手写 HoverCard）
+  - [ ] IF-10-06 — LocaleProvider + useLocale hook
+  - [ ] IF-10-07 — locale 持久化到 `$USER_ROOT/config.json`（server 首屏直接读）
+  - [ ] IF-10-06 — upgrade: 缺 key 时开发模式 `console.error`，生产模式 console.warn
+  - [ ] IF-10-07 — upgrade: locale 写入失败时回滚 + 友好提示（参考 uiVisibility 写入的错误处理）
 
 #### Backlog
 
@@ -922,9 +968,3 @@
 - [ ] UC-XX-03 — 多用户协作（v3+，需先重构文件锁为 OT/CRDT）
 - [ ] IF-XX-01 — 向量检索（10k+ repos 用 MiniSearch 已不够）
 - [ ] IF-XX-02 — 插件 / 扩展 API（第三方自定义 scraper / tag editor / exporter）
-
----
-
-### M3
-
-#### Backlog

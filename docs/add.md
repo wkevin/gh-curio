@@ -500,6 +500,7 @@ graph TB
 | DA-11 | 文件监听                     | chokidar + SSE（非 WebSocket）        | 单向广播够用 vs 双向通信缺             | ✅         |
 | DA-12 | 无多用户 / 无云端 / 无协作   | 单用户本地                            | 简单 vs 协作场景不支持                 | ✅ v1 不做 |
 | DA-13 | AI 建议入口位置（M14-T1）    | tag-editor 内部横栏（vs 独立 section） | 视线零跳转 vs 组件改造 + 术语统一      | 🟡 M14 待实施 |
+| DA-14 | Locale 配置（M15）            | `$USER_ROOT/config.json` per-user + server-side read + client-side React Context；默认 zh 兜底 | 跨会话稳定 vs 启动需读一次文件 | 🟡 M15 待实施 |
 
 ### 7.2 关键 ADR 详解
 
@@ -561,6 +562,27 @@ graph TB
 - ⚠️ 需要前端组件改造：`tag-editor` 加 `suggestedSlugs: Set<string>` state + 应用后从 set 移除
 - ⚠️ 术语统一：用户可见文案"Claude 建议"→"AI 建议"（Claude 品牌名仅保留在 system prompt / JSDoc）
 - ⚠️ 删除独立"AI 建议的 tag" section 是一次性 cleanup commit，不可逆
+
+#### DA-14: Locale 持久化与切换机制（M15）
+
+📋 **Context**：v1 至今所有 UI 文案硬编码中文，TagChip 通过 `displayName(tag, locale='zh')` 默认取 `name_i18n.zh`。`name_i18n` 字段已存在（`data/taxonomy.yml` + `lib/tag-types.ts` + `lib/frontmatter.ts` 三处一致），但**用户的全局语言偏好从未被存储**，每个组件各自传 `locale='zh'` 硬编码。需要：① 一处权威存储；② server 端首屏即拿到正确 locale（避免 hydrate 后闪烁）；③ client 端切换后**整页立即重渲染**（不 reload、不走 server round-trip）。
+
+💭 **Decision**：
+- **存储位置**：`$USER_ROOT/config.json`（per-user 持久化）。理由：① 已存在（`lib/ui-visibility.ts` 同文件读它）；② 不是敏感数据，无需加密；③ git 备份随其他用户数据一起走。
+- **server 端读**：每个 server component（RSC + server action）通过新增 `lib/locale.ts:readLocale()` 同步读 `config.json` 的 `locale` 字段；首屏 SSR 出来的 HTML 就是目标语言。
+- **client 端切换**：新增 `LocaleProvider`（React Context）+ `useLocale()` hook 包在 `<body>` 下方。切换时写 `config.json` + 更新 Context；所有 `t('key')` 调用的组件通过 `useLocale()` 重新订阅，立即重渲染。
+- **默认 `zh`**：与 v1 现状对齐（全部 UI 文案默认中文），不读浏览器 `Accept-Language`。理由：个人项目，对"多语言自动检测"需求弱；反而是显式选择更可控。
+- **覆盖范围**：所有 user-facing 字符串（UI 文案 / 错误消息 / TagChip 显示名 / 提示文案）；**不翻译**：笔记正文、repo 描述、用户输入的字符串、tag slug。
+- **API 边界**：文案集中在新增的 `lib/i18n/messages.ts`（`Record<Locale, Record<string, string>>`），新增 locale 仅需加一个 key。组件不直接写中文，统一 `t('add_tag')`。
+
+**Consequences**：
+- ✅ 首屏无闪烁：server 端按目标 locale 渲染 HTML
+- ✅ 切换即时：Context 推送 → 所有订阅组件重渲染，无 server round-trip
+- ✅ 跨会话稳定：写一次 config.json，下次启动沿用
+- ✅ 未来扩展 locale（ja / ko / fr...）只需加 `messages.<locale>` 键，无需改组件代码
+- ⚠️ 每个 user-facing 字符串都要走 `t()`，是一次性 cleanup（不可逆；commit 前需 grep 完整）
+- ⚠️ `lib/i18n/messages.ts` 体积随功能增长；超过 ~50 KB 时考虑按需加载（当前规模不需要）
+- ⚠️ TagChip 的 `displayName(tag, locale)` 已存在（v0 引入 `name_i18n` 时就埋好了），M15 只需把硬编码的 `locale="zh"` 替换为 `useLocale()` 返回值
 
 ### 7.3 显式取舍（Trade-offs）
 

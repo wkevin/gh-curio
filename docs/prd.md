@@ -1,6 +1,6 @@
 # PRD：产品需求文档
 
-> 最后更新: 2026-07-09 · v1.0 · 状态: **v1 全部完成** + M14 待办（AI 建议术语 + 集成）
+> 最后更新: 2026-07-13 · v1.0 · 状态: **v1 全部完成** + M14 待办（AI 建议术语 + 集成）+ M15 计划（i18n）
 > 配套文档: [roadmap.md](./roadmap.md) · [design.md](./design.md)
 
 ## idea
@@ -62,6 +62,7 @@
 6. **操作可配置可见性** — 写操作（添加 / 删除 repo、添加 / 删除 tag、编辑 taxonomy 等）默认仅在管理页可见，普通页通过 `config.uiVisibility` 控制哪些操作暴露；管理页始终可用所有操作
 7. **AI 建议在 tag 框内集成** — "AI 建议"按钮在 tag-editor 内部，点后被建议的 tag 在列表里做特殊标记（虚线 border + Sparkles 图标），用户直接点击被标记的 tag 即完成添加；rationale 通过 hover tag chip 的 tooltip 显示（不占独立 section 空间）。LLM 品牌名（"Claude"）不出现在用户可见文案中，仅在 system prompt / JSDoc 注释作为技术引用。
 8. **笔记预览多模态** — Markdown 笔记预览支持 "Markdown 渲染" / "脑图视图" 两种模式手动切换（tab + localStorage 持久化），脑图自动按 markdown 标题层级展开为节点；帮助用户在一周后快速回忆笔记大纲结构，而不需要逐段读完整 Markdown。
+9. **界面语言可切换** — 用户在偏好设置里选 zh / en 后立即生效（无需 reload），所有 tag chip、笔记 UI 文案、错误消息随之切换；底层数据（slug、frontmatter）保持原样不翻译。覆盖范围：所有 user-facing 字符串（UI 文案 / 错误消息 / TagChip 显示名 / 提示文案），不包括内容（笔记正文、repo 描述、用户输入的字符串）。
 
 ## 非目标
 
@@ -78,6 +79,7 @@
    - **笔记预览多模态**：详情页笔记区上方有 "Markdown / 脑图" 切换 tab；默认 Markdown，点脑图 tab 后右侧预览区渲染为可缩放脑图（按 `#/##/###` 层级展开节点）；切换选择写入 localStorage，下次打开沿用；脑图只读，不可编辑。
 4. **整理收藏** → 批量改 tag / 批量删 → 回收站兜底
 5. **日常浏览 vs 集中管理** → 默认在仓库列表浏览（删除 / 编辑 tag 等"危险"操作 button 隐藏，避免误触） → 切到 `/admin` 临时启用管理 UI → 完成批量操作 → 退出 admin（仅个人项目，admin 仅是 UI 切换，不做真正鉴权）
+6. **切换界面语言** → 顶部 nav 或 `/settings` 入口 → 选 zh / en → 整页所有 UI 文案立即重渲染（无需 reload） → 选择持久化到 `$USER_ROOT/config.json`，下次打开沿用；首次启动默认 zh 兜底（与"全部 UI 文案默认中文"的现状对齐），不读取浏览器 `Accept-Language`。
 
 > **数据模型 / 架构 / 已知风险 / 关键决策** → 详见 [`design.md`](./design.md) (4+1 view model) 与 [`decisions/`](./decisions/) (5 个核心 ADR)。本文档专注产品向（愿景 / 目标 / 场景 / 范围外）。
 
