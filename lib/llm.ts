@@ -7,6 +7,7 @@ import { withSpan } from './tracer';
 import { recordUsage } from './llm-stats';
 import { getRepo } from './repo-store';
 import { getSystemPrompt, buildUserPrompt, ACTIVE_PROMPT_VERSION } from './prompts';
+import { pickPromptVersion } from './prompts/bucket';
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Error classification                                                       */
@@ -608,7 +609,7 @@ export async function suggestTags(input: SuggestInput): Promise<SuggestResult> {
       // directly, OpenAI's SDK wraps it under `response_format.json_schema`.
       const result = await provider.structuredCall({
         model: stripModelPrefix(model),
-        system: getSystemPrompt(),
+        system: getSystemPrompt(pickPromptVersion(input.repoTitle ?? 'unknown')),
         user: userPrompt,
         maxTokens: 1024,
         jsonSchema: SUGGEST_TAGS_SCHEMA as unknown as Record<string, unknown>,
@@ -698,7 +699,7 @@ export async function buildSuggestPrompt(input: SuggestInput): Promise<{
   const tags = await listTags();
   const taxonomyResult = taxonomyForPrompt(tags);
   return {
-    system: getSystemPrompt(),
+    system: getSystemPrompt(pickPromptVersion(input.repoTitle ?? 'unknown')),
     user: buildUserPrompt(input, taxonomyResult.text),
     taxonomyTruncated: taxonomyResult.truncated,
     originalTagCount: taxonomyResult.originalCount,

@@ -938,7 +938,7 @@
 - IF:
   - [x] IF-03-05 — Prompt 工程基础（system/user 模板集中管理 + 版本控制 + golden set 评测）
   - [x] IF-04-06 — tag chip hover tooltip 组件（@radix-ui/react-tooltip 或手写 HoverCard）
-  - [ ] IF-03-07 — LLM prompt A/B test 基础设施（流量分桶）—— 从 M1 Backlog 并入 v0.3
+  - [x] IF-03-07 — LLM prompt A/B test 基础设施（流量分桶）—— 从 M1 Backlog 并入 v0.3
   - [ ] IF-10-04 [P3] — Tiptap / Lexical 替换 react-markdown（更丰富的笔记编辑体验）
   - [x] IF-10-05 [P2] — note-mindmap 组件（markmap-view + markmap-lib，按 markdown 标题层级展开）
   - [x] IF-10-06 [P2] — LocaleProvider + useLocale hook —— 从 v0.3 移入
