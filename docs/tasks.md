@@ -1,6 +1,6 @@
 # Tasks - 功能特性与里程碑
 
-> 最后更新: 2026-07-13（按 UC/IF/Milestone 范式重组 + 加 M15 i18n 段）
+> 最后更新: 2026-07-13
 >
 > **文档范式**
 >
@@ -913,49 +913,70 @@
   - [x] IF-09-02 — upgrade: E2E 增加 `admin canEditRepoTags=false` → tag-editor 只读 / `canAddRepo=false` → nav 与 CTA 隐藏 / client bypass 验证
   - [x] IF-09-03 — upgrade: tag-editor + re-suggest-button 组件测试
 
-#### v0.3 - AI 标签建议与编辑器的深度集成 + Prompt 工程基础设施。
+#### v0.3 - AI 标签建议与编辑器的深度集成 + Prompt 工程基础设施 + UX 增强 + Notes 升级 + i18n
 
-- UC
+> **主题**:
+>
+> - AI tag UX（tag-editor 内集成建议 + hover rationale + 一键应用）+ Prompt 模板抽出版本控制与 golden set 评测 + A/B test。Locale 切换原计划挂这里，但与本主题正交，已挪到 v0.4。
+> - 聚焦"用户每天高强度用时还会想要的功能"——对比视图、自定义主题、保存视图、笔记编辑器升级、笔记多模态预览，以及 locale 切换（zh / en，从原 v0.3 / M15 移入并重新编号避开 ID 冲突）。
+
+- BugFix:
+  - [ ] UC-01-02 — fix: `?view=card|table` query param 跨页面导航丢失，回到首页默认 view
+  - [ ] UC-03-01 — fix: admin readOnly 锁定时 note editor 仍能切换 markdown/mindmap tab
+  - [ ] IF-04-04 — fix: 虚拟滚动在筛选变化时 scroll position 跳回顶部而非保留
+  - [ ] IF-01-03 — fix: `atomicWrite` tmp 与 target 跨 fs 时 `rename` 退化为 copy + delete，但缺 mount 检测（add.md §DA-4 ⚠️ 提到，待修）
+- UC:
   - [x] UC-04-03 — tag 编辑框内一键应用 AI 建议（hover rationale + confidence）
-  - [ ] UC-07-05 — 语言下拉入口（zh / en）
-  - [ ] UC-07-06 — 切换后整页立即重渲染（无 reload）
-  - [ ] UC-07-05 — upgrade: locale 下拉支持键盘导航（j/k 或 ↑↓）
-- IF
+  - [ ] UC-01-06 [P3] — 用户能对比多个 repo 卡片（side-by-side 视图）
+  - [ ] UC-03-04 [P2] — 笔记预览多模态（Markdown / 脑图 tab 切换 + localStorage 持久化）
+  - [ ] UC-04-06 [P3] — 用户能选不同 taxonomy（如个人 / 团队 / 自定义子集）
+  - [ ] UC-05-04 [P3] — 用户能保存筛选条件为"视图"（如"我的 AI 收藏"）
+  - [ ] UC-07-05 [P3] — 用户能自定义主题色（不仅 dark/light）
+  - [ ] UC-07-07 [P2] — 语言下拉入口（zh / en）—— 从 v0.3 移入并重新编号（避开与主题色 ID 冲突）
+  - [ ] UC-07-08 [P2] — 切换后整页立即重渲染（无 reload）—— 从 v0.3 移入并重新编号
+  - [ ] UC-07-07 — upgrade: locale 下拉支持键盘导航（j/k 或 ↑↓）
+- IF:
   - [x] IF-03-05 — Prompt 工程基础（system/user 模板集中管理 + 版本控制 + golden set 评测）
   - [x] IF-04-06 — tag chip hover tooltip 组件（@radix-ui/react-tooltip 或手写 HoverCard）
-  - [ ] IF-10-06 — LocaleProvider + useLocale hook
-  - [ ] IF-10-07 — locale 持久化到 `$USER_ROOT/config.json`（server 首屏直接读）
+  - [ ] IF-03-07 — LLM prompt A/B test 基础设施（流量分桶）—— 从 M1 Backlog 并入 v0.3
+  - [ ] IF-10-04 [P3] — Tiptap / Lexical 替换 react-markdown（更丰富的笔记编辑体验）
+  - [ ] IF-10-05 [P2] — note-mindmap 组件（markmap-view + markmap-lib，按 markdown 标题层级展开）
+  - [ ] IF-10-06 [P2] — LocaleProvider + useLocale hook —— 从 v0.3 移入
+  - [ ] IF-10-07 [P2] — locale 持久化到 `$USER_ROOT/config.json`（server 首屏直接读）—— 从 v0.3 移入
   - [ ] IF-10-06 — upgrade: 缺 key 时开发模式 `console.error`，生产模式 console.warn
   - [ ] IF-10-07 — upgrade: locale 写入失败时回滚 + 友好提示（参考 uiVisibility 写入的错误处理）
+
+#### v0.4 - Scale + Integration（规模化 + 外部数据接入）
+
+> **主题**: 当个人知识库增长到 1000+ repos 时，原生文件存储 + REST 抓取开始吃力；同时用户希望从外部（Notion / Obsidian / GitHub stars）拉数据进来。
+
+- BugFix:
+  - [ ] IF-01-04 — fix: lock 5s 超时偶发 false-positive（并发读场景）
+  - [ ] IF-02-01 — fix: GitHub 5xx 在 fallback 链最末端被截断，无 retry-after 兜底
+  - [ ] IF-02-02 — fix: 7d TTL 缓存过期后 unlink 但未删除空目录，长期运行累积空 `.cache/github/` 子目录
+- UC:
+  - [ ] UC-06-04 [P3] — 用户能从 Notion / Obsidian 导入现有笔记
+  - [ ] UC-09-04 [P3] — 用户能用 OAuth 登录 GitHub 同步 star 列表
+- IF:
+  - [ ] IF-01-07 [P3] — 数据 schema 加 `updatedAt` + 软删除字段（增量同步前置）
+  - [ ] IF-01-08 [P3] — 跨文件事务（如 info.json + notes.md 同时写）
+  - [ ] IF-02-07 [P3] — GitHub GraphQL API（一次拿全元数据，省 rate limit）
+  - [ ] IF-02-08 [P3] — GitHub webhook 监听（替代手动 refresh）
+  - [ ] IF-04-08 [P3] — SQLite 索引层（10k+ repos 时 `listRepos` 加速）—— 原 Backlog IF-04-06 重新编号
+  - [ ] IF-04-09 [P3] — Web Worker 跑搜索 / 排序（主线程不卡）—— 原 Backlog IF-04-07 重新编号
 
 #### Backlog
 
 - UC
-  - [ ] UC-01-06 [P3] 用户能对比多个 repo 卡片（side-by-side 视图）
-  - [ ] UC-03-04 [P2] 笔记预览多模态（Markdown / 脑图 tab 切换 + localStorage 持久化）
-  - [ ] UC-04-06 [P3] 用户能选不同 taxonomy（如个人 / 团队 / 自定义子集）
-  - [ ] UC-05-04 [P3] 用户能保存筛选条件为"视图"（如"我的 AI 收藏"）
-  - [ ] UC-06-04 [P3] 用户能从 Notion / Obsidian 导入现有笔记
-  - [ ] UC-07-05 [P3] 用户能自定义主题色（不仅 dark/light）
   - [ ] UC-08-04 [P3] 回收站项自动 N 天后清理
-  - [ ] UC-09-04 [P3] 用户能用 OAuth 登录 GitHub 同步 star 列表
   - [ ] UC-09-05 [P3] admin 能看到 audit log（谁在何时改了什么）
 - IF
-  - [ ] IF-01-07 [P3] 数据 schema 加 `updatedAt` + 软删除字段
-  - [ ] IF-01-08 [P3] 跨文件事务（如 info.json + notes.md 同时写）
-  - [ ] IF-02-07 [P3] GitHub GraphQL API（一次拿全元数据，省 rate limit）
-  - [ ] IF-02-08 [P3] GitHub webhook 监听（替代手动 refresh）
-  - [ ] IF-03-07 [P3] LLM prompt A/B test 基础设施（流量分桶）
   - [ ] IF-03-08 [P3] LLM 调用成本预算告警（超 $X/月邮件通知）
-  - [ ] IF-04-06 [P3] SQLite 索引层（10k+ repos 时 `listRepos` 加速）
-  - [ ] IF-04-07 [P3] Web Worker 跑搜索 / 排序（主线程不卡）
   - [ ] IF-06-05 [P3] Sentry / 错误聚合接入
   - [ ] IF-07-05 [P3] Rate limit 中间件（防 admin / API 被刷）
   - [ ] IF-08-05 [P3] Docker 镜像打包（简化部署）
   - [ ] IF-09-05 [P3] 视觉回归测试（Playwright screenshot diff）
   - [ ] IF-09-06 [P3] 性能基准测试（首屏 < 500ms 等 KPI 跟踪）
-  - [ ] IF-10-04 [P3] Tiptap / Lexical 替换 react-markdown（更丰富的笔记编辑体验）
-  - [ ] IF-10-05 [P2] note-mindmap 组件（markmap-view + markmap-lib，按 markdown 标题层级展开）
 
 ---
 
