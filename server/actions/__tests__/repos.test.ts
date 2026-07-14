@@ -101,6 +101,16 @@ vi.mock('@/lib/cache', () => ({
   getCachedRepoMeta: vi.fn().mockResolvedValue(null),
 }));
 
+// IF-12-02 — the detached LLM path defers to a background scheduler
+// (lib/llm-background) so the Server Action returns in <2s. Stub it as a
+// plain spy; tests that exercise the detached branch assert on the spy.
+vi.mock('@/lib/llm-background', () => ({
+  enqueueBackgroundSuggest: vi.fn(),
+  clearBackgroundError: vi.fn(),
+  getLastBackgroundError: vi.fn().mockReturnValue(undefined),
+  runBackgroundSuggest: vi.fn(),
+}));
+
 // M13-T1: server-side permission gate. Each write action now consults
 // `config.uiVisibility.<key>` BEFORE doing any I/O. The full per-action
 // coverage (true ⇒ allow, false ⇒ reject) lives in `permissions.test.ts`;
@@ -128,6 +138,7 @@ vi.mock('@/lib/ui-visibility', () => ({
 import { runScraper, invalidateScraperCache } from '@/lib/scraper';
 import { suggestTags, enrichSuggestions, LlmError } from '@/lib/llm';
 import { LockBusyError } from '@/lib/lock';
+import * as llmBackground from '@/lib/llm-background';
 import {
   addRepoAction,
   refreshRepoAction,
@@ -324,6 +335,27 @@ describe('addRepoAction', () => {
     const result = await addRepoAction({ url: 'facebook/react' });
     expect(result.llmError?.category).toBe('auth');
     expect(repoStore.upsertRepo).toHaveBeenCalledOnce();
+  });
+
+  it('IF-12-02 llmDetach: enqueues background suggest, returns llmPending, never calls inline suggestTags', async () => {
+    vi.mocked(runScraper).mockResolvedValue(mockMeta());
+    vi.mocked(repoStore.upsertRepo).mockResolvedValue({ slug: 'facebook/react' });
+    vi.mocked(suggestTags).mockClear();
+    vi.mocked(llmBackground.enqueueBackgroundSuggest).mockClear();
+
+    const result = await addRepoAction({ url: 'facebook/react', llmDetach: true });
+
+    // The repo was saved; the inline LLM was NOT called; the bg scheduler WAS.
+    expect(repoStore.upsertRepo).toHaveBeenCalledOnce();
+    expect(suggestTags).not.toHaveBeenCalled();
+    expect(llmBackground.enqueueBackgroundSuggest).toHaveBeenCalledWith(
+      'facebook/react',
+      expect.objectContaining({ readme: expect.any(String) }),
+    );
+    // UI flag set, suggestions empty (background will fill them in).
+    expect(result.llmPending).toBe(true);
+    expect(result.suggestions.tags).toEqual([]);
+    expect(result.llmError).toBeUndefined();
   });
 
   it('rejects an invalid URL', async () => {

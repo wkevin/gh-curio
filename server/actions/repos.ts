@@ -27,6 +27,7 @@ import {
 } from '@/lib/llm';
 import { parseGitHubUrl, repoSlug } from '@/lib/path';
 import { getCachedRepoMeta } from '@/lib/cache';
+import { enqueueBackgroundSuggest, clearBackgroundError } from '@/lib/llm-background';
 import {
   GitHubNotFoundError,
   GitHubRateLimitError,
@@ -227,6 +228,12 @@ export async function getRepoAction(slug: string) {
 
 const AddRepoInput = z.object({
   url: z.string().min(1),
+  /**
+   * IF-12-02 / DA-17 — when true, skip the inline LLM tagging and run it
+   * fire-and-forget in the background (result streams to the detail page via
+   * fs-watcher/SSE). Used by the batch-add path so submit returns in ≤2s.
+   */
+  llmDetach: z.boolean().optional(),
 });
 
 export interface AddRepoResult {
@@ -250,13 +257,17 @@ export interface AddRepoResult {
    *  should show a red card with `message` and stay on the form so the user
    *  can edit the URL. */
   githubError?: LlmUserError;
+  /** IF-12-02 — set when the add ran with `llmDetach: true`: the repo was
+   *  saved and LLM tagging is running in the background. The UI shows an
+   *  "AI 建议生成中…" state; the result arrives via fs-watcher/SSE. */
+  llmPending?: boolean;
 }
 
 export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promise<AddRepoResult> {
   // M13-T1: gate this write against `canAddRepo` BEFORE any I/O — a tampered
   // client cannot bypass the gate, the server re-checks at action time.
   await requirePermission(getUiVisibility(), 'canAddRepo');
-  const { url } = AddRepoInput.parse(input);
+  const { url, llmDetach } = AddRepoInput.parse(input);
   const id = parseGitHubUrl(url);
   if (!id) {
     throw new Error(`Invalid GitHub URL: ${url}`);
@@ -332,7 +343,58 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
     };
   }
 
-  // 2. Ask Claude to suggest tags (gracefully degrades if key missing).
+  // 2.5 IF-12-02 / DA-17 — write the repo file (info.json + readme.md)
+  //     BEFORE the LLM step so the detached path can return immediately
+  //     after enqueueing. The LLM is a "best-effort enrichment" — the user
+  //     has a perfectly good record once the write succeeds.
+  await upsertRepo(
+    {
+      url,
+      scraped: meta,
+      // Intentionally omit `tags` — the AddRepo form will call
+      // `updateRepoTagsAction` with the user's selected subset after they
+      // confirm. See M7-T1.
+      // Leave reviewStatus/priority/confidence at defaults.
+    },
+    '',
+  );
+
+  // M11-T2 — persist the full README to `<slug>/readme.md`. Best-effort:
+  // a failure here (disk full, permission flapping) is non-fatal — we warn
+  // and let the next refresh fill it in.
+  try {
+    await writeRepoReadme(slug, meta.readme ?? '');
+  } catch (err) {
+    actionLog.warn(
+      { slug, err: (err as Error).message },
+      'failed to persist readme.md during add; repo saved without readme',
+    );
+  }
+
+  // 2.6 IF-12-02 / DA-17 — DETACHED LLM path. Skip the blocking 5-15s
+  //     `suggestTags` call; enqueue a fire-and-forget background suggest
+  //     (result streams to the detail page via fs-watcher/SSE), and
+  //     return immediately. Used by the batch-add path so submit returns
+  //     in ≤2s even for many repos.
+  if (llmDetach) {
+    clearBackgroundError(slug);
+    enqueueBackgroundSuggest(slug, meta);
+    revalidatePath('/');
+    revalidatePath('/repos');
+    revalidatePath(`/repos/${slug}`);
+    return {
+      slug,
+      // Empty suggestions with llmPending=true tells the UI to show the
+      // "AI 建议生成中…" state until the background suggest lands via SSE.
+      suggestions: { tags: [], needsReview: true, dropped: [], skipped: true },
+      enriched: [],
+      usingCustomScraper: isUsingCustomScraper(),
+      cacheHit,
+      llmPending: true,
+    };
+  }
+
+  // 3. Ask Claude to suggest tags (gracefully degrades if key missing).
   //    Always re-runs even on cache hit — tagging depends on current model
   //    and closed-vocabulary state, both cheap to recompute.
   //
@@ -353,17 +415,6 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
   let suggestions: SuggestResult;
   let llmError: LlmUserError | undefined;
   try {
-    // The `info.json` write below hasn't happened yet at this point in
-    // the flow, so on cache hit the in-memory frontmatter is the only
-    // source of truth for `description`/`topics`/`language`. `buildSuggestInputForSlug`
-    // reads `<slug>/readme.md` (which has not been written yet on cold
-    // fetch) and falls back to description+topics when the file is
-    // missing — for the cold-fetch case this would degenerate to
-    // description+topics-only, defeating M11-T2's whole point. So we
-    // explicitlly pass the freshly-fetched `meta` in: the readme
-    // component comes from the on-disk `readme.md` (if any) when the
-    // repo already exists, and from the in-memory `meta.readme` when
-    // this is a brand-new add. Either way the LLM sees the full README.
     const suggestInput = await buildSuggestInputForSlug(slug, meta);
     suggestions = await suggestTags(suggestInput);
   } catch (e) {
@@ -371,49 +422,10 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
     llmError = llmErrorToUserError(e);
   }
 
-  // 3. Write the repo file. We DO NOT auto-apply the suggested tags — the user
-  //    sees the suggestions in the UI and confirms which to keep. The raw
-  //    suggestions are persisted to `llmSuggestedTags` (step 4) so the user
-  //    can still see the LLM's full pick on the detail page even if they
-  //    decline to apply any of them.
-  const llmNeedsReview = suggestions.needsReview || suggestions.tags.length === 0;
-  await upsertRepo(
-    {
-      url,
-      scraped: meta,
-      // Intentionally omit `tags` — the AddRepo form will call
-      // `updateRepoTagsAction` with the user's selected subset after they
-      // confirm. See M7-T1.
-      // Leave reviewStatus/priority/confidence at defaults.
-    },
-    '',
-  );
-
-  // 3b. M11-T2 — persist the full README to `<slug>/readme.md`. This is
-  //     a separate write from `info.json` (which holds the GitHub-sourced
-  //     "facts" — stars, topics, language, etc.). The two live in
-  //     different files so a future hand-edit of the README does not
-  //     touch the metadata.
-  //
-  //     Best-effort: an `info.json` failure above would have already
-  //     thrown and aborted, so by this point we are committed to saving
-  //     *something*. A readme write failure (disk full, permission
-  //     flapping) is non-fatal — we warn and let the next refresh fill
-  //     it in. The LLM tagger above already saw the full readme via the
-  //     in-memory `meta`, so this write is purely for the on-disk
-  //     `getRepo` / `readRepoReadme` consumers.
-  try {
-    await writeRepoReadme(slug, meta.readme ?? '');
-  } catch (err) {
-    actionLog.warn(
-      { slug, err: (err as Error).message },
-      'failed to persist readme.md during add; repo saved without readme',
-    );
-  }
-
   // 4. Persist the raw suggestions + needsReview flag so the UI can show
   //    the full diff even after a refresh. Skip when the LLM call failed —
   //    we have nothing to persist and `patchRepo` would just write empties.
+  const llmNeedsReview = suggestions.needsReview || suggestions.tags.length === 0;
   if (!llmError && (suggestions.tags.length > 0 || llmNeedsReview)) {
     await patchRepo(slug, {
       llmSuggestedTags: suggestions.tags,

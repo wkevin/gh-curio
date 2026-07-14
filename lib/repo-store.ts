@@ -794,6 +794,25 @@ export async function patchRepo(slug: string, patch: RepoPatch): Promise<void> {
   invalidateSearchDocsCache();
 }
 
+/**
+ * Fine-grained patch for just the LLM-suggested tags (IF-12-02 / DA-17).
+ *
+ * Used by the background tagger (`lib/llm-background.ts`) after a detached
+ * `suggestTags` completes: it touches ONLY `llmSuggestedTags` + `llmNeedsReview`
+ * (never the user-owned `tags`), goes through `patchRepo`'s `withFileLock` +
+ * atomic write, and — by rewriting `notes.md` — trips the fs-watcher so the SSE
+ * channel pushes the update to an open detail page (DA-11), no new plumbing.
+ */
+export async function patchLlmSuggestedTags(
+  slug: string,
+  llmResult: { tags: RepoNotes['llmSuggestedTags']; needsReview?: boolean },
+): Promise<void> {
+  await patchRepo(slug, {
+    llmSuggestedTags: llmResult.tags,
+    llmNeedsReview: llmResult.needsReview ?? (llmResult.tags?.length ?? 0) === 0,
+  });
+}
+
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Delete                                                                    */
 /* ────────────────────────────────────────────────────────────────────────── */
