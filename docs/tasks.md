@@ -82,6 +82,18 @@
     - `mv repos/<slug> → .trash/<slug>.<ts>/`
     - 跳转 `/trash`（UC-08）
 
+- **UC-01-06** [P3]
+  - **作为** 在 2-4 个相似 repo 间做"选哪个深入"决策的开发者
+  - **我希望** 列表勾选后跳转并排对比页,一次看清 stars / forks / languages / topics / pushed date / personalRating / 笔记摘要 等核心字段
+  - **以便** 不用来回切 4 个 tab 用脑补 diff,10 秒决定深入哪个
+  - **实现细节**:
+    - 新增 `app/compare/page.tsx`（RSC）,query: `?a=owner/name&b=owner/name[&c=...&d=...]`,支持 2-4 个 slug
+    - 复用 `getRepo(slug)` 拉数据;表格化横排(列 = 字段,行 = 字段值),与列表视图视觉一致
+    - 列表页 `components/repo-card.tsx` 与 `components/repo-list-table.tsx` 加"加入对比"按钮,选中集合走 `sessionStorage`(key=`compare-set`,JSON array)
+    - 跳 `/compare` 时把集合转 query;空集合时按钮置灰 + tooltip"先选 ≥2 个"
+    - 字段对齐:`title` / `stars` / `forks` / `language` / `topics`(重叠高亮) / `createdAt` / `pushedAt` / `personalRating` / `notes` body 前 200 字符
+    - 不写新 IF;不持久化对比集合(刷页即清,避免历史集合干扰)
+
 #### UC-02: 标签与分类
 
 - **UC-02-01** [P1]
@@ -218,6 +230,18 @@
     - `LlmUserError` 推广到鉴权错误 / scraper 404 / scraper 网络错误
     - `lib/friendly-error.ts` 服务端 action throw → UI 友好映射
     - 错误信息走 `lib/log-sanitizer.ts` 脱敏后写 stderr JSON
+
+- **UC-04-06** [P3]
+  - **作为** 工作流独特、闭集 taxonomy 不够用的开发者
+  - **我希望** 在 admin 入口选不同 taxonomy 变体(默认 / 个人 / 团队 / 自定义子集),整体应用立即生效
+  - **以便** 不同场景用不同分类维度(如个人项目看 shape+task,团队项目看 domain-app),不强迫单一 taxonomy
+  - **实现细节**:
+    - `data/taxonomies/{default,personal,team}/<dim>.yml` 多文件 + `$USER_ROOT/taxonomy/<user-name>.yml` 用户自定义
+    - `lib/taxonomy.ts:loadTaxonomy(variant)` 按当前 `taxonomyVariant` 字段读;`variant` 字段写 `$USER_ROOT/config.json`(同 uiVisibility/locale 同一文件)
+    - 切换走 `setTaxonomyVariantAction` server action,触发 `revalidatePath('/')` + `/repos/*` + `/tags/*`
+    - `components/taxonomy-switcher.tsx` 在 /admin 页面内列出可选项 + 当前选中态高亮
+    - 切换时若用户已有 repo,LLM `suggestTags` 的 enum 跟着变 → 已打标的 tag 不在当前 taxonomy 时显示 `⚠ 未知 tag` chip + 一键移除入口
+    - 数据契约:`data/taxonomy.yml`(v1 默认版)保留向后兼容,新代码优先读 `data/taxonomies/default/` 目录形式
 
 #### UC-05: 搜索与筛选
 
@@ -357,6 +381,18 @@
   - **实现细节**:
     - 受 `uiVisibility.canEmptyTrash` 守卫（IF-07-04）
 
+- **UC-08-04** [P3]
+  - **作为** 长期使用(> 半年)后回收站累积了一堆几月前的旧删除项的开发者
+  - **我希望** 超过 N 天的回收站项自动清理
+  - **以便** 不必手动定期清空,也不必担心磁盘空间被永久占用
+  - **实现细节**:
+    - 新增 `lib/trash-cleanup.ts:purgeExpiredTrash({olderThanDays})` server action
+    - 触发点:① 每次 `pnpm dev` / Next.js 启动时(单次);② admin 入口的"立即清理"按钮(可选)
+    - 默认阈值 30 天(`TRASH_AUTO_PURGE_DAYS`),通过 env `CURIO_TRASH_AUTO_PURGE_DAYS` 覆盖,设 0 关闭
+    - 走 `uiVisibility.canEmptyTrash` 守卫(与手动 empty 复用同一权限)
+    - 清理前写一条 info 日志(pino):被删文件数 + 总大小 + 阈值;不删 N 天内的
+    - 单测:阈值边界(N-1 / N / N+1 天三类文件保留/删除正确)+ 权限拒绝
+
 #### UC-09: 管理与鉴权
 
 - **UC-09-01** [P1]
@@ -392,6 +428,18 @@
     - 同 IP 5 分钟内 5 次失败 → 15 分钟冷却
     - `lib/admin-token.ts:checkBruteForce`
     - 失败 / 成功 attempt 走 pino
+
+- **UC-09-05** [P3]
+  - **作为** 误改 / 误删后想定位"刚才发生了什么"的项目所有者
+  - **我希望** 在 /admin 看 audit log 时间线(谁、何时、改了什么字段)
+  - **以便** 5 秒定位误操作并 restore,而不是翻 git log + frontmatter diff
+  - **实现细节**:
+    - 新增 append-only 文件 `$USER_ROOT/.audit-log.jsonl`(JSON Lines,每行一条 audit 记录)
+    - server actions 在写路径 hook:addRepo / deleteRepo / updateRepoTags / updateRepoNotes / addTag / deleteTag / setUiVisibility / setLocale / setTaxonomyVariant
+    - 字段:`ts` (ISO 8601) / `action` / `slug?` / `fields?`(变动的 key 列表,不存值避免敏感) / `ip?` / `result`(success/denied/error)
+    - `app/admin/audit/page.tsx`(admin-only)渲染倒序时间线 + slug / action 过滤
+    - 单测:append-only(并发写不丢行)+ 过滤 + 体积上限(> 10MB 自动归档 `.audit-log.<ts>.jsonl.gz`)
+    - 不引入第三方 audit 库,~150 行自写 + file lock(`withFileLock` + 原子追加)
 
 ### 1.2 Inner Feature — 系统内在
 
@@ -542,6 +590,17 @@
     - `ANTHROPIC_AUTH_TOKEN` 作为 `ANTHROPIC_API_KEY` alias
     - `BUB_MODEL` legacy alias（保留 chat-agent 分支）
 
+- **IF-03-08** [P3]
+  - **特性描述**: 当月 LLM 累计花费(input + output + cache read/write token × 单价)超过预算阈值时,触发告警通知,防止意外大额账单。
+  - **实现细节**:
+    - 数据源:复用 `lib/llm-stats.ts:loadMonthlyStats()`(IF-03-04 写入的 `$USER_ROOT/.llm-stats.json`)
+    - 阈值:`$USER_ROOT/config.json:llmMonthlyBudgetUSD`(默认 $5,0 = 关闭)
+    - 单价表:`lib/llm-pricing.ts`,常量 map per model(`Anthropic claude-3-5-sonnet` / `OpenAI gpt-4o` 等),写缓存 1/10 input 单价
+    - 检查时机:`recordUsage` 累计后立即算本月总额,> 80% 阈值时 warn 日志,> 100% 时 error 日志 + 通知(可选 SMTP)
+    - 通知:`$USER_ROOT/config.json:llmAlertChannel` ∈ `none` / `console` / `smtp`;`smtp` 走 nodemailer(增量依赖,~150KB)
+    - `app/api/llm-stats/route.ts` 暴露 `/api/llm-stats` JSON 给 settings 页消费 + 显示"本月预估 $X.XX / $Y.YY"
+    - 单测:阈值边界 + 单价 map 覆盖两个 vendor + 关闭(0)时不计算
+
 #### IF-04: 性能与缓存
 
 - **IF-04-01** [P2]
@@ -640,6 +699,18 @@
     - `CURIO_LLM_LOG=silent` 关掉 per-call JSON 日志
     - 替换 `lib/cache.ts` / `lib/repo-store.ts` / `lib/tag-store.ts` / `lib/scraper.ts` / `lib/taxonomy.ts` 的裸 `console.warn` 走 pino（child logger 带 module 名）
 
+- **IF-06-05** [P3]
+  - **特性描述**: 接入 Sentry 做错误聚合(服务端 runtime + 浏览器 Error Boundary),所有未捕获错误自动上报到 Sentry dashboard,不再依赖人工翻日志。
+  - **实现细节**:
+    - 依赖:`@sentry/nextjs ^8`(官方 SDK,自动处理 client/server/edge 三端)
+    - 仅在 `SENTRY_DSN` 环境变量存在时启用(默认关闭,本地开发零侵入)
+    - 服务端:`sentry.server.config.ts` 初始化,`tracer.ts`(IF-06-02) 自动注入 trace context
+    - 客户端:`sentry.client.config.ts` 初始化,`app/error.tsx` + `app/global-error.tsx`(IF-05-01)捕获后 `Sentry.captureException`
+    - 敏感字段脱敏:`Sentry.init({ beforeSend(event) { sanitize(event); return event } })`;`sanitize` 复用 `lib/log-sanitizer.ts:sanitize(s)` 抹 `sk-…` / `ghp_*` / Authorization 等
+    - 采样率:`tracesSampleRate=0.1` 默认,生产环境可调
+    - 触发:`app/error.tsx` 已捕获的错误双写(pino + Sentry);其他 server action `throw new Error()` 由 SDK 自动 catch
+    - 单测:`beforeSend` 脱敏 + `SENTRY_DSN` 缺失时不初始化
+
 #### IF-07: 安全与脱敏
 
 - **IF-07-01** [P2]
@@ -674,6 +745,18 @@
     - 即使 client 直接 fetch 也无法 bypass
     - `addRepoAction` → `canAddRepo` / `deleteRepoAction` → `canDeleteRepo` / `updateRepoTagsAction` → `canEditRepoTags` / `updateRepoNotesAction` → `canEditRepoNotes` / `addTagAction` → `canAddTag` / `deleteTagAction` → `canDeleteTag`
 
+- **IF-07-05** [P3]
+  - **特性描述**: 通用令牌桶 Rate limit 中间件,保护 `/admin*` 与 `/api/*` 写端点不被高频请求刷爆(区别于 IF-07-02 仅 admin 登录限速)。
+  - **实现细节**:
+    - `lib/rate-limit.ts` 手写令牌桶(LRU Map,key = IP + endpoint,value = { tokens, lastRefill });无第三方依赖
+    - 内存版即可(单进程 Next.js);不引入 Redis —— v1 单用户单进程,分布式限速是过度设计
+    - `middleware.ts` 拦截:`/admin/:path*` + `/api/admin/:path*` + `/api/repos/:path*` 写端点
+    - 默认配置:`/admin/login` 5 req / 5min / IP(沿用 IF-07-02);`/api/admin/*` 30 req / min / IP;`/api/repos` POST 10 req / min / IP
+    - 超限返回 `429 Too Many Requests` + `Retry-After` header + 友好中文消息(复用 `lib/friendly-error.ts`)
+    - 命中 / 拒绝走 pino 结构化日志(field: `rl.endpoint` / `rl.ip` / `rl.action` / `rl.remaining`)
+    - 单测:令牌消耗 / 桶补充 / LRU 淘汰冷 key / IP 隔离
+    - WHY 内存版:DA-12「单用户本地」;Redis 引入运维负担且 v1 无多实例部署
+
 #### IF-08: 工程化与质量门禁
 
 - **IF-08-01** [P1]
@@ -704,6 +787,18 @@
   - **实现细节**:
     - `package.json` `packageManager: "pnpm@9.15.0"`
     - CI `pnpm install --frozen-lockfile`
+
+- **IF-08-05** [P3]
+  - **特性描述**: 提供官方 Dockerfile + docker-compose.yml,实现一条命令启动 gh-curio,降低部署门槛(免去 Node ≥ 20 / pnpm 9.x / 端口 / $USER_ROOT 挂载等手动配置)。
+  - **实现细节**:
+    - 多阶段构建:`deps` 阶段(pnpm install --frozen-lockfile)→ `builder` 阶段(pnpm build)→ `runner` 阶段(只复制 `.next/standalone` + `public/` + `static/`),最终镜像 < 200MB
+    - 基础镜像:`node:20-bookworm-slim`(兼容 Next.js 15 + sharp)
+    - 端口:3636(对齐 `pnpm dev` 默认);`EXPOSE 3636`
+    - 数据持久化:`$USER_ROOT` 走 `docker-compose.yml` volume 挂载(`./gh-curio-data:/home/node/.gh-curio`),容器外备份 = tar 目录
+    - 环境变量:`CURIO_ADMIN_TOKEN` / `CURIO_USER_DIR` / `ANTHROPIC_API_KEY` 走 docker-compose `environment` 注入,不入镜像层
+    - 健康检查:`HEALTHCHECK CMD wget -qO- http://localhost:3636/api/health || exit 1`
+    - README 加"Docker 部署"小节;CI 加 `docker build` smoke test(确保 Dockerfile 不腐)
+    - 不引入 docker-compose.prod(让用户自己接 nginx/caddy);`compose.yml` 只覆盖本地 + 单机自托管场景
 
 #### IF-09: 测试
 
@@ -741,6 +836,28 @@
     - 每个 server action 配 uiVisibility=true/false 两种 case
     - 越权时抛 `PermissionDeniedError` 且不调用底层 store
 
+- **IF-09-05** [P3]
+  - **特性描述**: 用 Playwright screenshot diff 做视觉回归测试,关键页面(列表卡片 / 列表表格 / 详情页 / admin / settings / compare)UI 改动时自动发现像素级回归。
+  - **实现细节**:
+    - `playwright.config.ts` 启用 `expect.toHaveScreenshot()` 自动截图 + 像素 diff
+    - baseline 提交到 `tests/__screenshots__/<platform>/<page>.png`(按 macOS / Linux / Windows 平台分开)
+    - 覆盖范围:`/` (列表卡片 + 表格双视图) / `/repos/<slug>` (详情页) / `/admin` / `/settings` / `/compare` / `/trash` / `/tags/<dim>/<slug>`
+    - 阈值:`maxDiffPixelsRatio: 0.01`(允许 1% 像素差,容忍字体渲染抖动)
+    - CI:`pnpm test:visual` 单独 job(慢,~5min),仅 PR 触发,不阻塞常规 typecheck/test/lint
+    - 本地:`pnpm test:visual --update-snapshots` 更新 baseline(故意改 UI 后用)
+    - 字体锁定:CSS `font-family` + 浏览器 `--font-stack` 走 Noto Sans CJK + system-ui,避免 CI/本地字体不一致导致假阳性
+    - 不引入 Percy / Chromatic 等 SaaS(都是收费 + 上传截图;Playwright 自带够用)
+
+- **IF-09-06** [P3]
+  - **特性描述**: 用 Playwright + lighthouse-ci 自动跑性能基准测试,跟踪 PRD §成功指标(列表页 < 500ms / AddRepo < 30s 等),回归时自动告警。
+  - **实现细节**:
+    - `tests/perf/` 目录,Playwright 测脚本:`page.goto('/')` → `page.evaluate(() => performance.timing.loadEventEnd - performance.timing.navigationStart)`
+    - 关键指标:`/ ` 首屏 LCP / `FMP` / `TTI`;`/repos/<slug>` RSC streaming 完成时间;`addRepoAction` 端到端耗时(从 click 到详情页可交互)
+    - `lighthouse-ci` 配置(`lighthouserc.json`):`/`, `/repos/<slug>`, `/admin/login`, `/compare` 四页;assertion `largest-contentful-paint: < 500` / `cumulative-layout-shift: < 0.1`
+    - baseline:`tests/perf/baseline.json`(上一次 main 分支的数据);PR 跑完对比,超出 ±15% 阈值时 fail
+    - CI:独立 job `perf`(晚上跑 daily,白天不阻塞);本地 `pnpm test:perf` 看当前数据
+    - 不引入 k6 / autocannon 等外部压测工具 —— v1 单用户场景下 browser-level metric 已足够
+
 #### IF-10: UI 组件库
 
 - **IF-10-01** [P1]
@@ -762,6 +879,18 @@
   - **实现细节**:
     - `lucide-react ^0.469`
     - tree-shakable；包体积小
+
+- **IF-10-04** [P3]
+  - **特性描述**: 用 Tiptap(或 Lexical)替换 react-markdown 作为笔记编辑器,提供富文本(WYSIWYG)体验,同时保持存储仍是 Markdown 文本。
+  - **实现细节**:
+    - 候选:`@tiptap/react ^2`(生态最完整,ProseMirror 内核)/ Lexical(meta 出品,bundle 更小)。倾向 Tiptap(扩展多、社区活跃)
+    - `components/note-editor-rich.tsx`(client component,`'use client'`);Markdown ↔ ProseMirror JSON 双向序列化
+    - 关键:存储仍是 `repos/<slug>/notes.md` body(Markdown 字符串),不是 HTML 或 JSON —— git diff 友好不变
+    - Markdown→JSON:`marked` 或 `tiptap-markdown`(Tiptap 官方插件)
+    - JSON→Markdown:同上反向
+    - 现有 react-markdown 编辑器与 Tiptap 编辑器并存(fallback 模式由 `editor: 'plain' | 'rich'` config 切换),不一次性替换(降低风险)
+    - 单测:round-trip(Markdown → 编辑 → Markdown 内容不变)+ 特殊字符(code block / table / emoji 不损坏)
+    - 路线:① v0.4 rich 编辑器 opt-in;② 收集 1-2 个月反馈;③ v0.5 默认切到 rich,react-markdown 编辑器只读兜底
 
 - **IF-10-05** [P2]
   - **特性描述**: 笔记预览的脑图视图组件，基于 markmap 将 markdown 标题层级自动展开为可缩放节点树。

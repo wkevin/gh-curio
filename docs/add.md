@@ -479,6 +479,32 @@ graph TB
        → Permanently delete → rm -rf
 ```
 
+### 6.6 多 repo 并排对比（UC-01-06）
+
+```
+[User] → 列表页勾选 2-4 个 repo 的"加入对比"
+       → sessionStorage 维护 compare-set
+       → 点"对比(N)"按钮 → router.push('/compare?a=&b=&c=&d=')
+       → /compare (RSC) 调 getRepo(slug) × N
+       → 表格化横排:列 = slug,行 = stars / forks / language / topics / pushedAt / personalRating / notes 前 200 字符
+       → topics 重叠字段高亮(便于看差异)
+       → 不持久化对比集合(刷页即清)
+```
+
+### 6.7 Audit log 调查误操作（UC-09-05）
+
+```
+[Admin] → /admin (HMAC cookie 通过)
+        → 点 audit log 入口 → /admin/audit
+        → 服务端读 $USER_ROOT/.audit-log.jsonl(append-only)
+        → 倒序渲染时间线(ts / action / slug / 变动 fields / ip / result)
+        → 按 action / slug 过滤
+        → 定位误操作 → 用 Restore(UC-08-01)或手动改回
+[后台 hook] → 任意 server action 写路径入口 append 一行
+            → withFileLock 保证并发追加不丢行
+            → 文件 > 10MB 自动归档 .audit-log.<ts>.jsonl.gz
+```
+
 ---
 
 ## 7. Decision View — 架构决策
@@ -501,6 +527,7 @@ graph TB
 | DA-12 | 无多用户 / 无云端 / 无协作   | 单用户本地                            | 简单 vs 协作场景不支持                 | ✅ v1 不做 |
 | DA-13 | AI 建议入口位置（M14-T1）    | tag-editor 内部横栏（vs 独立 section） | 视线零跳转 vs 组件改造 + 术语统一      | 🟡 M14 待实施 |
 | DA-14 | Locale 配置（M15）            | `$USER_ROOT/config.json` per-user + server-side read + client-side React Context；默认 zh 兜底 | 跨会话稳定 vs 启动需读一次文件 | 🟡 M15 待实施 |
+| DA-15 | Audit log 存储格式（v0.4+）   | JSONL append-only 到 `$USER_ROOT/.audit-log.jsonl`，> 10MB 自动 gzip 归档；不存字段值，只存变动 key 列表 | 简单可读 + git 友好 vs 查询需自实现 | 🟡 Backlog 待实施 |
 
 ### 7.2 关键 ADR 详解
 
@@ -583,6 +610,26 @@ graph TB
 - ⚠️ 每个 user-facing 字符串都要走 `t()`，是一次性 cleanup（不可逆；commit 前需 grep 完整）
 - ⚠️ `lib/i18n/messages.ts` 体积随功能增长；超过 ~50 KB 时考虑按需加载（当前规模不需要）
 - ⚠️ TagChip 的 `displayName(tag, locale)` 已存在（v0 引入 `name_i18n` 时就埋好了），M15 只需把硬编码的 `locale="zh"` 替换为 `useLocale()` 返回值
+
+#### DA-15: Audit log 格式（v0.4+ / UC-09-05）
+
+📋 **Context**：单人项目走向长期生产可用后，"误改 / 误删"是最大的可避免事故源。需要一个 append-only 时间线记录"谁、何时、改了什么"，能在 admin 入口快速定位 + 还原。但又不能引入完整 audit 框架（操作复杂、依赖重），也不能写进 frontmatter（污染用户数据 / git diff 噪声）。
+
+💭 **Decision**：
+- **存储格式**：JSON Lines (`$USER_ROOT/.audit-log.jsonl`)，每行一条 audit 记录。理由：① append-only 天然契合 JSONL（崩溃不破坏后续行）；② 比 SQLite / 二进制 log 简单且 git diff 友好（虽然 gitignored，但仍可用 `tail` / `grep` 直读）；③ 体积小（典型一行 < 200 字节）。
+- **记录字段**：`ts` (ISO 8601) / `action` / `slug?` / `fields?`（仅变动的 key 列表，**不存值**避免敏感字段） / `ip?` / `result` (`success` / `denied` / `error`)。
+- **写路径 hook**：每个 server action 入口(`addRepo` / `deleteRepo` / `updateRepoTags` / `updateRepoNotes` / `addTag` / `deleteTag` / `setUiVisibility` / `setLocale` / `setTaxonomyVariant`) append 一行；`withFileLock` 保证并发追加不丢行。
+- **体积控制**：文件 > 10MB 自动归档为 `.audit-log.<ts>.jsonl.gz`；最多保留最近 5 个归档，老的删除。
+- **不存字段值**：避免误把用户笔记 / description / token 等敏感字段落 audit；定位后用 git log + frontmatter diff 即可还原（git 已经是事实 audit）。
+- **admin 渲染**：`/admin/audit` 倒序时间线 + `action` / `slug` 过滤；~150 行自写 + file lock，不引入第三方 audit 库。
+
+**Consequences**：
+- ✅ append-only 写路径极简：一次 `fs.appendFile` + lock = 1 行代码
+- ✅ gitignore 但可手动 `tail -f` 实时跟；归档可 `zcat | jq`
+- ✅ 不污染 `$USER_ROOT/config.json` / frontmatter
+- ⚠️ 不存字段值意味着 admin 不能直接看"改前改后" → 需结合 git 还原，但这是 feature（不是 bug）防止敏感字段进 audit
+- ⚠️ 单进程 append 安全，多进程部署需换 OTLP / Sentry 等外部聚合（v1 不涉及）
+- ⚠️ `fields?` 仅 key 列表的设计需要在每个 action 入口显式维护 → 漏一处即静默；靠 unit test + code review 把关
 
 ### 7.3 显式取舍（Trade-offs）
 
