@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import fs from 'node:fs/promises';
-import path from 'node:path';
 import { viewsAbsolutePath } from './path';
 import { atomicWrite } from './frontmatter';
 import { withFileLock } from './lock';
