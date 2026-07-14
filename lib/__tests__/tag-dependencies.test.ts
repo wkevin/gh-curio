@@ -13,9 +13,12 @@ import {
   getRequiredDims,
   isLegalCombination,
   bucketsToSelected,
+  formatConstraintsForPrompt,
   loadDependencies,
   type DependencyRule,
 } from '../tag-dependencies';
+import { buildUserPrompt } from '../prompts/user';
+import type { SuggestInput } from '../llm';
 import type { TagBuckets } from '../frontmatter';
 
 /**
@@ -128,8 +131,53 @@ describe('isLegalCombination', () => {
   });
 });
 
-describe('bucketsToSelected', () => {
-  it('coerces a partial TagBuckets to a complete selection map', () => {
+describe('formatConstraintsForPrompt (IF-11-02 / UC-10-03)', () => {
+  it('emits a HIDDEN clause for shape=lib', () => {
+    const text = formatConstraintsForPrompt(PRESET, ['lib']);
+    expect(text).toContain("shape: lib");
+    expect(text).toContain('Do NOT suggest tags in these dimensions');
+    expect(text).toContain('modality');
+    expect(text).not.toContain('You SHOULD suggest');
+  });
+
+  it('emits a required (SHOULD) clause for shape=model', () => {
+    const text = formatConstraintsForPrompt(PRESET, ['model']);
+    expect(text).toContain('You SHOULD suggest at least one tag');
+    expect(text).toContain('modality');
+    expect(text).toContain('task');
+  });
+
+  it('returns null when no shape / no rules / no applicable constraint', () => {
+    expect(formatConstraintsForPrompt(PRESET, [])).toBeNull();
+    expect(formatConstraintsForPrompt([], ['lib'])).toBeNull();
+    expect(formatConstraintsForPrompt(PRESET, ['app'])).toBeNull(); // no rule for app
+  });
+});
+
+describe('buildUserPrompt constraints injection (UC-10-03)', () => {
+  const input: SuggestInput = {
+    readme: '# Foo',
+    topics: [],
+    language: 'TypeScript',
+    description: 'a lib',
+  };
+
+  it('includes the constraints block when provided', () => {
+    const constraints = formatConstraintsForPrompt(PRESET, ['lib'])!;
+    const prompt = buildUserPrompt(input, 'shape: lib', constraints);
+    expect(prompt).toContain('Do NOT suggest tags in these dimensions');
+    expect(prompt).toContain('modality');
+  });
+
+  it('omits the block when constraints are null/undefined (v1 compat)', () => {
+    const prompt = buildUserPrompt(input, 'shape: lib', null);
+    expect(prompt).not.toContain('Dimension constraints');
+    const prompt2 = buildUserPrompt(input, 'shape: lib');
+    expect(prompt2).not.toContain('Dimension constraints');
+  });
+});
+
+describe('bucketsToSelected', () => {  it('coerces a partial TagBuckets to a complete selection map', () => {
     expect(bucketsToSelected({ shape: ['lib'] } as TagBuckets)).toEqual({
       shape: ['lib'],
       modality: [],

@@ -29,9 +29,15 @@ const TAXONOMY_YAML = `dimensions:
   - id: shape
     name: Shape
     color: blue
+  - id: modality
+    name: Modality
+    color: purple
   - id: task
     name: Task
     color: green
+dependencies:
+  - when: { dim: shape, op: in, values: [lib, framework] }
+    hide: [modality]
 tags:
   - slug: lib
     dimension: shape
@@ -41,6 +47,10 @@ tags:
     dimension: shape
     parent: null
     name: Application
+  - slug: text
+    dimension: modality
+    parent: null
+    name: Text
   - slug: generation
     dimension: task
     parent: null
@@ -150,6 +160,41 @@ describe('suggestTags', () => {
     expect(result.dropped.some((d) => d.reason.includes('dimension'))).toBe(true);
     // One low-confidence (0.5 < 0.6) → needsReview true
     expect(result.needsReview).toBe(true);
+  });
+
+  it('drops suggestions in a dimension hidden by the current shape (IF-11-02)', async () => {
+    // Preset rule: shape ∈ {lib, framework} hides `modality`. With shape=lib
+    // applied, a modality suggestion must be dropped by the dependency layer
+    // (before the taxonomy-membership check), while the shape/task tags stay.
+    mockCreate.mockResolvedValue({
+      content: [
+        {
+          type: 'text',
+          text: JSON.stringify({
+            tags: [
+              { slug: 'lib', dimension: 'shape', confidence: 0.95, rationale: 'A library' },
+              { slug: 'text', dimension: 'modality', confidence: 0.9, rationale: 'violates hide rule' },
+            ],
+            needsReview: false,
+          }),
+        },
+      ],
+    });
+
+    const result = await suggestTags({
+      readme: '# Test\nA library',
+      topics: [],
+      language: 'TypeScript',
+      description: 'A test repo',
+      currentShape: ['lib'],
+    });
+
+    expect(result.tags.some((t) => t.dimension === 'modality')).toBe(false);
+    expect(
+      result.dropped.some(
+        (d) => d.slug === 'text' && d.reason.includes('hidden by dependency rule'),
+      ),
+    ).toBe(true);
   });
 
   it('clamps confidence to [0,1]', async () => {

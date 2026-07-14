@@ -136,6 +136,39 @@ export function bucketsToSelected(
 }
 
 /**
+ * Render a prompt-injectable constraints block for the LLM tagger (IF-11-02 /
+ * UC-10-03), given the repo's current shape. Lists the dims that must NOT be
+ * filled (hidden) and those that SHOULD be filled (required). Returns `null`
+ * when there's no shape, no rules, or no applicable constraint — so callers
+ * omit the section entirely and the prompt is unchanged (backward compatible).
+ *
+ * The JSON-Schema enum (DA-7) + Zod check remain the hard gate on *what* tags
+ * are accepted; this block is the soft, input-layer guidance that reduces the
+ * LLM filling dims the current shape doesn't use.
+ */
+export function formatConstraintsForPrompt(
+  rules: readonly DependencyRule[],
+  shapeSlugs: readonly string[],
+): string | null {
+  if (rules.length === 0 || shapeSlugs.length === 0) return null;
+  const { hiddenDims, requiredDims } = evaluateDependencies(rules, { shape: shapeSlugs });
+  if (hiddenDims.length === 0 && requiredDims.length === 0) return null;
+  const lines: string[] = [];
+  lines.push(`## Dimension constraints (based on this repo's shape: ${shapeSlugs.join(', ')})`);
+  if (hiddenDims.length > 0) {
+    lines.push(
+      `- Do NOT suggest tags in these dimensions (not applicable to this shape): ${hiddenDims.join(', ')}`,
+    );
+  }
+  if (requiredDims.length > 0) {
+    lines.push(
+      `- You SHOULD suggest at least one tag in these dimensions (expected for this shape): ${requiredDims.join(', ')}`,
+    );
+  }
+  return lines.join('\n');
+}
+
+/**
  * Load the dependency rules from `data/taxonomy.yml`. Server-only (reads fs
  * via `lib/taxonomy`), imported dynamically so the pure helpers above stay
  * client-safe. Returns `[]` when the taxonomy declares no `dependencies`

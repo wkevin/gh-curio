@@ -8,6 +8,11 @@ import { recordUsage } from './llm-stats';
 import { getRepo } from './repo-store';
 import { getSystemPrompt, buildUserPrompt, ACTIVE_PROMPT_VERSION } from './prompts';
 import { pickPromptVersion } from './prompts/bucket';
+import {
+  loadDependencies,
+  formatConstraintsForPrompt,
+  getHiddenDims,
+} from './tag-dependencies';
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Error classification                                                       */
@@ -168,6 +173,13 @@ export interface SuggestInput {
   forks?: number;
   license?: string | null;
   pushedAt?: string; // ISO 8601
+  /**
+   * UC-10-03 / IF-11-02 — the repo's currently-applied `shape` slugs. Used to
+   * inject dependency constraints (don't-fill / should-fill dims) into the
+   * prompt and to drop LLM suggestions that land in a hidden dimension.
+   * Empty / omitted → no constraints (v1 backward compatible).
+   */
+  currentShape?: string[];
 }
 
 /**
@@ -255,6 +267,11 @@ export async function buildSuggestInputForSlug(
     forks: doc.forks,
     license: doc.license,
     pushedAt: doc.pushedAt,
+    // UC-10-03 — the repo's already-applied shape drives the dependency
+    // constraints injected into the prompt. On a fresh add the shape is
+    // usually empty (no rules applied yet); on re-suggest it reflects the
+    // user's current classification.
+    currentShape: doc.tags?.shape ?? freshMeta?.currentShape ?? [],
   };
 }
 
@@ -594,7 +611,13 @@ export async function suggestTags(input: SuggestInput): Promise<SuggestResult> {
 
     const tags = await listTags();
     const taxonomyResult = taxonomyForPrompt(tags);
-    const userPrompt = buildUserPrompt(input, taxonomyResult.text);
+    // UC-10-03 — inject dependency constraints derived from the repo's current
+    // shape, and compute the hidden dims used to drop violating suggestions.
+    const rules = await loadDependencies();
+    const shape = input.currentShape ?? [];
+    const constraintsText = formatConstraintsForPrompt(rules, shape);
+    const hiddenDims = new Set<Dimension>(getHiddenDims(rules, { shape }));
+    const userPrompt = buildUserPrompt(input, taxonomyResult.text, constraintsText);
 
     let usage: {
       inputTokens: number;
@@ -648,7 +671,17 @@ export async function suggestTags(input: SuggestInput): Promise<SuggestResult> {
       throw new LlmError(msg, 'invalid_response', err);
     }
 
-    const result = await validateAndNormalize(raw);
+    const result = await validateAndNormalize(raw, hiddenDims);
+    // IF-11-02 — surface (as warn) any suggestions dropped for violating a
+    // dependency hide rule. Zod/enum (DA-7) is the hard gate; this is the
+    // dependency-layer bookkeeping the task asks to log.
+    const hiddenDropped = result.dropped.filter((d) => d.reason.startsWith('dimension hidden'));
+    if (hiddenDropped.length > 0) {
+      llmLog.warn(
+        { slugs: hiddenDropped.map((d) => d.slug), shape },
+        'dropped LLM suggestions violating dependency hide rule',
+      );
+    }
     logLlmCall({
       model,
       inputTokens: usage.inputTokens,
@@ -698,9 +731,11 @@ export async function buildSuggestPrompt(input: SuggestInput): Promise<{
 }> {
   const tags = await listTags();
   const taxonomyResult = taxonomyForPrompt(tags);
+  const rules = await loadDependencies();
+  const constraintsText = formatConstraintsForPrompt(rules, input.currentShape ?? []);
   return {
     system: getSystemPrompt(pickPromptVersion(input.repoTitle ?? 'unknown')),
-    user: buildUserPrompt(input, taxonomyResult.text),
+    user: buildUserPrompt(input, taxonomyResult.text, constraintsText),
     taxonomyTruncated: taxonomyResult.truncated,
     originalTagCount: taxonomyResult.originalCount,
     sampledTagCount: taxonomyResult.sampledCount,
@@ -721,13 +756,26 @@ export async function validateSuggestTagsOutput(
   return validateAndNormalize(raw);
 }
 
-async function validateAndNormalize(raw: SuggestTagsRawOutput): Promise<SuggestResult> {
+async function validateAndNormalize(
+  raw: SuggestTagsRawOutput,
+  hiddenDims: Set<Dimension> = new Set(),
+): Promise<SuggestResult> {
   const out: TagSuggestion[] = [];
   const dropped: { slug: string; reason: string }[] = [];
 
   for (const item of raw.tags) {
     if (!isDimension(item.dimension)) {
       dropped.push({ slug: item.slug, reason: `invalid dimension: ${item.dimension}` });
+      continue;
+    }
+    // IF-11-02 — soft dependency rule: drop a suggestion that lands in a
+    // dimension the current shape hides. DA-7 (enum + taxonomy membership)
+    // still runs below for everything that survives.
+    if (hiddenDims.has(item.dimension)) {
+      dropped.push({
+        slug: item.slug,
+        reason: `dimension hidden by dependency rule: ${item.dimension}`,
+      });
       continue;
     }
     const exists = await validateTagExists(item.dimension, item.slug);

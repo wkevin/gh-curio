@@ -8,7 +8,11 @@
 import { truncateReadme, README_MAX_CHARS, fmtStars, fmtRecency } from '@/lib/llm-text';
 import type { SuggestInput } from '@/lib/llm';
 
-export function buildUserPrompt(input: SuggestInput, taxonomyText: string): string {
+export function buildUserPrompt(
+  input: SuggestInput,
+  taxonomyText: string,
+  constraintsText?: string | null,
+): string {
   const lines: string[] = [];
   lines.push('## Repository metadata');
   if (input.repoTitle) lines.push(`- Name: ${input.repoTitle}`);
@@ -35,6 +39,14 @@ export function buildUserPrompt(input: SuggestInput, taxonomyText: string): stri
   lines.push('');
   lines.push('## Taxonomy (closed vocabulary — pick by exact slug)');
   lines.push(taxonomyText);
+
+  // UC-10-03 / IF-11-02 — dimension dependency constraints, injected only when
+  // the repo's shape triggers a hide/require rule. Placed after the taxonomy
+  // so the model reads "here's the vocabulary; here's what NOT to fill".
+  if (constraintsText) {
+    lines.push('');
+    lines.push(constraintsText);
+  }
 
   lines.push('');
   lines.push('## Output (CRITICAL — follow exactly)');
