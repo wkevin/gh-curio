@@ -20,6 +20,7 @@ import { NoteEditor } from '@/components/note-editor';
 import { TagEditor } from '@/components/tag-editor';
 import type { Dimension } from '@/lib/path';
 import { listTags, type Tag } from '@/lib/taxonomy';
+import { loadDependencies } from '@/lib/tag-dependencies';
 import { getUiVisibility } from '@/lib/ui-visibility';
 import { cn } from '@/lib/utils';
 import { formatLocalDate, formatLocalDateTime } from '@/lib/date-format';
@@ -36,7 +37,12 @@ import { StatCard, Stat } from '@/components/stat-card';
  * child throws, so 404 UX is unchanged.
  */
 export async function RepoDetailBody({ slug }: { slug: string }) {
-  const [doc, tagMeta, ui] = await Promise.all([getRepoAction(slug), listTags(), getUiVisibility()]);
+  const [doc, tagMeta, ui, dependencies] = await Promise.all([
+    getRepoAction(slug),
+    listTags(),
+    getUiVisibility(),
+    loadDependencies(),
+  ]);
   if (!doc) notFound();
 
   const metaByKey = new Map<string, Tag>(tagMeta.map((t) => [`${t.dimension}:${t.slug}`, t]));
@@ -125,6 +131,7 @@ export async function RepoDetailBody({ slug }: { slug: string }) {
             taxonomy={tagMeta}
             readOnly={!ui.canEditRepoTags}
             initialLlmSuggestedTags={doc.llmSuggestedTags ?? []}
+            dependencies={dependencies}
           />
 
           {/* Notes */}

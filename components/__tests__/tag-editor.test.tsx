@@ -251,4 +251,37 @@ describe('TagEditor (M5-T4)', () => {
     expect(getByLabelText('为该仓库添加 cli 标签')).toBeTruthy();
     expect(getByLabelText('为该仓库添加 text 标签')).toBeTruthy();
   });
+
+  it('UC-10-02: a dependency-hidden dim renders a grayed placeholder, not addable chips', () => {
+    // Rule: shape=cli hides the modality dimension. With `cli` applied, the
+    // modality add-tag group must render a placeholder note (not the
+    // "add text"/"add image" buttons); the task group stays fully editable.
+    const { getByLabelText, queryByLabelText, getByRole, getByText } = render(
+      <TagEditor
+        slug="o/r"
+        initialTags={{ ...EMPTY, shape: ['cli'] }}
+        taxonomy={TAXONOMY}
+        dependencies={[{ when: { dim: 'shape', op: 'in', values: ['cli'] }, hide: ['modality'] }]}
+      />,
+    );
+
+    fireEvent.click(getByRole('button', { expanded: false }));
+
+    // modality add buttons are suppressed…
+    expect(queryByLabelText('为该仓库添加 text 标签')).toBeNull();
+    expect(queryByLabelText('为该仓库添加 image 标签')).toBeNull();
+    // …replaced by a grayed placeholder note.
+    expect(getByText('当前 shape 不要求此维度，已隐藏可添加项')).toBeTruthy();
+    // task dimension stays editable.
+    expect(getByLabelText('为该仓库添加 classify 标签')).toBeTruthy();
+  });
+
+  it('UC-10-02: no dependency rules → every dimension stays editable (v1 compat)', () => {
+    const { getByLabelText, getByRole } = render(
+      <TagEditor slug="o/r" initialTags={{ ...EMPTY, shape: ['cli'] }} taxonomy={TAXONOMY} />,
+    );
+    fireEvent.click(getByRole('button', { expanded: false }));
+    expect(getByLabelText('为该仓库添加 text 标签')).toBeTruthy();
+    expect(getByLabelText('为该仓库添加 classify 标签')).toBeTruthy();
+  });
 });

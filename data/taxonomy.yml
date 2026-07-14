@@ -21,6 +21,18 @@ dimensions:
     name: 业务领域
     color: orange
 
+# 维度依赖规则 (UC-10 / DA-16) —— 软提示，非硬约束。
+# when.op=in 命中 when.dim 的任一 slug；op=eq 命中 when.value。
+# hide: UI 灰显占位 + LLM 禁填；require: UI 期望 + LLM 应填。
+# 缺省该段 = 无规则（所有维度始终适用），向后兼容 v1。
+dependencies:
+  - when: { dim: shape, op: in, values: [lib, framework] }
+    hide: [modality]
+  - when: { dim: shape, op: in, values: [model, dataset] }
+    require: [modality, task]
+  - when: { dim: shape, op: eq, value: prompt }
+    require: [modality, task]
+
 tags:
   # ============ 形态 ============
   - slug: lib

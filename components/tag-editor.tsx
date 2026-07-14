@@ -28,6 +28,8 @@ import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
 import type { TagBuckets } from '@/lib/frontmatter';
 import type { ClientTag as Tag } from '@/lib/taxonomy-schema';
 import { displayName as displayTagName } from '@/lib/taxonomy-schema';
+import type { DependencyRule } from '@/lib/tag-dependencies';
+import { useTagDependencies } from './hooks/use-tag-dependencies';
 import { friendlyActionError } from '@/lib/friendly-error';
 
 /**
@@ -65,6 +67,16 @@ export interface TagEditorProps {
    * via the normal `addTag` flow).
    */
   initialLlmSuggestedTags?: LlmSuggestion[];
+  /**
+   * UC-10-02 — tag-dimension dependency rules from `taxonomy.yml`. When a
+   * rule hides a dimension for the current `shape`, that dimension's add-tag
+   * group renders as a grayed placeholder (with a tooltip) instead of a list
+   * of addable chips: the user isn't forced to configure a dimension the
+   * current shape doesn't need. Default `[]` → no rules → all dims editable
+   * (v1 backward compatible). Existing violating tags stay visible under
+   * "current tags" regardless (soft rule).
+   */
+  dependencies?: DependencyRule[];
 }
 
 export function TagEditor({
@@ -74,6 +86,7 @@ export function TagEditor({
   save,
   readOnly = false,
   initialLlmSuggestedTags = [],
+  dependencies = [],
 }: TagEditorProps) {
   const router = useRouter();
   const [tags, setTags] = useState<TagBuckets>(normalizeBuckets(initialTags));
@@ -215,6 +228,12 @@ export function TagEditor({
     return m;
   }, [initialLlmSuggestedTags]);
 
+  // UC-10-02 — evaluate dependency rules against the currently-applied shape.
+  // `deps.isHidden(dim)` drives the grayed-placeholder rendering below.
+  const deps = useTagDependencies(tags, dependencies);
+  const dimHint = (dim: Dimension): string =>
+    `当前 shape 不要求「${dim}」维度；如需仍可展开查看历史 tag，但不建议新增`;
+
   return (
     <section className="rounded-xl border bg-card p-5">
       <div className="flex items-center justify-between gap-2">
@@ -311,6 +330,28 @@ export function TagEditor({
               ) : (
                 <div className="space-y-3">
                   {ALL_DIMS.map((dim) => {
+                    // UC-10-02 — hidden dims render as a grayed placeholder
+                    // with a tooltip instead of an addable chip list. Applied
+                    // (possibly-violating) tags for this dim still show in the
+                    // "current tags" region above — soft rule, nothing removed.
+                    if (deps.isHidden(dim)) {
+                      return (
+                        <div key={dim} data-dim-hidden="true">
+                          <div className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                            {dim}
+                          </div>
+                          <HoverCard content={dimHint(dim)}>
+                            <div
+                              role="note"
+                              aria-label={dimHint(dim)}
+                              className="rounded-md border border-dashed bg-muted/40 px-3 py-2 text-xs italic text-muted-foreground"
+                            >
+                              当前 shape 不要求此维度，已隐藏可添加项
+                            </div>
+                          </HoverCard>
+                        </div>
+                      );
+                    }
                     const list = addableByDim[dim];
                     if (list.length === 0) return null;
                     return (

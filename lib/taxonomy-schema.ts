@@ -134,9 +134,55 @@ const DimensionSchema = z.object({
   color: z.string(),
 });
 
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Dimension dependency rules (UC-10 / DA-16)                                */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/** The four tag dimensions, reused by the dependency-rule schema. */
+export const DIMENSION_IDS = ['shape', 'modality', 'task', 'domain-app'] as const;
+
+/**
+ * A single dependency rule's `when` clause — the predicate that decides
+ * whether the rule applies to a given repo's tags. Matched against the slugs
+ * the repo already carries in `when.dim`:
+ *
+ *   - `op: eq`  → the dim's slugs include `value`.
+ *   - `op: in`  → the dim's slugs intersect `values`.
+ */
+export const DependencyWhenSchema = z
+  .object({
+    dim: z.enum(DIMENSION_IDS),
+    op: z.enum(['in', 'eq']),
+    values: z.array(z.string()).optional(),
+    value: z.string().optional(),
+  })
+  .refine((w) => (w.op === 'in' ? Array.isArray(w.values) : typeof w.value === 'string'), {
+    message: 'op:in requires `values`; op:eq requires `value`',
+  });
+
+/**
+ * A dependency rule. When the `when` predicate matches, the listed dims are
+ * either `hide`-d (not applicable — UI grays them out, LLM must not fill) or
+ * `require`-d (expected — LLM should fill, filter treats absence as notable).
+ * A rule may carry `hide`, `require`, or both.
+ */
+export const DependencyRuleSchema = z.object({
+  when: DependencyWhenSchema,
+  hide: z.array(z.enum(DIMENSION_IDS)).optional(),
+  require: z.array(z.enum(DIMENSION_IDS)).optional(),
+});
+
+export type DependencyWhen = z.infer<typeof DependencyWhenSchema>;
+export type DependencyRule = z.infer<typeof DependencyRuleSchema>;
+
 export const TaxonomySchema = z.object({
   dimensions: z.array(DimensionSchema).min(1),
   tags: z.array(TagSchema),
+  /**
+   * Optional dimension-dependency rules (UC-10 / DA-16). Absent → "no rules"
+   * (every dimension always applies), preserving v1 backward compatibility.
+   */
+  dependencies: z.array(DependencyRuleSchema).optional(),
 });
 
 export type Taxonomy = z.infer<typeof TaxonomySchema>;

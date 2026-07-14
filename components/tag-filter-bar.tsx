@@ -17,6 +17,8 @@ import { displayName as displayTagName } from '@/lib/taxonomy-schema';
 import { buildTagTree, type TagNode } from '@/lib/tag-tree';
 import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
 import { cn } from '@/lib/utils';
+import type { DependencyRule } from '@/lib/tag-dependencies';
+import { useTagDependencies } from './hooks/use-tag-dependencies';
 import {
   SHORTCUT_EVENT,
   type ShortcutEventDetail,
@@ -32,6 +34,14 @@ interface TagFilterBarProps {
   selection: TagSelection;
   totalCount: number;
   filteredCount: number;
+  /**
+   * UC-10-02 — tag-dimension dependency rules. When the active `shape`
+   * selection triggers a rule that hides a dimension, that dimension's
+   * filter section is grayed out (prevents filtering on a dimension the
+   * selected shape doesn't use → avoids surprising empty result sets).
+   * Default `[]` → no rules → all dims shown (v1 backward compatible).
+   */
+  dependencies?: DependencyRule[];
 }
 
 /**
@@ -60,7 +70,7 @@ interface TagFilterBarProps {
  *   - `XCircle`     exclude
  *   - (nothing)     off
  */
-export function TagFilterBar({ tags, selection, totalCount, filteredCount }: TagFilterBarProps) {
+export function TagFilterBar({ tags, selection, totalCount, filteredCount, dependencies = [] }: TagFilterBarProps) {
   const router = useRouter();
   const params = useSearchParams();
   const [isPending, startTransition] = useTransition();
@@ -181,6 +191,18 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount }: Tag
 
   const hasAnyActive = hasActiveFilter(toFilterState(selection));
 
+  // UC-10-02 — the active shape selection (include/only modes) drives which
+  // dims the dependency rules hide. `exclude` doesn't assert a shape, so it's
+  // ignored here.
+  const activeShape = useMemo(
+    () =>
+      selection
+        .filter((e) => e.dim === 'shape' && (e.mode === 'include' || e.mode === 'only'))
+        .map((e) => e.slug),
+    [selection],
+  );
+  const deps = useTagDependencies({ shape: activeShape }, dependencies);
+
   return (
     <div className="rounded-xl border bg-card p-4 space-y-3" aria-label="标签筛选">
       {/* Search input — full width of the sidebar */}
@@ -217,6 +239,25 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount }: Tag
         {ALL_DIMS.map((dim) => {
           const tree = filteredTrees[dim];
           if (tree.length === 0) return null;
+          // UC-10-02 — a dim hidden by the active shape's dependency rules is
+          // grayed out and non-interactive, so the user can't filter on a
+          // dimension the selected shape doesn't use.
+          if (deps.isHidden(dim)) {
+            return (
+              <div key={dim} className="space-y-1.5" data-dim-hidden="true">
+                <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  {dim}
+                </div>
+                <div
+                  role="note"
+                  title={`当前 shape 不要求「${dim}」维度，已禁用该维度筛选`}
+                  className="rounded-md border border-dashed bg-muted/40 px-2 py-1.5 text-xs italic text-muted-foreground"
+                >
+                  当前 shape 不适用此维度
+                </div>
+              </div>
+            );
+          }
           return (
             <div key={dim} className="space-y-1.5">
               <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">

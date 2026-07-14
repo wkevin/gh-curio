@@ -1,0 +1,148 @@
+/**
+ * Tag-dimension dependency rules (UC-10 / IF-11 / DA-16).
+ *
+ * The four tag dimensions (`shape` / `modality` / `task` / `domain-app`) carry
+ * semantic dependencies: e.g. `shape ∈ {lib, framework}` makes `modality`
+ * meaningless, while `shape ∈ {model, dataset}` makes `modality` + `task`
+ * expected. Rules are declared in `data/taxonomy.yml`'s `dependencies` section
+ * (single source of truth) and consumed by three places that share this one
+ * evaluator: the TagEditor UI, the list/filter UI, and the LLM tagger prompt.
+ *
+ * **Soft, not hard.** Rules never forcibly strip existing (possibly-violating)
+ * tags — UI grays hidden dims + tooltips, the LLM prompt lists them as a
+ * don't-fill hint, and the closed-set enum + Zod check (DA-7) remains the only
+ * hard gate on what gets written.
+ *
+ * This module's *evaluation* functions are pure (no fs / no Node built-ins),
+ * so client components and the LLM prompt builder can both import them. The
+ * one impure entry point, `loadDependencies()`, defers its `lib/taxonomy`
+ * import (which pulls in `node:fs`) with a dynamic `import()` so a client
+ * bundle importing the pure helpers never drags fs in.
+ */
+import { DIMENSION_IDS, type DependencyRule } from './taxonomy-schema';
+import type { Dimension } from './tag-types';
+import type { TagBuckets } from './frontmatter';
+
+export type { DependencyRule } from './taxonomy-schema';
+
+/**
+ * Does a rule's `when` predicate match the slugs applied in that dimension?
+ *
+ * @param appliedSlugs the repo's slugs in `rule.when.dim` (may be empty).
+ */
+export function whenMatches(rule: DependencyRule, appliedSlugs: readonly string[]): boolean {
+  const { op, values, value } = rule.when;
+  if (op === 'eq') {
+    return value != null && appliedSlugs.includes(value);
+  }
+  // op === 'in' → any overlap between applied slugs and the rule's value set.
+  if (!values || values.length === 0) return false;
+  const set = new Set(values);
+  return appliedSlugs.some((s) => set.has(s));
+}
+
+/**
+ * Given the full rule set and the slugs applied per dimension, return the
+ * union of all dims to hide and all dims to require. `selectedByDim` only
+ * needs to contain the dims referenced by rule `when` clauses (in practice
+ * `shape`), but a full `TagBuckets` works too.
+ */
+export function evaluateDependencies(
+  rules: readonly DependencyRule[],
+  selectedByDim: Partial<Record<Dimension, readonly string[]>>,
+): { hiddenDims: Dimension[]; requiredDims: Dimension[] } {
+  const hidden = new Set<Dimension>();
+  const required = new Set<Dimension>();
+  for (const rule of rules) {
+    const applied = selectedByDim[rule.when.dim] ?? [];
+    if (!whenMatches(rule, applied)) continue;
+    for (const d of rule.hide ?? []) hidden.add(d);
+    for (const d of rule.require ?? []) required.add(d);
+  }
+  // A dim that is both hidden and required by different rules: hide wins for
+  // UI purposes (don't show an editor for something we also say is required —
+  // that's a contradictory config; hiding is the safer, quieter default).
+  for (const d of hidden) required.delete(d);
+  return {
+    hiddenDims: DIMENSION_IDS.filter((d) => hidden.has(d)),
+    requiredDims: DIMENSION_IDS.filter((d) => required.has(d)),
+  };
+}
+
+/** The dims that should stay visible given the current selection. */
+export function getVisibleDims(
+  rules: readonly DependencyRule[],
+  selectedByDim: Partial<Record<Dimension, readonly string[]>>,
+): Dimension[] {
+  const { hiddenDims } = evaluateDependencies(rules, selectedByDim);
+  const hidden = new Set(hiddenDims);
+  return DIMENSION_IDS.filter((d) => !hidden.has(d));
+}
+
+/** The dims that are hidden (not applicable) given the current selection. */
+export function getHiddenDims(
+  rules: readonly DependencyRule[],
+  selectedByDim: Partial<Record<Dimension, readonly string[]>>,
+): Dimension[] {
+  return evaluateDependencies(rules, selectedByDim).hiddenDims;
+}
+
+/** The dims that are required (expected) given the current selection. */
+export function getRequiredDims(
+  rules: readonly DependencyRule[],
+  selectedByDim: Partial<Record<Dimension, readonly string[]>>,
+): Dimension[] {
+  return evaluateDependencies(rules, selectedByDim).requiredDims;
+}
+
+/**
+ * Is a full tag combination legal against the rules? A combination is illegal
+ * when either:
+ *   - a hidden dim carries any slug (a value in a dim the rules say is N/A), or
+ *   - a required dim is empty (a missing value the rules say is expected).
+ *
+ * Used by the filter UI to distinguish "no data" from "illegal combination"
+ * when a `shape=… + modality=…` query returns nothing. Soft: this reports,
+ * it does not block writes.
+ */
+export function isLegalCombination(
+  rules: readonly DependencyRule[],
+  buckets: Partial<Record<Dimension, readonly string[]>>,
+): boolean {
+  const { hiddenDims, requiredDims } = evaluateDependencies(rules, buckets);
+  for (const d of hiddenDims) {
+    if ((buckets[d] ?? []).length > 0) return false;
+  }
+  for (const d of requiredDims) {
+    if ((buckets[d] ?? []).length === 0) return false;
+  }
+  return true;
+}
+
+/**
+ * Convenience for callers that hold a `TagBuckets`: coerce it into the
+ * `selectedByDim` shape (identity today, but keeps call sites decoupled from
+ * the exact `TagBuckets` field layout).
+ */
+export function bucketsToSelected(
+  buckets: TagBuckets,
+): Partial<Record<Dimension, readonly string[]>> {
+  return {
+    shape: buckets.shape ?? [],
+    modality: buckets.modality ?? [],
+    task: buckets.task ?? [],
+    'domain-app': buckets['domain-app'] ?? [],
+  };
+}
+
+/**
+ * Load the dependency rules from `data/taxonomy.yml`. Server-only (reads fs
+ * via `lib/taxonomy`), imported dynamically so the pure helpers above stay
+ * client-safe. Returns `[]` when the taxonomy declares no `dependencies`
+ * (v1 backward-compatible "no rules").
+ */
+export async function loadDependencies(): Promise<DependencyRule[]> {
+  const { loadTaxonomy } = await import('./taxonomy');
+  const t = await loadTaxonomy();
+  return t.dependencies ?? [];
+}
