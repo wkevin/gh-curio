@@ -19,17 +19,7 @@ import {
   type ColumnDef,
   type SortingState,
 } from '@tanstack/react-table';
-import {
-  AlertCircle,
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  Calendar,
-  GitFork,
-  HardDrive,
-  Scale,
-  Star,
-} from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, ArrowUpDown, GitFork, Scale, Star } from 'lucide-react';
 import { TagChip } from './tag-chip';
 import { Highlight } from './highlight';
 import { cn } from '@/lib/utils';
@@ -57,15 +47,17 @@ interface RepoListTableProps {
 }
 
 /** Columns exposed to the WAI-ARIA grid. Tags is NOT a column (multi-value
- *  field, not sortable) but is rendered inline in the row's last cell. */
-type ColumnKey = 'name' | 'stars' | 'forks' | 'language' | 'size' | 'license' | 'createdAt';
+ *  field, not sortable) but is rendered inline in the row's last cell.
+ *
+ *  Language & size used to be columns here; the user-requested "lean
+ *  list view" dropped them — they're still on the card variant and on
+ *  `SortBy` for programmatic sort. */
+type ColumnKey = 'name' | 'stars' | 'forks' | 'license' | 'createdAt';
 
 const COLUMN_IDS: readonly ColumnKey[] = [
   'name',
   'stars',
   'forks',
-  'language',
-  'size',
   'license',
   'createdAt',
 ] as const;
@@ -77,8 +69,6 @@ const VISIBILITY: Record<ColumnKey, string> = {
   name: '',
   stars: 'hidden sm:flex',
   forks: 'hidden md:flex',
-  language: 'hidden md:flex',
-  size: 'hidden lg:flex',
   license: 'hidden lg:flex',
   createdAt: '',
 };
@@ -88,8 +78,6 @@ const COLUMN_ALIGN: Record<ColumnKey, 'start' | 'end'> = {
   name: 'start',
   stars: 'end',
   forks: 'end',
-  language: 'start',
-  size: 'end',
   license: 'start',
   createdAt: 'end',
 };
@@ -105,10 +93,14 @@ const RESPONSIVE_TRACKS =
   'grid-cols-[minmax(0,1fr)_5rem]' +
   // sm: + stars
   ' sm:grid-cols-[minmax(0,1fr)_4rem_5rem]' +
-  // md: + forks, language
-  ' md:grid-cols-[minmax(0,1fr)_4rem_4rem_5rem_5rem]' +
-  // lg: + size, license, tags (8 columns total)
-  ' lg:grid-cols-[minmax(0,1fr)_4rem_4rem_5rem_5rem_5rem_5rem_minmax(0,200px)_5rem]';
+  // md: + forks
+  ' md:grid-cols-[minmax(0,1fr)_4rem_4rem_5rem]' +
+  // lg: + license + tags (6 columns total). The tags track is 320px on
+  // purpose: with `showDim={false}` chips at typical 5-15-char slugs
+  // (~70-115px each), 3 chips + counter fit without clipping. Longer
+  // slugs overflow horizontally and the grid's outer `overflow-auto`
+  // surfaces a scrollbar instead of clipping.
+  ' lg:grid-cols-[minmax(0,1fr)_4rem_4rem_5rem_minmax(0,320px)_5rem]';
 
 /** Build the flat list of tag chips for a repo, dimension-stable order. */
 function tagsFor(repo: RepoSummary): { dim: Dimension; slug: string }[] {
@@ -137,8 +129,6 @@ const PINNED: Record<ColumnKey, 'left' | 'right' | false> = {
   name: 'left',
   stars: false,
   forks: false,
-  language: false,
-  size: false,
   license: false,
   createdAt: false,
 };
@@ -265,34 +255,6 @@ export function RepoListTable({
             {formatCount(getValue<number>())}
           </span>
         ),
-      },
-      {
-        id: 'language',
-        accessorFn: (r) => (r.language ?? '').toLowerCase(),
-        header: '语言',
-        enableSorting: true,
-        sortingFn: 'alphanumeric',
-        cell: ({ getValue }) => (
-          <span className="truncate text-xs text-muted-foreground">
-            {(getValue<string>() || '') === '' ? '—' : getValue<string>()}
-          </span>
-        ),
-      },
-      {
-        id: 'size',
-        accessorFn: (r) => r.sizeKB ?? 0,
-        header: '大小',
-        enableSorting: true,
-        sortingFn: 'basic',
-        cell: ({ row }) => {
-          const kb = row.original.sizeKB;
-          return (
-            <span className="inline-flex items-center justify-end gap-1 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
-              <HardDrive className="h-3 w-3" />
-              {kb != null && kb > 0 ? `${(kb / 1024).toFixed(1)} MB` : '—'}
-            </span>
-          );
-        },
       },
       {
         id: 'license',
@@ -674,11 +636,13 @@ export function RepoListTable({
               </div>
             );
           })}
-          {/* Tags column header — non-sortable. */}
+          {/* Tags column header — non-sortable. `whitespace-nowrap` so the
+               label never breaks (the user explicitly asked for "header
+               不能换行"). */}
           <div
             role="columnheader"
             aria-colindex={COLUMN_IDS.length + 1}
-            className="hidden justify-end bg-card opacity-60 lg:flex"
+            className="hidden justify-end whitespace-nowrap bg-card opacity-60 lg:flex"
           >
             标签
           </div>
@@ -760,7 +724,18 @@ export function RepoListTable({
                       </div>
                     );
                   })}
-                  {/* Tags cell — not a TanStack column (multi-value). */}
+                  {/* Tags cell — not a TanStack column (multi-value). The
+                       cell is `flex-nowrap` (default for `flex`) so chips
+                       never wrap to a second row — wrapping inside
+                       `ROW_HEIGHT_PX=36` was the root cause of the "chip
+                       overlap" symptom (the wrapped row visually bled into
+                       the next row). Each chip is `shrink-0 whitespace-nowrap`
+                       so it keeps intrinsic width and its slug never breaks.
+                       The 320px column at lg comfortably holds 3 chips at
+                       typical slugs; pathological long-slug repos overflow
+                       horizontally and the grid's `overflow-auto` shows a
+                       scrollbar instead of clipping them. `title` exposes
+                       the full set for hover / keyboard users. */}
                   <div
                     role="gridcell"
                     aria-colindex={COLUMN_IDS.length + 1}
@@ -770,13 +745,29 @@ export function RepoListTable({
                     data-col-id="tags"
                     onFocus={() => onCellFocus(rIdx + 1, COLUMN_IDS.length)}
                     onClick={() => router.push(`/repos/${repo.slug}`)}
-                    className="hidden min-w-0 cursor-pointer flex-wrap items-center justify-end gap-1 focus:bg-accent focus:outline-none lg:flex"
+                    title={allTags.map((t) => `${t.dim}:${t.slug}`).join(', ')}
+                    className="hidden min-w-0 cursor-pointer items-center justify-end gap-1 whitespace-nowrap focus:bg-accent focus:outline-none lg:flex"
                   >
                     {allTags.slice(0, 3).map((t) => (
-                      <TagChip key={`${t.dim}:${t.slug}`} dimension={t.dim} slug={t.slug} />
+                      <TagChip
+                        key={`${t.dim}:${t.slug}`}
+                        dimension={t.dim}
+                        slug={t.slug}
+                        // List view: drop the `dim:` prefix — chip color
+                        // already conveys the dimension, and the prefix
+                        // doubled each chip's text width in the 200px column.
+                        showDim={false}
+                        // `shrink-0 + whitespace-nowrap` keeps each chip at
+                        // intrinsic width and prevents the slug from breaking
+                        // mid-text. The 320px lg column holds 3 chips; rare
+                        // long-slug overflows are clipped by the parent's
+                        // horizontal scrollbar, not by `overflow-hidden`
+                        // here (which would hide chips from the user).
+                        className="shrink-0 whitespace-nowrap"
+                      />
                     ))}
                     {allTags.length > 3 && (
-                      <span className="self-center text-[10px] text-muted-foreground">
+                      <span className="shrink-0 self-center text-[10px] text-muted-foreground">
                         +{allTags.length - 3}
                       </span>
                     )}
@@ -796,8 +787,6 @@ const LABELS: Record<ColumnKey, string> = {
   name: '名称',
   stars: 'Stars',
   forks: 'Forks',
-  language: '语言',
-  size: '大小',
   license: 'License',
   createdAt: '创建时间',
 };

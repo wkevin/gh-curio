@@ -47,14 +47,18 @@ export function RepoCard({
           // Grid layout — number of tracks matches the number of visible cells
           // at each breakpoint, so auto-placement pins each cell to its column.
           'grid items-center gap-x-3 py-1.5 text-sm transition-colors hover:bg-accent/30',
-          // mobile: title + fetched date
+          // mobile: title + created date
           'grid-cols-[minmax(0,1fr)_5rem]',
           // sm: + stars
           'sm:grid-cols-[minmax(0,1fr)_4rem_5rem]',
-          // md: + forks, language
-          'md:grid-cols-[minmax(0,1fr)_4rem_4rem_5rem_5rem]',
-          // lg: + size, license, tags (8 columns total)
-          'lg:grid-cols-[minmax(0,1fr)_4rem_4rem_5rem_5rem_5rem_5rem_minmax(0,200px)_5rem]',
+          // md: + forks
+          'md:grid-cols-[minmax(0,1fr)_4rem_4rem_5rem]',
+          // lg: + license + tags (6 columns total; language/size dropped
+          // to keep the row lean — card variant still shows them). The
+          // tags track is 320px so 3 chips at typical slugs fit fully
+          // visible; long-slug overflows scroll via the surrounding
+          // `overflow-auto` parent instead of clipping.
+          'lg:grid-cols-[minmax(0,1fr)_4rem_4rem_5rem_minmax(0,320px)_5rem]',
           className,
         )}
       >
@@ -88,36 +92,42 @@ export function RepoCard({
           {formatCount(repo.forks ?? 0)}
         </span>
 
-        {/* 4. Language (md+) */}
-        <span className="hidden truncate text-xs text-muted-foreground md:inline-block">
-          {repo.language ?? '—'}
-        </span>
-
-        {/* 5. Size in MB (lg+) — right-aligned numeric */}
-        <span className="hidden whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground lg:inline-block">
-          {repo.sizeKB != null && repo.sizeKB > 0
-            ? `${(repo.sizeKB / 1024).toFixed(1)} MB`
-            : '—'}
-        </span>
-
-        {/* 6. License (lg+) */}
+        {/* 4. License (lg+) */}
         <span className="hidden truncate text-xs uppercase text-muted-foreground lg:inline-block">
           {repo.license ?? '—'}
         </span>
 
-        {/* 7. Tags (lg+) — right-aligned to line up with numeric columns */}
-        <div className="hidden flex-wrap justify-end gap-1 lg:flex">
+        {/* 5. Tags (lg+) — right-aligned to line up with numeric columns.
+              `showDim={false}` because the chip color already conveys
+              dimension; the `dim:` prefix doubled each chip's text width
+              and made labels collide.
+              `whitespace-nowrap` keeps chips on a single line —
+              `flex-wrap` was the cause of the visual "overlap" symptom
+              (chips stacked on top of the next row's row). The 320px
+              lg track holds 3 chips at typical slugs without clipping;
+              pathological long-slug overflows rely on the parent
+              `overflow-auto` scroll. `title` exposes the full set on hover. */}
+        <div
+          title={allTags.map((t) => `${t.dim}:${t.slug}`).join(', ')}
+          className="hidden items-center justify-end gap-1 whitespace-nowrap lg:flex"
+        >
           {allTags.slice(0, 3).map((t) => (
-            <TagChip key={`${t.dim}:${t.slug}`} dimension={t.dim} slug={t.slug} />
+            <TagChip
+              key={`${t.dim}:${t.slug}`}
+              dimension={t.dim}
+              slug={t.slug}
+              showDim={false}
+              className="shrink-0 whitespace-nowrap"
+            />
           ))}
           {allTags.length > 3 && (
-            <span className="self-center text-[10px] text-muted-foreground">
+            <span className="shrink-0 self-center text-[10px] text-muted-foreground">
               +{allTags.length - 3}
             </span>
           )}
         </div>
 
-        {/* 8. Created date (always visible) — right-aligned */}
+        {/* 6. Created date (always visible) — right-aligned */}
         <span
           className="whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground"
           title={
