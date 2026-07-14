@@ -200,8 +200,13 @@
 - [ ] UC-XX-01 — 跨设备同步(git / iCloud / Dropbox / Obsidian LiveSync 集成) **(占位,待细化)**
 - [ ] UC-XX-02 — LLM 流式输出(实时显示建议生成过程) **(占位,待细化)**
 - [ ] UC-XX-03 — 多用户协作(v3+,需先重构文件锁为 OT/CRDT) **(占位,待细化)**
+- [ ] UC-12-01 — 多 repo 文本分隔符输入(`,\` `;` `\` 空格 换行 多种分隔符混用)
+- [ ] UC-12-02 — 多 repo 添加时 AI 异步不打断流程(LLM 后台 fire-and-forget)
 
 #### IF
 
 - [ ] IF-XX-01 — 向量检索(10k+ repos 用 MiniSearch 已不够) **(占位,待细化)**
 - [ ] IF-XX-02 — 插件 / 扩展 API(第三方自定义 scraper / tag editor / exporter) **(占位,待细化)**
+- [ ] IF-12-01 — 多 repo 文本分隔符解析器(`lib/repo-input-parser.ts` 纯函数)
+- [ ] IF-12-02 — LLM 打标后台 fire-and-forget(`suggestTags({detach: true})` + fs-watcher 推送)
+- [ ] IF-12-03 — `addRepoBatchAction` server action 顺序批添加(单条失败不中断)

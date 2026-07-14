@@ -68,6 +68,7 @@
 | G-3 | **P1** | **多维筛选** — 按 shape / modality / task / domain-app 四维交叉过滤 + 维度依赖规则(如 shape=lib 隐 modality),10 秒定位目标 repo                    |
 | G-4 | **P1** | **键盘可达 + 离线可用** — 常见页面操作(添加 / 删除 / 主题 / 搜索 / 列表导航 / 编辑)有键盘快捷键 + 整个 app 离线跑(`pnpm dev` 起,不依赖云)          |
 | G-5 | **P1** | **AI 建议在编辑器内** — LLM 自动打标的 tag 在 tag-editor 内以"虚线 border + Sparkles"标记,hover 显示 rationale,点即应用;不切页面、不占独立 section |
+| G-6 | **P0** | **批量添加不被 AI 阻塞** — 在 `/repos/new` 一次性粘贴多 URL(`,\` `;` `\` 空格 换行 多分隔符),submit 后 ≤ 2s 返回,LLM 推荐在后台跑完通过 SSE 推到详情页(详见 UC-12) |
 
 > **非目标(明确不做)**:多用户协作 / 云端 SaaS / 关系数据库 / Tauri 桌面打包 / LLM 自动定时重打标 / 真正的鉴权系统 / GitHub Issues 管理。详见 [§3 非目标](#3-非目标) + [§6 范围外](#6-范围外-v1-不做)。
 
@@ -110,6 +111,11 @@
 - **作为** 刷 Twitter/HN 时发现有趣 GitHub 仓库的开发者
 - **我希望** 复制 URL → 粘贴到 `/repos/new` 表单 → 30 秒内进入详情页(GitHub 元数据 + LLM 建议 tag 已填好)
 - **以便** 在忘记前捕获这个发现,不用手填 10 个字段
+
+**UC-B 扩展(批量添加 + AI 不阻塞)** — 在 `/repos/new` 除了单个 URL,还支持一次性粘贴多个
+GitHub URL(`a/b \ c/d` / `a/b, c/d` / `a/b; c/d` / 空格 / 换行等多种分隔符)一次添加多个;
+LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher 通道把结果推到详情页。
+完整 UC/IF 见 [tasks.md](./tasks.md) UC-12 / IF-12。
 
 ### UC-C:复习老 repo + 重新打标
 

@@ -432,6 +432,31 @@ graph TB
        → 用户手动勾选 LLM 建议 → updateRepoTagsAction
 ```
 
+#### 6.2.1 批量添加(多 URL 一次性 submit,UC-12)
+
+```
+[User] → /repos/new
+       → textarea 粘贴多 URL(分隔符: , ; \ 空格 换行 任意混用)
+       → form submit
+       → addRepoBatchAction:
+          1. parseRepoUrls(text)  → [{owner, name}]   (IF-12-01 纯函数,前端/SSR 复用)
+          2. for each input:
+             - addRepoAction({ llmSync: false })  (顺序执行,串行避免 GitHub 限流 + 文件锁争用)
+             - 成功:revalidatePath('/repos/new'),toast 显示 "已添加 N 个"
+             - 失败:累加到 errors[],不中断后续
+          3. 后台 detached 任务(IF-12-02 fire-and-forget):
+             - lib/llm.suggestTags() → lib/repo-store.patchLlmSuggested()    (Promise resolve 后后台跑)
+             - 通过 fs-watcher / SSE 推到详情页(复用现有 app/api/events)
+          4. return { added: N, failed: [{url, reason}, ...] }
+       → 前端:进度列表,逐个显示 added / failed
+       → 失败的 repo 允许 retry-only 那一条
+```
+
+**关键设计**:
+- LLM 调用走 fire-and-forget,不阻塞 addRepoBatchAction 返回(详见 §7.X ADR-DA-17)
+- 顺序写避免 GitHub API 限流 + `withFileLock` 争用
+- 错误用错误数组收集,不让单条失败中断整个 batch
+
 ### 6.3 复习老 repo + 重新打标
 
 ```
@@ -525,6 +550,7 @@ graph TB
 | DA-14 | Locale 配置（M15）              | `$USER_ROOT/config.json` per-user + server-side read + client-side React Context；默认 zh 兜底           | 跨会话稳定 vs 启动需读一次文件                         | 🟡 M15 待实施     |
 | DA-15 | Audit log 存储格式（v0.4+）     | JSONL append-only 到 `$USER_ROOT/.audit-log.jsonl`，> 10MB 自动 gzip 归档；不存字段值，只存变动 key 列表 | 简单可读 + git 友好 vs 查询需自实现                    | 🟡 Backlog 待实施 |
 | DA-16 | Tag 维度依赖规则表达形式(UC-10) | `taxonomy.yml` 内独立 `dependencies` 段(vs 独立 rules.json / hard-code)                                  | 单源 truth + 复用同一加载器 vs 增加 yaml schema 复杂度 | 🟡 v0.4 待实施    |
+| DA-17 | LLM 打标异步化(UC-12)    | Fire-and-forget 后台 + Promise resolve 后跑 + 通过 fs-watcher / SSE 推送(不阻塞 addRepo/ addRepoBatch) | 多 repo 顺序添加无 AI 阻塞 vs 失去同步错误反馈 / 需要失败容错 | 🟡 Backlog 待实施 |
 
 ### 7.2 关键 ADR 详解
 
@@ -664,6 +690,33 @@ dependencies:
 > 不选独立 `rules.json`(两源同步风险);不选 hard-code 在 `lib/tag-taxonomy.ts`(用户想加新维度依赖得改代码,违反 v1 "taxonomy 是用户数据"原则)。
 >
 > 关联条目:`taxonomy.yml dependencies 段 + 加载器` / `UI 动态隐藏维度编辑区` / `LLM 提示词注入依赖规则` / `tag-dependencies + useTagDependencies hook` / `LLM 注入必填 + 禁填清单`。具体 UC/IF 编号见下游 tasks.md(本架构文档不展开)。
+
+#### DA-17: LLM 打标异步化(UC-12,Fire-and-forget)
+
+📋 **Context**：当前 `addRepoAction` 在 server-side 串行执行 `parseUrl → fetchMeta → suggestTags(LLM) → writeRepo`，其中 `suggestTags` 是同步阻塞调用，单次 5-15s。批量添加 N 个 repo 时若串行执行，用户等待时间 = N × (GitHub fetch + LLM call)，N=5 即 60+ 秒，期间 UI 卡死，体验差。问题是：AI 打标是"加分项"（用户最终手动决定是否采用），不应阻塞"主流程"。同时 v0.x 已支持 SSE/fs-watcher 推送（DA-11），具备把后台结果推到详情页的基础设施。
+
+💭 **Decision**：LLM 打标改为 **Fire-and-forget 后台执行**：
+
+1. `lib/llm.ts:suggestTags` 在 server-side 提取为可独立调度的小函数，调用方立即返回
+2. `addRepo` / `addRepoBatchAction` 在写完 repo 信息 + initial `tags=[]` 后立刻 `revalidatePath` 返回
+3. LLM 调用通过 `void Promise.resolve().then(() => suggestTags(...))` 异步触发，或放入最小化的 background dispatcher（`lib/llm-background.ts`），不在 HTTP request lifecycle 内
+4. LLM 完成后调用 `lib/repo-store.patchLlmSuggestedTags(slug, llmResult)`（细粒度 patchRepo，走 withFileLock）
+5. fs-watcher 检测到 `repos/<slug>/notes.md` 变更 → SSE 推到详情页 → 详情页自动渲染 "AI 建议横栏"
+
+**Consequences**：
+
+- ✅ 多 repo 顺序添加无 AI 阻塞，submit ≤ 2s 返回（GH07 体验目标）
+- ✅ 复用现有 fs-watcher / SSE 通道（DA-11），无新基础设施
+- ✅ 单 repo 链路成本几乎不变（LLM 本就在后台跑，只是 UI 不再卡死等待）
+- ✅ `FallBackLlmProvider`（DA-8）错误处理链继续生效——只是搬到后台，不影响错误语义
+- ⚠️ 失去同步错误反馈：LLM 失败不再 throw 给 UI 端，改为写入 `.llm-stats.json` 的 `lastError` 字段 / `lib/llm-status.ts` 暴露（已存在的 `isLlmEnabled` 模式参考）
+- ⚠️ 用户首次进入详情页可能看到"AI 建议正在生成..."的过渡态——需 UI 标识（UC-12-02 实现细节）
+- ⚠️ server 进程退出（`pnpm dev` Ctrl-C）会丢失进行中的 LLM 调用——可在重启后由前端触发 `re-suggest` 补救，不需持久化任务队列（单用户本地应用，复杂度不值得）
+
+> **不选**独立 worker 进程 / BullMQ（单用户本地不需要，运维成本高）
+> **不选**客户端 fetch 后台请求（破坏 Server Action 即写边界的一致性，UC-B-v2 仍然走 server action 入口）
+>
+> 关联条目：`lib/llm.ts:suggestTags` 改造 / `lib/llm-background.ts`(新)/ `lib/repo-store.patchLlmSuggestedTags`(新)/ `server/actions/repos.ts:addRepoBatchAction`(新)/ `components/add-repo-form.tsx` 多行 textarea + 分隔符 placeholder。具体 UC/IF 见 tasks.md UC-12 / IF-12。
 
 #### DA-2: `$USER_ROOT` vs `$ROOT` 分离（v0 即定）
 

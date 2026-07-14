@@ -470,6 +470,35 @@
     - 若用户后续手动改 shape(从 lib → model),TagEditor 不会自动补出 modality(那是 UC-10-02 的 UX 责任);LLM 仅在下次 `re-suggest` 时应用新规则
     - 单测:`buildSuggestInput` 输出含依赖规则;mock LLM 返回违例 tag 时 Zod 校验拒绝并记录 warn
 
+### UC-12: 批量添加 repo
+
+> 让 `/repos/new` 一次性粘贴多个 GitHub URL 顺次添加,且 LLM 打标改为后台执行不阻塞 addRepo 流程(详见 add.md §DA-17)。
+
+- **UC-12-01** [P0]
+  - **作为** 发现一批相关 GitHub repo 想一起入库的知识库管理员
+  - **我希望** 在 `/repos/new` 表单的 input(textarea)里一次性粘贴多个 URL,支持 `,`、`;`、`\`、空格、换行等多种分隔符混用
+  - **以便** 一次提交即可添加 N 个 repo,不用逐个粘贴等待 30 秒循环
+  - **实现细节**:
+    - `components/add-repo-form.tsx`:把单 URL `<input>` 替换为多行 `<textarea>`,placeholder 文案:`每行一个,或用 , ; \ 空格 等分隔,如: a/b, c/d; e/f\`g/h`
+    - `lib/repo-input-parser.ts`(新,前后端复用):导出 `parseRepoUrls(text: string): Array<{owner: string, name: string, raw: string}>` 纯函数,支持分隔符 `,` / `;` / `\` / 空格 / `\n` / `\t` 任一混用,trim、跳过空行、跳过明显非法输入(如不以 `a/b` 或 URL 开头),返回同时含合法的与 `errors[]`
+    - 前端在 submit 前调用 `parseRepoUrls` 给出"将添加 N 个,跳过 M 个"的预览(如有 errors[],前端红框展示跳过行的 row + 原因)
+    - `lib/repo-input-parser.ts` 必须纯函数 + 无副作用,单测覆盖各类分隔符混用 / 非法输入(空 / 纯空格 / 重复 / 完整 URL vs `owner/name`)
+    - 不破坏 UC-B 单 URL 输入向后兼容(若输入含 0 个分隔符,即按单 URL 处理)
+
+- **UC-12-02** [P0]
+  - **作为** 在 `/repos/new` 一次性添加多个 repo 的知识库管理员
+  - **我希望** 多个 repo 按顺序顺次添加,AI 打标在后台异步执行,不阻塞 submit 返回
+  - **以便** submit 后 ≤ 2 秒看到"已添加 N 个"的 toast,而非等待 N × 5-15s 才返回;AI 标签后续通过详情页横栏自动出现
+  - **实现细节**:
+    - 依赖 UC-12-01:`parseRepoUrls` 解析后的数组作为入参
+    - 新增 `server/actions/repos.ts:addRepoBatchAction(parsedUrls)`:`for (const {owner, name} of parsedUrls)` 串行执行复用现有 `addRepoAction`,捕获每条的 `result.ok | result.error` 进数组
+    - 串行而非并发:① 避免 GitHub API 限流(DA 之外的成本考量)② 避免 `withFileLock` 争用(`<slug>.lock` 互斥但 N 把锁同时打会 timeout)
+    - 关键依赖:**`addRepoAction` 改造**:增加参数 `{ skipLlm: true }`,内部把 `suggestTags` 步骤挪出到 `void Promise.resolve().then(...)` 异步执行,不阻塞 server action 返回(详见 IF-12-02)
+    - 错误处理:单条失败累计到 errors[],**不中断**后续(用户能容忍部分失败,不希望整批回滚)
+    - 前端:`components/add-repo-form.tsx` 展示 `进度列表`(逐行显示 `✅ foo/bar` / `⏳ foo/baz` 等待中 / `❌ qux/quux: <reason>`),支持单条 retry
+    - 详情页 UI:`components/repo-detail.tsx` 接受 `llmStatus: pending | ready | failed`,LLM 未就绪时显示"AI 建议生成中..."(配合 fs-watcher / SSE 实时刷新)
+    - 依赖 IF-12-01 / IF-12-02 / IF-12-03;不依赖 IF-06-01 CSV 导入(这是不同 path,但可共享 `parseRepoUrls`)
+
 ## Inner Feature — 系统内在
 
 ### IF-01: 数据存储与字段契约
@@ -972,3 +1001,43 @@
     - JSON Schema enum（DA-7）不变 —— 依赖规则是 prompt 层软约束；真正拒绝写入仍走 Zod 校验
     - mock LLM 返回违例 tag 时：`lib/frontmatter.ts` 的 Zod 校验拒绝（已在 DA-7 双层防御内），记 warn 日志（`lib/logger.ts`）
     - 单测：`buildSuggestInput` 输出包含依赖规则文本；mock 违例 tag → Zod 拒绝 + warn 日志出现
+
+### IF-12: 批量添加解析与异步
+
+> 支撑 UC-12-01 / UC-12-02 的底层能力:多 URL 文本解析器 + LLM 打标 fire-and-forget + server action 批添加。
+
+- **IF-12-01** [P0]
+  - **特性描述**: 多 URL 文本解析器(纯函数),前后端复用,支持多种分隔符混用。
+  - **实现细节**:
+    - 新增 `lib/repo-input-parser.ts`,导出 `parseRepoUrls(text: string): ParseResult`
+      - `ParseResult` 类型:`{ repos: Array<{owner, name, raw}>, errors: Array<{raw, reason}>, duplicates: string[] }`
+      - 分隔符:`/` 用于 `owner/name` 拆分(单点);`,\` `;` `\` 空格 `\n` `\t` 用于多 URL 拆分
+      - 输入归一:trim / 去 BOM / 反引号包裹整体 / 多换行连分隔符都视作单分隔符
+      - 解析顺序:先按多 URL 分隔符 split,再按 `owner/name` 拆分,最后按完整 GitHub URL 解析(支持 `https://github.com/owner/name[.git][/tree/branch...]`)
+      - 跳过空 / 跳过明显非法(纯数字 / 长度 < 3 / 不是 `a-zA-Z0-9_-` 字符)
+      - **dedupe**:`repos[]` 里 `owner/name` 重复保留第一次出现,`duplicates[]` 暴露
+      - 纯函数 + 无副作用,单测覆盖:各类分隔符组合 / 完整 URL 解析 / 非法行跳过 / dedupe / 边界(空 / 纯空白 / 单行)
+      - 复用现有 `lib/github.ts:parseOwnerRepoUrl(rawUrl)` 处理完整 URL(单一职责),`parseRepoUrls` 内部调用它
+
+- **IF-12-02** [P0]
+  - **特性描述**: LLM 打标后台 fire-and-forget,server action 立即返回,LLM 结果走 fs-watcher / SSE 自动推到详情页(不阻塞调用方)。
+  - **实现细节**:
+    - 改造 `lib/llm.ts:suggestTags`(加 `{ detach?: true }` 参数):默认同步(单 repo 路径,保持 DA-7 错误反馈);`detach: true` 时 `void Promise.resolve().then(() => doSuggest())`,不返回结果,异常被吞进 `lib/llm-status.ts` 的 `lastError`(不是 silent —— 用户在详情页看得到)
+    - 改造 `server/actions/repos.ts:addRepoAction({ llmDetach?: boolean })`:若 `llmDetach: true`,写完 `info.json + notes.md(initial llmSuggestedTags=[])` 后立即 `revalidatePath('/repos/<slug>')` 返回,LLM 在 `void Promise.resolve().then(...)` 中跑
+    - 新增 `lib/repo-store.ts:patchLlmSuggestedTags(slug, llmResult)`:细粒度 patchRepo(只改 `llmSuggestedTags` / `llmNeedsReview`),走 `withFileLock`,完成后 fs-watcher 会触发(无需新通道,DA-11 复用)
+    - `lib/llm-background.ts`(新):极简 `enqueueBackgroundSuggest(slug, ownerName)` 调度函数(目前等同于 `void Promise.resolve().then(...)`,预留接口便于未来换成 worker)
+    - `app/api/events` SSE 流无需改造(fs-watcher 已监听 `notes.md`)
+    - 单测:`suggestTags({ detach: true })` 同步返回;`patchLlmSuggestedTags` 走 withFileLock 原子写;mock 抛出时 `lastError` 被记录
+
+- **IF-12-03** [P0]
+  - **特性描述**: server action `addRepoBatchAction` 顺序串行批添加(单条失败不中断整批),复用 IF-12-01 解析器 + IF-12-02 后台 LLM。
+  - **实现细节**:
+    - 新增 `server/actions/repos.ts:addRepoBatchAction(text: string)`,流程:
+      1. `parseRepoUrls(text)` — 复用 IF-12-01,得到 `{repos, errors, duplicates}`
+      2. `for (const {owner, name} of repos)` 串行调用 `addRepoAction({ llmDetach: true })`(改造自 IF-12-02)
+      3. 捕获单条 `result.ok | result.error`,累加到 response 的 `{added: [], failed: [{owner, name, error}], skipped: errors + duplicates}`
+      4. 全部完成后 `revalidatePath('/repos/new')`,返回汇总对象
+    - 串行而非并发的取舍:① GitHub API 限流(单 token 60req/h 限制)② `withFileLock` 争用避免③ 可观察的进度反馈(前端可流式显示进度)
+    - admin auth 复用 IF-09-01(`addRepoAction` 自己的 middleware)
+    - `lib/friendly-error.ts` 复用现有中文错误映射
+    - 单测:mock `parseRepoUrls` 返回 N 条合法 + M 条非法;mock `addRepoAction` 部分成功部分失败;验证 `failed[]` 不重试中断 / 串行顺序 / 最终 revalidate 触发
