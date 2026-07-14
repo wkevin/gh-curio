@@ -2,24 +2,32 @@
 
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import {
   AlertCircle,
   AlertTriangle,
   Check,
+  CircleAlert,
+  CircleCheck,
+  CircleX,
   Loader2,
   Sparkles,
   Square,
   SquareCheck,
+  X,
 } from 'lucide-react';
 import {
   addRepoAction,
+  addRepoBatchAction,
   updateRepoTagsAction,
   type AddRepoResult,
+  type AddRepoBatchResult,
 } from '@/server/actions/repos';
 import { isLlmEnabled } from '@/lib/llm-status';
 import { friendlyActionError } from '@/lib/friendly-error';
 import type { TagBuckets } from '@/lib/frontmatter';
 import type { EnrichedTagSuggestion } from '@/lib/llm';
+import { parseRepoUrls, type ParseResult } from '@/lib/repo-input-parser';
 
 /** Default confidence threshold for auto-checking a suggestion. Suggestions
  *  below this bar are pre-selected as unchecked — the user can still pick
@@ -61,6 +69,23 @@ export function AddRepoForm() {
   const [applyError, setApplyError] = useState<string | null>(null);
   const router = useRouter();
   const llmEnabled = isLlmEnabled();
+
+  // UC-12-01 / UC-12-02 — multi-repo mode. `mode === 'multi'` swaps the
+  // single <input> for a <textarea> + live parse preview, and replaces the
+  // single-add submit with `addRepoBatchAction`. Result view becomes a
+  // per-row status list (✅ added / ❌ failed / ⏭ skipped) instead of a
+  // single tag picker.
+  const [mode, setMode] = useState<'single' | 'multi'>('single');
+  const [batchText, setBatchText] = useState('');
+  const [batchResult, setBatchResult] = useState<AddRepoBatchResult | null>(null);
+
+  // Live preview of the multi-line text: runs the same pure parser the
+  // server action uses, so the "将添加 N 个,跳过 M 个" hint stays accurate
+  // as the user types. Cheap (sync) — fine on every keystroke.
+  const liveParse: ParseResult = useMemo(
+    () => (mode === 'multi' ? parseRepoUrls(batchText) : { repos: [], errors: [], duplicates: [] }),
+    [mode, batchText],
+  );
 
   // Pre-fill the checkbox state when a new result lands. `useState`'s
   // initializer only runs once, so a fresh `result` (e.g. user re-submits
@@ -120,6 +145,32 @@ export function AddRepoForm() {
       } catch (err) {
         // Genuine throw (e.g. invalid URL, zod parse failure) — translate to
         // a Chinese message so the user isn't reading stack-trace English.
+        setError(friendlyActionError(err));
+      }
+    });
+  }
+
+  function onSubmitBatch(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setBatchResult(null);
+    if (liveParse.repos.length === 0) return;
+
+    startTransition(async () => {
+      try {
+        const res = await addRepoBatchAction({ text: batchText });
+        setBatchResult(res);
+        // Drop successful adds from the textarea so the user can see what's
+        // left to retry at a glance.
+        if (res.added.length > 0) {
+          setBatchText((prev) => {
+            const remaining = parseRepoUrls(prev).repos
+              .filter((r) => !res.added.includes(`${r.owner}/${r.name}`))
+              .map((r) => r.raw);
+            return remaining.join('\n');
+          });
+        }
+      } catch (err) {
         setError(friendlyActionError(err));
       }
     });
@@ -331,24 +382,191 @@ export function AddRepoForm() {
     );
   }
 
-  return (
-    <form onSubmit={onSubmit} className="space-y-4">
-      <div>
-        <label htmlFor="url" className="block text-sm font-medium">
-          GitHub URL
-        </label>
-        <input
-          id="url"
-          name="url"
-          type="text"
-          required
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          placeholder="https://github.com/facebook/react  或  owner/name"
-          className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none"
-          disabled={isPending}
-        />
+  // UC-12-02 — batch result view: per-row status (✅ / ❌ / ⏭) + summary.
+  if (batchResult) {
+    const { added, failed, skipped, duplicates } = batchResult;
+    return (
+      <div className="space-y-4">
+        <div className="rounded-lg border bg-card p-6">
+          <h2 className="text-lg font-semibold">批处理结果</h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            ✅ 已添加 <strong className="text-foreground">{added.length}</strong> 个
+            {failed.length > 0 && (
+              <> · ❌ 失败 <strong className="text-foreground">{failed.length}</strong> 个</>
+            )}
+            {skipped.length > 0 && (
+              <> · ⏭ 跳过 <strong className="text-foreground">{skipped.length}</strong> 个</>
+            )}
+            {duplicates.length > 0 && (
+              <> · 🔁 重复 <strong className="text-foreground">{duplicates.length}</strong> 个</>
+            )}
+          </p>
+          {added.length > 0 && !llmEnabled && (
+            <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
+              <Sparkles className="inline h-3.5 w-3.5" /> AI 建议未启用,详情页只能手动打标。
+            </p>
+          )}
+
+          <ul className="mt-4 space-y-1.5 text-sm">
+            {added.map((slug) => (
+              <li key={`a-${slug}`} className="flex items-center gap-2">
+                <CircleCheck className="h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                <code className="font-mono">{slug}</code>
+                <Link
+                  href={`/repos/${slug}`}
+                  className="ml-auto text-xs text-muted-foreground hover:text-foreground"
+                >
+                  打开 →
+                </Link>
+              </li>
+            ))}
+            {failed.map((f, i) => (
+              <li
+                key={`f-${f.owner}-${f.name}-${i}`}
+                className="flex items-start gap-2"
+              >
+                <CircleX
+                  className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
+                  aria-hidden="true"
+                />
+                <code className="font-mono">{f.owner}/{f.name}</code>
+                <span className="text-xs text-muted-foreground">— {f.reason}</span>
+              </li>
+            ))}
+            {skipped.map((s, i) => (
+              <li
+                key={`s-${i}-${s.raw}`}
+                className="flex items-start gap-2"
+              >
+                <CircleAlert
+                  className="mt-0.5 h-4 w-4 shrink-0 text-amber-500"
+                  aria-hidden="true"
+                />
+                <code className="font-mono text-muted-foreground">{s.raw}</code>
+                <span className="text-xs text-muted-foreground">— {s.reason}</span>
+              </li>
+            ))}
+            {duplicates.map((d, i) => (
+              <li
+                key={`d-${i}-${d}`}
+                className="flex items-center gap-2 text-muted-foreground"
+              >
+                <span className="ml-1 inline-block h-3 w-3 rounded-full border border-current opacity-60" aria-hidden="true" />
+                <code className="font-mono text-xs">{d}</code>
+                <span className="text-xs">（已存在,已跳过）</span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setBatchResult(null);
+              }}
+              className="inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-sm hover:bg-muted focus:outline-none"
+            >
+              <X className="h-3.5 w-3.5" />
+              再来一批
+            </button>
+            {added.length > 0 && (
+              <Link
+                href="/"
+                className="inline-flex items-center gap-1 rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90"
+              >
+                返回列表
+              </Link>
+            )}
+          </div>
+        </div>
       </div>
+    );
+  }
+
+  return (
+    <form onSubmit={mode === 'multi' ? onSubmitBatch : onSubmit} className="space-y-4">
+      {/* Mode toggle (UC-12-01) — single URL (legacy) vs multi URL (batch).
+          The "single" path is the original v1 AddRepo flow; "multi" uses
+          parseRepoUrls + addRepoBatchAction. Both share the same Server
+          Action permission gate + parser reuse. */}
+      <div className="inline-flex rounded-md border p-0.5 text-xs">
+        <button
+          type="button"
+          aria-pressed={mode === 'single'}
+          onClick={() => setMode('single')}
+          className={
+            mode === 'single'
+              ? 'rounded bg-foreground px-3 py-1 text-background'
+              : 'rounded px-3 py-1 text-muted-foreground hover:text-foreground'
+          }
+        >
+          单个 URL
+        </button>
+        <button
+          type="button"
+          aria-pressed={mode === 'multi'}
+          onClick={() => setMode('multi')}
+          className={
+            mode === 'multi'
+              ? 'rounded bg-foreground px-3 py-1 text-background'
+              : 'rounded px-3 py-1 text-muted-foreground hover:text-foreground'
+          }
+        >
+          批量
+        </button>
+      </div>
+
+      {mode === 'multi' ? (
+        <>
+          <div>
+            <label htmlFor="urls" className="block text-sm font-medium">
+              GitHub URLs / owner-name
+            </label>
+            <textarea
+              id="urls"
+              name="urls"
+              rows={5}
+              value={batchText}
+              onChange={(e) => setBatchText(e.target.value)}
+              placeholder={
+                '每行一个,或用 , ; ` 空格 等分隔,如:\nfacebook/react, vercel/next.js\ngithub.com/anthropics/claude-code\ne/f g/h'
+              }
+              className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-sm placeholder:text-muted-foreground focus:outline-none"
+              disabled={isPending}
+            />
+          </div>
+          {/* Live preview — runs the same parseRepoUrls the server action
+              uses, so the counts are accurate. Cheap (sync). */}
+          {batchText.trim() !== '' && (
+            <p className="text-xs text-muted-foreground" aria-live="polite">
+              将添加 <strong className="text-foreground">{liveParse.repos.length}</strong> 个
+              {liveParse.errors.length > 0 && (
+                <> · 跳过 {liveParse.errors.length} 个非法行</>
+              )}
+              {liveParse.duplicates.length > 0 && (
+                <> · 重复 {liveParse.duplicates.length} 个</>
+              )}
+            </p>
+          )}
+        </>
+      ) : (
+        <div>
+          <label htmlFor="url" className="block text-sm font-medium">
+            GitHub URL
+          </label>
+          <input
+            id="url"
+            name="url"
+            type="text"
+            required
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder="https://github.com/facebook/react  或  owner/name"
+            className="mt-1 block w-full rounded-md border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none"
+            disabled={isPending}
+          />
+        </div>
+      )}
 
       {error && (
         <div
@@ -362,13 +580,16 @@ export function AddRepoForm() {
 
       <button
         type="submit"
-        disabled={isPending || !url}
+        disabled={
+          isPending ||
+          (mode === 'single' ? !url : liveParse.repos.length === 0)
+        }
         className="inline-flex items-center gap-2 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background hover:opacity-90 focus:outline-none disabled:opacity-50"
       >
         {isPending ? (
           <>
             <Loader2 className="h-4 w-4 animate-spin" />
-            抓取并打标中…
+            {mode === 'multi' ? '批量添加中…' : '抓取并打标中…'}
           </>
         ) : (
           <>

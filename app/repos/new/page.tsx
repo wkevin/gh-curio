@@ -15,7 +15,7 @@ export default function NewRepoPage() {
 
       <h1 className="mt-4 text-2xl font-bold">添加 repo</h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        粘贴一个 GitHub URL（或 <code>owner/name</code>）。我们会抓取元数据，并让 Claude 从你的词表中推荐 tag，确认后才落盘。
+        粘贴一个 GitHub URL（或 <code>owner/name</code>），或切到「批量」一次粘贴多个。我们会抓取元数据，并让 Claude 从你的词表中推荐 tag，确认后才落盘。
       </p>
 
       <div className="mt-8">
