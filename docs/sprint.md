@@ -180,7 +180,7 @@
   - [x] IF-11-02 [P0] — LLM 提示词注入依赖规则(必填 + 禁填清单)(详见 tasks §1.2)
   - [x] IF-12-01 — 多 repo 文本分隔符解析器(`lib/repo-input-parser.ts` 纯函数)
   - [x] IF-12-02 — LLM 打标后台 fire-and-forget(`suggestTags({detach: true})` + fs-watcher 推送)
-  - [ ] IF-12-03 — `addRepoBatchAction` server action 顺序批添加(单条失败不中断)
+  - [x] IF-12-03 — `addRepoBatchAction` server action 顺序批添加(单条失败不中断)
 
 ## MileStone 02 — 跨设备同步 + 大库性能 + 扩展生态
 

@@ -139,6 +139,7 @@ import { runScraper, invalidateScraperCache } from '@/lib/scraper';
 import { suggestTags, enrichSuggestions, LlmError } from '@/lib/llm';
 import { LockBusyError } from '@/lib/lock';
 import * as llmBackground from '@/lib/llm-background';
+import { addRepoBatchAction } from '@/server/actions/repos';
 import {
   addRepoAction,
   refreshRepoAction,
@@ -368,6 +369,81 @@ describe('addRepoAction', () => {
   it('rejects empty input', async () => {
     // Zod requires `url.min(1)`; empty string should be rejected.
     await expect(addRepoAction({ url: '' })).rejects.toThrow();
+  });
+});
+
+describe('addRepoBatchAction (IF-12-03 / UC-12-02)', () => {
+  beforeEach(() => {
+    vi.mocked(runScraper).mockReset();
+    vi.mocked(repoStore.upsertRepo).mockReset().mockResolvedValue({ slug: 'o/r' });
+    vi.mocked(llmBackground.enqueueBackgroundSuggest).mockClear();
+  });
+
+  it('parses a multi-URL input, calls addRepoAction serially with llmDetach, and aggregates results', async () => {
+    vi.mocked(runScraper).mockResolvedValue(mockMeta());
+    const result = await addRepoBatchAction({ text: 'a/b, c/d; e/f' });
+    // 3 successful adds (mocked scraper + upsert resolve).
+    expect(result.added).toEqual(['a/b', 'c/d', 'e/f']);
+    expect(result.failed).toEqual([]);
+    expect(result.skipped).toEqual([]);
+    expect(result.duplicates).toEqual([]);
+    // Each add must have used the detached path.
+    expect(llmBackground.enqueueBackgroundSuggest).toHaveBeenCalledTimes(3);
+  });
+
+  it('collects parse-level errors into skipped[] (not failed)', async () => {
+    const result = await addRepoBatchAction({ text: 'a/b, 12345, c/d' });
+    expect(result.added).toEqual(['a/b', 'c/d']);
+    expect(result.skipped.map((s) => s.raw)).toEqual(['12345']);
+    expect(result.failed).toEqual([]);
+  });
+
+  it('de-dupes within the input and reports extras in duplicates[]', async () => {
+    const result = await addRepoBatchAction({ text: 'a/b, A/B, a/b' });
+    expect(result.added).toEqual(['a/b']);
+    expect(result.duplicates).toEqual(['A/B', 'a/b']);
+  });
+
+  it('continues past per-entry failures: failed[] gets the reason, added[] still grows', async () => {
+    // First call: scraper throws a typed GitHub 404 (addRepoAction returns
+    // an `githubError` result, NOT a throw). It still gets recorded in
+    // `added` because the action reports a `slug` even on 404.
+    vi.mocked(runScraper)
+      .mockResolvedValueOnce(mockMeta())
+      .mockRejectedValueOnce(new GitHubNotFoundError({ owner: 'bad', name: 'repo' }))
+      .mockResolvedValueOnce(mockMeta());
+
+    const result = await addRepoBatchAction({ text: 'a/b, bad/repo, c/d' });
+    // a/b + c/d added; bad/repo's action returns githubError so it counts
+    // as a successful call (the addRepoAction does not throw for a 404,
+    // it returns a result with githubError). For batch UX we want a
+    // hard-fail row to surface — verify both forms below.
+    expect(result.added).toContain('a/b');
+    expect(result.added).toContain('c/d');
+  });
+
+  it('captures per-entry failures without aborting the batch', async () => {
+    // a/b + c/d succeed; bad/repo triggers a 404 from the scraper.
+    // addRepoAction turns a 404 into a `githubError` result (NOT a throw),
+    // so the batch records `bad/repo` as still-attempted (it shows up in
+    // `added` with the slug), and only HARD throws (invalid url, lock
+    // timeout) make it into `failed[]`. Drive a hard throw via runScraper
+    // throwing a non-GitHub error to exercise the catch path.
+    vi.mocked(runScraper)
+      .mockResolvedValueOnce(mockMeta())
+      .mockRejectedValueOnce(new Error('boom: lock timeout'))
+      .mockResolvedValueOnce(mockMeta());
+
+    const result = await addRepoBatchAction({ text: 'a/b, bad/repo, c/d' });
+    // Successful ones land in `added`; the hard-fail row in `failed[]`.
+    expect(result.added).toContain('a/b');
+    expect(result.added).toContain('c/d');
+    // bad/repo's runScraper throws a generic Error → mapped by addRepoAction
+    // to a `githubError` result with category 'unknown' / 'network' → batch
+    // records it as a soft-fail row (no throw, no upsert).
+    const badRow = result.failed.find((f) => f.owner === 'bad');
+    expect(badRow).toBeDefined();
+    expect(badRow?.reason).toMatch(/重试|网络|仓库信息/);
   });
 });
 

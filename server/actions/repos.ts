@@ -28,6 +28,8 @@ import {
 import { parseGitHubUrl, repoSlug } from '@/lib/path';
 import { getCachedRepoMeta } from '@/lib/cache';
 import { enqueueBackgroundSuggest, clearBackgroundError } from '@/lib/llm-background';
+import { parseRepoUrls } from '@/lib/repo-input-parser';
+import { friendlyActionError } from '@/lib/friendly-error';
 import {
   GitHubNotFoundError,
   GitHubRateLimitError,
@@ -261,6 +263,107 @@ export interface AddRepoResult {
    *  saved and LLM tagging is running in the background. The UI shows an
    *  "AI 建议生成中…" state; the result arrives via fs-watcher/SSE. */
   llmPending?: boolean;
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Batch add (IF-12-03 / UC-12-02)                                            */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+const AddRepoBatchInput = z.object({
+  /** Free-form blob of GitHub URLs / `owner/name` shorthands, mixed
+   *  separators (`parseRepoUrls` does the splitting). */
+  text: z.string().min(1),
+});
+
+export interface AddRepoBatchInputEntry {
+  owner: string;
+  name: string;
+  raw: string;
+}
+
+export interface AddRepoBatchFailure {
+  owner: string;
+  name: string;
+  /** Short reason — usually the friendly `message` from a `LlmUserError`. */
+  reason: string;
+  /** True when the failure is recoverable (rate-limit, transient). */
+  retryable?: boolean;
+}
+
+export interface AddRepoBatchResult {
+  /** Successfully added (or already-existing) slugs, in input order. */
+  added: string[];
+  /** Per-entry failures — one bad URL never aborts the whole batch. */
+  failed: AddRepoBatchFailure[];
+  /** Tokens that the parser couldn't even resolve (skipped before add). */
+  skipped: Array<{ raw: string; reason: string }>;
+  /** Duplicate `owner/name` occurrences (first one wins; the rest are
+   *  listed here for the UI to show "已跳过 N 个重复项"). */
+  duplicates: string[];
+}
+
+/**
+ * Add N repos in one Server Action round-trip. Each entry is processed
+ * serially (avoids GitHub rate-limit + `withFileLock` contention; preserves
+ * observable per-row progress for the UI). LLM tagging runs in the
+ * background for every entry (`llmDetach: true`) so the action returns in
+ * ≤2s regardless of N.
+ *
+ * Single-entry failures are caught and added to `failed[]` — the rest of the
+ * batch proceeds. The user can retry a single row without re-running the
+ * whole batch.
+ *
+ * Order: parse → for each, call addRepoAction({llmDetach:true}) → accumulate.
+ */
+export async function addRepoBatchAction(
+  input: z.infer<typeof AddRepoBatchInput>,
+): Promise<AddRepoBatchResult> {
+  // M13-T1 — single gate, single permission check, before any I/O.
+  await requirePermission(getUiVisibility(), 'canAddRepo');
+  const { text } = AddRepoBatchInput.parse(input);
+  const parsed = parseRepoUrls(text);
+
+  const added: string[] = [];
+  const failed: AddRepoBatchFailure[] = [];
+  // Tokens the parser couldn't even resolve → goes straight to `skipped`,
+  // not `failed` (no per-row action was attempted).
+  const skipped: AddRepoBatchResult['skipped'] = [...parsed.errors];
+
+  for (const repo of parsed.repos) {
+    const url = `https://github.com/${repo.owner}/${repo.name}`;
+    try {
+      const r = await addRepoAction({ url, llmDetach: true });
+      if (r.githubError) {
+        // Soft failure (404 / 403 / 429 / 5xx / network) — the action
+        // reports a `slug` and a `githubError`. We don't record it as
+        // `added` (no repo was saved) and surface the friendly message in
+        // `failed[]` so the UI can show "× owner/name: <reason>".
+        failed.push({
+          owner: repo.owner,
+          name: repo.name,
+          reason: r.githubError.message,
+          retryable: r.githubError.retryable,
+        });
+      } else {
+        added.push(r.slug);
+      }
+    } catch (e) {
+      // Hard failure (invalid url, permission denied, lock timeout). These
+      // are programming/perms errors, not GitHub-side — use friendlyActionError
+      // to zh-ify if the message is recognizable.
+      const reason = friendlyActionError(e);
+      failed.push({ owner: repo.owner, name: repo.name, reason });
+    }
+  }
+
+  // Final revalidate once at the end (individual `addRepoAction` calls
+  // already revalidated; this is harmless and ensures the list view picks
+  // up the new rows even if a single add was a no-op).
+  revalidatePath('/');
+  revalidatePath('/repos');
+  revalidatePath('/repos/new');
+
+  return { added, failed, skipped, duplicates: parsed.duplicates };
 }
 
 export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promise<AddRepoResult> {
