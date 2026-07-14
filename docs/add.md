@@ -528,6 +528,7 @@ graph TB
 | DA-13 | AI 建议入口位置（M14-T1）    | tag-editor 内部横栏（vs 独立 section） | 视线零跳转 vs 组件改造 + 术语统一      | 🟡 M14 待实施 |
 | DA-14 | Locale 配置（M15）            | `$USER_ROOT/config.json` per-user + server-side read + client-side React Context；默认 zh 兜底 | 跨会话稳定 vs 启动需读一次文件 | 🟡 M15 待实施 |
 | DA-15 | Audit log 存储格式（v0.4+）   | JSONL append-only 到 `$USER_ROOT/.audit-log.jsonl`，> 10MB 自动 gzip 归档；不存字段值，只存变动 key 列表 | 简单可读 + git 友好 vs 查询需自实现 | 🟡 Backlog 待实施 |
+| DA-16 | Tag 维度依赖规则表达形式(UC-10) | `taxonomy.yml` 内独立 `dependencies` 段(vs 独立 rules.json / hard-code) | 单源 truth + 复用同一加载器 vs 增加 yaml schema 复杂度 | 🟡 v0.4 待实施 |
 
 ### 7.2 关键 ADR 详解
 
@@ -630,6 +631,37 @@ graph TB
 - ⚠️ 不存字段值意味着 admin 不能直接看"改前改后" → 需结合 git 还原，但这是 feature（不是 bug）防止敏感字段进 audit
 - ⚠️ 单进程 append 安全，多进程部署需换 OTLP / Sentry 等外部聚合（v1 不涉及）
 - ⚠️ `fields?` 仅 key 列表的设计需要在每个 action 入口显式维护 → 漏一处即静默；靠 unit test + code review 把关
+
+#### DA-16: Tag 维度依赖规则表达形式(UC-10)
+
+📋 **Context**：四个 tag 维度（shape / modality / task / domain-app）之间存在语义依赖——例如 `shape=lib/framework` 时 `modality` 字段没有意义；`shape=model/dataset` 时才需要 `modality` + `task`。当前 `data/taxonomy.yml` 只记录每个维度的 enum 值，没有任何形式表达维度间依赖。结果：① TagEditor 编辑时强迫用户面对不适用维度的空编辑区；② LLM `suggestTags` 收到完整 enum 提示但不知道哪些维度在当前 shape 下应该被排除，乱填；③ 筛选 `shape=model + modality=text` 等"按预期应有结果"的组合时，遇到空结果无法预期是"无数据"还是"组合非法"。需要在不破坏 v1 数据兼容性的前提下引入依赖规则。
+
+💭 **Decision**：依赖规则作为同一 `data/taxonomy.yml` 里的额外 YAML 字段（独立 `dependencies` 段），由同一加载器在 `lib/taxonomy.ts:loadTaxonomy()` 里连同 enum 列表一起读出。规则形式：
+
+```yaml
+dependencies:
+  - when: { dim: shape, op: in, values: [lib, framework] }
+    hide: [modality]
+  - when: { dim: shape, op: in, values: [model, dataset] }
+    require: [modality, task]
+  - when: { dim: shape, op: eq, value: prompt }
+    require: [modality, task]
+```
+
+软提示策略（非硬约束）：UI（TagEditor / 列表列）按规则灰显占位 + tooltip，不阻止用户/老数据保留违例 tag；LLM 提示词注入依赖规则作为禁填清单，输出仍走 Zod 二次校验（DA-7）兜底。三处（UI / LLM / 筛选）共用同一份加载的 rules，无双源同步风险。
+
+**Consequences**：
+- ✅ 单源 truth：`taxonomy.yml` 一个文件同时管 enum + 依赖；加载器一次读完
+- ✅ 向后兼容：旧数据违例 tag 不被强制清空；UI 隐藏 + LLM 禁填即可渐进改进
+- ✅ 三处共用：UI / LLM / 筛选读同一份 rules，未来加新维度依赖只需扩 yaml
+- ✅ 规则表达力足以覆盖 v0.4 典型场景（hide / require / when-by-shape）；未来可扩 op 类型（`not-in` / `and`）
+- ⚠️ 增加 `taxonomy.yml` schema 复杂度（从纯 enum 列表变成 enum + 规则图），需扩 Zod 校验（`lib/frontmatter.ts` `TaxonomySchema`）
+- ⚠️ 规则覆盖不全时 LLM 仍可能漏掉某种 shape 的依赖 → 用 Zod 二次校验（DA-7）兜底防止违例 tag 写入
+- ⚠️ UI 灰显占位而非完全隐藏 → 历史 tag 仍可见；完全隐藏会破坏"我的数据在哪"的预期
+
+> 不选独立 `rules.json`（两源同步风险）；不选 hard-code 在 `lib/tag-taxonomy.ts`（用户想加新维度依赖得改代码，违反 v1 "taxonomy 是用户数据"原则）。
+>
+> 关联条目：UC-10-01（taxonomy.yml dependencies 段 + 加载器）/ UC-10-02（UI 动态隐藏）/ UC-10-03（LLM 提示词注入）/ IF-11-01（tag-dependencies + useTagDependencies hook）/ IF-11-02（LLM 注入依赖规则）。
 
 ### 7.3 显式取舍（Trade-offs）
 

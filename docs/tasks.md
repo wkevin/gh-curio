@@ -441,6 +441,42 @@
     - 单测:append-only(并发写不丢行)+ 过滤 + 体积上限(> 10MB 自动归档 `.audit-log.<ts>.jsonl.gz`)
     - 不引入第三方 audit 库,~150 行自写 + file lock(`withFileLock` + 原子追加)
 
+#### UC-10: Tag 维度依赖
+
+> 让 shape / modality / task / domain-app 四个维度之间的语义依赖可声明（例:`shape=lib/framework` 不再要求 `modality`），UI / LLM / 筛选三处共用同一份规则。软提示策略保留向后兼容。详见 add.md §DA-16。
+
+- **UC-10-01** [P0]
+  - **作为** 想自定义 tag 维度依赖规则的知识库管理员
+  - **我希望** 在 `taxonomy.yml` 内独立 `dependencies` 段声明规则,并由统一加载器暴露给 UI / LLM / 筛选
+  - **以便** 改动一处就能让三处都遵守,不用为每处重复维护
+  - **实现细节**:
+    - `data/taxonomy.yml` 加 `dependencies` 段,Zod schema 扩 `lib/frontmatter.ts` 的 `TaxonomySchema`
+    - 规则形式:`- when: { dim: shape, op: in, values: [lib, framework] }` + `hide: [modality]` / `require: [modality, task]`
+    - 新增 `lib/tag-dependencies.ts`:`loadDependencies()` + `getVisibleDims(currentShape)` + `getRequiredDims(currentShape)` + `isLegalCombination(dims)`(纯函数,client + server 都可 import)
+    - v0.4 预置 3 条规则:`shape ∈ {lib, framework}` → `hide: [modality]`;`shape ∈ {model, dataset}` → `require: [modality, task]`;`shape = prompt` → `require: [modality, task]`
+    - 不破坏旧数据:Zod `TaxonomySchema` 加 `dependencies` 为 optional,缺失时按"无规则"处理
+    - 单测:yaml 解析 + 规则求值 + 缺失字段回退
+
+- **UC-10-02** [P0]
+  - **作为** 在 TagEditor / 列表筛选时面对不适用维度的开发者
+  - **我希望** UI 按依赖规则自动灰显占位不适用维度(而非强迫配置)
+  - **以便** 注意力只集中在当前 shape 实际相关的字段,不被无关维度噪声干扰
+  - **实现细节**:
+    - `components/tag-editor.tsx`:订阅 `useTagDependencies(currentShape)`,`hide` 列表里的维度编辑区渲染为灰显占位 + tooltip(内容:"当前 shape 不要求 {dim}";点击占位可展开查看历史 tag,但不允许新增)
+    - `components/repo-list-table.tsx`(依赖 UC-01-02):被 `hide` 的维度列整列隐藏(列设置同步),但 `tag chip` 在 repo 卡片里的渲染**不受影响**(已有数据的违例 tag 仍可见)
+    - 列表筛选侧栏 `components/repo-filter.tsx`:被 `hide` 的维度筛选项同样灰显占位 + tooltip(防止筛出空组合)
+    - 依赖 `lib/tag-dependencies.ts:getVisibleDims()`,无规则时所有维度正常显示(v1 现状兼容)
+
+- **UC-10-03** [P0]
+  - **作为** 长期使用 gh-curio 并依赖 LLM 自动打标的开发者
+  - **我希望** LLM `suggestTags` 收到依赖规则作为禁填清单,跳过违例字段
+  - **以便** 不用每次手动删 shape=lib 时 LLM 乱填的 modality,降低返工成本
+  - **实现细节**:
+    - 依赖 IF-03-*:`lib/llm.ts:buildSuggestInput` 在构造 prompt 时调用 `lib/tag-dependencies.ts:getRequiredDims(currentShape)`,把"必填 + 禁填"两个清单都注入 system prompt
+    - JSON Schema enum(DA-7)保持不变,依赖规则作为 prompt 层的"软约束"提示,真正拒绝违例 tag 仍走 Zod 二次校验
+    - 若用户后续手动改 shape(从 lib → model),TagEditor 不会自动补出 modality(那是 UC-10-02 的 UX 责任);LLM 仅在下次 `re-suggest` 时应用新规则
+    - 单测:`buildSuggestInput` 输出含依赖规则;mock LLM 返回违例 tag 时 Zod 校验拒绝并记录 warn
+
 ### 1.2 Inner Feature — 系统内在
 
 #### IF-01: 数据存储与字段契约
@@ -920,6 +956,30 @@
     - **不读** 浏览器 `Accept-Language`：默认 zh 与 v1 现状对齐（add.md §DA-14 决策）
     - `lib/locale.ts` 列入 `server-only` import（参考 `lib/ui-visibility.ts:isAdminRequest` 模式）
 
+#### IF-11: Tag 维度依赖
+
+> 支撑 UC-10-01 / UC-10-02 / UC-10-03 的底层能力:依赖规则 yaml schema + 加载器 + LLM 注入。
+
+- **IF-11-01** [P0]
+  - **特性描述**: TagEditor / 列表筛选按依赖规则动态显示/隐藏维度编辑区（灰显占位 + tooltip），列表列同步。
+  - **实现细节**:
+    - 新增 `lib/tag-dependencies.ts`：`loadDependencies()`（读 `taxonomy.yml` 的 `dependencies` 段，Zod 校验失败回退空规则）+ `getVisibleDims(shape)` / `getRequiredDims(shape)` / `getIllegalCombinations()`
+    - 新增 `components/hooks/use-tag-dependencies.ts`：`useTagDependencies(currentShape)` hook（client-side，纯函数包 useMemo）
+    - `components/tag-editor.tsx`：根据 `useTagDependencies` 返回的 `hiddenDims` 列表，渲染灰显占位 + `@radix-ui/react-tooltip`（已在 IF-04-09 / IF-10-04 链路使用，无新依赖）
+    - `components/repo-list-table.tsx`（依赖 UC-01-02 + IF-10-01 TanStack Table）：`hiddenDims` 里的列通过 `columnVisibility` state 隐藏
+    - `components/repo-filter.tsx` 筛选侧栏：同样的 `hiddenDims` 应用到筛选项
+    - 占位 UI 不允许新增 tag，但允许展开看历史（向后兼容已有违例 tag）
+    - 单测：`loadDependencies` yaml 解析失败回退 + `getVisibleDims` 各 shape 场景 + UI 灰显占位渲染（可选 jsdom）
+
+- **IF-11-02** [P0]
+  - **特性描述**: LLM `suggestTags` 提示词注入依赖规则（必填 + 禁填清单），Zod 二次校验（DA-7）兜底拒绝违例 tag。
+  - **实现细节**:
+    - 依赖 IF-03-* `lib/llm.ts:buildSuggestInput`：构造 prompt 时调用 `lib/tag-dependencies.ts:getRequiredDims(currentShape)` + `getHiddenDims(currentShape)`，把"必填维度"和"禁填维度"两个清单注入 system prompt 末尾
+    - 注入格式：`Constraints: dim=modality is HIDDEN when shape ∈ {lib, framework}; dim=task is REQUIRED when shape ∈ {model, dataset, prompt}`
+    - JSON Schema enum（DA-7）不变 —— 依赖规则是 prompt 层软约束；真正拒绝写入仍走 Zod 校验
+    - mock LLM 返回违例 tag 时：`lib/frontmatter.ts` 的 Zod 校验拒绝（已在 DA-7 双层防御内），记 warn 日志（`lib/logger.ts`）
+    - 单测：`buildSuggestInput` 输出包含依赖规则文本；mock 违例 tag → Zod 拒绝 + warn 日志出现
+
 ---
 
 ## 2. MileStone
@@ -1083,6 +1143,9 @@
 - UC:
   - [ ] UC-06-04 [P3] — 用户能从 Notion / Obsidian 导入现有笔记
   - [ ] UC-09-04 [P3] — 用户能用 OAuth 登录 GitHub 同步 star 列表
+  - [ ] UC-10-01 [P0] — `taxonomy.yml` 加 `dependencies` 段 + 统一加载器（详见 §1.1）
+  - [ ] UC-10-02 [P0] — TagEditor / 列表筛选按依赖规则灰显占位不适用维度（详见 §1.1）
+  - [ ] UC-10-03 [P0] — LLM `suggestTags` 提示词注入依赖规则（详见 §1.1）
 - IF:
   - [ ] IF-01-07 [P3] — 数据 schema 加 `updatedAt` + 软删除字段（增量同步前置）
   - [ ] IF-01-08 [P3] — 跨文件事务（如 info.json + notes.md 同时写）
@@ -1090,6 +1153,8 @@
   - [ ] IF-02-08 [P3] — GitHub webhook 监听（替代手动 refresh）
   - [ ] IF-04-08 [P3] — SQLite 索引层（10k+ repos 时 `listRepos` 加速）—— 原 Backlog IF-04-06 重新编号
   - [ ] IF-04-09 [P3] — Web Worker 跑搜索 / 排序（主线程不卡）—— 原 Backlog IF-04-07 重新编号
+  - [ ] IF-11-01 [P0] — `lib/tag-dependencies.ts` + `useTagDependencies` hook + UI 灰显占位（详见 §1.2）
+  - [ ] IF-11-02 [P0] — LLM 提示词注入依赖规则（必填 + 禁填清单）（详见 §1.2）
 
 #### Backlog
 

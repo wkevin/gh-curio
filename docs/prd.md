@@ -64,6 +64,7 @@
 8. **笔记预览多模态** — Markdown 笔记预览支持 "Markdown 渲染" / "脑图视图" 两种模式手动切换（tab + localStorage 持久化），脑图自动按 markdown 标题层级展开为节点；帮助用户在一周后快速回忆笔记大纲结构，而不需要逐段读完整 Markdown。
 9. **界面语言可切换** — 用户在偏好设置里选 zh / en 后立即生效（无需 reload），所有 tag chip、笔记 UI 文案、错误消息随之切换；底层数据（slug、frontmatter）保持原样不翻译。覆盖范围：所有 user-facing 字符串（UI 文案 / 错误消息 / TagChip 显示名 / 提示文案），不包括内容（笔记正文、repo 描述、用户输入的字符串）。
 10. **可观测性与生态补全** — 单用户长期使用下，需要 audit log 记录关键写操作、LLM 月度成本预算告警、性能基准跟踪首屏 < 500ms、视觉回归防止 UI 退化、Docker 镜像简化部署、Rate limit 防止 admin / API 被刷；这些是单人项目走向「长期生产可用」的 ops / quality 补全（详见 UC-09-05 / IF-03-08 / IF-06-05 / IF-07-05 / IF-08-05 / IF-09-05 / IF-09-06）。
+11. **Tag 维度依赖规则** — shape / modality / task / domain-app 四个维度之间支持依赖规则（例:`shape=lib/framework` 不再要求 `modality`；`shape=model/dataset` 才需要 `modality` + `task`）；软提示策略（UI 灰显占位 + LLM 提示词禁填）而非硬约束，向后兼容已有数据。详见 UC-10-01 / UC-10-02 / UC-10-03 + IF-11-01 / IF-11-02 + add.md §DA-16。
 
 ## 非目标
 
@@ -83,6 +84,7 @@
 6. **切换界面语言** → 顶部 nav 或 `/settings` 入口 → 选 zh / en → 整页所有 UI 文案立即重渲染（无需 reload） → 选择持久化到 `$USER_ROOT/config.json`，下次打开沿用；首次启动默认 zh 兜底（与"全部 UI 文案默认中文"的现状对齐），不读取浏览器 `Accept-Language`。
 7. **比较多个相似 repo** → 列表页勾选 2-4 个候选 → 跳 `/compare?a=&b=&c=&d=` 并排对比页 → 一眼看清 stars / forks / languages / topics / pushed date / personalRating / 笔记摘要 等核心字段差异 → 决定深入哪个（详见 UC-01-06）。
 8. **审计误操作** → /admin 入口进 audit log 时间线 → 看 ts / action / slug / 变动字段 → 定位误改 / 误删 → restore 或手动改回（详见 UC-09-05）。
+9. **编辑带依赖规则的 tag** → 选 `shape=lib/framework` 后 → TagEditor 自动隐藏 `modality` 编辑区（灰显占位 + tooltip 提示 "当前 shape 不要求 modality"）→ 不强迫用户配置不适用维度；筛选 `shape=lib` 时列表列也同步隐藏 modality 列；LLM 自动打标收到依赖规则后跳过违例字段，不再乱填（详见 UC-10-02 / UC-10-03）。
 
 > **数据模型 / 架构 / 已知风险 / 关键决策** → 详见 [`design.md`](./design.md) (4+1 view model) 与 [`decisions/`](./decisions/) (5 个核心 ADR)。本文档专注产品向（愿景 / 目标 / 场景 / 范围外）。
 
