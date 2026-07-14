@@ -68,9 +68,40 @@ interface CacheEnvelope<T> {
 }
 
 /**
+ * Best-effort removal of now-empty directories left behind by an unlink,
+ * walking up from `startDir` toward (but never removing) the cache root.
+ *
+ * Without this, a long-running instance accumulates empty sub-directories as
+ * cache entries expire and get unlinked (IF-02-02). `rmdir` throws `ENOTEMPTY`
+ * when siblings remain — we swallow it and stop, so populated directories are
+ * never touched. The cache root itself is always preserved (`writeCache`
+ * re-creates deeper levels lazily via `mkdir -p`).
+ */
+async function pruneEmptyDirs(startDir: string): Promise<void> {
+  const root = path.resolve(getCacheDir());
+  let dir = path.resolve(startDir);
+  // Only prune strictly below the cache root; keep the root directory itself.
+  while (dir !== root && dir.startsWith(root + path.sep)) {
+    try {
+      await fs.rmdir(dir); // throws ENOTEMPTY if not empty → stop walking up.
+    } catch {
+      break;
+    }
+    dir = path.dirname(dir);
+  }
+}
+
+/** Unlink a stale/corrupt cache file, then prune any now-empty parent dirs. */
+async function unlinkAndPrune(key: string): Promise<void> {
+  await fs.unlink(key).catch(() => {});
+  await pruneEmptyDirs(path.dirname(key));
+}
+
+/**
  * Read a cached payload. Returns `null` on miss (no file, expired, or corrupt).
  * Expired files are deleted as a side-effect — same as the shell script's
- * `rm -f "$file_path"` in `check_cache`.
+ * `rm -f "$file_path"` in `check_cache` — and any parent directory left empty
+ * by the delete is pruned so the cache tree does not accumulate empty dirs.
  */
 export async function readCache<T>(key: string): Promise<T | null> {
   let raw: string;
@@ -89,7 +120,7 @@ export async function readCache<T>(key: string): Promise<T | null> {
   } catch {
     // Corrupt JSON — delete and miss, like the shell script's "single-line
     // JSON" re-download path.
-    await fs.unlink(key).catch(() => {});
+    await unlinkAndPrune(key);
     return null;
   }
 
@@ -98,13 +129,13 @@ export async function readCache<T>(key: string): Promise<T | null> {
     typeof envelope?.data !== 'object' ||
     envelope.data === null
   ) {
-    await fs.unlink(key).catch(() => {});
+    await unlinkAndPrune(key);
     return null;
   }
 
   const age = Date.now() - envelope.at;
   if (age > META_TTL_MS) {
-    await fs.unlink(key).catch(() => {});
+    await unlinkAndPrune(key);
     return null;
   }
 

@@ -168,6 +168,43 @@ describe('readCache / writeCache', () => {
     await writeCache(key, makeMeta());
     expect(await readCache<RepoMeta>(key)).not.toBeNull();
   });
+
+  it('prunes empty sub-directories left behind after an expired entry is deleted (IF-02-02)', async () => {
+    // Simulate a nested cache entry whose deletion leaves the sub-dirs empty.
+    const nested = path.join(cacheDir, 'a', 'b');
+    const key = path.join(nested, 'facebook_react.json');
+    const staleEnvelope = { at: Date.now() - META_TTL_MS - 60_000, data: makeMeta() };
+    await fs.mkdir(nested, { recursive: true });
+    await fs.writeFile(key, JSON.stringify(staleEnvelope), 'utf8');
+
+    expect(await readCache<RepoMeta>(key)).toBeNull();
+
+    // Both the file and the now-empty sub-directories must be gone…
+    await expect(fs.access(nested)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(fs.access(path.join(cacheDir, 'a'))).rejects.toMatchObject({ code: 'ENOENT' });
+    // …but the cache root itself must survive (writeCache re-creates levels).
+    await expect(fs.access(cacheDir)).resolves.toBeUndefined();
+  });
+
+  it('does not prune a sub-directory that still has sibling entries', async () => {
+    const nested = path.join(cacheDir, 'shared');
+    const staleKey = path.join(nested, 'facebook_react.json');
+    const freshKey = path.join(nested, 'vercel_next.json');
+    await fs.mkdir(nested, { recursive: true });
+    await fs.writeFile(
+      staleKey,
+      JSON.stringify({ at: Date.now() - META_TTL_MS - 60_000, data: makeMeta() }),
+      'utf8',
+    );
+    await writeCache(freshKey, makeMeta());
+
+    expect(await readCache<RepoMeta>(staleKey)).toBeNull();
+
+    // Stale file gone, but the dir stays because a fresh sibling remains.
+    await expect(fs.access(staleKey)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(fs.access(freshKey)).resolves.toBeUndefined();
+    await expect(fs.access(nested)).resolves.toBeUndefined();
+  });
 });
 
 /* ────────────────────────────────────────────────────────────────────────── */
