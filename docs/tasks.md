@@ -1,30 +1,33 @@
-# Tasks - 功能特性与里程碑
+# Tasks - 功能特性 Catalog
 
-> 最后更新: 2026-07-13
+> 最后更新: 2026-07-14 · 配套: [prd.md](./prd.md) · [add.md](./add.md) · [sprint.md](./sprint.md)
 >
 > **文档范式**
 >
 > - **UC (User Case)** — 用户视角的功能特性。编号 `UC-xx-yy`，`xx` = 分组，`yy` = 流水号。
 > - **IF (Inner Feature)** — 系统内部能力。编号 `IF-mm-nn`，`mm` = 分组，`nn` = 流水号。
-> - **MileStone** — 从 UC + IF 中按优先级抽取的发布阶段。同一 UC / IF 可在多个 Milestone 中以"初次实现 / 优化 / bug fix"等多次出现。
+> - **当前进度** — 见 [`sprint.md`](./sprint.md)(下游文档,本文件不引用其内部章节)。
 >
-> **优先级**:
+> **优先级**(写在每条 UC/IF 标题行):
 >
 > - `P0` — 痛点 / 阻塞日常 / 数据正确性 bug
 > - `P1` — 接下来要做的高价值项
 > - `P2` — 稍后再做
 > - `P3` — 远期 / nice-to-have
 >
-> **状态**: `[x]` 完成 · `[~]` 进行中 · `[ ]` 待办 · `[!]` 阻塞
+> **状态**(归 sprint.md): `[x]` 完成 · `[~]` 进行中 · `[ ]` 待办 · `[!]` 阻塞
+>
+> **文件边界**: 本文件 = UC/IF 完整定义 + agile 三段式 + 实现细节;`sprint.md` = 下游进度文档。
 
 ---
 
 ## 文档导航
 
-| 章节                         | 内容                                                                   |
-| ---------------------------- | ---------------------------------------------------------------------- |
-| [§1 功能特性](#1-功能特性)   | UC + IF 全量清单（按业务 / 工程域分组；每条带详细描述，不带状态）      |
-| [§2 MileStone](#2-milestone) | 3 个发布阶段；每个列出对 UC/IF 的迭代条目（初次实现 / 优化 / bug fix） |
+| 章节                                    | 内容                                                                  |
+| --------------------------------------- | --------------------------------------------------------------------- |
+| [§1 功能特性](#1-功能特性)              | UC + IF 全量清单(按业务 / 工程域分组;每条带详细描述,**不带状态**) |
+| [§3 决策依赖](#3-决策依赖)              | D-1 ~ D-N,跨 UC/IF 的关键依赖决策                                    |
+| [§4 历史 M*-T* 映射附录](#4-历史-m-t-映射附录) | v1 拆分前旧 M*-T* 编号 → UC/IF 的追溯映射                        |
 
 ---
 
@@ -982,204 +985,55 @@
 
 ---
 
-## 2. MileStone
+## 3. 决策依赖
 
-### M1
+> 跨 UC/IF 的关键决策（不只是单个特性）。每条决策给"为什么选 / 代价 / 何时重评估"。与 add.md §7 Decision View 一致，但**本节聚焦 UC/IF 之间的依赖关系**，不重复架构级 ADR。
 
-> **代号**: Seedling（萌芽）
->
-> **主题**: 单用户本地知识库的核心闭环——git 备份 + Markdown 笔记 + LLM 自动打标 + 多维标签筛选。
->
-> **Versions**: v0.1（骨架）· v0.5（数据层 + LLM 链路）· v0.9（编辑器 + 标签 + admin）· v1.0-rc
+### D-1：写路径必经 Server Action（隐含 DA）
 
-#### v0.1 - 初次实现
+- **决策**：所有写操作必须经 `server/actions/*`，禁止 RSC 直接调 `repo-store` / `tag-store` 的 mutator。
+- **影响 UC/IF**：UC-01-01 / UC-01-04 / UC-01-05 / UC-02-04 / UC-03-01 / UC-03-02 / UC-04-02 / UC-07-05 + 全部 IF-07-*。
+- **理由**：`withFileLock` + `atomicWrite` + `LlmUserError` 友好映射 + uiVisibility 鉴权都集中在 server action 边界；绕过 = 绕过所有不变量。
+- **重评估**：仅当引入 OT/CRDT 多人协作时才重新评估（M2 Backlog UC-XX-03）。
 
-- UC:
-  - [x] UC-01-01 — 粘贴 URL 添加 repo
-  - [x] UC-01-02 — 列表视图切换
-  - [x] UC-01-03 — 详情页（README + tag + 笔记 + 元数据）
-  - [x] UC-01-04 — 手动刷新元数据
-  - [x] UC-01-05 — 删除 repo（软删除）
-  - [x] UC-02-01 — 4 维标签筛选
-  - [x] UC-02-02 — tag 详情页（反向链接）
-  - [x] UC-02-03 — tag 笔记编辑
-  - [x] UC-02-04 — 添加/删除自定义 tag
-  - [x] UC-02-05 — 拖拽改层级 + 多语言
-  - [x] UC-03-01 — repo 笔记（防抖 + 预览）
-  - [x] UC-03-02 — repo tag 编辑（防抖 + aria-pressed）
-  - [x] UC-03-03 — git 跨设备同步（隐式支持）
-  - [x] UC-04-01 — LLM 推荐 tag 列表
-  - [x] UC-04-02 — 重新建议按钮
-  - [x] UC-04-04 — LLM 月度 token 用量
-  - [x] UC-04-05 — 友好中文错误消息
-  - [x] UC-05-01 — 全文搜索
-  - [x] UC-05-02 — 表头排序
-  - [x] UC-05-03 — 虚拟滚动 + 键盘导航
-  - [x] UC-06-01 — 导出 CSV / JSON
-  - [x] UC-06-02 — 增量同步（since 时间戳）
-  - [x] UC-06-03 — 批量补打 tag
-  - [x] UC-07-01 — dark / light 切换（无 FOUC）
-  - [x] UC-07-02 — 键盘快捷键（j/k/o/n/c/e/f/?）
-  - [x] UC-07-03 — 屏幕阅读器支持
-  - [x] UC-07-04 — onboarding 引导
-  - [x] UC-08-01 — 恢复误删 repo
-  - [x] UC-08-02 — 永久删除
-  - [x] UC-08-03 — 清空回收站
-  - [x] UC-09-01 — admin 单密码登录
-  - [x] UC-09-02 — uiVisibility 矩阵
-  - [x] UC-09-03 — admin 暴力破解防护
-- IF:
-  - [x] IF-01-01 — 三文件拆分
-  - [x] IF-01-02 — 字段归属契约
-  - [x] IF-01-03 — 原子写盘
-  - [x] IF-01-04 — 跨进程文件锁
-  - [x] IF-01-05 — Zod frontmatter 校验
-  - [x] IF-01-06 — Lazy migration
-  - [x] IF-02-01 — Octokit 抓取
-  - [x] IF-02-02 — 7d TTL cache
-  - [x] IF-02-03 — Scraper 抽象
-  - [x] IF-02-04 — Rename 检测
-  - [x] IF-02-05 — User-Agent 标识
-  - [x] IF-02-06 — Rate-limit / 404 / 403 错误路径
-  - [x] IF-03-01 — 双 vendor + fallback
-  - [x] IF-03-02 — JSON Schema enum + Zod 二次校验
-  - [x] IF-03-03 — 大词表采样 + README 截断
-  - [x] IF-03-04 — 月度 token 用量统计
-  - [x] IF-03-06 — LLM provider 抽象
-  - [x] IF-04-01 — HMR-stable SDK 缓存
-  - [x] IF-04-02 — LRU 内存缓存
-  - [x] IF-04-03 — 列表 5s TTL
-  - [x] IF-04-04 — 虚拟滚动
-  - [x] IF-04-05 — 详情页骨架优先
-  - [x] IF-05-01 — error boundary
-  - [x] IF-05-02 — LlmUserError 友好映射
-  - [x] IF-05-03 — 错误类型化
-  - [x] IF-06-01 — pino 日志
-  - [x] IF-06-02 — W3C tracer
-  - [x] IF-06-03 — OTel 兼容
-  - [x] IF-06-04 — LLM 调用日志
-  - [x] IF-07-01 — 日志脱敏
-  - [x] IF-07-02 — admin 暴力破解防护
-  - [x] IF-07-03 — admin cookie HMAC
-  - [x] IF-07-04 — server action 防御
-  - [x] IF-08-01 — ESLint + Prettier + EditorConfig
-  - [x] IF-08-02 — CI 工作流
-  - [x] IF-08-03 — Dependabot
-  - [x] IF-08-04 — pnpm 锁文件
-  - [x] IF-09-01 — vitest 单测
-  - [x] IF-09-02 — Playwright E2E
-  - [x] IF-09-03 — 组件测试
-  - [x] IF-09-04 — server action 单测
-  - [x] IF-10-01 — TanStack Table
-  - [x] IF-10-02 — MiniSearch
-  - [x] IF-10-03 — Lucide-react
+### D-2：字段归属 = 三文件拆分（DA-1 + DA-6 物理化）
 
-#### v0.2 - 优化与 bug fix（iterations during M1）
+- **决策**：每个 repo 用 per-directory + 三文件（`info.json` GitHub-sourced / `readme.md` README 原文 / `notes.md` User-owned + LLM-suggested），物理隔离。
+- **影响 UC/IF**：UC-01-04 refresh / UC-03-01 笔记 / UC-04-01 LLM 建议 + IF-01-01 / IF-01-02 / IF-01-03 / IF-02-04 rename。
+- **理由**：v0 单文件 MD 时 `refreshMeta` 覆盖用户编辑 = 数据丢失事故；v1 三文件 + `mergeGitHubMeta` 白名单 = 物理 + 逻辑双层防御。
+- **代价**：加新 GitHub 字段要改 4 处（`RepoMeta` / `RepoFrontmatterSchema` / `GitHubSourcedKeys` / `mergeGitHubMeta`）；漏一处 = 字段归属契约破坏。
+- **重评估**：仅当引入 SQLite 索引层（IF-04-08）时才重新评估 vs 双源同步成本。
 
-- UC
-  - [x] UC-03-02 — fix: "Saving…" 状态卡死不消失的 bug
-  - [x] UC-02-01 — 升级: tag 筛选默认 include children + path-style slug 显示（M11-T5）
-  - [x] UC-02-04 — fix: 重命名后 link 失效 (relatedRepos 用 slug 需同步)
-  - [x] UC-02-05 — upgrade: taxonomy schema 升级为 path-style slug + 多语言 `name_i18n`（M11-T3 / M11-T6）
-  - [x] UC-03-01 — upgrade: 笔记路径 `tags/<dim>/<slug-path>.md` 改造（M11-T4）
-  - [x] UC-04-02 — upgrade: readme 输入从 `<2KB seed` 改为 `readme.md` 完整内容（M11-T2 提升 LLM tagger 信号）
-  - [x] UC-04-05 — upgrade: LlmUserError 推广到鉴权 / scraper 404 / 网络错误
-  - [x] UC-04-05 — upgrade: 错误信息脱敏后写 stderr JSON（IF-07-01）
-  - [x] UC-05-02 — upgrade: 排序支持 8 字段 + asc/desc + 空值永远末位
-  - [x] UC-05-03 — upgrade: 键盘快捷键从基础 3 个扩到 j/k/o/n/c/e/f/? + cheat sheet
-  - [x] UC-06-03 — upgrade: Anthropic 单批上限 `MAX_BATCH_SIZE = 10_000` 报错
-  - [x] UC-07-01 — upgrade: `<head>` inline script FOUC-free
-  - [x] UC-09-02 — upgrade: nav 栏 / 列表 CTA / 详情页 Delete / tag-editor 只读 / 回收站 都按矩阵渲染
-  - [x] UC-09-03 — upgrade: admin 失败 / 成功 attempt 走 pino
-- IF
-  - [x] IF-02-02 — upgrade: `getCachedRepoMeta()` 兜底读 on-disk JSON cache
-  - [x] IF-02-03 — upgrade: `scraper.memCache` 改 LRU（2000 条上限）
-  - [x] IF-02-04 — upgrade: rename 检测 + 文件 mv + frontmatter 更新
-  - [x] IF-03-02 — upgrade: `lib/llm.ts:logLlmCall` 走 sanitize + pino
-  - [x] IF-03-06 — upgrade: `ANTHROPIC_AUTH_TOKEN` alias + `BUB_MODEL` legacy alias
-  - [x] IF-04-01 — upgrade: `module.hot.dispose` 主动失效
-  - [x] IF-06-04 — upgrade: 替换裸 `console.warn` 走 pino（child logger 带 module 名）
-  - [x] IF-09-02 — upgrade: E2E 增加 `admin canEditRepoTags=false` → tag-editor 只读 / `canAddRepo=false` → nav 与 CTA 隐藏 / client bypass 验证
-  - [x] IF-09-03 — upgrade: tag-editor + re-suggest-button 组件测试
+### D-3：LLM 输出 schema-constrained（DA-7）
 
-#### v0.3 - AI 标签建议与编辑器的深度集成 + Prompt 工程基础设施 + UX 增强 + Notes 升级 + i18n
-
-> **主题**:
->
-> - AI tag UX（tag-editor 内集成建议 + hover rationale + 一键应用）+ Prompt 模板抽出版本控制与 golden set 评测 + A/B test。Locale 切换原计划挂这里，但与本主题正交，已挪到 v0.4。
-> - 聚焦"用户每天高强度用时还会想要的功能"——对比视图、自定义主题、保存视图、笔记编辑器升级、笔记多模态预览，以及 locale 切换（zh / en，从原 v0.3 / M15 移入并重新编号避开 ID 冲突）。
-
-- BugFix:
-  - [x] UC-01-02 — fix: `?view=card|table` query param 跨页面导航丢失，回到首页默认 view
-  - [x] UC-03-01 — fix: admin readOnly 锁定时 note editor 仍能切换 markdown/mindmap tab
-  - [x] IF-04-04 — fix: 虚拟滚动在筛选变化时 scroll position 跳回顶部而非保留
-  - [x] IF-01-03 — fix: `atomicWrite` tmp 与 target 跨 fs 时 `rename` 退化为 copy + delete，但缺 mount 检测（add.md §DA-4 ⚠️ 提到，待修）
-- UC:
-  - [x] UC-04-03 — tag 编辑框内一键应用 AI 建议（hover rationale + confidence）
-  - [x] UC-03-04 [P2] — 笔记预览多模态（Markdown / 脑图 tab 切换 + localStorage 持久化）
-  - [x] UC-05-04 [P3] — 用户能保存筛选条件为"视图"（如"我的 AI 收藏"）
-  - [x] UC-07-05 [P3] — 用户能自定义主题色（不仅 dark/light）
-  - [x] UC-07-07 [P2] — 语言下拉入口（zh / en）—— 从 v0.3 移入并重新编号（避开与主题色 ID 冲突）
-  - [x] UC-07-08 [P2] — 切换后整页立即重渲染（无 reload）—— 从 v0.3 移入并重新编号
-  - [x] UC-07-07 — upgrade: locale 下拉支持键盘导航（j/k 或 ↑↓）
-- IF:
-  - [x] IF-03-05 — Prompt 工程基础（system/user 模板集中管理 + 版本控制 + golden set 评测）
-  - [x] IF-04-06 — tag chip hover tooltip 组件（@radix-ui/react-tooltip 或手写 HoverCard）
-  - [x] IF-03-07 — LLM prompt A/B test 基础设施（流量分桶）—— 从 M1 Backlog 并入 v0.3
-  - [x] IF-10-05 [P2] — note-mindmap 组件（markmap-view + markmap-lib，按 markdown 标题层级展开）
-  - [x] IF-10-06 [P2] — LocaleProvider + useLocale hook —— 从 v0.3 移入
-  - [x] IF-10-07 [P2] — locale 持久化到 `$USER_ROOT/config.json`（server 首屏直接读）—— 从 v0.3 移入
-  - [x] IF-10-06 — upgrade: 缺 key 时开发模式 `console.error`，生产模式 console.warn
-  - [x] IF-10-07 — upgrade: locale 写入失败时回滚 + 友好提示（参考 uiVisibility 写入的错误处理）
-
-#### v0.4 - Scale + Integration（规模化 + 外部数据接入）
-
-> **主题**: 当个人知识库增长到 1000+ repos 时，原生文件存储 + REST 抓取开始吃力；同时用户希望从外部（Notion / Obsidian / GitHub stars）拉数据进来。
-
-- BugFix:
-  - [ ] IF-01-04 — fix: lock 5s 超时偶发 false-positive（并发读场景）
-  - [ ] IF-02-01 — fix: GitHub 5xx 在 fallback 链最末端被截断，无 retry-after 兜底
-  - [ ] IF-02-02 — fix: 7d TTL 缓存过期后 unlink 但未删除空目录，长期运行累积空 `.cache/github/` 子目录
-- UC:
-  - [ ] UC-06-04 [P3] — 用户能从 Notion / Obsidian 导入现有笔记
-  - [ ] UC-09-04 [P3] — 用户能用 OAuth 登录 GitHub 同步 star 列表
-  - [ ] UC-10-01 [P0] — `taxonomy.yml` 加 `dependencies` 段 + 统一加载器（详见 §1.1）
-  - [ ] UC-10-02 [P0] — TagEditor / 列表筛选按依赖规则灰显占位不适用维度（详见 §1.1）
-  - [ ] UC-10-03 [P0] — LLM `suggestTags` 提示词注入依赖规则（详见 §1.1）
-- IF:
-  - [ ] IF-01-07 [P3] — 数据 schema 加 `updatedAt` + 软删除字段（增量同步前置）
-  - [ ] IF-01-08 [P3] — 跨文件事务（如 info.json + notes.md 同时写）
-  - [ ] IF-02-07 [P3] — GitHub GraphQL API（一次拿全元数据，省 rate limit）
-  - [ ] IF-02-08 [P3] — GitHub webhook 监听（替代手动 refresh）
-  - [ ] IF-04-08 [P3] — SQLite 索引层（10k+ repos 时 `listRepos` 加速）—— 原 Backlog IF-04-06 重新编号
-  - [ ] IF-04-09 [P3] — Web Worker 跑搜索 / 排序（主线程不卡）—— 原 Backlog IF-04-07 重新编号
-  - [ ] IF-11-01 [P0] — `lib/tag-dependencies.ts` + `useTagDependencies` hook + UI 灰显占位（详见 §1.2）
-  - [ ] IF-11-02 [P0] — LLM 提示词注入依赖规则（必填 + 禁填清单）（详见 §1.2）
-
-#### Backlog
-
-- UC
-  - [ ] UC-01-06 [P3] — 用户能对比多个 repo 卡片（side-by-side 视图）
-  - [ ] UC-04-06 [P3] — 用户能选不同 taxonomy（如个人 / 团队 / 自定义子集）
-  - [ ] UC-08-04 [P3] 回收站项自动 N 天后清理
-  - [ ] UC-09-05 [P3] admin 能看到 audit log（谁在何时改了什么）
-- IF
-  - [ ] IF-10-04 [P3] — Tiptap / Lexical 替换 react-markdown（更丰富的笔记编辑体验）
-  - [ ] IF-03-08 [P3] LLM 调用成本预算告警（超 $X/月邮件通知）
-  - [ ] IF-06-05 [P3] Sentry / 错误聚合接入
-  - [ ] IF-07-05 [P3] Rate limit 中间件（防 admin / API 被刷）
-  - [ ] IF-08-05 [P3] Docker 镜像打包（简化部署）
-  - [ ] IF-09-05 [P3] 视觉回归测试（Playwright screenshot diff）
-  - [ ] IF-09-06 [P3] 性能基准测试（首屏 < 500ms 等 KPI 跟踪）
+- **决策**：LLM 输出强制 JSON Schema enum + Zod 二次校验；confidence < 0.6 标 `needsReview=true`。
+- **影响 UC/IF**：UC-04-01 / UC-04-02 / UC-04-03 / UC-10-03 + IF-03-02 / IF-03-03 / IF-11-02。
+- **理由**：闭集 taxonomy 不能被"幻觉标签"污染；enum 强制 + Zod 兜底 = 双层防污染。
+- **代价**：prompt 维护成本 + 字段新增要 schema + Zod 双改；规则覆盖不全时仍可能漏（DA-7 缓解）。
+- **重评估**：仅当引入"开放 taxonomy + LLM 创造新 tag" 时重评估（破坏 v1 闭集承诺）。
 
 ---
 
-### M2 - 跨设备同步 + 大库性能 + 扩展生态。
+## 4. 历史 M*-T* 映射附录
 
-#### Backlog
+> v1 拆分前用 `M*-T*` 编号（如 `M2-T1` rename 同步 / `M11-T3` taxonomy schema 升级）。本文档不再以 M*-T* 为骨架，但保留映射以便追溯 git log 与旧 issue。
 
-- [ ] UC-XX-01 — 跨设备同步（git / iCloud / Dropbox / Obsidian LiveSync 集成）
-- [ ] UC-XX-02 — LLM 流式输出（实时显示建议生成过程）
-- [ ] UC-XX-03 — 多用户协作（v3+，需先重构文件锁为 OT/CRDT）
-- [ ] IF-XX-01 — 向量检索（10k+ repos 用 MiniSearch 已不够）
-- [ ] IF-XX-02 — 插件 / 扩展 API（第三方自定义 scraper / tag editor / exporter）
+| 旧编号       | 主题                                | 对应 UC/IF                                     | 备注                              |
+| ------------ | ----------------------------------- | ---------------------------------------------- | --------------------------------- |
+| M2-T1        | GitHub rename 同步                  | IF-02-04                                       | `refreshMeta` rename 检测         |
+| M2-T3        | HMR-stable SDK 缓存                 | IF-04-01                                       | `globalThis` + `module.hot.dispose` |
+| M2-T5        | User-Agent 标识                     | IF-02-05                                       | 改 `repo-mind` → `gh-curio`       |
+| M5-T3        | "Saving…" 状态卡死 bug              | UC-03-02                                       | tag-editor 防抖 + 可见状态         |
+| M11-T1       | 三文件目录布局                      | IF-01-01                                       | `repos/<owner>__<name>/{info,notes,readme}` |
+| M11-T2       | readme.md 完整内容喂 LLM            | UC-04-02                                       | 提升 LLM tagger 信号              |
+| M11-T3       | taxonomy schema path-style slug     | UC-02-05                                       | `a/b/c` 最多 3 级                  |
+| M11-T4       | tag 笔记路径 path-style             | UC-03-01 / UC-02-03                            | `tags/<dim>/<slug-path>.md`        |
+| M11-T5       | tag 筛选 include children 默认      | UC-02-01                                       | path-style slug 显示               |
+| M11-T6       | `name_i18n` 多语言                  | UC-02-05 / UC-07-05                            | `name_i18n: { zh, en, ... }`       |
+| M12          | admin token 鉴权                    | UC-09-01 / UC-09-02 / UC-09-03 + IF-07-02/03/04 | HMAC cookie + uiVisibility 矩阵   |
+| M13-T4       | 筛选三态语义 (include/only/exclude) | UC-02-01                                       | `foo` / `=foo` / `-foo`           |
+| M14-T1       | AI 建议入口并入 tag-editor          | UC-04-03 + DA-13                               | 横栏 + hover rationale + 一键应用  |
+| M14-T3       | Esc 退出输入框                      | UC-01-03                                       | 输入框 Esc M14-T3 修              |
+| M15          | Locale 配置                         | UC-07-07 / UC-07-08 + IF-10-06/07 + DA-14       | zh/en 切换 + 持久化                |
+
+> **不在此处的项**:M1 (Seedling) 整体已映射到 v0.1-v0.4 各个 UC/IF 行(详见 [`sprint.md`](./sprint.md))。M2 Backlog 仍以 `UC-XX-NN` 占位编号,等 v0.4 收尾后做正式编号映射。

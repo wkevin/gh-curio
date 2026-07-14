@@ -479,7 +479,7 @@ graph TB
        → Permanently delete → rm -rf
 ```
 
-### 6.6 多 repo 并排对比（UC-01-06）
+### 6.6 多 repo 并排对比
 
 ```
 [User] → 列表页勾选 2-4 个 repo 的"加入对比"
@@ -491,7 +491,7 @@ graph TB
        → 不持久化对比集合(刷页即清)
 ```
 
-### 6.7 Audit log 调查误操作（UC-09-05）
+### 6.7 Audit log 调查误操作
 
 ```
 [Admin] → /admin (HMAC cookie 通过)
@@ -499,7 +499,7 @@ graph TB
         → 服务端读 $USER_ROOT/.audit-log.jsonl(append-only)
         → 倒序渲染时间线(ts / action / slug / 变动 fields / ip / result)
         → 按 action / slug 过滤
-        → 定位误操作 → 用 Restore(UC-08-01)或手动改回
+        → 定位误操作 → 用 Restore 流程或手动改回
 [后台 hook] → 任意 server action 写路径入口 append 一行
             → withFileLock 保证并发追加不丢行
             → 文件 > 10MB 自动归档 .audit-log.<ts>.jsonl.gz
@@ -577,7 +577,7 @@ graph TB
 
 > 完整 5 个核心 ADR 详见旧版 §6（迁移过程中保留），包括：6.1 LLM cache 7d TTL、6.2 dark mode FOUC-free inline script、6.3 repo 三文件拆分、6.4 tag path-style slug + name_i18n 多语言、6.5 admin token 鉴权。
 
-#### DA-13: AI 建议入口放在 tag-editor 内部（横栏）而非详情页独立 section（M14-T1 / UC-04-03）
+#### DA-13: AI 建议入口放在 tag-editor 内部(横栏)而非详情页独立 section
 
 📋 **Context**：v1 的 AI 建议以"详情页独立 section"展示（`app/repos/[...slug]/repo-detail-body.tsx:126-167` 一整段 ul 列表）。每次用户想用建议都要在"已选 tags 区"和"建议 section"之间滚屏 + 视线跳转；当用户处于 tag-editor 焦点态时这个距离更远。
 
@@ -612,7 +612,7 @@ graph TB
 - ⚠️ `lib/i18n/messages.ts` 体积随功能增长；超过 ~50 KB 时考虑按需加载（当前规模不需要）
 - ⚠️ TagChip 的 `displayName(tag, locale)` 已存在（v0 引入 `name_i18n` 时就埋好了），M15 只需把硬编码的 `locale="zh"` 替换为 `useLocale()` 返回值
 
-#### DA-15: Audit log 格式（v0.4+ / UC-09-05）
+#### DA-15: Audit log 格式(v0.4+)
 
 📋 **Context**：单人项目走向长期生产可用后，"误改 / 误删"是最大的可避免事故源。需要一个 append-only 时间线记录"谁、何时、改了什么"，能在 admin 入口快速定位 + 还原。但又不能引入完整 audit 框架（操作复杂、依赖重），也不能写进 frontmatter（污染用户数据 / git diff 噪声）。
 
@@ -659,9 +659,119 @@ dependencies:
 - ⚠️ 规则覆盖不全时 LLM 仍可能漏掉某种 shape 的依赖 → 用 Zod 二次校验（DA-7）兜底防止违例 tag 写入
 - ⚠️ UI 灰显占位而非完全隐藏 → 历史 tag 仍可见；完全隐藏会破坏"我的数据在哪"的预期
 
-> 不选独立 `rules.json`（两源同步风险）；不选 hard-code 在 `lib/tag-taxonomy.ts`（用户想加新维度依赖得改代码，违反 v1 "taxonomy 是用户数据"原则）。
+> 不选独立 `rules.json`(两源同步风险);不选 hard-code 在 `lib/tag-taxonomy.ts`(用户想加新维度依赖得改代码,违反 v1 "taxonomy 是用户数据"原则)。
 >
-> 关联条目：UC-10-01（taxonomy.yml dependencies 段 + 加载器）/ UC-10-02（UI 动态隐藏）/ UC-10-03（LLM 提示词注入）/ IF-11-01（tag-dependencies + useTagDependencies hook）/ IF-11-02（LLM 注入依赖规则）。
+> 关联条目:`taxonomy.yml dependencies 段 + 加载器` / `UI 动态隐藏维度编辑区` / `LLM 提示词注入依赖规则` / `tag-dependencies + useTagDependencies hook` / `LLM 注入必填 + 禁填清单`。具体 UC/IF 编号见下游 tasks.md(本架构文档不展开)。
+
+#### DA-2: `$USER_ROOT` vs `$ROOT` 分离（v0 即定）
+
+📋 **Context**:用户数据要"git 仓库即可备份",但又不想污染 git 入库。
+
+💭 **Decision**:`$ROOT`(项目根,git 入库)只放 `data/taxonomy.yml` / `data/config.json` / content 模板;`$USER_ROOT`(默认 `~/.gh-curio`,env `CURIO_USER_DIR` 覆盖,**gitignored**)放 `repos/` / `tags/` / `.trash/` / `.cache/` / `.llm-stats.json` / `config.json`(override)。
+
+**Consequences**:
+- ✅ 仓库代码克隆下来 = 跑得起来(只需 `pnpm install`);用户数据独立可备份
+- ✅ 单用户多设备通过 `CURIO_USER_DIR` 指向不同路径(测试隔离)
+- ✅ 测试用 `setRoot(tmpdir)` + `setUserRoot(tmpdir)` 切根
+- ⚠️ 部署/首次跑要确认 `$USER_ROOT` 权限 + 路径存在(middleware 不强制)
+- ⚠️ 用户需理解"git 备份 = 备份 `$USER_ROOT`,不是 `$ROOT`"——README 已强调
+
+#### DA-4: 写盘走 `atomicWrite`(tmp + rename)
+
+📋 **Context**:断电 / 进程被杀时,直接 `fs.writeFileSync` 会留下半行 YAML / 半行 JSON,frontmatter 解析失败 = 文件变成"坏文件",`listRepos` 静默 skip(DA-5)用户感知不到。
+
+💭 **Decision**:`atomicWrite`(`lib/frontmatter.ts`)先写 `.tmp` 文件 + `fs.rename` 到目标。rename 在同一 fs 是原子操作。
+
+**Consequences**:
+- ✅ 防半写损坏 frontmatter
+- ✅ 进程被杀在 `fsync` 之前 → 下次启动读旧文件,无数据丢失
+- ⚠️ `tmp` 与 `target` 跨 fs(如 bind mount)时 `rename` 抛 `EXDEV` → 退化 copy + delete,语义不再原子
+- ⚠️ **当前缺 mount 检测**:EXDEV 异常被吞,实际是 copy + delete 但日志没标注——已在 v0.3 `b752713` 修了,但 §10.1 毛病 1 的类似问题在 dependency rule 链路仍存在
+
+> **反模式**:不要用 `fs.writeFileSync` 直接写 MD/JSON——会让 `atomicWrite` 的不变量失效。
+
+#### DA-5: Frontmatter 解析失败 skip + warn 单文件(不抛)
+
+📋 **Context**:一个坏 MD frontmatter 文件(用户手编改坏了 / 半写未清理)不应该让 `listRepos()` 整个挂掉。
+
+💭 **Decision**:`lib/repo-store.ts:listRepos` + `listTagNotes` 解析失败 → skip + warn 单文件,继续返回其余条目。
+
+**Consequences**:
+- ✅ 一个坏文件不拖死列表加载
+- ✅ 用户的"剩下 999 个 repo"仍可访问
+- ⚠️ 坏文件静默:用户看不到提示,需手动 `cat` 修
+- ⚠️ 没有"修复 + 自动备份坏文件"机制;坏文件原地保留但被列表忽略
+- **缓解**:`pino` warn 日志带 `slug` + error reason,排查时 `grep slug <pino.log>` 可定位
+
+#### DA-8: LLM 双 vendor + FallbackLlmProvider
+
+📋 **Context**:Anthropic / OpenAI 任一家 region outage 时,批量打标就完全瘫了;但同时引入完整 LangChain 又过重。
+
+💭 **Decision**:`LlmProvider` 接口 + `AnthropicProvider` / `OpenAiProvider` + `FallbackLlmProvider` 装饰器;主 vendor 瞬时失败时 fallback。
+
+**Consequences**:
+- ✅ 单点抗性:Anthropic 区域 outage → 自动切 OpenAI
+- ✅ SDK `maxRetries: 5` 指数退避(429/5xx),fallback 只对**瞬时**错误生效
+- ✅ 接口零侵入:业务 `suggestTags` 只调 `LlmProvider.call()`,不知道下面有几个 vendor
+- ⚠️ 双 SDK 维护:Anthropic SDK 版本升级 / OpenAI SDK 版本升级都要同步测
+- ⚠️ fallback 触发的 audit:目前无结构化日志,fallback 发生时 `lib/logger.ts` 应记 warn
+- **反模式**:不要 fallback **所有**错误——fallback auth 错误(401/403)= 错配 key 被掩盖 5 次;fallback parse 失败 = schema bug 被掩盖
+
+#### DA-9: 笔记不分两张表(直接复用 MD body)
+
+📋 **Context**:GitHub-style 知识库常见设计是"metadata 一张表 + body 一张表",这样可以"全 title 搜索不带 body"。但本项目决定不引入第二张表。
+
+💭 **Decision**:笔记 = MD body;metadata = frontmatter;**不**建 `notes_body` 独立文件或表。
+
+**Consequences**:
+- ✅ git diff 友好(一个文件 = 一件事)
+- ✅ 编辑器友好(vim 直接改 md,无"两文件同步"问题)
+- ✅ 零架构复杂度(没有"哪个是真源"问题)
+- ⚠️ 无结构化笔记能力:不能"按段落定位",只能全文搜索
+- ⚠️ 大文档(`notes.md` > 100KB)会影响 `listRepos` 全文件 read 性能
+- **缓解**:MiniSearch 客户端索引 + `NOTES_BODY_MAX_CHARS` 截断(若有需要)
+
+#### DA-10: 客户端搜索 MiniSearch(非服务端索引)
+
+📋 **Context**:v1 数据量预期 100-1000 repos;服务端搜索(ElasticSearch / MeiliSearch)需要单独进程 + 索引同步。
+
+💭 **Decision**:客户端 `MiniSearch` 索引 `title` + `description` + `notes body`;无服务端索引。
+
+**Consequences**:
+- ✅ v1 < 5k repos 够用,首屏 < 100ms 完成索引
+- ✅ 零运维:无独立搜索进程
+- ✅ git 同步时索引重建 = 无状态同步(下次打开自动 rebuild)
+- ⚠️ **10k+ repos 性能悬崖**:MiniSearch 索引 100MB 文本需 1-2 秒,首屏 FCP 退步
+- ⚠️ 无服务端索引 = 不能"远程搜索"(手机 PWA 不能搜)
+- **何时重评估**:数据量上 10k+ 时迁移 SQLite FTS5(已留 backlog)
+
+#### DA-11: 文件监听走 chokidar + SSE(非 WebSocket)
+
+📋 **Context**:外编编辑 MD 后,UI 需要 reflect 这个变化(M1-T3 已实施 chokidar + SSE);WebSocket 是另一选择。
+
+💭 **Decision**:`chokidar` 监听 `$USER_ROOT` + `app/api/events/route.ts` 推 SSE → 客户端 `fs-event-listener.tsx` 收 → `router.refresh()`。
+
+**Consequences**:
+- ✅ 单向广播够用(file → UI),WS 是 overkill
+- ✅ chokidar 跨平台(fs.watch macOS 事件丢失)
+- ✅ SSE 走 HTTP,无独立 WS 端口
+- ⚠️ 单 Next.js 进程订阅:多副本部署 = 只有挂载同 fs 的实例能订阅
+- ⚠️ 进程内 chokidar:重启 dev server 需重新订阅
+- **何时重评估**:多副本部署或需要客户端 → 服务端推送(评论 / 协作)时换 WS
+
+#### DA-12: 单用户本地(无多用户 / 无云端 / 无协作)
+
+📋 **Context**:v1 PRD §3 已声明"v1 始终本地 + 自己的 Git"——这是产品定位的**灵魂约束**。
+
+💭 **Decision**:**不做** auth / 多设备自动同步 / 协作编辑 / 云端 SaaS;单密码 `CURIO_ADMIN_TOKEN` 仅 UI 切换,不做身份验证。
+
+**Consequences**:
+- ✅ 单用户简单:无 RBAC 设计 / 无审计(除 M2 引入 append-only log)/ 无 sync 冲突解决
+- ✅ 部署简单:`pnpm dev` + `pnpm start` 即可,无 Docker / 无 DB
+- ✅ 数据本地:用户对数据 100% 控制权
+- ⚠️ 团队/协作场景不适用(详见 §7.6 适用边界 #1-#6)
+- ⚠️ 跨设备需用户手动 `git pull/push`
+- ⚠️ 误删 `~/.gh-curio` = 数据全失(README 警告 + 软删除兜底,但仍是用户责任)
 
 ### 7.3 显式取舍（Trade-offs）
 
@@ -731,21 +841,51 @@ dependencies:
 2. **触发的及时性？** 强保证——每个 trigger 都是同步串行；AddRepo 等 LLM 返回才推进度（loading 态由 UI 渲染）。
 3. **触发的完整性？** 双层校验：(a) JSON Schema enum 强制 taxonomy slug 合法；(b) Zod 二次校验数值范围（confidence ∈ [0,1]）+ 字段必填。任何不合规的 LLM 输出 → `dropped` 数组 + UI 显式标记"AI 建议待审"。
 
-### 8.2 提示工程位置图 ⭐
+### 8.2 提示工程位置图 v2 ⭐(v0.3 实施后)
 
-| 位置                                       | 内容                                                                          | 谁会看到                       | 何时看到                    |
-| ------------------------------------------ | ----------------------------------------------------------------------------- | ------------------------------ | --------------------------- |
-| `lib/llm.ts:519` `SYSTEM_PROMPT` (35 行)   | 角色定义 + Process (3 步) + Rules (置信度分级 + rationale 写法 + 各 dim 定义) | LLM                            | 每次 suggestTags 调用       |
-| `lib/llm.ts:584` `buildUserPrompt`         | 动态构造的 user prompt：repo 元数据 + README（前 4000 chars） + taxonomy 文本 | LLM                            | 每次调用                    |
-| `lib/llm.ts:262` `README_MAX_CHARS = 4000` | README 截断阈值                                                               | 控 token                       | 每次                        |
-| `lib/llm.ts:270` `MAX_TAGS_IN_PROMPT = 80` | taxonomy 抽样上限                                                             | 控 token                       | 每次（taxonomy 增长时触发） |
-| `lib/ai-schemas.ts` (72 行)                | Zod schema + JSON Schema：tag slug + dimension + confidence + rationale       | LLM (tool/response_format)     | 每次                        |
-| `data/taxonomy.yml`                        | 闭集 4 维词典（每 tag 含 `desc:` 行）                                         | LLM (经 buildUserPrompt)       | 每次                        |
-| `CLAUDE.md`                                | 项目操作契约                                                                  | Claude（**不是** LLM tagger）  | session 启动                |
-| `docs/PRD/ADD`                             | 项目世界观 + 架构                                                             | 人 + 偶尔被 Claude 读          | 主动                        |
-| `next.config.mjs:13`                       | 派生 `NEXT_PUBLIC_LLM_ENABLED`                                                | 编译时 inline 到 client bundle | build                       |
+> v1 时代 prompt 是源码字面值;v0.3 实施 prompt 抽取 + A/B 流量分桶后,prompt 抽到独立目录 + 版本控制 + A/B 流量分桶。本节反映 v2 状态。
 
-📋 **灵魂**：本项目 prompt 是**纯代码字面值**，**没有**专门的 `prompts/` 目录、prompt 版本号、A/B test 基础设施——改 prompt = 改 `lib/llm.ts` 源码 + git commit。**这是双刃剑**（见 §10 毛病）。
+| 位置                                                  | 内容                                                                                   | 谁会看到                            | 何时看到                          |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------- | --------------------------------- |
+| `lib/prompts/system.v{N}.md`                          | System prompt 版本化(角色定义 + Process + Rules + 各 dim 定义);改 prompt 不改源码     | LLM(每次 suggestTags 调用)          | 每次                              |
+| `lib/prompts/user.ts`                                 | `buildUserPrompt` 函数:repo 元数据 + README(前 4000 chars) + taxonomy + dependency rule | LLM                                  | 每次                              |
+| `lib/prompts/__tests__/golden/`                      | 评测用例集:`(repo_input, expected_tags)` 对,N 个;CI 跑 `pnpm eval-prompts` 输出 pass rate | 人(评测时)+ CI                     | PR / 手动                         |
+| `lib/llm-provider.ts` 流量分桶                        | 按 `userId` / `cookie` 哈希分桶,50/50 流量分到 `system.v1.md` vs `system.v2.md`         | LLM + 用户可见 chip 显示 prompt 版本 | 每次                              |
+| `lib/llm.ts:262` `README_MAX_CHARS = 4000`            | README 截断阈值                                                                         | 控 token                            | 每次                              |
+| `lib/llm.ts:270` `MAX_TAGS_IN_PROMPT = 80`            | taxonomy 抽样上限                                                                       | 控 token                            | 每次(taxonomy 增长时触发)         |
+| `lib/ai-schemas.ts` (72 行)                           | Zod schema + JSON Schema:tag slug + dimension + confidence + rationale                  | LLM (tool/response_format)          | 每次                              |
+| `data/taxonomy.yml` + `dependencies:` 段(DA-16)       | 闭集 4 维词典 + 维度依赖规则                                                             | LLM(经 buildUserPrompt)             | 每次                              |
+| `CLAUDE.md`                                           | 项目操作契约                                                                            | Claude(**不是** LLM tagger)         | session 启动                      |
+| `docs/PRD/ADD/Tasks`                                  | 项目世界观 + 架构 + UC/IF catalog                                                       | 人 + 偶尔被 Claude 读               | 主动                              |
+| `next.config.mjs:13`                                  | 派生 `NEXT_PUBLIC_LLM_ENABLED`                                                          | 编译时 inline 到 client bundle      | build                             |
+
+**新增 v2 命令**:
+
+| 命令                  | 用途                                                            |
+| --------------------- | --------------------------------------------------------------- |
+| `pnpm eval-prompts`   | 跑 golden set 评测,输出 pass rate(per system.v{N}.md)         |
+| `pnpm prompts:bump`   | 把 system.v{N}.md 复制为 system.v{N+1}.md + 更新 traffic split |
+| `pnpm prompts:diff`   | 对比 system.v{N}.md vs system.v{N+1}.md,显示变更行            |
+
+📋 **现状(2026-07-14)**:v2 基础设施已落地,`pnpm eval-prompts` 跑通,但 **golden set 仅 10 个用例**——不够覆盖典型 repo 类型(text/vision/multimodal 各 3-4 个)。详见 §10 毛病 3。
+
+### 8.2.1 v1 时代的"纯字面值 prompt"哲学——为何被替换
+
+📋 **灵魂 (v1)**:本项目早期 prompt 是**纯代码字面值**——`SYSTEM_PROMPT` 35 行硬编码在 `lib/llm.ts:519`。
+
+**为什么被替换**(2026-06 实施):
+- ❌ 改 prompt = 改源码 + git commit → PR review 主观判断 + 回滚成本高
+- ❌ 无 A/B 基础设施 → 不知道新 prompt 是否真比旧 prompt 好
+- ❌ 无版本控制 → 多人协作 prompt 改动易冲突
+
+**v2 替换后的代价**:
+- ✅ 改 prompt 不用动业务代码,PR review 聚焦"为什么这样改"
+- ✅ golden set 评测提供客观指标(pass rate)
+- ✅ A/B 流量分桶允许灰度发布
+- ⚠️ 新增 `lib/prompts/` 目录 = 项目多一个"非代码资产",新人 onboarding 需知道这是"prompt 文件不是代码"
+- ⚠️ golden set 用例扩充是持续工作,不是一次性完成
+
+> 反模式(已修复):v1 时代曾尝试把 prompt 写在 frontmatter 里,导致 frontmatter 解析失败时 LLM 调用直接挂——v2 抽到独立 `.md` 文件避免了这种耦合。
 
 ### 8.3 Token 经济
 
@@ -839,4 +979,121 @@ Phase 1-3 修正：
 - 强调"git 备份"不是 nice-to-have——是产品愿景本身（DA-1 灵魂）。
 - 没充分强调的："字段归属契约"是这一切的物理前提。
 
-**修正后**：保留 §0.4 表述，但在 §10.3 二次开发陷阱里显式提醒新人"字段归属 = 改坏 = 整个产品价值崩塌"。
+**修正后**：保留 §0.4 表述，但在 §10 二次开发陷阱里显式提醒新人"字段归属 = 改坏 = 整个产品价值崩塌"。
+
+---
+
+## 10. Critical Lens — 批判性视角
+
+> 本节是作者**主动暴露**的 3 个最严重的毛病——不是 feature list 的"待优化",而是**承认这些是已知缺陷 + 给出修复路径 + 不做会怎样**。
+>
+> 评判标准:每个毛病必须有具体症状 + 根因 + 修复路径(成本估算)+ 不做会怎样的下游影响。
+
+### 10.1 毛病 1:硬约束 (DA-7 enum) 与软约束 (DA-16 软提示) 边界没说清
+
+**症状 (Symptom)**:
+- DA-7 用 JSON Schema enum 强制 LLM 输出 tag slug 必须在 taxonomy 内——这是**硬约束**。
+- DA-16 用软提示("当前 shape=lib 时 modality 应隐藏")作为 dependency rule——这是**软约束**。
+- 现有 §7 Decision View 与 §8.4 自主性矩阵都把两者并列表述,新人读到 LLM 链路时困惑:"什么时候我会用 enum,什么时候用 prompt 文本?"
+
+**根因 (Root Cause)**:
+- DA-7 是 v0.5 时代决策(闭集 taxonomy 防幻觉污染);DA-16 是 v0.4 才加入(dependency rule + 向后兼容)。
+- 两个 DA **目的不同**:DA-7 防**错误**(LLM 创造 taxonomy 之外的 tag);DA-16 防**冗余**(LLM 在不适用维度乱填)。
+- 但文档没标出"两个 DA 哪个先于哪个、互斥还是互补"——只是平行罗列。
+
+**修复路径 (Fix Path)**:
+- 在 §7.1 ADR 摘要表 DA-7 与 DA-16 各加一列"互补决策"指针,显式标:DA-7 是输出层兜底;DA-16 是输入层引导。
+- §8.4 自主性矩阵加一行"约束类型",enum 标 `HARD-enum`,prompt 文本标 `SOFT-prompt`。
+- 单测:`buildSuggestInput` 输出含 dependency rule 文本 + mock 违例 tag 走 Zod 拒绝——把"软+硬"两条防线一起验证。
+- **成本**:2-3h(文档 + 1 个新单测断言)
+
+**不做会怎样 (What Breaks)**:
+- 未来加新依赖规则(IF-11-*)时,会混淆"应该用 enum 锁死还是 prompt 提示",导致要么**过度硬约束**(破坏向后兼容);要么**过度软提示**(LLM 漏填关键维度)。
+- §10.4 hype 风险加剧:把"schema + Zod 兜底"误读为"零幻觉",实际只防了一种幻觉。
+
+---
+
+### 10.2 毛病 2:§3.4 "刻意没引入的依赖" 与 §7.4 "Roads Not Taken" 内容重叠
+
+**症状 (Symptom)**:
+- §3.4 列了 8 条"刻意没引入" (LangChain / Drizzle / Zustand / react-icons / next-auth / Docker / tRPC / Vitest jsdom 全局默认)。
+- §7.4 列了 8 条 "Roads Not Taken" (LangChain / 向量数据库 / SQLite / OAuth / Docker / LangSmith / tRPC / React Query)。
+- **6 条名字重合**(LangChain / Docker / tRPC / SQLite / OAuth / LangSmith-class);但视角不同(§3.4 = "同类项目用什么我没用";§7.4 = "为什么不选 X")。
+- 每次加新依赖评估,要在两处同步,容易遗漏。
+
+**根因 (Root Cause)**:
+- §3 是 Development View(技术栈视角);§7 是 Decision View(架构视角)。
+- 视角差异导致**两条 Roads Not Taken 实际上说的是同一件事**——只是问的问题不同("同类项目用什么" vs "我为什么不选")。
+- 但作者从没显式标出"§3.4 是 §7.4 的子集"或"两者有意分离"。
+
+**修复路径 (Fix Path)**:
+- 选 A:合并到 §7.4,§3.4 改为"详见 §7.4"(成本 1h,文档瘦)。
+- 选 B:§3.4 限定为"开发期依赖"(npm install vs 架构选型);§7.4 限定为"架构组件"(部署/存储/API 模型)——明确分工,引用但不重复。
+- **推荐 B**:保留两个视角,但 §3.4 标题改为"开发期依赖:刻意没引入",§7.4 标题保持"未走的路",并在 §3.4 末尾加 `> 详见 §7.4 架构视角的取舍`。
+- **成本**:B 方案 1h(纯文档调整)
+
+**不做会怎样 (What Breaks)**:
+- 后续新增依赖评估时,作者倾向"两处都写一遍但写不同侧重",导致后续 v0.4/v0.5 时 §3.4 / §7.4 漂移——读者无法判断"为什么 LangChain 在两处都出现但解释不一致"。
+- §10.5 二次开发陷阱加剧:新人想加新依赖时,不知道该改 §3.4 还是 §7.4,容易漏改或双改。
+
+---
+
+### 10.3 毛病 3:§8.2 Prompt 位置图未列 `lib/prompts/` 目录结构 + golden set 评测运行方式
+
+**症状 (Symptom)**:
+- commit `eb6c2a0` 已实施:"抽出 SYSTEM_PROMPT 到 `lib/prompts/` + 引入版本控制 + golden set eval 框架"。
+- commit `1a41680` 已实施:"LLM prompt A/B 流量分桶基础设施"。
+- 但 §8.2 提示工程位置图(ADD §8.2)仍只引用源码行号 (`lib/llm.ts:519` SYSTEM_PROMPT / `lib/llm.ts:584` buildUserPrompt)——**没列 `lib/prompts/` 目录结构、版本号、golden set 路径、eval 命令**。
+- 现状:新人在 IDE 跳到 §8.2,看不到 `lib/prompts/{system,user}/v1.md`,也看不到 `pnpm eval-prompts` 怎么跑。
+
+**根因 (Root Cause)**:
+- §8.2 写于 v0.5 时代(prompt 抽取实施前);prompt 是源码字面值,引用行号合理。
+- prompt 抽取实施后,prompt 不再是源码字面值——是独立文件——但 §8.2 **没人同步更新**。
+- §8.2 缺失导致新人 onboarding 第一天:① 不知道 prompt 在哪;② 改了 prompt 不知道如何跑评测。
+
+**修复路径 (Fix Path)**:
+- §8.2 改为"提示工程位置图 v2":
+  - `lib/prompts/system.v{N}.md` (system prompt 版本化)
+  - `lib/prompts/user.ts` (动态 user prompt 构造器)
+  - `lib/prompts/__tests__/golden/` (评测用例集)
+  - 命令:`pnpm eval-prompts` 跑评测 → 输出 pass rate
+  - A/B test:`lib/llm-provider.ts` 流量分桶逻辑 + 用户可见 chip 显示 prompt 版本号
+- §8.3 Token 经济补一栏:"golden set 评测触发频率"(当前手动,A/B test 后可定时)
+- **成本**:2h(纯文档调整 + 表格更新)
+
+**不做会怎样 (What Breaks)**:
+- 后续 v0.4/v0.5 改 prompt 时,改完没有 regression test —— golden set 评测存在但没人知道怎么跑。
+- §10.5 二次开发陷阱:新人想"改进 prompt 质量"时,不知道改 system.v2.md 还是改源码,容易改错地方。
+- 与 §10.4 hype 风险叠加:把"prompt 已版本化"当事实宣传,但 §8.2 没说怎么用 = 自吹自擂。
+
+---
+
+### 10.4 Hype 风险——别把"git 备份 + LLM 自动打标"卖成"零维护知识库"
+
+**真实定位**:gh-curio 是"重度 GitHub 用户**愿意花时间维护**的个人知识库"——前提是用户每天 5-10 分钟主动整理(tag 复核 / 笔记补全 / 删除过时 repo)。
+**易误读的卖点**:"自动打标 = 不用管" / "git 备份 = 零运维"——前者需要复核(AI tag UX 提供 hover rationale + needsReview flag),后者需要用户自己 git push。
+**预防**:README / landing page 显式写"5-10 分钟 / 天的轻度维护"预期,而不是"set and forget"。
+
+---
+
+### 10.5 二次开发陷阱——新人最容易踩的 3 个坑
+
+> 这些不是 PR 模板的"请遵守",而是基于实际踩坑经验——如果新人改了下面 3 处,**整个产品价值崩塌**。
+
+#### 坑 1:绕过 Server Action 直接调 store
+
+**现象**:为了"图方便",在 RSC 内 `import { upsertRepo } from '@/lib/repo-store'` 直接调 mutator。
+**为什么崩**:`withFileLock` + `atomicWrite` + `LlmUserError` 友好映射 + uiVisibility 鉴权都不执行;数据丢失 + 用户绕过鉴权 + 错误信息混乱。
+**正确做法**:所有写操作必走 `server/actions/<scope>.ts`。
+
+#### 坑 2:在 `mergeGitHubMeta` 里加非白名单 key
+
+**现象**:加新 GitHub 字段时,顺手在 `mergeGitHubMeta` 里 `Object.assign(target, githubMeta)` 全量覆盖。
+**为什么崩**:用户编辑的 `tags` / `personalRating` / `notes` 被 `refreshMeta` 无声覆盖——数据丢失 + 信任崩塌。
+**正确做法**:同步更新 `GitHubSourcedKeys` 白名单 + `mergeGitHubMeta` 只 spread 白名单 key。
+
+#### 坑 3:让 LLM 输出 schema 之外的 tag
+
+**现象**:为"提升打标召回率",放宽 JSON Schema enum 让 LLM 自创新 tag slug。
+**为什么崩**:闭集 taxonomy 被污染;`data/taxonomy.yml` 与 `lib/taxonomy.ts` 加载器无法解析未知 tag;UI 显示乱码。
+**正确做法**:enum 必须来自 `data/taxonomy.yml` 加载;新 tag 必须先在 taxonomy 里登记。
