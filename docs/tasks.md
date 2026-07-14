@@ -928,7 +928,7 @@
 - UC:
   - [x] UC-04-03 — tag 编辑框内一键应用 AI 建议（hover rationale + confidence）
   - [ ] UC-01-06 [P3] — 用户能对比多个 repo 卡片（side-by-side 视图）
-  - [ ] UC-03-04 [P2] — 笔记预览多模态（Markdown / 脑图 tab 切换 + localStorage 持久化）
+  - [x] UC-03-04 [P2] — 笔记预览多模态（Markdown / 脑图 tab 切换 + localStorage 持久化）
   - [ ] UC-04-06 [P3] — 用户能选不同 taxonomy（如个人 / 团队 / 自定义子集）
   - [ ] UC-05-04 [P3] — 用户能保存筛选条件为"视图"（如"我的 AI 收藏"）
   - [ ] UC-07-05 [P3] — 用户能自定义主题色（不仅 dark/light）
