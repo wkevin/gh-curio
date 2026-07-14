@@ -140,7 +140,7 @@ import {
 } from '../repos';
 import * as repoStore from '@/lib/repo-store';
 import { FrontmatterParseError } from '@/lib/frontmatter';
-import { GitHubNotFoundError, GitHubRateLimitError } from '@/lib/github';
+import { GitHubNotFoundError, GitHubRateLimitError, GitHubServerError } from '@/lib/github';
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Helpers                                                                   */
@@ -299,6 +299,18 @@ describe('addRepoAction', () => {
     const result = await addRepoAction({ url: 'facebook/react' });
     expect(result.githubError?.category).toBe('github_rate_limit');
     expect(result.githubError?.retryable).toBe(true);
+    expect(repoStore.upsertRepo).not.toHaveBeenCalled();
+  });
+
+  it('github 5xx: returns github_server_error with retryable=true (IF-02-01)', async () => {
+    vi.mocked(runScraper).mockRejectedValue(
+      new GitHubServerError(503, new Date(Date.now() + 120_000)),
+    );
+
+    const result = await addRepoAction({ url: 'facebook/react' });
+    expect(result.githubError?.category).toBe('github_server_error');
+    expect(result.githubError?.retryable).toBe(true);
+    expect(result.githubError?.message).toContain('503');
     expect(repoStore.upsertRepo).not.toHaveBeenCalled();
   });
 

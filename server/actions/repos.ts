@@ -30,6 +30,7 @@ import { getCachedRepoMeta } from '@/lib/cache';
 import {
   GitHubNotFoundError,
   GitHubRateLimitError,
+  GitHubServerError,
 } from '@/lib/github';
 import { childLogger } from '@/lib/logger';
 import { getUiVisibility } from '@/lib/ui-visibility';
@@ -65,6 +66,7 @@ export interface LlmUserError {
     | 'empty_input'
     | 'not_found'
     | 'github_rate_limit'
+    | 'github_server_error'
     | 'unknown';
   message: string;
   retryable: boolean;
@@ -159,6 +161,15 @@ function scraperErrorToUserError(e: unknown): LlmUserError {
     return {
       category: 'github_rate_limit',
       message: `GitHub API 调用太频繁，请 ${mins} 分钟后再试（或在 .env 中设置 GITHUB_TOKEN 提高限额）`,
+      retryable: true,
+    };
+  }
+  if (e instanceof GitHubServerError) {
+    const secs = Math.max(1, Math.round((e.retryAfter.getTime() - Date.now()) / 1000));
+    const when = secs >= 60 ? `${Math.round(secs / 60)} 分钟后` : `${secs} 秒后`;
+    return {
+      category: 'github_server_error',
+      message: `GitHub 服务端暂时故障（HTTP ${e.status}），请 ${when} 重试`,
       retryable: true,
     };
   }

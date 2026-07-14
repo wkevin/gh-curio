@@ -82,6 +82,40 @@ export class GitHubNotFoundError extends Error {
   }
 }
 
+/**
+ * GitHub responded with a 5xx (server-side) error. Distinct from
+ * `GitHubRateLimitError` (429/403) — a 5xx is GitHub's fault, not ours, and is
+ * usually transient. We carry a `retryAfter` hint so the UI can tell the user
+ * *when* to try again instead of surfacing a raw, truncated Octokit error
+ * (IF-02-01: 5xx used to fall through to the final `throw err`, leaking an
+ * unfriendly SDK message with no retry guidance).
+ */
+export class GitHubServerError extends Error {
+  constructor(
+    public status: number,
+    public retryAfter: Date,
+  ) {
+    super(`GitHub server error (status ${status}); retry after ${retryAfter.toISOString()}`);
+    this.name = 'GitHubServerError';
+  }
+}
+
+/**
+ * Turn a `Retry-After` header into an absolute `Date`. Per RFC 7231 the value
+ * is either delta-seconds (`"120"`) or an HTTP-date. Missing / unparseable
+ * values fall back to "now + 60s" — the same defensive default the rate-limit
+ * path uses when `x-ratelimit-reset` is absent.
+ */
+function parseRetryAfter(headerVal: string | undefined | null): Date {
+  if (headerVal) {
+    const secs = Number(headerVal);
+    if (Number.isFinite(secs) && secs >= 0) return new Date(Date.now() + secs * 1000);
+    const asDate = Date.parse(headerVal);
+    if (!Number.isNaN(asDate)) return new Date(asDate);
+  }
+  return new Date(Date.now() + 60_000);
+}
+
 function makeClient(): Octokit {
   const auth = process.env.GITHUB_TOKEN;
   const proxyUrl = pickProxyUrl();
@@ -176,13 +210,26 @@ export async function fetchRepoMetaById(
     core = await client.repos.get({ owner: id.owner, repo: id.name });
   } catch (err) {
     if (err && typeof err === 'object' && 'status' in err) {
-      const e = err as { status: number; headers?: { 'x-ratelimit-remaining'?: string; 'x-ratelimit-reset'?: string } };
+      const e = err as {
+        status: number;
+        headers?: {
+          'x-ratelimit-remaining'?: string;
+          'x-ratelimit-reset'?: string;
+          'retry-after'?: string;
+        };
+      };
       if (e.status === 404) throw new GitHubNotFoundError(id);
       if (e.status === 403 || e.status === 429) {
         const reset = e.headers?.['x-ratelimit-reset']
           ? new Date(Number(e.headers['x-ratelimit-reset']) * 1000)
           : new Date(Date.now() + 60_000);
         throw new GitHubRateLimitError(reset);
+      }
+      // 5xx — GitHub server-side error, usually transient. Map to a typed
+      // error carrying a `retry-after` hint instead of letting the raw
+      // Octokit error fall through to the final `throw err` (IF-02-01).
+      if (e.status >= 500 && e.status <= 599) {
+        throw new GitHubServerError(e.status, parseRetryAfter(e.headers?.['retry-after']));
       }
     }
     throw err;

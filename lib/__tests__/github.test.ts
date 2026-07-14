@@ -36,6 +36,7 @@ import {
   fetchRepoMeta,
   GitHubNotFoundError,
   GitHubRateLimitError,
+  GitHubServerError,
   summarizeGitHubError,
   MAX_README_BYTES,
   README_TRUNCATED_MARKER,
@@ -165,16 +166,49 @@ describe('fetchRepoMetaById — error paths', () => {
     }
   });
 
-  it('rethrows non-rate-limit errors verbatim (5xx, network)', async () => {
+  it('throws GitHubServerError on 5xx with a Retry-After header (IF-02-01)', async () => {
     mocks.reposGet.mockReset();
     mocks.reposListLanguages.mockReset();
     mocks.reposGetReadme.mockReset();
-    const err500 = makeOctokitError(500, 'Internal Server Error');
-    mocks.reposGet.mockRejectedValue(err500);
+    mocks.reposGet.mockRejectedValue(
+      makeOctokitError(503, 'Service Unavailable', { 'retry-after': '120' }),
+    );
 
-    await expect(
-      fetchRepoMetaById({ owner: 'facebook', name: 'react' }),
-    ).rejects.toBe(err500);
+    const before = Date.now();
+    try {
+      await fetchRepoMetaById({ owner: 'facebook', name: 'react' });
+      throw new Error('expected throw');
+    } catch (err) {
+      expect(err).toBeInstanceOf(GitHubServerError);
+      if (err instanceof GitHubServerError) {
+        expect(err.status).toBe(503);
+        // Retry-After: 120 → retryAfter ≈ now + 120s
+        const offset = err.retryAfter.getTime() - before;
+        expect(offset).toBeGreaterThanOrEqual(119_000);
+        expect(offset).toBeLessThanOrEqual(125_000);
+      }
+    }
+  });
+
+  it('falls back to +60s when a 5xx has no Retry-After header (IF-02-01)', async () => {
+    mocks.reposGet.mockReset();
+    mocks.reposListLanguages.mockReset();
+    mocks.reposGetReadme.mockReset();
+    mocks.reposGet.mockRejectedValue(makeOctokitError(500, 'Internal Server Error'));
+
+    const before = Date.now();
+    try {
+      await fetchRepoMetaById({ owner: 'facebook', name: 'react' });
+      throw new Error('expected throw');
+    } catch (err) {
+      expect(err).toBeInstanceOf(GitHubServerError);
+      if (err instanceof GitHubServerError) {
+        expect(err.status).toBe(500);
+        const offset = err.retryAfter.getTime() - before;
+        expect(offset).toBeGreaterThanOrEqual(59_000);
+        expect(offset).toBeLessThanOrEqual(65_000);
+      }
+    }
   });
 
   it('rethrows non-Octokit errors verbatim', async () => {
