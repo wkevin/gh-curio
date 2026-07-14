@@ -246,6 +246,24 @@ export function userConfigAbsolutePath(): string {
   return path.join(USER_ROOT, "config.json");
 }
 
+/** Absolute path to the saved-views JSON (UC-05-04).
+ *
+ *  Sibling to `userConfigAbsolutePath` — both live under USER_ROOT and
+ *  are gitignored. We keep views in their own file rather than bolting
+ *  them onto `config.json` because:
+ *   - views churn at a different rate than config (each filter session
+ *     may add/remove views)
+ *   - views are pure data, while `config.json` is the canonical config shape
+ *   - keeping them separate avoids blowing away unrelated settings when
+ *     a views write fails mid-rename
+ *
+ *  Missing file is treated as `[]` by `loadViews()`. Writes go through
+ *  `withFileLock` + `atomicWrite` (same as `saveUserConfig`).
+ */
+export function viewsAbsolutePath(): string {
+  return path.join(USER_ROOT, "views.json");
+}
+
 /** Absolute path to a trash location for `originalAbsPath` (under USER_ROOT).
  *
  *  Legacy (M11-T1 and earlier): `<base>-<ts>.md` for a soft-deleted

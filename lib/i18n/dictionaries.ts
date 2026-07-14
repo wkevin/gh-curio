@@ -42,6 +42,17 @@ export const ZH: Dict = {
   'error.generic': '操作失败，请稍后重试。',
   'error.locale.saveFailed': '切换语言失败：',
   'error.locale.rolledBack': '已恢复为之前的语言。',
+
+  // chrome — saved views (UC-05-04)
+  'view.bar.label': '视图',
+  'view.clearActive': '清除当前视图',
+  'view.save.aria': '保存当前筛选为视图',
+  'view.save.prompt': '把这个筛选存为视图',
+  'view.save.defaultName': '我的视图',
+  'view.delete.confirm': '删除这个视图？',
+  'view.delete.aria': '删除视图',
+  'view.rename.aria': '重命名视图',
+  'view.empty': '还没有保存的视图。点击 ★ 把当前筛选存为视图。',
 };
 
 export const EN: Dict = {
@@ -62,6 +73,17 @@ export const EN: Dict = {
   'error.generic': 'Action failed. Please try again.',
   'error.locale.saveFailed': 'Failed to switch language: ',
   'error.locale.rolledBack': 'Reverted to previous language.',
+
+  // chrome — saved views (UC-05-04)
+  'view.bar.label': 'Views',
+  'view.clearActive': 'Clear active view',
+  'view.save.aria': 'Save current filter as a view',
+  'view.save.prompt': 'Name this filter',
+  'view.save.defaultName': 'My view',
+  'view.delete.confirm': 'Delete this view?',
+  'view.delete.aria': 'Delete view',
+  'view.rename.aria': 'Rename view',
+  'view.empty': 'No saved views yet. Click ★ to save the current filter as a view.',
 };
 
 export const TRANSLATIONS: Record<Locale, Dict> = {

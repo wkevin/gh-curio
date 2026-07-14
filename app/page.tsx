@@ -8,14 +8,26 @@ import {
   filterRepos,
   parseSelection,
   parseSort,
+  type FilterState,
+  type TagSelection,
+  type SortBy,
+  type SortOrder,
 } from '@/lib/repo-filter';
 import { RepoExplorer } from '@/components/repo-explorer';
 import { TagFilterBar } from '@/components/tag-filter-bar';
 import { OnboardingBanner } from '@/components/onboarding-banner';
 import { ViewToggle } from '@/components/view-toggle';
+import { SavedViewsBar } from '@/components/saved-views-bar';
 import { getUiVisibility } from '@/lib/ui-visibility';
+import { loadViews, getView } from '@/lib/view-store';
+import { serializeTagSelection } from '@/lib/repo-filter';
 
-type SearchParams = Promise<{ tag?: string | string[]; view?: string; sort?: string }>;
+type SearchParams = Promise<{
+  tag?: string | string[];
+  view?: string;
+  sort?: string;
+  saved?: string;
+}>;
 type ViewMode = 'card' | 'list';
 
 /**
@@ -36,9 +48,23 @@ function resolveView(spView: string | undefined, cookieView: string | undefined)
 
 export default async function HomePage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
+
+  // UC-05-04 — saved views take precedence over raw query params when
+  // `?saved=<id>` resolves. Otherwise the URL is the source of truth
+  // (so bookmarking / sharing still works). A missing / unknown id
+  // silently falls back to URL params (the dropdown will show "no
+  // active view").
+  const allViews = await loadViews();
+  const activeView = sp.saved ? await getView(sp.saved) ?? null : null;
+
+  const effectiveTags = activeView?.tags ?? null;
+  const effectiveViewMode = activeView?.view ?? null;
+  const effectiveSort = activeView?.sort ?? null;
+
   const cookieView = (await cookies()).get('gh-curio-view')?.value;
-  const view = resolveView(sp.view, cookieView);
-  const sort = parseSort(sp.sort);
+  const view = effectiveViewMode ?? resolveView(sp.view, cookieView);
+  const sort = effectiveSort ?? parseSort(sp.sort);
+
   const [repos, taxonomy, searchDocs, ui] = await Promise.all([
     listReposAction(),
     loadTaxonomy(),
@@ -46,18 +72,31 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
     getUiVisibility(),
   ]);
 
-  // Pass taxonomy so parseSelection can expand 'include' / 'exclude' entries
-  // to include their descendants at parse time.
-  const { tags: tagSelection, state: filterState } = parseSelection(sp.tag, taxonomy);
+  // When the active view is set, we synthesize a `?tag=...` series from
+  // its TagSelection so the rest of the pipeline (parseSelection →
+  // filterState → matchesSelection) is identical to the URL-only path.
+  // Saves us from teaching every downstream helper about SavedView shape.
+  const rawTagsForParse: string[] | string | undefined = effectiveTags
+    ? serializeTagSelection(effectiveTags as TagSelection)
+    : sp.tag;
+
+  const { tags: tagSelection, state: filterState } = parseSelection(rawTagsForParse, taxonomy);
   const filtered = filterRepos(repos, filterState);
 
-  // Preserve tag filter when toggling between card and list views.
+  // Preserve tag filter + saved-view marker when toggling between card
+  // and list views. The link stays a server-side Link so navigation is
+  // a normal RSC re-render (no client transition).
   const linkWith = (next: Partial<{ view: ViewMode }>) => {
     const params = new URLSearchParams();
-    if (sp.tag) {
+    if (effectiveTags) {
+      for (const t of serializeTagSelection(effectiveTags as TagSelection)) {
+        params.append('tag', t);
+      }
+    } else if (sp.tag) {
       const tags = Array.isArray(sp.tag) ? sp.tag : [sp.tag];
       for (const t of tags) params.append('tag', t);
     }
+    if (sp.saved) params.set('saved', sp.saved);
     if (next.view && next.view !== 'card') params.set('view', next.view);
     const qs = params.toString();
     return qs ? `/?${qs}` : '/';
@@ -75,6 +114,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <SavedViewsBar views={allViews} activeId={sp.saved ?? null} />
           <ViewToggle current={view} cardHref={linkWith({ view: 'card' })} listHref={linkWith({ view: 'list' })} />
           {/*
             M13-T1: toolbar "添加 repo" CTA hidden when
@@ -129,8 +169,8 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
               repos={filtered}
               searchDocs={searchDocs}
               view={view}
-              sortBy={sort.by}
-              sortOrder={sort.order}
+              sortBy={sort.by as SortBy}
+              sortOrder={sort.order as SortOrder}
             />
           </section>
         </div>
