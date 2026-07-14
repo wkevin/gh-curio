@@ -618,7 +618,13 @@ export function RepoListTable({
                 className={cn(
                   VISIBILITY[id],
                   align === 'end' ? 'justify-end' : 'justify-start',
-                  'cursor-pointer select-none items-center gap-1 whitespace-nowrap transition-colors hover:text-foreground focus:bg-accent focus:outline-none',
+                  // `flex` (not `inline-flex`) so the columnheader fills its
+                  // grid track — required for the pinned column's sticky
+                  // shadow to span full cell height. Without `flex`, the
+                  // `items-center gap-1` utilities are no-ops and the inner
+                  // `<span>` + sort `<Icon>` stack as block elements, causing
+                  // the visible "label <br> arrow" line break.
+                  'flex cursor-pointer select-none items-center gap-1 whitespace-nowrap transition-colors hover:text-foreground focus:bg-accent focus:outline-none',
                   isActive && 'text-foreground',
                   // Pinned columns render above scrolling cells and need their
                   // own opaque background.
