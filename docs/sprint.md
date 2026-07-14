@@ -1,7 +1,5 @@
 # Sprint - 当前进度与发布计划
 
-> 最后更新: 2026-07-14 · 配套: [prd.md](./prd.md) · [add.md](./add.md) · [tasks.md](./tasks.md)
-
 > **文档范式**
 >
 > 本文档是**当前进度与发布计划**的 single source of truth,与 `tasks.md` 严格分工:
@@ -17,90 +15,20 @@
 
 ## 文档导航
 
-| 章节                                | 内容                                                                  |
-| ----------------------------------- | --------------------------------------------------------------------- |
-| [§1 Sprint 计划](#1-sprint-计划)    | M1 / M2 等里程碑 + Versions + 主题                                    |
-| [§2 Product Backlog](#2-product-backlog) | 所有 `[ ]` 待办 UC/IF,按 milestone 归类                            |
-| [§3 当前状态](#3-当前状态)          | 已完成 UC/IF 的 `[x]` 标记,按 milestone 分组                        |
-| [§4 Commit Reference](#4-commit-reference-appendix) | 关键 commit 摘录,做里程碑 → 代码的双向追溯 |
+| 章节                                                | 内容                                         |
+| --------------------------------------------------- | -------------------------------------------- |
+| [§1 Sprint 计划](#1-sprint-计划)                    | M1 / M2 等里程碑 + Versions + 主题           |
+| [§2 Product Backlog](#2-product-backlog)            | 所有 `[ ]` 待办 UC/IF,按 milestone 归类      |
+| [§3 当前状态](#3-当前状态)                          | 已完成 UC/IF 的 `[x]` 标记,按 milestone 分组 |
+| [§4 Commit Reference](#4-commit-reference-appendix) | 关键 commit 摘录,做里程碑 → 代码的双向追溯   |
 
 ---
 
-## 1. Sprint 计划
+## MileStone 01
 
-### M1 — Seedling(萌芽)
-
-> **状态**: **v1.0 已发布**(v0.1 → v0.5 → v0.9 → v1.0-rc 全完成)
->
 > **主题**: 单用户本地知识库的核心闭环——git 备份 + Markdown 笔记 + LLM 自动打标 + 多维标签筛选。
->
-> **Versions**: v0.1(骨架) · v0.5(数据层 + LLM 链路) · v0.9(编辑器 + 标签 + admin) · v1.0-rc
->
-> **Versions in-flight**: v0.3(AI tag UX + Prompt 工程基础 + 笔记多模态 + i18n) · v0.4(Scale + Integration)
 
-详细 version 拆分 + UC/IF 实施状态 → 见 [§3 当前状态](#3-当前状态)。
-
-### M2 — 跨设备同步 + 大库性能 + 扩展生态
-
-> **状态**: **Backlog**(未启动)
->
-> **主题**: 单用户项目走向"长期生产可用"——跨设备无缝、大库(10k+)仍流畅、第三方扩展入口。
-
-详细 backlog → 见 [§2 Product Backlog](#2-product-backlog)。
-
----
-
-## 2. Product Backlog
-
-> 所有 `[ ]` 待办项按 milestone 归类。状态实时同步于 `git log`。
-
-### M2 Backlog
-
-#### UC
-
-- [ ] UC-XX-01 — 跨设备同步(git / iCloud / Dropbox / Obsidian LiveSync 集成) **(占位,待细化)**
-- [ ] UC-XX-02 — LLM 流式输出(实时显示建议生成过程) **(占位,待细化)**
-- [ ] UC-XX-03 — 多用户协作(v3+,需先重构文件锁为 OT/CRDT) **(占位,待细化)**
-
-#### IF
-
-- [ ] IF-XX-01 — 向量检索(10k+ repos 用 MiniSearch 已不够) **(占位,待细化)**
-- [ ] IF-XX-02 — 插件 / 扩展 API(第三方自定义 scraper / tag editor / exporter) **(占位,待细化)**
-
-### v0.4 in-flight Backlog
-
-#### BugFix
-
-- [ ] IF-01-04 — fix: lock 5s 超时偶发 false-positive(并发读场景)
-- [ ] IF-02-01 — fix: GitHub 5xx 在 fallback 链最末端被截断,无 retry-after 兜底
-- [ ] IF-02-02 — fix: 7d TTL 缓存过期后 unlink 但未删除空目录,长期运行累积空 `.cache/github/` 子目录
-
-#### UC
-
-- [ ] UC-06-04 [P3] — 用户能从 Notion / Obsidian 导入现有笔记
-- [ ] UC-09-04 [P3] — 用户能用 OAuth 登录 GitHub 同步 star 列表
-- [ ] UC-10-01 [P0] — `taxonomy.yml` 加 `dependencies` 段 + 统一加载器(详见 tasks §1.1)
-- [ ] UC-10-02 [P0] — TagEditor / 列表筛选按依赖规则灰显占位不适用维度(详见 tasks §1.1)
-- [ ] UC-10-03 [P0] — LLM `suggestTags` 提示词注入依赖规则(详见 tasks §1.1)
-
-#### IF
-
-- [ ] IF-01-07 [P3] — 数据 schema 加 `updatedAt` + 软删除字段(增量同步前置)
-- [ ] IF-01-08 [P3] — 跨文件事务(如 info.json + notes.md 同时写)
-- [ ] IF-02-07 [P3] — GitHub GraphQL API(一次拿全元数据,省 rate limit)
-- [ ] IF-02-08 [P3] — GitHub webhook 监听(替代手动 refresh)
-- [ ] IF-04-08 [P3] — SQLite 索引层(10k+ repos 时 `listRepos` 加速)—— 原 Backlog IF-04-06 重新编号
-- [ ] IF-04-09 [P3] — Web Worker 跑搜索 / 排序(主线程不卡)—— 原 Backlog IF-04-07 重新编号
-- [ ] IF-11-01 [P0] — `lib/tag-dependencies.ts` + `useTagDependencies` hook + UI 灰显占位(详见 tasks §1.2)
-- [ ] IF-11-02 [P0] — LLM 提示词注入依赖规则(必填 + 禁填清单)(详见 tasks §1.2)
-
----
-
-## 3. 当前状态
-
-> 已完成 UC/IF 按 milestone 版本分组。`[x]` = 完成;`[~]` = 部分完成 / in-flight。
-
-### M1 / v0.1 — 初次实现(v1.0 已发布)
+### sprint01(v0.1) — 初次实现(v1.0 已发布)
 
 - UC:
   - [x] UC-01-01 — 粘贴 URL 添加 repo
@@ -182,7 +110,7 @@
   - [x] IF-10-02 — MiniSearch
   - [x] IF-10-03 — Lucide-react
 
-### M1 / v0.2 — 优化与 bug fix(iterations during M1)
+### sprint02(v0.2) — 优化与 bug fix(iterations during M1)
 
 - UC
   - [x] UC-03-02 — fix: "Saving…" 状态卡死不消失的 bug
@@ -210,14 +138,7 @@
   - [x] IF-09-02 — upgrade: E2E 增加 `admin canEditRepoTags=false` → tag-editor 只读 / `canAddRepo=false` → nav 与 CTA 隐藏 / client bypass 验证
   - [x] IF-09-03 — upgrade: tag-editor + re-suggest-button 组件测试
 
-### M1 / v0.3 — AI 标签深度集成 + Prompt 工程基础设施 + UX 增强 + Notes 升级 + i18n(in-flight)
-
-> **状态**: 主体已合入 `main`,部分 item 在飞。主题:
->
-> - AI tag UX(tag-editor 内集成建议 + hover rationale + 一键应用)
-> - Prompt 模板抽出版本控制与 golden set 评测 + A/B test
-> - 对比视图、自定义主题、保存视图、笔记编辑器升级、笔记多模态预览
-> - locale 切换(zh / en,从原 v0.3 / M15 移入)
+### sprint03(v0.3) — AI 标签深度集成 + Prompt 工程基础设施 + UX 增强 + Notes 升级 + i18n(in-flight)
 
 - BugFix:
   - [x] UC-01-02 — fix: `?view=card|table` query param 跨页面导航丢失,回到首页默认 view
@@ -242,47 +163,45 @@
   - [x] IF-10-06 — upgrade: 缺 key 时开发模式 `console.error`,生产模式 console.warn
   - [x] IF-10-07 — upgrade: locale 写入失败时回滚 + 友好提示(参考 uiVisibility 写入的错误处理)
 
-### M1 / v0.4 — Scale + Integration(in-flight → 全部 Backlog 见 §2)
+### sprint04(v0.4) — Scale + Integration(in-flight → 全部 Backlog 见 §2)
 
-> **状态**: 所有 v0.4 item 当前在 backlog(UC-10 + IF-11 已加入并编号,详见 §2 Product Backlog)。
->
 > **主题**: 当个人知识库增长到 1000+ repos 时,原生文件存储 + REST 抓取开始吃力;同时用户希望从外部(Notion / Obsidian / GitHub stars)拉数据进来。
 
----
+- BugFix
+  - [ ] IF-01-04 — fix: lock 5s 超时偶发 false-positive(并发读场景)
+  - [ ] IF-02-01 — fix: GitHub 5xx 在 fallback 链最末端被截断,无 retry-after 兜底
+  - [ ] IF-02-02 — fix: 7d TTL 缓存过期后 unlink 但未删除空目录,长期运行累积空 `.cache/github/` 子目录
+- UC
+  - [ ] UC-06-04 [P3] — 用户能从 Notion / Obsidian 导入现有笔记
+  - [ ] UC-09-04 [P3] — 用户能用 OAuth 登录 GitHub 同步 star 列表
+  - [ ] UC-10-01 [P0] — `taxonomy.yml` 加 `dependencies` 段 + 统一加载器(详见 tasks §1.1)
+  - [ ] UC-10-02 [P0] — TagEditor / 列表筛选按依赖规则灰显占位不适用维度(详见 tasks §1.1)
+  - [ ] UC-10-03 [P0] — LLM `suggestTags` 提示词注入依赖规则(详见 tasks §1.1)
+- IF
+  - [ ] IF-01-07 [P3] — 数据 schema 加 `updatedAt` + 软删除字段(增量同步前置)
+  - [ ] IF-01-08 [P3] — 跨文件事务(如 info.json + notes.md 同时写)
+  - [ ] IF-02-07 [P3] — GitHub GraphQL API(一次拿全元数据,省 rate limit)
+  - [ ] IF-02-08 [P3] — GitHub webhook 监听(替代手动 refresh)
+  - [ ] IF-04-08 [P3] — SQLite 索引层(10k+ repos 时 `listRepos` 加速)—— 原 Backlog IF-04-06 重新编号
+  - [ ] IF-04-09 [P3] — Web Worker 跑搜索 / 排序(主线程不卡)—— 原 Backlog IF-04-07 重新编号
+  - [ ] IF-11-01 [P0] — `lib/tag-dependencies.ts` + `useTagDependencies` hook + UI 灰显占位(详见 tasks §1.2)
+  - [ ] IF-11-02 [P0] — LLM 提示词注入依赖规则(必填 + 禁填清单)(详见 tasks §1.2)
 
-## 4. Commit Reference Appendix
+## MileStone 02 — 跨设备同步 + 大库性能 + 扩展生态
 
-> 关键 commit 摘录,做 milestone → 代码的双向追溯。完整历史见 `git log`。
+> **主题**: 单用户项目走向"长期生产可用"——跨设备无缝、大库(10k+)仍流畅、第三方扩展入口。
 
-| Commit | 主题 | 影响 UC/IF |
-| --- | --- | --- |
-| `f2e5339` | idea(tag依赖): 加 UC-10 + IF-11 Tag 维度依赖规则 (3 维度) | UC-10-01/02/03 + IF-11-01/02 |
-| `04343b7` | fix(UC-01-02): 表头列名与排序图标之间不换行 (columnheader 缺 flex) | UC-01-02 |
-| `60785e4` | idea(3d-brainstorm): 补全 M1 §2.4 Backlog 11 项 UC/IF 定义 (3 维度) | UC-09-05 / IF-03-08 / IF-06-05 / IF-07-05 / IF-08-05 / IF-09-05 / IF-09-06 |
-| `9e0dd15` | fix(UC-04-01): 用户编辑 tag 后清除「需要复核」flag | UC-04-01 |
-| `58decb6` | fix(UC-01-02): 列视图标签 chip 不换行 + 隐藏「大小 / 语言」 | UC-01-02 |
-| `2e8b26d` | fix(IF-10-05): 升级 markmap-{lib,view} ^0.16 → ^0.18(修复 childSelector 导入错误) | IF-10-05 |
-| `0a73e2b` | chore: 调整 v0.3 中个别 task 的版本计划 | sprint plan |
-| `c7957f8` | feat(UC-07-05): 自定义主题色(5 个 preset palette + first-paint 注入) | UC-07-05 |
-| `3f57e5b` | feat(UC-05-04): 保存筛选条件为视图(sidebar dropdown + 持久化 + URL 回放) | UC-05-04 |
-| `4169f90` | test(IF-10-06): 重写 i18n translate 测试(去掉 NODE_ENV mutation,加 EN 一致性守卫) | IF-10-06 |
-| `1a41680` | feat(IF-03-07): LLM prompt A/B 流量分桶基础设施 | IF-03-07 |
-| `090f7ec` | chore(tasks): mark IF-10-05 done in v0.3 | sprint |
-| `3ee1c24` | feat(IF-10-05): note-mindmap 组件 + UC-03-04 多模态 tab + UC-03-01 readOnly 锁定 | IF-10-05 / UC-03-04 / UC-03-01 |
-| `f37f2dc` | feat(IF-10-06): locale 基础设施 + dropdown UI(覆盖 IF-10-07 / UC-07-07 / UC-07-08 + 2 upgrades) | IF-10-06/07 + UC-07-07/08 |
-| `b752713` | fix(IF-01-03): atomicWrite EXDEV 跨 fs 退化为 copy+unlink | IF-01-03 |
-| `81d04ef` | fix(IF-04-04): 虚拟滚动筛选变化保留 scroll position | IF-04-04 |
-| `f7dc145` | fix(UC-01-02): 跨页面导航保留 view 偏好(cookie 持久化) | UC-01-02 |
-| `dd9dcc7` | bugfix(UC-04-03): tag-editor 收尾(AI 内嵌 / 面板折叠 / chip API)+ IF-03-05 build 修复 | UC-04-03 + IF-03-05 |
-| `80381e3` | chore: 制定版本计划 v0.3, v0.4 | sprint plan |
-| `fddd812` | idea: 加 UC-07-05/06 + IF-10-06/07 Locale 配置 (联动 prd+add+tasks) | UC-07-05/06 + IF-10-06/07 |
-| `8e1d669` | idea: 加 UC-03-04 + IF-10-05 笔记预览脑图视图 (联动 prd+add+tasks) | UC-03-04 + IF-10-05 |
-| `0cd74d0` | feat(IF-04-06): 抽出 hover tooltip 为独立 HoverCard 组件(300ms 延迟 + a11y) | IF-04-06 |
-| `eb6c2a0` | feat(IF-03-05): 抽出 SYSTEM_PROMPT 到 lib/prompts/ + 引入版本控制 + golden set eval 框架 | IF-03-05 |
-| `5abec03` | chore(tasks): mark UC-04-03 done in v0.3 | sprint |
-| `4a65298` | feat(UC-04-03): tag 编辑框内集成 AI 建议横栏 + hover rationale + 一键应用 | UC-04-03 |
-| `864d1d0` | task: 调整 milestone plan | sprint plan |
-| `ea9b776` | add feat: AI 建议入口并入 tag-editor 内部(横栏 + hover tooltip) | UC-04-03 |
-| `92cfcfe` | doc: 整理 task, 拆分成功能特性, MileStone | tasks v1 骨架 |
-| `7a3bcb9` | 创建新文档: add-Architecture Design Document | add.md 初版 |
-| `87a77b3` | fix(llm): LLM 自动打标链路完整化(ANTHROPIC_AUTH_TOKEN + schema 兼容) | IF-03-06 |
+## Product Backlog
+
+> 所有 `[ ]` 待办项按 milestone 归类。状态实时同步于 `git log`。
+
+#### UC
+
+- [ ] UC-XX-01 — 跨设备同步(git / iCloud / Dropbox / Obsidian LiveSync 集成) **(占位,待细化)**
+- [ ] UC-XX-02 — LLM 流式输出(实时显示建议生成过程) **(占位,待细化)**
+- [ ] UC-XX-03 — 多用户协作(v3+,需先重构文件锁为 OT/CRDT) **(占位,待细化)**
+
+#### IF
+
+- [ ] IF-XX-01 — 向量检索(10k+ repos 用 MiniSearch 已不够) **(占位,待细化)**
+- [ ] IF-XX-02 — 插件 / 扩展 API(第三方自定义 scraper / tag editor / exporter) **(占位,待细化)**

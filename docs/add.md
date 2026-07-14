@@ -1,9 +1,5 @@
 # ADD(Architecture Design Document) 架构设计文档
 
-> 最后更新: 2026-07-09 · 文档范式: **Kruchten 4+1 + Decision + Behavior + Synthesis + Critical**
->
-> 配套: [`prd.md`](./prd.md)（产品向）· [`tasks.md`](./tasks.md)（M*-T* 任务）· [`../CLAUDE.md`](../CLAUDE.md)（操作契约）· [`../DEVELOPMENT.md`](../DEVELOPMENT.md)（开发者导览）
-
 ## 视图导航
 
 | #   | 视图                       | 章节                                             | 回答的问题                                               |
@@ -218,7 +214,7 @@ gh-curio/
 | 文件监听        | chokidar                                                 | latest  | ✅ 跨平台；❌ fs.watch：macOS 事件丢失；❌ inotify：Linux only                                                                                |
 | 搜索            | MiniSearch 7                                             | latest  | ✅ 客户端足够（v1 < 5k repos）；❌ ElasticSearch / MeiliSearch：单用户杀鸡用牛刀                                                              |
 | Markdown        | react-markdown 9 + remark-gfm 4                          | latest  | ✅ RSC 安全（不 eval）；❌ marked：纯字符串不安全                                                                                             |
-| 脑图            | markmap-view 0.16 + markmap-lib 0.16                     | latest  | ✅ 输入 Markdown → 自动按 `#/##/###` 层级构建节点树，与现有笔记 body 零额外解析；❌ mermaid：需改写为 mermaid 语法，破坏现有笔记即写即得                                            |
+| 脑图            | markmap-view 0.16 + markmap-lib 0.16                     | latest  | ✅ 输入 Markdown → 自动按 `#/##/###` 层级构建节点树，与现有笔记 body 零额外解析；❌ mermaid：需改写为 mermaid 语法，破坏现有笔记即写即得      |
 | 日志            | pino 9                                                   | latest  | ✅ 结构化 JSON + child logger；❌ console.log：测试不可拦截                                                                                   |
 | Test            | vitest 2.1 + @testing-library/react 16 + Playwright 1.61 | latest  | ✅ Vitest 与 Vite 共配置快；Playwright 唯一覆盖真浏览器 E2E                                                                                   |
 | Package manager | pnpm 9.15                                                | latest  | ✅ 锁文件内容寻址；❌ npm：lockfile 噪声大；❌ yarn：phases 已不再维护                                                                        |
@@ -511,24 +507,24 @@ graph TB
 
 ### 7.1 ADR 摘要表
 
-| #     | 决策点                       | 选了什么                              | 核心取舍                               | 状态       |
-| ----- | ---------------------------- | ------------------------------------- | -------------------------------------- | ---------- |
-| DA-1  | 数据存储                     | **Markdown + frontmatter**（不上 DB） | git diff / 手编友好 vs 查询性能        | ✅ v0 即定 |
-| DA-2  | `$USER_ROOT` vs `$ROOT` 分离 | 用户数据独立根 + gitignore            | 部署清晰 vs 多一处路径配置             | ✅ v0 即定 |
-| DA-3  | 写操作文件锁                 | `proper-lockfile` + 5s 超时（不重试） | 跨进程互斥 vs 用户感知等待             | ✅         |
-| DA-4  | 写盘                         | `atomicWrite`（tmp + rename）         | 防半写 vs tmp 跨 fs 退化 ⚠️            | ✅         |
-| DA-5  | Frontmatter 解析失败         | skip + warn（不抛）                   | 单坏文件不拖死列表 vs 坏文件静默       | ✅         |
-| DA-6  | `refreshMeta` 字段白名单     | 仅 GitHub-sourced 覆盖                | 用户编辑永不丢 vs 加字段要改 4 处      | ✅         |
-| DA-7  | LLM 输出 schema 约束         | JSON Schema enum + Zod 二次校验       | 防标签幻觉 vs prompt 维护成本          | ✅         |
-| DA-8  | LLM 双 vendor 抽象           | Anthropic + OpenAI + Fallback         | 单点抗性 vs 双 SDK 维护                | ✅         |
-| DA-9  | 笔记不分两张表               | 直接复用 MD body                      | git diff 友好 vs 无结构化笔记能力      | ✅         |
-| DA-10 | 客户端搜索                   | MiniSearch（非服务端索引）            | v1 < 5k repos 够用 vs 10k+ 性能悬崖 ⚠️ | ✅         |
-| DA-11 | 文件监听                     | chokidar + SSE（非 WebSocket）        | 单向广播够用 vs 双向通信缺             | ✅         |
-| DA-12 | 无多用户 / 无云端 / 无协作   | 单用户本地                            | 简单 vs 协作场景不支持                 | ✅ v1 不做 |
-| DA-13 | AI 建议入口位置（M14-T1）    | tag-editor 内部横栏（vs 独立 section） | 视线零跳转 vs 组件改造 + 术语统一      | 🟡 M14 待实施 |
-| DA-14 | Locale 配置（M15）            | `$USER_ROOT/config.json` per-user + server-side read + client-side React Context；默认 zh 兜底 | 跨会话稳定 vs 启动需读一次文件 | 🟡 M15 待实施 |
-| DA-15 | Audit log 存储格式（v0.4+）   | JSONL append-only 到 `$USER_ROOT/.audit-log.jsonl`，> 10MB 自动 gzip 归档；不存字段值，只存变动 key 列表 | 简单可读 + git 友好 vs 查询需自实现 | 🟡 Backlog 待实施 |
-| DA-16 | Tag 维度依赖规则表达形式(UC-10) | `taxonomy.yml` 内独立 `dependencies` 段(vs 独立 rules.json / hard-code) | 单源 truth + 复用同一加载器 vs 增加 yaml schema 复杂度 | 🟡 v0.4 待实施 |
+| #     | 决策点                          | 选了什么                                                                                                 | 核心取舍                                               | 状态              |
+| ----- | ------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ----------------- |
+| DA-1  | 数据存储                        | **Markdown + frontmatter**（不上 DB）                                                                    | git diff / 手编友好 vs 查询性能                        | ✅ v0 即定        |
+| DA-2  | `$USER_ROOT` vs `$ROOT` 分离    | 用户数据独立根 + gitignore                                                                               | 部署清晰 vs 多一处路径配置                             | ✅ v0 即定        |
+| DA-3  | 写操作文件锁                    | `proper-lockfile` + 5s 超时（不重试）                                                                    | 跨进程互斥 vs 用户感知等待                             | ✅                |
+| DA-4  | 写盘                            | `atomicWrite`（tmp + rename）                                                                            | 防半写 vs tmp 跨 fs 退化 ⚠️                            | ✅                |
+| DA-5  | Frontmatter 解析失败            | skip + warn（不抛）                                                                                      | 单坏文件不拖死列表 vs 坏文件静默                       | ✅                |
+| DA-6  | `refreshMeta` 字段白名单        | 仅 GitHub-sourced 覆盖                                                                                   | 用户编辑永不丢 vs 加字段要改 4 处                      | ✅                |
+| DA-7  | LLM 输出 schema 约束            | JSON Schema enum + Zod 二次校验                                                                          | 防标签幻觉 vs prompt 维护成本                          | ✅                |
+| DA-8  | LLM 双 vendor 抽象              | Anthropic + OpenAI + Fallback                                                                            | 单点抗性 vs 双 SDK 维护                                | ✅                |
+| DA-9  | 笔记不分两张表                  | 直接复用 MD body                                                                                         | git diff 友好 vs 无结构化笔记能力                      | ✅                |
+| DA-10 | 客户端搜索                      | MiniSearch（非服务端索引）                                                                               | v1 < 5k repos 够用 vs 10k+ 性能悬崖 ⚠️                 | ✅                |
+| DA-11 | 文件监听                        | chokidar + SSE（非 WebSocket）                                                                           | 单向广播够用 vs 双向通信缺                             | ✅                |
+| DA-12 | 无多用户 / 无云端 / 无协作      | 单用户本地                                                                                               | 简单 vs 协作场景不支持                                 | ✅ v1 不做        |
+| DA-13 | AI 建议入口位置（M14-T1）       | tag-editor 内部横栏（vs 独立 section）                                                                   | 视线零跳转 vs 组件改造 + 术语统一                      | 🟡 M14 待实施     |
+| DA-14 | Locale 配置（M15）              | `$USER_ROOT/config.json` per-user + server-side read + client-side React Context；默认 zh 兜底           | 跨会话稳定 vs 启动需读一次文件                         | 🟡 M15 待实施     |
+| DA-15 | Audit log 存储格式（v0.4+）     | JSONL append-only 到 `$USER_ROOT/.audit-log.jsonl`，> 10MB 自动 gzip 归档；不存字段值，只存变动 key 列表 | 简单可读 + git 友好 vs 查询需自实现                    | 🟡 Backlog 待实施 |
+| DA-16 | Tag 维度依赖规则表达形式(UC-10) | `taxonomy.yml` 内独立 `dependencies` 段(vs 独立 rules.json / hard-code)                                  | 单源 truth + 复用同一加载器 vs 增加 yaml schema 复杂度 | 🟡 v0.4 待实施    |
 
 ### 7.2 关键 ADR 详解
 
@@ -584,6 +580,7 @@ graph TB
 💭 **Decision**：将"AI 建议"入口合并到 `tag-editor` 顶部作为可折叠横栏（默认折叠 / 空）；被建议的 tag 不另起 section 而是在 tag-editor 的"已添加 / 可添加"列表里**就地标记**（Sparkles 图标 + 虚线 border + `data-llm-suggested="true"` + `data-llm-rationale`）；用户**直接点击被标记的 tag** 即完成添加，无需离开编辑器。
 
 **Consequences**：
+
 - ✅ 视线零跳转：用户在 tag-editor 内部完成"看建议 → 应用"全流程
 - ✅ rationale 通过 hover tooltip 显示（不占固定屏幕空间；@radix-ui/react-tooltip 或手写 HoverCard）
 - ✅ 横栏默认折叠不挤占屏幕；首次进详情页自动展开（如已有缓存的 `llmSuggestedTags`）
@@ -596,6 +593,7 @@ graph TB
 📋 **Context**：v1 至今所有 UI 文案硬编码中文，TagChip 通过 `displayName(tag, locale='zh')` 默认取 `name_i18n.zh`。`name_i18n` 字段已存在（`data/taxonomy.yml` + `lib/tag-types.ts` + `lib/frontmatter.ts` 三处一致），但**用户的全局语言偏好从未被存储**，每个组件各自传 `locale='zh'` 硬编码。需要：① 一处权威存储；② server 端首屏即拿到正确 locale（避免 hydrate 后闪烁）；③ client 端切换后**整页立即重渲染**（不 reload、不走 server round-trip）。
 
 💭 **Decision**：
+
 - **存储位置**：`$USER_ROOT/config.json`（per-user 持久化）。理由：① 已存在（`lib/ui-visibility.ts` 同文件读它）；② 不是敏感数据，无需加密；③ git 备份随其他用户数据一起走。
 - **server 端读**：每个 server component（RSC + server action）通过新增 `lib/locale.ts:readLocale()` 同步读 `config.json` 的 `locale` 字段；首屏 SSR 出来的 HTML 就是目标语言。
 - **client 端切换**：新增 `LocaleProvider`（React Context）+ `useLocale()` hook 包在 `<body>` 下方。切换时写 `config.json` + 更新 Context；所有 `t('key')` 调用的组件通过 `useLocale()` 重新订阅，立即重渲染。
@@ -604,6 +602,7 @@ graph TB
 - **API 边界**：文案集中在新增的 `lib/i18n/messages.ts`（`Record<Locale, Record<string, string>>`），新增 locale 仅需加一个 key。组件不直接写中文，统一 `t('add_tag')`。
 
 **Consequences**：
+
 - ✅ 首屏无闪烁：server 端按目标 locale 渲染 HTML
 - ✅ 切换即时：Context 推送 → 所有订阅组件重渲染，无 server round-trip
 - ✅ 跨会话稳定：写一次 config.json，下次启动沿用
@@ -617,6 +616,7 @@ graph TB
 📋 **Context**：单人项目走向长期生产可用后，"误改 / 误删"是最大的可避免事故源。需要一个 append-only 时间线记录"谁、何时、改了什么"，能在 admin 入口快速定位 + 还原。但又不能引入完整 audit 框架（操作复杂、依赖重），也不能写进 frontmatter（污染用户数据 / git diff 噪声）。
 
 💭 **Decision**：
+
 - **存储格式**：JSON Lines (`$USER_ROOT/.audit-log.jsonl`)，每行一条 audit 记录。理由：① append-only 天然契合 JSONL（崩溃不破坏后续行）；② 比 SQLite / 二进制 log 简单且 git diff 友好（虽然 gitignored，但仍可用 `tail` / `grep` 直读）；③ 体积小（典型一行 < 200 字节）。
 - **记录字段**：`ts` (ISO 8601) / `action` / `slug?` / `fields?`（仅变动的 key 列表，**不存值**避免敏感字段） / `ip?` / `result` (`success` / `denied` / `error`)。
 - **写路径 hook**：每个 server action 入口(`addRepo` / `deleteRepo` / `updateRepoTags` / `updateRepoNotes` / `addTag` / `deleteTag` / `setUiVisibility` / `setLocale` / `setTaxonomyVariant`) append 一行；`withFileLock` 保证并发追加不丢行。
@@ -625,6 +625,7 @@ graph TB
 - **admin 渲染**：`/admin/audit` 倒序时间线 + `action` / `slug` 过滤；~150 行自写 + file lock，不引入第三方 audit 库。
 
 **Consequences**：
+
 - ✅ append-only 写路径极简：一次 `fs.appendFile` + lock = 1 行代码
 - ✅ gitignore 但可手动 `tail -f` 实时跟；归档可 `zcat | jq`
 - ✅ 不污染 `$USER_ROOT/config.json` / frontmatter
@@ -651,6 +652,7 @@ dependencies:
 软提示策略（非硬约束）：UI（TagEditor / 列表列）按规则灰显占位 + tooltip，不阻止用户/老数据保留违例 tag；LLM 提示词注入依赖规则作为禁填清单，输出仍走 Zod 二次校验（DA-7）兜底。三处（UI / LLM / 筛选）共用同一份加载的 rules，无双源同步风险。
 
 **Consequences**：
+
 - ✅ 单源 truth：`taxonomy.yml` 一个文件同时管 enum + 依赖；加载器一次读完
 - ✅ 向后兼容：旧数据违例 tag 不被强制清空；UI 隐藏 + LLM 禁填即可渐进改进
 - ✅ 三处共用：UI / LLM / 筛选读同一份 rules，未来加新维度依赖只需扩 yaml
@@ -670,6 +672,7 @@ dependencies:
 💭 **Decision**:`$ROOT`(项目根,git 入库)只放 `data/taxonomy.yml` / `data/config.json` / content 模板;`$USER_ROOT`(默认 `~/.gh-curio`,env `CURIO_USER_DIR` 覆盖,**gitignored**)放 `repos/` / `tags/` / `.trash/` / `.cache/` / `.llm-stats.json` / `config.json`(override)。
 
 **Consequences**:
+
 - ✅ 仓库代码克隆下来 = 跑得起来(只需 `pnpm install`);用户数据独立可备份
 - ✅ 单用户多设备通过 `CURIO_USER_DIR` 指向不同路径(测试隔离)
 - ✅ 测试用 `setRoot(tmpdir)` + `setUserRoot(tmpdir)` 切根
@@ -683,6 +686,7 @@ dependencies:
 💭 **Decision**:`atomicWrite`(`lib/frontmatter.ts`)先写 `.tmp` 文件 + `fs.rename` 到目标。rename 在同一 fs 是原子操作。
 
 **Consequences**:
+
 - ✅ 防半写损坏 frontmatter
 - ✅ 进程被杀在 `fsync` 之前 → 下次启动读旧文件,无数据丢失
 - ⚠️ `tmp` 与 `target` 跨 fs(如 bind mount)时 `rename` 抛 `EXDEV` → 退化 copy + delete,语义不再原子
@@ -697,6 +701,7 @@ dependencies:
 💭 **Decision**:`lib/repo-store.ts:listRepos` + `listTagNotes` 解析失败 → skip + warn 单文件,继续返回其余条目。
 
 **Consequences**:
+
 - ✅ 一个坏文件不拖死列表加载
 - ✅ 用户的"剩下 999 个 repo"仍可访问
 - ⚠️ 坏文件静默:用户看不到提示,需手动 `cat` 修
@@ -710,6 +715,7 @@ dependencies:
 💭 **Decision**:`LlmProvider` 接口 + `AnthropicProvider` / `OpenAiProvider` + `FallbackLlmProvider` 装饰器;主 vendor 瞬时失败时 fallback。
 
 **Consequences**:
+
 - ✅ 单点抗性:Anthropic 区域 outage → 自动切 OpenAI
 - ✅ SDK `maxRetries: 5` 指数退避(429/5xx),fallback 只对**瞬时**错误生效
 - ✅ 接口零侵入:业务 `suggestTags` 只调 `LlmProvider.call()`,不知道下面有几个 vendor
@@ -724,6 +730,7 @@ dependencies:
 💭 **Decision**:笔记 = MD body;metadata = frontmatter;**不**建 `notes_body` 独立文件或表。
 
 **Consequences**:
+
 - ✅ git diff 友好(一个文件 = 一件事)
 - ✅ 编辑器友好(vim 直接改 md,无"两文件同步"问题)
 - ✅ 零架构复杂度(没有"哪个是真源"问题)
@@ -738,6 +745,7 @@ dependencies:
 💭 **Decision**:客户端 `MiniSearch` 索引 `title` + `description` + `notes body`;无服务端索引。
 
 **Consequences**:
+
 - ✅ v1 < 5k repos 够用,首屏 < 100ms 完成索引
 - ✅ 零运维:无独立搜索进程
 - ✅ git 同步时索引重建 = 无状态同步(下次打开自动 rebuild)
@@ -752,6 +760,7 @@ dependencies:
 💭 **Decision**:`chokidar` 监听 `$USER_ROOT` + `app/api/events/route.ts` 推 SSE → 客户端 `fs-event-listener.tsx` 收 → `router.refresh()`。
 
 **Consequences**:
+
 - ✅ 单向广播够用(file → UI),WS 是 overkill
 - ✅ chokidar 跨平台(fs.watch macOS 事件丢失)
 - ✅ SSE 走 HTTP,无独立 WS 端口
@@ -766,6 +775,7 @@ dependencies:
 💭 **Decision**:**不做** auth / 多设备自动同步 / 协作编辑 / 云端 SaaS;单密码 `CURIO_ADMIN_TOKEN` 仅 UI 切换,不做身份验证。
 
 **Consequences**:
+
 - ✅ 单用户简单:无 RBAC 设计 / 无审计(除 M2 引入 append-only log)/ 无 sync 冲突解决
 - ✅ 部署简单:`pnpm dev` + `pnpm start` 即可,无 Docker / 无 DB
 - ✅ 数据本地:用户对数据 100% 控制权
@@ -845,27 +855,27 @@ dependencies:
 
 > v1 时代 prompt 是源码字面值;v0.3 实施 prompt 抽取 + A/B 流量分桶后,prompt 抽到独立目录 + 版本控制 + A/B 流量分桶。本节反映 v2 状态。
 
-| 位置                                                  | 内容                                                                                   | 谁会看到                            | 何时看到                          |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------- | --------------------------------- |
-| `lib/prompts/system.v{N}.md`                          | System prompt 版本化(角色定义 + Process + Rules + 各 dim 定义);改 prompt 不改源码     | LLM(每次 suggestTags 调用)          | 每次                              |
-| `lib/prompts/user.ts`                                 | `buildUserPrompt` 函数:repo 元数据 + README(前 4000 chars) + taxonomy + dependency rule | LLM                                  | 每次                              |
-| `lib/prompts/__tests__/golden/`                      | 评测用例集:`(repo_input, expected_tags)` 对,N 个;CI 跑 `pnpm eval-prompts` 输出 pass rate | 人(评测时)+ CI                     | PR / 手动                         |
-| `lib/llm-provider.ts` 流量分桶                        | 按 `userId` / `cookie` 哈希分桶,50/50 流量分到 `system.v1.md` vs `system.v2.md`         | LLM + 用户可见 chip 显示 prompt 版本 | 每次                              |
-| `lib/llm.ts:262` `README_MAX_CHARS = 4000`            | README 截断阈值                                                                         | 控 token                            | 每次                              |
-| `lib/llm.ts:270` `MAX_TAGS_IN_PROMPT = 80`            | taxonomy 抽样上限                                                                       | 控 token                            | 每次(taxonomy 增长时触发)         |
-| `lib/ai-schemas.ts` (72 行)                           | Zod schema + JSON Schema:tag slug + dimension + confidence + rationale                  | LLM (tool/response_format)          | 每次                              |
-| `data/taxonomy.yml` + `dependencies:` 段(DA-16)       | 闭集 4 维词典 + 维度依赖规则                                                             | LLM(经 buildUserPrompt)             | 每次                              |
-| `CLAUDE.md`                                           | 项目操作契约                                                                            | Claude(**不是** LLM tagger)         | session 启动                      |
-| `docs/PRD/ADD/Tasks`                                  | 项目世界观 + 架构 + UC/IF catalog                                                       | 人 + 偶尔被 Claude 读               | 主动                              |
-| `next.config.mjs:13`                                  | 派生 `NEXT_PUBLIC_LLM_ENABLED`                                                          | 编译时 inline 到 client bundle      | build                             |
+| 位置                                            | 内容                                                                                      | 谁会看到                             | 何时看到                  |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------- |
+| `lib/prompts/system.v{N}.md`                    | System prompt 版本化(角色定义 + Process + Rules + 各 dim 定义);改 prompt 不改源码         | LLM(每次 suggestTags 调用)           | 每次                      |
+| `lib/prompts/user.ts`                           | `buildUserPrompt` 函数:repo 元数据 + README(前 4000 chars) + taxonomy + dependency rule   | LLM                                  | 每次                      |
+| `lib/prompts/__tests__/golden/`                 | 评测用例集:`(repo_input, expected_tags)` 对,N 个;CI 跑 `pnpm eval-prompts` 输出 pass rate | 人(评测时)+ CI                       | PR / 手动                 |
+| `lib/llm-provider.ts` 流量分桶                  | 按 `userId` / `cookie` 哈希分桶,50/50 流量分到 `system.v1.md` vs `system.v2.md`           | LLM + 用户可见 chip 显示 prompt 版本 | 每次                      |
+| `lib/llm.ts:262` `README_MAX_CHARS = 4000`      | README 截断阈值                                                                           | 控 token                             | 每次                      |
+| `lib/llm.ts:270` `MAX_TAGS_IN_PROMPT = 80`      | taxonomy 抽样上限                                                                         | 控 token                             | 每次(taxonomy 增长时触发) |
+| `lib/ai-schemas.ts` (72 行)                     | Zod schema + JSON Schema:tag slug + dimension + confidence + rationale                    | LLM (tool/response_format)           | 每次                      |
+| `data/taxonomy.yml` + `dependencies:` 段(DA-16) | 闭集 4 维词典 + 维度依赖规则                                                              | LLM(经 buildUserPrompt)              | 每次                      |
+| `CLAUDE.md`                                     | 项目操作契约                                                                              | Claude(**不是** LLM tagger)          | session 启动              |
+| `docs/PRD/ADD/Tasks`                            | 项目世界观 + 架构 + UC/IF catalog                                                         | 人 + 偶尔被 Claude 读                | 主动                      |
+| `next.config.mjs:13`                            | 派生 `NEXT_PUBLIC_LLM_ENABLED`                                                            | 编译时 inline 到 client bundle       | build                     |
 
 **新增 v2 命令**:
 
-| 命令                  | 用途                                                            |
-| --------------------- | --------------------------------------------------------------- |
-| `pnpm eval-prompts`   | 跑 golden set 评测,输出 pass rate(per system.v{N}.md)         |
-| `pnpm prompts:bump`   | 把 system.v{N}.md 复制为 system.v{N+1}.md + 更新 traffic split |
-| `pnpm prompts:diff`   | 对比 system.v{N}.md vs system.v{N+1}.md,显示变更行            |
+| 命令                | 用途                                                           |
+| ------------------- | -------------------------------------------------------------- |
+| `pnpm eval-prompts` | 跑 golden set 评测,输出 pass rate(per system.v{N}.md)          |
+| `pnpm prompts:bump` | 把 system.v{N}.md 复制为 system.v{N+1}.md + 更新 traffic split |
+| `pnpm prompts:diff` | 对比 system.v{N}.md vs system.v{N+1}.md,显示变更行             |
 
 📋 **现状(2026-07-14)**:v2 基础设施已落地,`pnpm eval-prompts` 跑通,但 **golden set 仅 10 个用例**——不够覆盖典型 repo 类型(text/vision/multimodal 各 3-4 个)。详见 §10 毛病 3。
 
@@ -874,11 +884,13 @@ dependencies:
 📋 **灵魂 (v1)**:本项目早期 prompt 是**纯代码字面值**——`SYSTEM_PROMPT` 35 行硬编码在 `lib/llm.ts:519`。
 
 **为什么被替换**(2026-06 实施):
+
 - ❌ 改 prompt = 改源码 + git commit → PR review 主观判断 + 回滚成本高
 - ❌ 无 A/B 基础设施 → 不知道新 prompt 是否真比旧 prompt 好
 - ❌ 无版本控制 → 多人协作 prompt 改动易冲突
 
 **v2 替换后的代价**:
+
 - ✅ 改 prompt 不用动业务代码,PR review 聚焦"为什么这样改"
 - ✅ golden set 评测提供客观指标(pass rate)
 - ✅ A/B 流量分桶允许灰度发布
@@ -992,22 +1004,26 @@ Phase 1-3 修正：
 ### 10.1 毛病 1:硬约束 (DA-7 enum) 与软约束 (DA-16 软提示) 边界没说清
 
 **症状 (Symptom)**:
+
 - DA-7 用 JSON Schema enum 强制 LLM 输出 tag slug 必须在 taxonomy 内——这是**硬约束**。
 - DA-16 用软提示("当前 shape=lib 时 modality 应隐藏")作为 dependency rule——这是**软约束**。
 - 现有 §7 Decision View 与 §8.4 自主性矩阵都把两者并列表述,新人读到 LLM 链路时困惑:"什么时候我会用 enum,什么时候用 prompt 文本?"
 
 **根因 (Root Cause)**:
+
 - DA-7 是 v0.5 时代决策(闭集 taxonomy 防幻觉污染);DA-16 是 v0.4 才加入(dependency rule + 向后兼容)。
 - 两个 DA **目的不同**:DA-7 防**错误**(LLM 创造 taxonomy 之外的 tag);DA-16 防**冗余**(LLM 在不适用维度乱填)。
 - 但文档没标出"两个 DA 哪个先于哪个、互斥还是互补"——只是平行罗列。
 
 **修复路径 (Fix Path)**:
+
 - 在 §7.1 ADR 摘要表 DA-7 与 DA-16 各加一列"互补决策"指针,显式标:DA-7 是输出层兜底;DA-16 是输入层引导。
 - §8.4 自主性矩阵加一行"约束类型",enum 标 `HARD-enum`,prompt 文本标 `SOFT-prompt`。
 - 单测:`buildSuggestInput` 输出含 dependency rule 文本 + mock 违例 tag 走 Zod 拒绝——把"软+硬"两条防线一起验证。
 - **成本**:2-3h(文档 + 1 个新单测断言)
 
 **不做会怎样 (What Breaks)**:
+
 - 未来加新依赖规则(IF-11-*)时,会混淆"应该用 enum 锁死还是 prompt 提示",导致要么**过度硬约束**(破坏向后兼容);要么**过度软提示**(LLM 漏填关键维度)。
 - §10.4 hype 风险加剧:把"schema + Zod 兜底"误读为"零幻觉",实际只防了一种幻觉。
 
@@ -1016,23 +1032,27 @@ Phase 1-3 修正：
 ### 10.2 毛病 2:§3.4 "刻意没引入的依赖" 与 §7.4 "Roads Not Taken" 内容重叠
 
 **症状 (Symptom)**:
+
 - §3.4 列了 8 条"刻意没引入" (LangChain / Drizzle / Zustand / react-icons / next-auth / Docker / tRPC / Vitest jsdom 全局默认)。
 - §7.4 列了 8 条 "Roads Not Taken" (LangChain / 向量数据库 / SQLite / OAuth / Docker / LangSmith / tRPC / React Query)。
 - **6 条名字重合**(LangChain / Docker / tRPC / SQLite / OAuth / LangSmith-class);但视角不同(§3.4 = "同类项目用什么我没用";§7.4 = "为什么不选 X")。
 - 每次加新依赖评估,要在两处同步,容易遗漏。
 
 **根因 (Root Cause)**:
+
 - §3 是 Development View(技术栈视角);§7 是 Decision View(架构视角)。
 - 视角差异导致**两条 Roads Not Taken 实际上说的是同一件事**——只是问的问题不同("同类项目用什么" vs "我为什么不选")。
 - 但作者从没显式标出"§3.4 是 §7.4 的子集"或"两者有意分离"。
 
 **修复路径 (Fix Path)**:
+
 - 选 A:合并到 §7.4,§3.4 改为"详见 §7.4"(成本 1h,文档瘦)。
 - 选 B:§3.4 限定为"开发期依赖"(npm install vs 架构选型);§7.4 限定为"架构组件"(部署/存储/API 模型)——明确分工,引用但不重复。
 - **推荐 B**:保留两个视角,但 §3.4 标题改为"开发期依赖:刻意没引入",§7.4 标题保持"未走的路",并在 §3.4 末尾加 `> 详见 §7.4 架构视角的取舍`。
 - **成本**:B 方案 1h(纯文档调整)
 
 **不做会怎样 (What Breaks)**:
+
 - 后续新增依赖评估时,作者倾向"两处都写一遍但写不同侧重",导致后续 v0.4/v0.5 时 §3.4 / §7.4 漂移——读者无法判断"为什么 LangChain 在两处都出现但解释不一致"。
 - §10.5 二次开发陷阱加剧:新人想加新依赖时,不知道该改 §3.4 还是 §7.4,容易漏改或双改。
 
@@ -1041,17 +1061,20 @@ Phase 1-3 修正：
 ### 10.3 毛病 3:§8.2 Prompt 位置图未列 `lib/prompts/` 目录结构 + golden set 评测运行方式
 
 **症状 (Symptom)**:
+
 - commit `eb6c2a0` 已实施:"抽出 SYSTEM_PROMPT 到 `lib/prompts/` + 引入版本控制 + golden set eval 框架"。
 - commit `1a41680` 已实施:"LLM prompt A/B 流量分桶基础设施"。
 - 但 §8.2 提示工程位置图(ADD §8.2)仍只引用源码行号 (`lib/llm.ts:519` SYSTEM_PROMPT / `lib/llm.ts:584` buildUserPrompt)——**没列 `lib/prompts/` 目录结构、版本号、golden set 路径、eval 命令**。
 - 现状:新人在 IDE 跳到 §8.2,看不到 `lib/prompts/{system,user}/v1.md`,也看不到 `pnpm eval-prompts` 怎么跑。
 
 **根因 (Root Cause)**:
+
 - §8.2 写于 v0.5 时代(prompt 抽取实施前);prompt 是源码字面值,引用行号合理。
 - prompt 抽取实施后,prompt 不再是源码字面值——是独立文件——但 §8.2 **没人同步更新**。
 - §8.2 缺失导致新人 onboarding 第一天:① 不知道 prompt 在哪;② 改了 prompt 不知道如何跑评测。
 
 **修复路径 (Fix Path)**:
+
 - §8.2 改为"提示工程位置图 v2":
   - `lib/prompts/system.v{N}.md` (system prompt 版本化)
   - `lib/prompts/user.ts` (动态 user prompt 构造器)
@@ -1062,6 +1085,7 @@ Phase 1-3 修正：
 - **成本**:2h(纯文档调整 + 表格更新)
 
 **不做会怎样 (What Breaks)**:
+
 - 后续 v0.4/v0.5 改 prompt 时,改完没有 regression test —— golden set 评测存在但没人知道怎么跑。
 - §10.5 二次开发陷阱:新人想"改进 prompt 质量"时,不知道改 system.v2.md 还是改源码,容易改错地方。
 - 与 §10.4 hype 风险叠加:把"prompt 已版本化"当事实宣传,但 §8.2 没说怎么用 = 自吹自擂。

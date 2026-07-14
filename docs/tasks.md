@@ -1,12 +1,9 @@
 # Tasks - 功能特性 Catalog
 
-> 最后更新: 2026-07-14 · 配套: [prd.md](./prd.md) · [add.md](./add.md) · [sprint.md](./sprint.md)
->
 > **文档范式**
 >
 > - **UC (User Case)** — 用户视角的功能特性。编号 `UC-xx-yy`，`xx` = 分组，`yy` = 流水号。
 > - **IF (Inner Feature)** — 系统内部能力。编号 `IF-mm-nn`，`mm` = 分组，`nn` = 流水号。
-> - **当前进度** — 见 [`sprint.md`](./sprint.md)(下游文档,本文件不引用其内部章节)。
 >
 > **优先级**(写在每条 UC/IF 标题行):
 >
@@ -14,30 +11,23 @@
 > - `P1` — 接下来要做的高价值项
 > - `P2` — 稍后再做
 > - `P3` — 远期 / nice-to-have
->
-> **状态**(归 sprint.md): `[x]` 完成 · `[~]` 进行中 · `[ ]` 待办 · `[!]` 阻塞
->
-> **文件边界**: 本文件 = UC/IF 完整定义 + agile 三段式 + 实现细节;`sprint.md` = 下游进度文档。
 
 ---
 
 ## 文档导航
 
-| 章节                                    | 内容                                                                  |
-| --------------------------------------- | --------------------------------------------------------------------- |
-| [§1 功能特性](#1-功能特性)              | UC + IF 全量清单(按业务 / 工程域分组;每条带详细描述,**不带状态**) |
-| [§3 决策依赖](#3-决策依赖)              | D-1 ~ D-N,跨 UC/IF 的关键依赖决策                                    |
-| [§4 历史 M*-T* 映射附录](#4-历史-m-t-映射附录) | v1 拆分前旧 M*-T* 编号 → UC/IF 的追溯映射                        |
+| 章节                       | 内容                                                              |
+| -------------------------- | ----------------------------------------------------------------- |
+| [§1 功能特性](#1-功能特性) | UC + IF 全量清单(按业务 / 工程域分组;每条带详细描述,**不带状态**) |
+| [§3 决策依赖](#3-决策依赖) | D-1 ~ D-N,跨 UC/IF 的关键依赖决策                                 |
 
 ---
 
-## 1. 功能特性
-
-### 1.1 User Case — 用户视角
+## User Case — 用户视角
 
 > 每条 UC 按敏捷 user story 格式：**作为** / **我希望** / **以便** + 实现细节。
 
-#### UC-01: 仓库管理
+### UC-01: 仓库管理
 
 - **UC-01-01** [P1]
   - **作为** 一个刚发现有趣 GitHub 仓库的开发者
@@ -97,7 +87,7 @@
     - 字段对齐:`title` / `stars` / `forks` / `language` / `topics`(重叠高亮) / `createdAt` / `pushedAt` / `personalRating` / `notes` body 前 200 字符
     - 不写新 IF;不持久化对比集合(刷页即清,避免历史集合干扰)
 
-#### UC-02: 标签与分类
+### UC-02: 标签与分类
 
 - **UC-02-01** [P1]
   - **作为** 收藏了几百个仓库的开发者
@@ -143,7 +133,7 @@
     - 多语言：`name_i18n: { zh, en, ... }`，至少含 `zh` 兜底
     - 拖拽改 parent 需循环引用检测
 
-#### UC-03: 笔记系统
+### UC-03: 笔记系统
 
 - **UC-03-01** [P1]
   - **作为** 从某个 repo 学习的开发者
@@ -182,7 +172,7 @@
     - 脑图只读，不可编辑；编辑只能在 Markdown tab 下进行
     - 仅对 `repos/<slug>/notes.md` 与 `tags/<dim>/<slug>.md` 的 body 生效（不读 frontmatter 头部）
 
-#### UC-04: LLM 智能打标
+### UC-04: LLM 智能打标
 
 - **UC-04-01** [P1]
   - **作为** 每天添加很多 repo 的开发者
@@ -246,7 +236,7 @@
     - 切换时若用户已有 repo,LLM `suggestTags` 的 enum 跟着变 → 已打标的 tag 不在当前 taxonomy 时显示 `⚠ 未知 tag` chip + 一键移除入口
     - 数据契约:`data/taxonomy.yml`(v1 默认版)保留向后兼容,新代码优先读 `data/taxonomies/default/` 目录形式
 
-#### UC-05: 搜索与筛选
+### UC-05: 搜索与筛选
 
 - **UC-05-01** [P2]
   - **作为** 隐约记得 repo 用途但不记得名字的开发者
@@ -273,7 +263,7 @@
     - 跨平台 Cmd (macOS) / Ctrl (Win/Linux) 修饰键兼容
     - 不抢 input / textarea / contenteditable 中的键位
 
-#### UC-06: 导入导出与同步
+### UC-06: 导入导出与同步
 
 - **UC-06-01** [P2]
   - **作为** 想要可移植备份知识库的开发者
@@ -300,7 +290,7 @@
     - Anthropic 单批上限 `MAX_BATCH_SIZE = 10_000`，超出报错
     - 失败 / 跳过有结构化日志
 
-#### UC-07: 主题与可访问性
+### UC-07: 主题与可访问性
 
 - **UC-07-01** [P1]
   - **作为** 夜深工作的开发者
@@ -359,7 +349,7 @@
     - TagChip 的 `locale` prop 从硬编码 `'zh'` 改为 `useLocale()` 返回值
     - e2e：切 en 后 TagChip 显示英文名；切 zh 后立即回到中文
 
-#### UC-08: 回收站
+### UC-08: 回收站
 
 - **UC-08-01** [P0]
   - **作为** 误删 repo 的开发者
@@ -396,7 +386,7 @@
     - 清理前写一条 info 日志(pino):被删文件数 + 总大小 + 阈值;不删 N 天内的
     - 单测:阈值边界(N-1 / N / N+1 天三类文件保留/删除正确)+ 权限拒绝
 
-#### UC-09: 管理与鉴权
+### UC-09: 管理与鉴权
 
 - **UC-09-01** [P1]
   - **作为** 想防止偶然访客进入危险设置的项目所有者
@@ -444,7 +434,7 @@
     - 单测:append-only(并发写不丢行)+ 过滤 + 体积上限(> 10MB 自动归档 `.audit-log.<ts>.jsonl.gz`)
     - 不引入第三方 audit 库,~150 行自写 + file lock(`withFileLock` + 原子追加)
 
-#### UC-10: Tag 维度依赖
+### UC-10: Tag 维度依赖
 
 > 让 shape / modality / task / domain-app 四个维度之间的语义依赖可声明（例:`shape=lib/framework` 不再要求 `modality`），UI / LLM / 筛选三处共用同一份规则。软提示策略保留向后兼容。详见 add.md §DA-16。
 
@@ -480,9 +470,9 @@
     - 若用户后续手动改 shape(从 lib → model),TagEditor 不会自动补出 modality(那是 UC-10-02 的 UX 责任);LLM 仅在下次 `re-suggest` 时应用新规则
     - 单测:`buildSuggestInput` 输出含依赖规则;mock LLM 返回违例 tag 时 Zod 校验拒绝并记录 warn
 
-### 1.2 Inner Feature — 系统内在
+## Inner Feature — 系统内在
 
-#### IF-01: 数据存储与字段契约
+### IF-01: 数据存储与字段契约
 
 - **IF-01-01** [P1]
   - **特性描述**: 每个仓库用 per-directory + 三文件拆分存储不同归属的数据，物理隔离 GitHub 事实与用户/LLM 派生数据，让 `refreshMeta` 重抓不会覆盖用户编辑。
@@ -530,7 +520,7 @@
     - `data/taxonomy.yml` 同时升级到 path-style slug + `name_i18n`
     - 笔记路径 `tags/<dim>/<slug-path>.md`（`/` 映射为子目录）
 
-#### IF-02: GitHub 集成
+### IF-02: GitHub 集成
 
 - **IF-02-01** [P0]
   - **特性描述**: 用官方 Octokit SDK 抓取 GitHub 仓库元数据和 README 原文，作为 `scraper` 的默认实现。
@@ -574,7 +564,7 @@
     - 403/429 → `GitHubRateLimitError`（含"无 reset header"兜底分支）
     - 错误信息走 `summarizeGitHubError(err)` 脱敏
 
-#### IF-03: LLM 集成
+### IF-03: LLM 集成
 
 - **IF-03-01** [P1]
   - **特性描述**: 抽象 Anthropic + OpenAI 两个 vendor，主 vendor 瞬时失败时自动 fallback 到备 vendor；鉴权 / 解析错误不 fallback，避免掩盖真 bug。
@@ -640,7 +630,7 @@
     - `app/api/llm-stats/route.ts` 暴露 `/api/llm-stats` JSON 给 settings 页消费 + 显示"本月预估 $X.XX / $Y.YY"
     - 单测:阈值边界 + 单价 map 覆盖两个 vendor + 关闭(0)时不计算
 
-#### IF-04: 性能与缓存
+### IF-04: 性能与缓存
 
 - **IF-04-01** [P2]
   - **特性描述**: 用 `globalThis` 缓存 SDK 客户端实例，配合 `module.hot.dispose` 主动失效，避免 HMR 重复创建 SDK 客户端（导致连接泄漏 / 配置漂移）。
@@ -685,7 +675,7 @@
     - 适配 `tag-chip.tsx` 的 `suggested` prop，content 来自 `data-llm-rationale` + `data-llm-confidence`
     - 单测：hover 触发 / 内容渲染 / ESC 关闭 / 键盘可达
 
-#### IF-05: 错误处理
+### IF-05: 错误处理
 
 - **IF-05-01** [P2]
   - **特性描述**: 路由级 + 根级双层 error boundary，防止未捕获错误导致白屏；错误同时落到 stderr JSON 便于排查。
@@ -707,7 +697,7 @@
     - 区分不同错误类型，server action 按类型返回不同提示
     - 单测：错误类型 → 用户文案
 
-#### IF-06: 日志与可观测性
+### IF-06: 日志与可观测性
 
 - **IF-06-01** [P2]
   - **特性描述**: 用 pino 统一结构化 JSON 日志输出，自动注入 trace_id / span_id，便于 ELK / Datadog 等聚合工具消费。
@@ -750,7 +740,7 @@
     - 触发:`app/error.tsx` 已捕获的错误双写(pino + Sentry);其他 server action `throw new Error()` 由 SDK 自动 catch
     - 单测:`beforeSend` 脱敏 + `SENTRY_DSN` 缺失时不初始化
 
-#### IF-07: 安全与脱敏
+### IF-07: 安全与脱敏
 
 - **IF-07-01** [P2]
   - **特性描述**: 自动抹掉日志中的 GitHub PAT / OpenAI & Anthropic `sk-…` / Authorization / Bearer / api_key 等敏感字段，防止凭证意外落盘。
@@ -796,7 +786,7 @@
     - 单测:令牌消耗 / 桶补充 / LRU 淘汰冷 key / IP 隔离
     - WHY 内存版:DA-12「单用户本地」;Redis 引入运维负担且 v1 无多实例部署
 
-#### IF-08: 工程化与质量门禁
+### IF-08: 工程化与质量门禁
 
 - **IF-08-01** [P1]
   - **特性描述**: 统一 ESLint + Prettier + EditorConfig 配置，编辑器即时提示 + 自动格式化代码风格。
@@ -839,7 +829,7 @@
     - README 加"Docker 部署"小节;CI 加 `docker build` smoke test(确保 Dockerfile 不腐)
     - 不引入 docker-compose.prod(让用户自己接 nginx/caddy);`compose.yml` 只覆盖本地 + 单机自托管场景
 
-#### IF-09: 测试
+### IF-09: 测试
 
 - **IF-09-01** [P1]
   - **特性描述**: 每个 lib 模块对应一个 `.test.ts`，覆盖核心逻辑；测试用 tmpdir 隔离，不污染真实 `~/.gh-curio`。
@@ -897,7 +887,7 @@
     - CI:独立 job `perf`(晚上跑 daily,白天不阻塞);本地 `pnpm test:perf` 看当前数据
     - 不引入 k6 / autocannon 等外部压测工具 —— v1 单用户场景下 browser-level metric 已足够
 
-#### IF-10: UI 组件库
+### IF-10: UI 组件库
 
 - **IF-10-01** [P1]
   - **特性描述**: 列表表格视图用 TanStack Table 渲染，支持排序 / 虚拟滚动 / 列钉选。
@@ -959,7 +949,7 @@
     - **不读** 浏览器 `Accept-Language`：默认 zh 与 v1 现状对齐（add.md §DA-14 决策）
     - `lib/locale.ts` 列入 `server-only` import（参考 `lib/ui-visibility.ts:isAdminRequest` 模式）
 
-#### IF-11: Tag 维度依赖
+### IF-11: Tag 维度依赖
 
 > 支撑 UC-10-01 / UC-10-02 / UC-10-03 的底层能力:依赖规则 yaml schema + 加载器 + LLM 注入。
 
@@ -982,58 +972,3 @@
     - JSON Schema enum（DA-7）不变 —— 依赖规则是 prompt 层软约束；真正拒绝写入仍走 Zod 校验
     - mock LLM 返回违例 tag 时：`lib/frontmatter.ts` 的 Zod 校验拒绝（已在 DA-7 双层防御内），记 warn 日志（`lib/logger.ts`）
     - 单测：`buildSuggestInput` 输出包含依赖规则文本；mock 违例 tag → Zod 拒绝 + warn 日志出现
-
----
-
-## 3. 决策依赖
-
-> 跨 UC/IF 的关键决策（不只是单个特性）。每条决策给"为什么选 / 代价 / 何时重评估"。与 add.md §7 Decision View 一致，但**本节聚焦 UC/IF 之间的依赖关系**，不重复架构级 ADR。
-
-### D-1：写路径必经 Server Action（隐含 DA）
-
-- **决策**：所有写操作必须经 `server/actions/*`，禁止 RSC 直接调 `repo-store` / `tag-store` 的 mutator。
-- **影响 UC/IF**：UC-01-01 / UC-01-04 / UC-01-05 / UC-02-04 / UC-03-01 / UC-03-02 / UC-04-02 / UC-07-05 + 全部 IF-07-*。
-- **理由**：`withFileLock` + `atomicWrite` + `LlmUserError` 友好映射 + uiVisibility 鉴权都集中在 server action 边界；绕过 = 绕过所有不变量。
-- **重评估**：仅当引入 OT/CRDT 多人协作时才重新评估（M2 Backlog UC-XX-03）。
-
-### D-2：字段归属 = 三文件拆分（DA-1 + DA-6 物理化）
-
-- **决策**：每个 repo 用 per-directory + 三文件（`info.json` GitHub-sourced / `readme.md` README 原文 / `notes.md` User-owned + LLM-suggested），物理隔离。
-- **影响 UC/IF**：UC-01-04 refresh / UC-03-01 笔记 / UC-04-01 LLM 建议 + IF-01-01 / IF-01-02 / IF-01-03 / IF-02-04 rename。
-- **理由**：v0 单文件 MD 时 `refreshMeta` 覆盖用户编辑 = 数据丢失事故；v1 三文件 + `mergeGitHubMeta` 白名单 = 物理 + 逻辑双层防御。
-- **代价**：加新 GitHub 字段要改 4 处（`RepoMeta` / `RepoFrontmatterSchema` / `GitHubSourcedKeys` / `mergeGitHubMeta`）；漏一处 = 字段归属契约破坏。
-- **重评估**：仅当引入 SQLite 索引层（IF-04-08）时才重新评估 vs 双源同步成本。
-
-### D-3：LLM 输出 schema-constrained（DA-7）
-
-- **决策**：LLM 输出强制 JSON Schema enum + Zod 二次校验；confidence < 0.6 标 `needsReview=true`。
-- **影响 UC/IF**：UC-04-01 / UC-04-02 / UC-04-03 / UC-10-03 + IF-03-02 / IF-03-03 / IF-11-02。
-- **理由**：闭集 taxonomy 不能被"幻觉标签"污染；enum 强制 + Zod 兜底 = 双层防污染。
-- **代价**：prompt 维护成本 + 字段新增要 schema + Zod 双改；规则覆盖不全时仍可能漏（DA-7 缓解）。
-- **重评估**：仅当引入"开放 taxonomy + LLM 创造新 tag" 时重评估（破坏 v1 闭集承诺）。
-
----
-
-## 4. 历史 M*-T* 映射附录
-
-> v1 拆分前用 `M*-T*` 编号（如 `M2-T1` rename 同步 / `M11-T3` taxonomy schema 升级）。本文档不再以 M*-T* 为骨架，但保留映射以便追溯 git log 与旧 issue。
-
-| 旧编号       | 主题                                | 对应 UC/IF                                     | 备注                              |
-| ------------ | ----------------------------------- | ---------------------------------------------- | --------------------------------- |
-| M2-T1        | GitHub rename 同步                  | IF-02-04                                       | `refreshMeta` rename 检测         |
-| M2-T3        | HMR-stable SDK 缓存                 | IF-04-01                                       | `globalThis` + `module.hot.dispose` |
-| M2-T5        | User-Agent 标识                     | IF-02-05                                       | 改 `repo-mind` → `gh-curio`       |
-| M5-T3        | "Saving…" 状态卡死 bug              | UC-03-02                                       | tag-editor 防抖 + 可见状态         |
-| M11-T1       | 三文件目录布局                      | IF-01-01                                       | `repos/<owner>__<name>/{info,notes,readme}` |
-| M11-T2       | readme.md 完整内容喂 LLM            | UC-04-02                                       | 提升 LLM tagger 信号              |
-| M11-T3       | taxonomy schema path-style slug     | UC-02-05                                       | `a/b/c` 最多 3 级                  |
-| M11-T4       | tag 笔记路径 path-style             | UC-03-01 / UC-02-03                            | `tags/<dim>/<slug-path>.md`        |
-| M11-T5       | tag 筛选 include children 默认      | UC-02-01                                       | path-style slug 显示               |
-| M11-T6       | `name_i18n` 多语言                  | UC-02-05 / UC-07-05                            | `name_i18n: { zh, en, ... }`       |
-| M12          | admin token 鉴权                    | UC-09-01 / UC-09-02 / UC-09-03 + IF-07-02/03/04 | HMAC cookie + uiVisibility 矩阵   |
-| M13-T4       | 筛选三态语义 (include/only/exclude) | UC-02-01                                       | `foo` / `=foo` / `-foo`           |
-| M14-T1       | AI 建议入口并入 tag-editor          | UC-04-03 + DA-13                               | 横栏 + hover rationale + 一键应用  |
-| M14-T3       | Esc 退出输入框                      | UC-01-03                                       | 输入框 Esc M14-T3 修              |
-| M15          | Locale 配置                         | UC-07-07 / UC-07-08 + IF-10-06/07 + DA-14       | zh/en 切换 + 持久化                |
-
-> **不在此处的项**:M1 (Seedling) 整体已映射到 v0.1-v0.4 各个 UC/IF 行(详见 [`sprint.md`](./sprint.md))。M2 Backlog 仍以 `UC-XX-NN` 占位编号,等 v0.4 收尾后做正式编号映射。
