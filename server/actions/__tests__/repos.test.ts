@@ -118,6 +118,11 @@ vi.mock('@/lib/ui-visibility', () => ({
     canViewTrash: true,
     canEmptyTrash: true,
   }),
+  // `requirePermission` calls `isAdminRequest` (lib/permissions.ts:69)
+  // first; if undefined, every server-action test crashes before the
+  // assertion under test runs. Default to "not admin" so the
+  // `getUiVisibility` matrix is what each test exercises.
+  isAdminRequest: vi.fn().mockResolvedValue(false),
 }));
 
 import { runScraper, invalidateScraperCache } from '@/lib/scraper';
@@ -431,7 +436,26 @@ describe('updateRepoTagsAction', () => {
         task: [],
         'domain-app': [],
       },
+      // The action explicitly clears `llmNeedsReview` so that any prior
+      // "需要复核" badge is dropped as soon as the user touches the tags.
+      // SET-side flows (addRepo / refreshRepo / reSuggest) flip it back on
+      // when a future LLM round-trip votes low-confidence.
+      llmNeedsReview: false,
     });
+  });
+
+  it('clears llmNeedsReview even when the prior value was true (regression for the "复核 badge never clears" bug)', async () => {
+    vi.mocked(repoStore.patchRepo).mockResolvedValue(undefined);
+    // The action doesn't read prior state — it unconditionally writes
+    // `llmNeedsReview: false` to clear the badge on every successful
+    // user-driven tag update. Pin that contract so a future refactor
+    // doesn't silently re-introduce the asymmetry.
+    await updateRepoTagsAction({
+      slug: 'facebook/react',
+      tags: { shape: ['lib'], modality: [], task: [], 'domain-app': [] },
+    });
+    const call = vi.mocked(repoStore.patchRepo).mock.calls.at(-1);
+    expect(call?.[1]).toMatchObject({ llmNeedsReview: false });
   });
 
   it('rejects missing slug', async () => {

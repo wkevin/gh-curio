@@ -638,7 +638,12 @@ export async function updateRepoTagsAction(input: z.infer<typeof UpdateTagsInput
   // claimed the editor was read-only.
   await requirePermission(getUiVisibility(), 'canEditRepoTags');
   const { slug, tags } = UpdateTagsInput.parse(input);
-  await patchRepo(slug, { tags });
+  // Clearing `llmNeedsReview` here is intentional: any user-initiated tag
+  // edit is the strongest "I have reviewed this repo" signal we have,
+  // so the "需要复核" badge should drop on the next list read. SET paths
+  // (addRepo / refreshRepo / reSuggest) will flip it back to true if a
+  // future LLM round-trip votes low-confidence.
+  await patchRepo(slug, { tags, llmNeedsReview: false });
   revalidatePath('/');
   revalidatePath('/repos');
   revalidatePath(`/repos/${slug}`);

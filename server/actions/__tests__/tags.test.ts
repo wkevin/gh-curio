@@ -95,6 +95,9 @@ vi.mock("@/lib/ui-visibility", () => ({
     canViewTrash: true,
     canEmptyTrash: true,
   }),
+  // `requirePermission` calls `isAdminRequest` first (lib/permissions.ts:69);
+  // default to "not admin" so the `getUiVisibility` matrix is exercised.
+  isAdminRequest: vi.fn().mockResolvedValue(false),
 }));
 
 import * as tagStore from "@/lib/tag-store";

@@ -128,6 +128,10 @@ vi.mock('@/lib/ui-visibility', () => ({
     canViewTrash: true,
     canEmptyTrash: false,
   },
+  // `requirePermission` calls `isAdminRequest` first (lib/permissions.ts:69);
+  // default to "not admin" so each permission-toggle test exercises the
+  // `getUiVisibility` matrix without bouncing early at the admin gate.
+  isAdminRequest: vi.fn().mockResolvedValue(false),
 }));
 
 /* Imports AFTER the mocks so the action modules see the stubbed
@@ -304,6 +308,11 @@ describe('updateRepoTagsAction ⇄ canEditRepoTags', () => {
     });
     expect(repoStore.patchRepo).toHaveBeenCalledWith('facebook/react', {
       tags: { shape: ['lib'], modality: [], task: [], 'domain-app': [] },
+      // The action also clears `llmNeedsReview` so the "需要复核" badge
+      // drops as soon as the user touches the tags. See
+      // server/actions/__tests__/repos.test.ts for the dedicated
+      // regression test on this contract.
+      llmNeedsReview: false,
     });
   });
 
