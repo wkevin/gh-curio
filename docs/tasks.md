@@ -927,9 +927,7 @@
   - [x] IF-01-03 — fix: `atomicWrite` tmp 与 target 跨 fs 时 `rename` 退化为 copy + delete，但缺 mount 检测（add.md §DA-4 ⚠️ 提到，待修）
 - UC:
   - [x] UC-04-03 — tag 编辑框内一键应用 AI 建议（hover rationale + confidence）
-  - [ ] UC-01-06 [P3] — 用户能对比多个 repo 卡片（side-by-side 视图）
   - [x] UC-03-04 [P2] — 笔记预览多模态（Markdown / 脑图 tab 切换 + localStorage 持久化）
-  - [ ] UC-04-06 [P3] — 用户能选不同 taxonomy（如个人 / 团队 / 自定义子集）
   - [x] UC-05-04 [P3] — 用户能保存筛选条件为"视图"（如"我的 AI 收藏"）
   - [x] UC-07-05 [P3] — 用户能自定义主题色（不仅 dark/light）
   - [x] UC-07-07 [P2] — 语言下拉入口（zh / en）—— 从 v0.3 移入并重新编号（避开与主题色 ID 冲突）
@@ -939,7 +937,6 @@
   - [x] IF-03-05 — Prompt 工程基础（system/user 模板集中管理 + 版本控制 + golden set 评测）
   - [x] IF-04-06 — tag chip hover tooltip 组件（@radix-ui/react-tooltip 或手写 HoverCard）
   - [x] IF-03-07 — LLM prompt A/B test 基础设施（流量分桶）—— 从 M1 Backlog 并入 v0.3
-  - [ ] IF-10-04 [P3] — Tiptap / Lexical 替换 react-markdown（更丰富的笔记编辑体验）
   - [x] IF-10-05 [P2] — note-mindmap 组件（markmap-view + markmap-lib，按 markdown 标题层级展开）
   - [x] IF-10-06 [P2] — LocaleProvider + useLocale hook —— 从 v0.3 移入
   - [x] IF-10-07 [P2] — locale 持久化到 `$USER_ROOT/config.json`（server 首屏直接读）—— 从 v0.3 移入
@@ -968,9 +965,12 @@
 #### Backlog
 
 - UC
+  - [ ] UC-01-06 [P3] — 用户能对比多个 repo 卡片（side-by-side 视图）
+  - [ ] UC-04-06 [P3] — 用户能选不同 taxonomy（如个人 / 团队 / 自定义子集）
   - [ ] UC-08-04 [P3] 回收站项自动 N 天后清理
   - [ ] UC-09-05 [P3] admin 能看到 audit log（谁在何时改了什么）
 - IF
+  - [ ] IF-10-04 [P3] — Tiptap / Lexical 替换 react-markdown（更丰富的笔记编辑体验）
   - [ ] IF-03-08 [P3] LLM 调用成本预算告警（超 $X/月邮件通知）
   - [ ] IF-06-05 [P3] Sentry / 错误聚合接入
   - [ ] IF-07-05 [P3] Rate limit 中间件（防 admin / API 被刷）
