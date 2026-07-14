@@ -28,7 +28,7 @@
 
 > **主题**: 单用户本地知识库的核心闭环——git 备份 + Markdown 笔记 + LLM 自动打标 + 多维标签筛选。
 
-### sprint01(v0.1) — 初次实现(v1.0 已发布)
+### sprint01(v0.1) — 初次实现
 
 - UC:
   - [x] UC-01-01 — 粘贴 URL 添加 repo
@@ -110,7 +110,7 @@
   - [x] IF-10-02 — MiniSearch
   - [x] IF-10-03 — Lucide-react
 
-### sprint02(v0.2) — 优化与 bug fix(iterations during M1)
+### sprint02(v0.2) — 优化与 bug fix
 
 - UC
   - [x] UC-03-02 — fix: "Saving…" 状态卡死不消失的 bug
@@ -138,7 +138,7 @@
   - [x] IF-09-02 — upgrade: E2E 增加 `admin canEditRepoTags=false` → tag-editor 只读 / `canAddRepo=false` → nav 与 CTA 隐藏 / client bypass 验证
   - [x] IF-09-03 — upgrade: tag-editor + re-suggest-button 组件测试
 
-### sprint03(v0.3) — AI 标签深度集成 + Prompt 工程基础设施 + UX 增强 + Notes 升级 + i18n(in-flight)
+### sprint03(v0.3) — AI 标签深度集成 + Prompt 工程基础设施 + UX 增强 + Notes 升级 + i18n
 
 - BugFix:
   - [x] UC-01-02 — fix: `?view=card|table` query param 跨页面导航丢失,回到首页默认 view
@@ -163,50 +163,46 @@
   - [x] IF-10-06 — upgrade: 缺 key 时开发模式 `console.error`,生产模式 console.warn
   - [x] IF-10-07 — upgrade: locale 写入失败时回滚 + 友好提示(参考 uiVisibility 写入的错误处理)
 
-### sprint04(v0.4) — Scale + Integration(in-flight → 全部 Backlog 见 §2)
-
-> **主题**: 当个人知识库增长到 1000+ repos 时,原生文件存储 + REST 抓取开始吃力;同时用户希望从外部(Notion / Obsidian / GitHub stars)拉数据进来。
+### sprint04(v0.4) — 易用性、用户交互友好性
 
 - BugFix
   - [ ] IF-01-04 — fix: lock 5s 超时偶发 false-positive(并发读场景)
   - [ ] IF-02-01 — fix: GitHub 5xx 在 fallback 链最末端被截断,无 retry-after 兜底
   - [ ] IF-02-02 — fix: 7d TTL 缓存过期后 unlink 但未删除空目录,长期运行累积空 `.cache/github/` 子目录
 - UC
-  - [ ] UC-06-04 [P3] — 用户能从 Notion / Obsidian 导入现有笔记
-  - [ ] UC-09-04 [P3] — 用户能用 OAuth 登录 GitHub 同步 star 列表
   - [ ] UC-10-01 [P0] — `taxonomy.yml` 加 `dependencies` 段 + 统一加载器(详见 tasks §1.1)
   - [ ] UC-10-02 [P0] — TagEditor / 列表筛选按依赖规则灰显占位不适用维度(详见 tasks §1.1)
   - [ ] UC-10-03 [P0] — LLM `suggestTags` 提示词注入依赖规则(详见 tasks §1.1)
+  - [ ] UC-12-01 — 多 repo 文本分隔符输入(`,\` `;` `\` 空格 换行 多种分隔符混用)
+  - [ ] UC-12-02 — 多 repo 添加时 AI 异步不打断流程(LLM 后台 fire-and-forget)
 - IF
-  - [ ] IF-01-07 [P3] — 数据 schema 加 `updatedAt` + 软删除字段(增量同步前置)
-  - [ ] IF-01-08 [P3] — 跨文件事务(如 info.json + notes.md 同时写)
-  - [ ] IF-02-07 [P3] — GitHub GraphQL API(一次拿全元数据,省 rate limit)
-  - [ ] IF-02-08 [P3] — GitHub webhook 监听(替代手动 refresh)
-  - [ ] IF-04-08 [P3] — SQLite 索引层(10k+ repos 时 `listRepos` 加速)—— 原 Backlog IF-04-06 重新编号
-  - [ ] IF-04-09 [P3] — Web Worker 跑搜索 / 排序(主线程不卡)—— 原 Backlog IF-04-07 重新编号
   - [ ] IF-11-01 [P0] — `lib/tag-dependencies.ts` + `useTagDependencies` hook + UI 灰显占位(详见 tasks §1.2)
   - [ ] IF-11-02 [P0] — LLM 提示词注入依赖规则(必填 + 禁填清单)(详见 tasks §1.2)
+  - [ ] IF-12-01 — 多 repo 文本分隔符解析器(`lib/repo-input-parser.ts` 纯函数)
+  - [ ] IF-12-02 — LLM 打标后台 fire-and-forget(`suggestTags({detach: true})` + fs-watcher 推送)
+  - [ ] IF-12-03 — `addRepoBatchAction` server action 顺序批添加(单条失败不中断)
 
 ## MileStone 02 — 跨设备同步 + 大库性能 + 扩展生态
 
+> **主题**: 当个人知识库增长到 1000+ repos 时,原生文件存储 + REST 抓取开始吃力;同时用户希望从外部(Notion / Obsidian / GitHub stars)拉数据进来。
 > **主题**: 单用户项目走向"长期生产可用"——跨设备无缝、大库(10k+)仍流畅、第三方扩展入口。
 
 ## Product Backlog
 
 > 所有 `[ ]` 待办项按 milestone 归类。状态实时同步于 `git log`。
 
-#### UC
-
-- [ ] UC-XX-01 — 跨设备同步(git / iCloud / Dropbox / Obsidian LiveSync 集成) **(占位,待细化)**
-- [ ] UC-XX-02 — LLM 流式输出(实时显示建议生成过程) **(占位,待细化)**
-- [ ] UC-XX-03 — 多用户协作(v3+,需先重构文件锁为 OT/CRDT) **(占位,待细化)**
-- [ ] UC-12-01 — 多 repo 文本分隔符输入(`,\` `;` `\` 空格 换行 多种分隔符混用)
-- [ ] UC-12-02 — 多 repo 添加时 AI 异步不打断流程(LLM 后台 fire-and-forget)
-
-#### IF
-
-- [ ] IF-XX-01 — 向量检索(10k+ repos 用 MiniSearch 已不够) **(占位,待细化)**
-- [ ] IF-XX-02 — 插件 / 扩展 API(第三方自定义 scraper / tag editor / exporter) **(占位,待细化)**
-- [ ] IF-12-01 — 多 repo 文本分隔符解析器(`lib/repo-input-parser.ts` 纯函数)
-- [ ] IF-12-02 — LLM 打标后台 fire-and-forget(`suggestTags({detach: true})` + fs-watcher 推送)
-- [ ] IF-12-03 — `addRepoBatchAction` server action 顺序批添加(单条失败不中断)
+- UC
+  - [ ] UC-06-04 [P3] — 用户能从 Notion / Obsidian 导入现有笔记
+  - [ ] UC-09-04 [P3] — 用户能用 OAuth 登录 GitHub 同步 star 列表
+  - [ ] UC-XX-01 — 跨设备同步(git / iCloud / Dropbox / Obsidian LiveSync 集成) **(占位,待细化)**
+  - [ ] UC-XX-02 — LLM 流式输出(实时显示建议生成过程) **(占位,待细化)**
+  - [ ] UC-XX-03 — 多用户协作(v3+,需先重构文件锁为 OT/CRDT) **(占位,待细化)**
+- IF
+  - [ ] IF-XX-01 — 向量检索(10k+ repos 用 MiniSearch 已不够) **(占位,待细化)**
+  - [ ] IF-XX-02 — 插件 / 扩展 API(第三方自定义 scraper / tag editor / exporter) **(占位,待细化)**
+  - [ ] IF-01-07 [P3] — 数据 schema 加 `updatedAt` + 软删除字段(增量同步前置)
+  - [ ] IF-01-08 [P3] — 跨文件事务(如 info.json + notes.md 同时写)
+  - [ ] IF-02-07 [P3] — GitHub GraphQL API(一次拿全元数据,省 rate limit)
+  - [ ] IF-02-08 [P3] — GitHub webhook 监听(替代手动 refresh)
+  - [ ] IF-04-08 [P3] — SQLite 索引层(10k+ repos 时 `listRepos` 加速)—— 原 Backlog IF-04-06 重新编号
+  - [ ] IF-04-09 [P3] — Web Worker 跑搜索 / 排序(主线程不卡)—— 原 Backlog IF-04-07 重新编号
