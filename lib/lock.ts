@@ -17,7 +17,17 @@ export class LockBusyError extends Error {
 }
 
 const DEFAULT_TIMEOUT_MS = 5000;
-const DEFAULT_RETRIES = { retries: 10, minTimeout: 50, maxTimeout: 500 };
+/**
+ * Retry policy handed to proper-lockfile (forwarded to the `retry` module).
+ *
+ * `forever: true` is deliberate: our own `timeout` race (below) is the single
+ * source of truth for the deadline. Without it, `retry`'s default budget
+ * (~1s base, doubling) can exhaust *before* `timeout` elapses and reject with
+ * `ELOCKED`, producing a false-positive `LockBusyError` while the holder is
+ * still legitimately working — the concurrent-read flakiness this fixes. With
+ * `forever`, acquisition only ends by (a) getting the lock or (b) our timeout.
+ */
+const LOCK_RETRY_OPTIONS = { forever: true, minTimeout: 50, maxTimeout: 500, factor: 2 } as const;
 
 /**
  * Run `fn` while holding an exclusive lock on `targetAbsPath`.
@@ -72,13 +82,35 @@ export async function withFileLock<T>(
     // throw LockBusyError so the caller gets a clear error rather than waiting
     // through proper-lockfile's full retry budget.
     const lockPromise = lockfile.lock(lockFile, {
-      ...DEFAULT_RETRIES,
+      retries: LOCK_RETRY_OPTIONS,
       realpath: false,
     });
     let timer: NodeJS.Timeout | null = null;
+    let timedOut = false;
     const timeoutPromise = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new LockBusyError(target)), timeout);
+      timer = setTimeout(() => {
+        timedOut = true;
+        reject(new LockBusyError(target));
+      }, timeout);
     });
+
+    // Because acquisition retries `forever`, a lock we gave up waiting for may
+    // still be granted *after* the timeout fired. If we don't release it, that
+    // lock leaks and every subsequent caller sees a false-positive
+    // LockBusyError. Attach a handler that releases any late-granted lock.
+    void lockPromise.then(
+      (lateRelease) => {
+        if (timedOut) {
+          void lateRelease().catch(() => {});
+        }
+      },
+      () => {
+        // Acquisition ultimately failed (non-ELOCKED error). The race below
+        // already surfaces/handles it; swallow here to avoid an unhandled
+        // rejection on this secondary consumer of the same promise.
+      },
+    );
+
     try {
       release = await Promise.race([lockPromise, timeoutPromise]);
     } finally {

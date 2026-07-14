@@ -166,7 +166,7 @@
 ### sprint04(v0.4) — 易用性、用户交互友好性
 
 - BugFix
-  - [ ] IF-01-04 — fix: lock 5s 超时偶发 false-positive(并发读场景)
+  - [x] IF-01-04 — fix: lock 5s 超时偶发 false-positive(并发读场景)
   - [ ] IF-02-01 — fix: GitHub 5xx 在 fallback 链最末端被截断,无 retry-after 兜底
   - [x] IF-02-02 — fix: 7d TTL 缓存过期后 unlink 但未删除空目录,长期运行累积空 `.cache/github/` 子目录
 - UC

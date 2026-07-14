@@ -85,4 +85,37 @@ describe('withFileLock', () => {
     expect(caught).toBeInstanceOf(LockBusyError);
     expect(elapsed).toBeGreaterThanOrEqual(150);
   });
+
+  it('does not leak a lock granted after the timeout fired (IF-01-04)', async () => {
+    // A holder keeps the lock just long enough that a second waiter times out
+    // *before* the holder releases. Because acquisition retries forever, the
+    // waiter's lock request is still in flight and will be granted shortly
+    // after it gave up. If that late-granted lock is not released, the next
+    // acquirer would see a false-positive LockBusyError.
+    let holdDone!: () => void;
+    const holding = withFileLock(target, async () => {
+      await new Promise<void>((r) => {
+        holdDone = r;
+      });
+      return 'held';
+    });
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Waiter times out at 100ms.
+    await expect(withFileLock(target, async () => 'unreachable', 100)).rejects.toBeInstanceOf(
+      LockBusyError,
+    );
+
+    // Release the original holder; give the orphaned acquisition time to be
+    // granted and then auto-released by the leak guard.
+    holdDone!();
+    await holding;
+    await new Promise((r) => setTimeout(r, 600));
+
+    // A fresh acquisition must succeed quickly — proving no lock leaked.
+    const start = Date.now();
+    const result = await withFileLock(target, async () => 'ok', 500);
+    expect(result).toBe('ok');
+    expect(Date.now() - start).toBeLessThan(500);
+  });
 });
