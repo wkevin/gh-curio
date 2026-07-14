@@ -53,6 +53,14 @@ export const ZH: Dict = {
   'view.delete.aria': '删除视图',
   'view.rename.aria': '重命名视图',
   'view.empty': '还没有保存的视图。点击 ★ 把当前筛选存为视图。',
+
+  // chrome — theme presets (UC-07-05)
+  'theme.preset.label': '主题色',
+  'theme.preset.default': '默认',
+  'theme.preset.ocean': '海洋',
+  'theme.preset.forest': '森林',
+  'theme.preset.sunset': '日落',
+  'theme.preset.lavender': '薰衣草',
 };
 
 export const EN: Dict = {
@@ -84,6 +92,14 @@ export const EN: Dict = {
   'view.delete.aria': 'Delete view',
   'view.rename.aria': 'Rename view',
   'view.empty': 'No saved views yet. Click ★ to save the current filter as a view.',
+
+  // chrome — theme presets (UC-07-05)
+  'theme.preset.label': 'Accent',
+  'theme.preset.default': 'Default',
+  'theme.preset.ocean': 'Ocean',
+  'theme.preset.forest': 'Forest',
+  'theme.preset.sunset': 'Sunset',
+  'theme.preset.lavender': 'Lavender',
 };
 
 export const TRANSLATIONS: Record<Locale, Dict> = {

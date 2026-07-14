@@ -26,14 +26,14 @@ describe('loadUserConfig + saveUserConfig', () => {
   });
 
   it('round-trips locale: zh', async () => {
-    await saveUserConfig({ locale: 'zh' });
+    await saveUserConfig({ locale: 'zh', themePreset: 'default' });
     clearUserConfigCache();
     const got = await loadUserConfig();
     expect(got.locale).toBe('zh');
   });
 
   it('round-trips locale: en', async () => {
-    await saveUserConfig({ locale: 'en' });
+    await saveUserConfig({ locale: 'en', themePreset: 'default' });
     clearUserConfigCache();
     const got = await loadUserConfig();
     expect(got.locale).toBe('en');
@@ -41,7 +41,7 @@ describe('loadUserConfig + saveUserConfig', () => {
 
   it('rejects unknown locales at the schema layer', async () => {
     await expect(
-      saveUserConfig({ locale: 'fr' as unknown as 'zh' }),
+      saveUserConfig({ locale: 'fr' as unknown as 'zh', themePreset: 'default' }),
     ).rejects.toThrow();
   });
 
@@ -60,7 +60,7 @@ describe('loadUserConfig + saveUserConfig', () => {
   });
 
   it('mtime cache invalidation: second load returns the same cached object when mtime unchanged', async () => {
-    await saveUserConfig({ locale: 'en' });
+    await saveUserConfig({ locale: 'en', themePreset: 'default' });
     clearUserConfigCache();
     const a = await loadUserConfig();
     // No mtime change in between → the second load should hit the cache
@@ -76,11 +76,11 @@ describe('loadUserConfig + saveUserConfig', () => {
   });
 
   it('cache invalidates when the file mtime advances (saveUserConfig drops the cache)', async () => {
-    await saveUserConfig({ locale: 'en' });
+    await saveUserConfig({ locale: 'en', themePreset: 'default' });
     const first = await loadUserConfig();
     expect(first.locale).toBe('en');
     // saveUserConfig clears the cache, so the next load re-reads.
-    await saveUserConfig({ locale: 'zh' });
+    await saveUserConfig({ locale: 'zh', themePreset: 'default' });
     const second = await loadUserConfig();
     expect(second.locale).toBe('zh');
   });
@@ -88,12 +88,12 @@ describe('loadUserConfig + saveUserConfig', () => {
 
 describe('trySaveUserConfig', () => {
   it('returns null on success', async () => {
-    const err = await trySaveUserConfig({ locale: 'en' });
+    const err = await trySaveUserConfig({ locale: 'en', themePreset: 'default' });
     expect(err).toBeNull();
   });
 
   it('returns a Chinese message on schema failure (IF-10-07 upgrade rollback path)', async () => {
-    const err = await trySaveUserConfig({ locale: 'klingon' as unknown as 'zh' });
+    const err = await trySaveUserConfig({ locale: 'klingon' as unknown as 'zh', themePreset: 'default' });
     expect(err).toBeTruthy();
     expect(typeof err).toBe('string');
     // friendlyActionError renders Chinese; we don't pin to a specific

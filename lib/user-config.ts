@@ -4,6 +4,7 @@ import path from 'node:path';
 import { userConfigAbsolutePath } from './path';
 import { atomicWrite } from './frontmatter';
 import { friendlyActionError } from './friendly-error';
+import { THEME_PRESETS } from './theme-presets';
 
 /**
  * IF-10-07 — USER-level config (lives under $USER_ROOT/config.json).
@@ -21,14 +22,23 @@ import { friendlyActionError } from './friendly-error';
 export const Locale = z.enum(['zh', 'en']);
 export type Locale = z.infer<typeof Locale>;
 
+/**
+ * UC-07-05 — theme preset. Reuses `THEME_PRESETS` from `lib/theme-presets.ts`
+ * so the schema and the runtime dropdown can never drift.
+ */
+export const ThemePreset = z.enum(THEME_PRESETS);
+export type ThemePreset = z.infer<typeof ThemePreset>;
+
 export const UserConfigSchema = z.object({
   locale: Locale.default('zh'),
+  themePreset: ThemePreset.default('default'),
 });
 
 export type UserConfig = z.infer<typeof UserConfigSchema>;
 
 export const DEFAULT_USER_CONFIG: UserConfig = {
   locale: 'zh',
+  themePreset: 'default',
 };
 
 let cache: { mtimeMs: number | null; data: UserConfig } | null = null;

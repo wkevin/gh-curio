@@ -4,11 +4,13 @@ import { cookies } from 'next/headers';
 import { Github, Library, Plus, Settings as SettingsIcon, Shield, Tags } from 'lucide-react';
 import { FsEventListener } from '@/components/fs-event-listener';
 import { ThemeToggle, THEME_STORAGE_KEY } from '@/components/theme-toggle';
+import { ThemePresetPicker } from '@/components/theme-preset-picker';
 import { KeyboardShortcuts } from '@/components/keyboard-shortcuts';
 import { LocaleProvider } from '@/lib/i18n/locale-client';
 import { LocaleToggle } from '@/components/locale-toggle';
 import { loadConfig } from '@/lib/config';
 import { loadUserConfig } from '@/lib/user-config';
+import { PRESET_PALETTES, type ThemePreset } from '@/lib/theme-presets';
 import { getUiVisibility } from '@/lib/ui-visibility';
 import {
   ADMIN_COOKIE_NAME,
@@ -53,7 +55,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       return { config: await loadUserConfig(), error: null as string | null };
     } catch (e) {
       return {
-        config: { locale: 'zh' as const },
+        config: { locale: 'zh' as const, themePreset: 'default' as const },
         error: `加载用户配置失败：${(e as Error).message}`,
       };
     }
@@ -81,10 +83,29 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // hyphenation / screen-reader pronunciation / search-engine hints.
   // 'zh' → 'zh-CN' (the existing default), 'en' → 'en'.
   const htmlLang = userConfig.config.locale === 'en' ? 'en' : 'zh-CN';
+  // UC-07-05 — theme preset. The active palette is applied via inline
+  // `<style>` so the FIRST PAINT already shows the right colors (no
+  // flash from default → chosen). `data-theme-preset` on `<html>` lets
+  // CSS rules scope overrides to the chosen palette only (rather than
+  // leaking into other browsers / contexts that didn't ask for it).
+  const themePreset: ThemePreset = userConfig.config.themePreset ?? 'default';
+  const paletteCss = `:root[data-theme-preset="${themePreset}"] {
+  --tag-shape: ${PRESET_PALETTES[themePreset].shape};
+  --tag-modality: ${PRESET_PALETTES[themePreset].modality};
+  --tag-task: ${PRESET_PALETTES[themePreset].task};
+  --tag-domain-app: ${PRESET_PALETTES[themePreset].domainApp};
+  --accent: ${PRESET_PALETTES[themePreset].accent};
+}`;
   return (
-    <html lang={htmlLang} suppressHydrationWarning className={htmlClass}>
+    <html
+      lang={htmlLang}
+      suppressHydrationWarning
+      className={htmlClass}
+      data-theme-preset={themePreset}
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: bootstrap }} />
+        <style dangerouslySetInnerHTML={{ __html: paletteCss }} />
       </head>
       <body className="min-h-screen flex flex-col">
         {/* Skip-to-content link (M8-T3). First focusable element on the page
@@ -163,6 +184,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <Shield className="h-4 w-4" />
               </Link>
               <ThemeToggle />
+              {/* UC-07-05 — theme preset picker. Independent from
+                  dark/light (composes with the system/light/dark
+                  toggle above). Inline <style> in <head> already
+                  applied the chosen palette to first paint. */}
+              <ThemePresetPicker initial={themePreset} />
               {/* UC-07-07 — language dropdown. Client component; reads
                   locale from context so the label re-renders on toggle
                   without a server round-trip. */}
