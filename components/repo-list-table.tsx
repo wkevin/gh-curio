@@ -582,7 +582,7 @@ export function RepoListTable({
           className={cn(
             HEADER_GRID_CLASSES,
             RESPONSIVE_TRACKS,
-            'sticky top-0 z-20 bg-card',
+            'sticky top-0 z-20 bg-card px-3',
           )}
         >
           {COLUMN_IDS.map((id, idx) => {
@@ -676,7 +676,7 @@ export function RepoListTable({
                   aria-rowindex={rowIdx}
                   aria-label={`${repo.title} — ${repo.stars} stars`}
                   style={{ height: ROW_HEIGHT_PX }}
-                  className={cn(GRID_CLASSES, RESPONSIVE_TRACKS, 'hover:bg-accent/30')}
+                  className={cn(GRID_CLASSES, RESPONSIVE_TRACKS, 'px-3 hover:bg-accent/30')}
                 >
                   {COLUMN_IDS.map((id, cIdx) => {
                     const cell = row.getVisibleCells()[cIdx];
