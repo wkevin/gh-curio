@@ -7,7 +7,6 @@ import { atomicWrite, readFileOrNull } from './frontmatter';
 import { childLogger } from './logger';
 import {
   TaxonomySchema,
-  DependencyRuleSchema,
   type DependencyWhen,
   type DependencyRule,
   displayName as schemaDisplayName,

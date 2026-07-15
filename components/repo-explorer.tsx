@@ -29,6 +29,11 @@ interface RepoExplorerProps {
   view: 'card' | 'list';
   sortBy: SortBy;
   sortOrder: SortOrder;
+  /** UC-13-01 — shared `(dim,slug) → parent_slug` lookup from the
+   *  server-rendered taxonomy. Forwarded to the card / table views
+   *  so each chip can render `parent/child` without us shipping the
+   *  full Tag[] array to the client. `null` = top-level. */
+  parentMap?: Record<string, string | null>;
 }
 
 /**
@@ -48,6 +53,7 @@ export function RepoExplorer({
   view,
   sortBy,
   sortOrder,
+  parentMap,
 }: RepoExplorerProps) {
   const [query, setQuery] = useState('');
 
@@ -100,9 +106,14 @@ export function RepoExplorer({
           sortBy={sortBy}
           sortOrder={sortOrder}
           highlightTermsBySlug={termsBySlug}
+          parentMap={parentMap}
         />
       ) : (
-        <CardGrid repos={visible} highlightTermsBySlug={termsBySlug} />
+        <CardGrid
+          repos={visible}
+          highlightTermsBySlug={termsBySlug}
+          parentMap={parentMap}
+        />
       )}
     </div>
   );
@@ -186,9 +197,11 @@ function NoSearchHits({ hasQuery }: { hasQuery: boolean }) {
 function CardGrid({
   repos,
   highlightTermsBySlug,
+  parentMap,
 }: {
   repos: RepoSummary[];
   highlightTermsBySlug: Map<string, string[]>;
+  parentMap?: Record<string, string | null>;
 }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
@@ -200,6 +213,7 @@ function CardGrid({
             repo={repo}
             variant="card"
             highlightTerms={terms}
+            parentMap={parentMap}
             className={
               terms ? 'ring-1 ring-yellow-300/60 dark:ring-yellow-500/30' : undefined
             }

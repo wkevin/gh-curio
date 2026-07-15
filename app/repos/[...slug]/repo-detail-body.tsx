@@ -46,6 +46,10 @@ export async function RepoDetailBody({ slug }: { slug: string }) {
   if (!doc) notFound();
 
   const metaByKey = new Map<string, Tag>(tagMeta.map((t) => [`${t.dimension}:${t.slug}`, t]));
+  // UC-13-01 — flat `(dim,slug) → parent_slug` map; threaded into
+  // `<TagChip>` via `parentMap` so chips render `parent/child`.
+  const parentMap: Record<string, string | null> = {};
+  for (const t of tagMeta) parentMap[`${t.dimension}:${t.slug}`] = t.parent;
 
   const totalLoc = Object.values(doc.languages ?? {}).reduce((s, n) => s + n, 0);
   const primaryLang = doc.language;

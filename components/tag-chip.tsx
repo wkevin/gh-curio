@@ -10,8 +10,11 @@ interface TagChipProps {
   slug: string;
   /** Optional: pass the full Tag object so the chip can show its
    *  locale-aware display name (zh by default, falling back to en /
-   *  slug). When omitted, only the slug is rendered. */
-  tag?: Pick<Tag, 'slug' | 'name_i18n'>;
+   *  slug). When omitted, only the slug is rendered. UC-13-01: when
+   *  the Tag carries a `parent`, the chip renders the parent/child
+   *  path-style slug. Top-level tags (`parent === null`) show the
+   *  bare slug. */
+  tag?: Pick<Tag, 'slug' | 'name_i18n' | 'parent'>;
   /** Locale for picking the display name. Defaults to 'zh'. */
   locale?: string;
   /** When set, the chip body becomes a navigable link to this href. The ×
@@ -48,6 +51,17 @@ interface TagChipProps {
    *  `showDim={false}` this yields a single localized name per chip — the
    *  shape the TagEditor current-tags section wants. */
   showSlug?: boolean;
+  /** UC-13-01 — explicit parent-slug override. Set when the caller has a
+   *  `parentMap` but doesn't bother looking it up per-chip. Mutually
+   *  compatible with `tag.parent` (the tag wins). */
+  parent?: string | null;
+  /** UC-13-01 — per-dim parent lookup. Keys are `${dim}:${slug}`; values
+   *  are the parent's slug (or `null` for top-level tags). When a chip's
+   *  own `tag.parent` is set, this map is ignored for that chip. The
+   *  map is built once on the server (e.g. in `app/page.tsx`) and
+   *  passed down to client components that render many chips without
+   *  per-chip `tag` props. */
+  parentMap?: Record<string, string | null>;
 }
 
 /**
@@ -83,6 +97,8 @@ export function TagChip({
   rationale,
   showDim = true,
   showSlug = true,
+  parent: parentProp,
+  parentMap,
 }: TagChipProps) {
   const sizeClass = size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-sm';
   const style = {
@@ -94,6 +110,18 @@ export function TagChip({
   const displayLabel = tag ? displayTagName(tag, locale) : null;
   // M14-T1: dashed border + Sparkles icon when rendered as an AI suggestion.
   const suggestedClass = suggested ? 'border border-dashed' : '';
+  // UC-13-01: parent-resolution priority — `tag.parent` (full Tag object)
+  // > explicit `parent` prop > `parentMap` lookup > bare slug. Top-level
+  // tags (`parent === null`) and unknown slugs render as bare slug so
+  // chips never break on a stale taxonomy.
+  const resolvedParent =
+    tag?.parent !== undefined
+      ? tag.parent
+      : parentProp !== undefined
+        ? parentProp
+        : (parentMap?.[`${dimension}:${slug}`] ?? null);
+  const effectiveSlug =
+    resolvedParent && resolvedParent.length > 0 ? `${resolvedParent}/${slug}` : slug;
   // Pre-compute the displayLabel rendering so we can pick the right prefix
   // outside the JSX (template literals inside JSX `{...}` expressions are
   // fine in principle, but extracting avoids any parser ambiguity).
@@ -107,7 +135,7 @@ export function TagChip({
       {suggested && <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />}
       {ModeIcon && <ModeIcon className="h-3 w-3 shrink-0" aria-hidden="true" />}
       {showDim && <span className="opacity-85">{dimension}:</span>}
-      {showSlug && <code className="font-mono">{slug}</code>}
+      {showSlug && <code className="font-mono">{effectiveSlug}</code>}
       {displayLabel && (
         <span className="opacity-90" aria-label={`显示名: ${displayLabel}`}>
           {displayLabelNode}

@@ -24,6 +24,7 @@ export function RepoCard({
   className,
   variant = 'card',
   highlightTerms,
+  parentMap,
 }: {
   repo: RepoSummary;
   className?: string;
@@ -32,6 +33,9 @@ export function RepoCard({
    *  repo. When provided, the title and (card variant only) description
    *  wrap matches in a `<mark>` to show the user what they hit. */
   highlightTerms?: readonly string[];
+  /** UC-13-01 — shared `(dim,slug) → parent_slug` lookup so chips
+   *  render as `parent/child` rather than bare slug. */
+  parentMap?: Record<string, string | null>;
 }) {
   const allTags: { dim: Dimension; slug: string }[] = [];
   for (const dim of ALL_DIMS) {
@@ -117,6 +121,7 @@ export function RepoCard({
               dimension={t.dim}
               slug={t.slug}
               showDim={false}
+              parentMap={parentMap}
               className="shrink-0 whitespace-nowrap"
             />
           ))}
@@ -210,7 +215,12 @@ export function RepoCard({
       {visibleTags.length > 0 && (
         <div className="mt-3 flex flex-wrap gap-1.5">
           {visibleTags.map((t) => (
-            <TagChip key={`${t.dim}:${t.slug}`} dimension={t.dim} slug={t.slug} />
+            <TagChip
+              key={`${t.dim}:${t.slug}`}
+              dimension={t.dim}
+              slug={t.slug}
+              parentMap={parentMap}
+            />
           ))}
           {hiddenCount > 0 && (
             <span className="rounded-md bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground">
