@@ -1,12 +1,3 @@
-# gh-curio taxonomy
-# 4 维度 × 若干 tag × 可选 parent（最多 3 级）
-# 此文件为 tag 的权威定义；新 tag 在前端表单提交时自动写入
-#
-# M11-T3: tag 现在携带多语言 name_i18n（zh 必填 + 至少 en 兜底）；
-#         slug 升级为 path-style（`^[a-z0-9-]+(\/[a-z0-9-]+)*$`）。
-#         旧的 `name: string` 字段保留向后兼容（loader 会自动升级为
-#         name_i18n.zh 并 warn 一次）。
-
 dimensions:
   - id: shape
     name: 形态
@@ -20,52 +11,10 @@ dimensions:
   - id: domain-app
     name: 业务领域
     color: orange
-
-# 维度依赖规则 (UC-10 / DA-16) —— 软提示，非硬约束。
-# when.op=in 命中 when.dim 的任一 slug；op=eq 命中 when.value。
-# hide: UI 灰显占位 + LLM 禁填；require: UI 期望 + LLM 应填。
-# 缺省该段 = 无规则（所有维度始终适用），向后兼容 v1。
-# 设计原则: 触发 dim 可以是 shape / modality / task;同一 dim 既被 require
-# 又被 hide 时 hide 胜出(见 lib/tag-dependencies-core.ts:evaluateDependencies)。
-dependencies:
-  # ─────── shape 触发: 决定其它 3 维的可见性 / 必填性 ───────
-  # 库/框架: 被调用而非处理数据,modality 无意义
-  - when: { dim: shape, op: in, values: [lib, framework] }
-    hide: [modality]
-
-  # 模型/数据集/提示词: 必须说明处理什么数据 (modality) + 做什么 (task)
-  - when: { dim: shape, op: in, values: [model, dataset] }
-    require: [modality, task]
-  - when: { dim: shape, op: eq, value: prompt }
-    require: [modality, task]
-
-  # 应用/智能体/基础设施/教程: 必须挂在具体业务领域才能归类检索
-  - when: { dim: shape, op: in, values: [app, agent, infra, tutorial] }
-    require: [domain-app]
-
-  # 智能体额外: modality + task 应明确(它"做什么 + 处理什么")
-  - when: { dim: shape, op: eq, value: agent }
-    require: [modality, task]
-
-  # ─────── modality 触发: 决定 task 必填性 ───────
-  # 视觉类模态(纯视觉 / 多模态) → 应当有 task(否则视觉数据没承载)
-  - when: { dim: modality, op: in, values: [vision, multimodal] }
-    require: [task]
-
-  # ─────── task 触发: 反向约束 modality 必填 ───────
-  # 视觉 task → modality 必填(否则归类冲突)
-  - when: { dim: task, op: in, values: [detection, segmentation, ocr, scene-text, captioning] }
-    require: [modality]
-  # 语音 task → modality 必含 audio(或 multimodal)
-  - when: { dim: task, op: in, values: [tts, transcription] }
-    require: [modality]
-
 tags:
-  # ============ 形态 ============
   - slug: lib
     dimension: shape
     parent: null
-    name: 库
     name_i18n:
       zh: 库
       en: Library
@@ -73,18 +22,18 @@ tags:
       可被 import / install 集成的库包 —— 有 package.json / setup.py / go.mod,
       被其他项目作为依赖引入,有版本号与 API 稳定性承诺。区别于
       framework (提供范式) 与 tutorial (代码仅作示例)。
+    name: 库
   - slug: app
     dimension: shape
     parent: null
-    name: 应用
     name_i18n:
       zh: 应用
       en: Application
     description: 可独立运行的应用(CLI / Web / 服务 / 桌面 app)
+    name: 应用
   - slug: framework
     dimension: shape
     parent: null
-    name: 框架
     name_i18n:
       zh: 框架
       en: Framework
@@ -92,44 +41,36 @@ tags:
       提供开发范式与扩展点的框架 —— 用户在框架约定下写代码被框架调用,
       README 多见 "a framework for X" / "plugin system" 等措辞。区别于
       lib(被 import 集成) 与 skill(被 agent 加载)。
+    name: 框架
   - slug: agent
     dimension: shape
     parent: null
-    name: 智能体
     name_i18n:
       zh: 智能体
       en: Agent
     description: |
       可自主规划 / 调用工具的 LLM 智能体 —— 自身用 LLM 做决策循环。区别于
       skill (skill 是被 agent 调用的"能力单元"而非 agent 本体)。
-  - slug: infra
-    dimension: shape
-    parent: null
-    name: 基础设施
-    name_i18n:
-      zh: 基础设施
-      en: Infrastructure
-    description: 部署/调度/存储等基础设施
+    name: 智能体
   - slug: model
     dimension: shape
     parent: null
-    name: 模型权重
     name_i18n:
       zh: 模型权重
       en: Model weights
     description: 模型权重仓库（如 huggingface）
+    name: 模型权重
   - slug: dataset
     dimension: shape
     parent: null
-    name: 数据集
     name_i18n:
       zh: 数据集
       en: Dataset
     description: 数据集/语料
+    name: 数据集
   - slug: tutorial
     dimension: shape
     parent: null
-    name: 教程
     name_i18n:
       zh: 教程
       en: Tutorial
@@ -137,300 +78,290 @@ tags:
       教学 / 教程型 repo —— README 以"如何做"为主线,代码仅作示例,
       通常显式说"仅供学习参考 / 不会持续更新 / 不维护"。区别于
       skill(被 agent 加载) 和 lib(被 install 集成)。
-
-  # ============ 能力域 ============
+    name: 教程
   - slug: vision
     dimension: modality
     parent: null
-    name: 视觉
     name_i18n:
       zh: 视觉
       en: Vision
+    name: 视觉
   - slug: text
     dimension: modality
     parent: null
-    name: 文本
     name_i18n:
       zh: 文本
       en: Text
+    name: 文本
   - slug: audio
     dimension: modality
     parent: null
-    name: 音频
     name_i18n:
       zh: 音频
       en: Audio
+    name: 音频
   - slug: video
     dimension: modality
     parent: null
-    name: 视频
     name_i18n:
       zh: 视频
       en: Video
+    name: 视频
   - slug: multimodal
     dimension: modality
     parent: null
-    name: 多模态
     name_i18n:
       zh: 多模态
       en: Multimodal
+    name: 多模态
   - slug: code
     dimension: modality
     parent: null
-    name: 代码
     name_i18n:
       zh: 代码
       en: Code
+    name: 代码
   - slug: tabular
     dimension: modality
     parent: null
-    name: 表格数据
     name_i18n:
       zh: 表格数据
       en: Tabular
+    name: 表格数据
   - slug: graph
     dimension: modality
     parent: null
-    name: 图数据
     name_i18n:
       zh: 图数据
       en: Graph
-
-  # ============ 任务类型 ============
+    name: 图数据
   - slug: ocr
     dimension: task
     parent: null
-    name: OCR
     name_i18n:
       zh: OCR
       en: OCR
+    name: OCR
   - slug: generation
     dimension: task
     parent: null
-    name: 生成
     name_i18n:
       zh: 生成
       en: Generation
+    name: 生成
   - slug: detection
     dimension: task
     parent: null
-    name: 检测
     name_i18n:
       zh: 检测
       en: Detection
+    name: 检测
   - slug: retrieval
     dimension: task
     parent: null
-    name: 检索
     name_i18n:
       zh: 检索
       en: Retrieval
+    name: 检索
   - slug: summarization
     dimension: task
     parent: null
-    name: 摘要
     name_i18n:
       zh: 摘要
       en: Summarization
+    name: 摘要
   - slug: embedding
     dimension: task
     parent: null
-    name: 嵌入
     name_i18n:
       zh: 嵌入
       en: Embedding
+    name: 嵌入
   - slug: classification
     dimension: task
     parent: null
-    name: 分类
     name_i18n:
       zh: 分类
       en: Classification
+    name: 分类
   - slug: segmentation
     dimension: task
     parent: null
-    name: 分割
     name_i18n:
       zh: 分割
       en: Segmentation
+    name: 分割
   - slug: translation
     dimension: task
     parent: null
-    name: 翻译
     name_i18n:
       zh: 翻译
       en: Translation
+    name: 翻译
   - slug: transcription
     dimension: task
     parent: null
-    name: 转录
     name_i18n:
       zh: 转录
       en: Transcription
+    name: 转录
   - slug: captioning
     dimension: task
     parent: null
-    name: 字幕/描述
     name_i18n:
       zh: 字幕/描述
       en: Captioning
+    name: 字幕/描述
   - slug: reasoning
     dimension: task
     parent: null
-    name: 推理
     name_i18n:
       zh: 推理
       en: Reasoning
+    name: 推理
   - slug: rag
     dimension: task
     parent: null
-    name: RAG
     name_i18n:
       zh: RAG
       en: RAG
+    name: RAG
   - slug: finetuning
     dimension: task
     parent: null
-    name: 微调
     name_i18n:
       zh: 微调
       en: Finetuning
+    name: 微调
   - slug: inference
     dimension: task
     parent: null
-    name: 推理部署
     name_i18n:
       zh: 推理部署
       en: Inference
+    name: 推理部署
   - slug: eval
     dimension: task
     parent: null
-    name: 评测
     name_i18n:
       zh: 评测
       en: Evaluation
-
-  # task 层级示例
+    name: 评测
   - slug: scene-text
     dimension: task
     parent: ocr
-    name: 场景文字识别
     name_i18n:
       zh: 场景文字识别
       en: Scene text recognition
+    name: 场景文字识别
   - slug: document-ai
     dimension: task
     parent: ocr
-    name: 文档智能
     name_i18n:
       zh: 文档智能
       en: Document AI
+    name: 文档智能
   - slug: tts
     dimension: task
     parent: generation
-    name: 语音合成
     name_i18n:
       zh: 语音合成
       en: Text-to-speech
+    name: 语音合成
   - slug: image-generation
     dimension: task
     parent: generation
-    name: 图像生成
     name_i18n:
       zh: 图像生成
       en: Image generation
+    name: 图像生成
   - slug: video-generation
     dimension: task
     parent: generation
-    name: 视频生成
     name_i18n:
       zh: 视频生成
       en: Video generation
+    name: 视频生成
   - slug: code-generation
     dimension: task
     parent: generation
-    name: 代码生成
     name_i18n:
       zh: 代码生成
       en: Code generation
-
-  # ============ 业务领域 ============
+    name: 代码生成
   - slug: design
     dimension: domain-app
     parent: null
-    name: 设计
     name_i18n:
       zh: 设计
       en: Design
+    name: 设计
   - slug: finance
     dimension: domain-app
     parent: null
-    name: 金融
     name_i18n:
       zh: 金融
       en: Finance
+    name: 金融
   - slug: devtools
     dimension: domain-app
     parent: null
-    name: 开发工具
     name_i18n:
       zh: 开发工具
       en: Dev tools
+    name: 开发工具
   - slug: networking
     dimension: domain-app
     parent: null
-    name: 网络
     name_i18n:
       zh: 网络
       en: Networking
+    name: 网络
   - slug: productivity
     dimension: domain-app
     parent: null
-    name: 生产力
     name_i18n:
       zh: 生产力
       en: Productivity
+    name: 生产力
   - slug: security
     dimension: domain-app
     parent: null
-    name: 安全
     name_i18n:
       zh: 安全
       en: Security
+    name: 安全
   - slug: education
     dimension: domain-app
     parent: null
-    name: 教育
     name_i18n:
       zh: 教育
       en: Education
+    name: 教育
   - slug: gaming
     dimension: domain-app
     parent: null
-    name: 游戏
     name_i18n:
       zh: 游戏
       en: Gaming
+    name: 游戏
   - slug: media
     dimension: domain-app
     parent: null
-    name: 媒体
     name_i18n:
       zh: 媒体
       en: Media
+    name: 媒体
   - slug: robotics
     dimension: domain-app
     parent: null
-    name: 机器人
     name_i18n:
       zh: 机器人
       en: Robotics
-
-  # ============ 用户自加的 shape(2026-07-15,从 IDE 工作区恢复,描述经 LLM 优化) ============
+    name: 机器人
   - slug: skill
     dimension: shape
     parent: null
-    name: 技能
     name_i18n:
       zh: 技能
       en: skill
@@ -441,10 +372,10 @@ tags:
       SKILL.md / 自己的 README / 自己被调用的触发条件);agent 在合适场景
       下"加载并调用"而非 install 到依赖。区别于 lib (被 npm/pip install
       静态集成) 与 tutorial (仅作学习示例)。
+    name: 技能
   - slug: mcp
     dimension: shape
     parent: null
-    name: MCP 服务器
     name_i18n:
       zh: MCP 服务器
       en: MCP Server
@@ -454,3 +385,73 @@ tags:
       mcp.json / tools 目录 / 暴露 stdio 或 HTTP 端点;被 Claude Code
       / Cursor 等 agent 静态注册后调用。区别于 skill(通用动态加载)
       与 lib (被 import 集成)。
+    name: MCP 服务器
+dependencies:
+  - when:
+      dim: shape
+      op: in
+      values:
+        - lib
+        - framework
+    hide:
+      - modality
+  - when:
+      dim: shape
+      op: in
+      values:
+        - model
+        - dataset
+    require:
+      - modality
+      - task
+  - when:
+      dim: shape
+      op: eq
+      value: prompt
+    require:
+      - modality
+      - task
+  - when:
+      dim: shape
+      op: in
+      values:
+        - app
+        - agent
+        - infra
+        - tutorial
+    require:
+      - domain-app
+  - when:
+      dim: shape
+      op: eq
+      value: agent
+    require:
+      - modality
+      - task
+  - when:
+      dim: modality
+      op: in
+      values:
+        - vision
+        - multimodal
+    require:
+      - task
+  - when:
+      dim: task
+      op: in
+      values:
+        - detection
+        - segmentation
+        - ocr
+        - scene-text
+        - captioning
+    require:
+      - modality
+  - when:
+      dim: task
+      op: in
+      values:
+        - tts
+        - transcription
+    require:
+      - modality
