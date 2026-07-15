@@ -8,6 +8,11 @@
     --foreground: 240 10% 3.9%;
     --card: 0 0% 100%;
     --card-foreground: 240 10% 3.9%;
+    /* Popover (HoverCard tooltip, dropdowns) — slightly elevated off the page
+     * background so it doesn't blend into adjacent chips on the detail page.
+     * Matches shadcn's default light-mode popover palette. */
+    --popover: 0 0% 100%;
+    --popover-foreground: 240 10% 3.9%;
     --muted: 240 4.8% 95.9%;
     /* Bumped from 46.1% → 40% lightness so muted text on the white background
      * clears WCAG AA for normal text with comfortable headroom (~5.9:1 vs the
@@ -38,6 +43,9 @@
     --foreground: 0 0% 98%;
     --card: 240 10% 5%;
     --card-foreground: 0 0% 98%;
+    /* Popover — slightly lighter than card so tooltips visually pop. */
+    --popover: 240 10% 8%;
+    --popover-foreground: 0 0% 98%;
     --muted: 240 3.7% 15.9%;
     --muted-foreground: 240 5% 64.9%;
     --accent: 240 3.7% 15.9%;
