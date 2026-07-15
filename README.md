@@ -89,6 +89,45 @@ pnpm lint        # next lint
 - 4 个 tag 维度: `shape` / `modality` / `task` / `domain-app`（闭集 taxonomy，见 `data/taxonomy.yml`）
 - 详细字段定义、GitHub vs 用户字段划分规则：见 [`docs/prd.md` § 5](./docs/prd.md)
 
+### 个人 taxonomy 覆盖 (Sprint 5 / UC-04-07)
+
+觉得默认 taxonomy 不够贴合自己的技术栈？在 `$USER_ROOT/taxonomy.yml`
+里加自己独有的 tag（同 `(dimension, slug)` 覆盖系统项）或在 `disabledDeps`
+里禁掉某条 dependency 规则。文件路径:
+
+```
+$USER_ROOT/taxonomy.yml
+```
+
+完整骨架示例：
+
+```yaml
+# 个人扩展 — 同 (dimension, slug) 覆盖系统同名 tag；新 slug 自动追加
+tags:
+  - slug: workflow
+    dimension: shape
+    parent: null
+    name_i18n:
+      zh: 工作流
+      en: Workflow
+  - slug: radar
+    dimension: modality
+    parent: null
+    name_i18n:
+      zh: 雷达数据
+
+# 禁用某条默认 dependency 规则（hash 来自 `pnpm hash-dep`）
+disabledDeps:
+  - 8f3a1c0d9e2b
+```
+
+合并语义：系统 + 用户，**同名 slug 用户覆盖系统**；user 文件缺失即
+不使用覆盖，定义错误会抛出错误信息（不会静默退化到系统值）。修改完
+**重启 dev** 或在 `/admin` 点「Reload taxonomy」按钮触发 reload。
+提交到自己的 git 仓库后多设备 / 重装自动加载，不用 PR 改源码。
+
+## 许可证
+
 ## 许可证
 
 MIT —— 你的知识，你掌控。
