@@ -175,15 +175,12 @@
   - [x] UC-10-03 [P0] — LLM `suggestTags` 提示词注入依赖规则(详见 tasks §1.1)
   - [x] UC-12-01 — 多 repo 文本分隔符输入(`,\` `;` `\` 空格 换行 多种分隔符混用)
   - [x] UC-12-02 — 多 repo 添加时 AI 异步不打断流程(LLM 后台 fire-and-forget)
-  - [ ] UC-04-07 [P1] — 用户覆盖默认 taxonomy(`$USER_ROOT/taxonomy.yml` 全量补充 + `disabledDeps` 列表;重启 dev 生效;加 admin "Reload taxonomy" 按钮)
 - IF
   - [x] IF-11-01 [P0] — `lib/tag-dependencies.ts` + `useTagDependencies` hook + UI 灰显占位(详见 tasks §1.2)
   - [x] IF-11-02 [P0] — LLM 提示词注入依赖规则(必填 + 禁填清单)(详见 tasks §1.2)
   - [x] IF-12-01 — 多 repo 文本分隔符解析器(`lib/repo-input-parser.ts` 纯函数)
   - [x] IF-12-02 — LLM 打标后台 fire-and-forget(`suggestTags({detach: true})` + fs-watcher 推送)
   - [x] IF-12-03 — `addRepoBatchAction` server action 顺序批添加(单条失败不中断)
-  - [ ] IF-04-10 [P1] — `$USER_ROOT/taxonomy.yml` 加载器(双源 mtime 缓存 + Zod 校验,IF-04-11 配套使用)
-  - [ ] IF-04-11 [P1] — taxonomy 合并策略(同名 slug 覆盖 + `disabledDeps` 列表 + `hashDependencyWhen()` 工具)
 
 ## MileStone 02 — 跨设备同步 + 大库性能 + 扩展生态
 
@@ -195,12 +192,17 @@
 > 所有 `[ ]` 待办项按 milestone 归类。状态实时同步于 `git log`。
 
 - UC
+  - [ ] UC-04-07 [P1] — 用户覆盖默认 taxonomy(`$USER_ROOT/taxonomy.yml` 全量补充 + `disabledDeps` 列表;重启 dev 生效;加 admin "Reload taxonomy" 按钮)
+  - [ ] UC-04-08 [P1] — admin 模式下 AI 打标后 top-1 自动 apply(纯函数 `applyLlmTop1()`;`$USER_ROOT/config.json:isAutoApplyTop1Tags` 开关;仅新 repo;无置信度阈值)
   - [ ] UC-06-04 [P3] — 用户能从 Notion / Obsidian 导入现有笔记
   - [ ] UC-09-04 [P3] — 用户能用 OAuth 登录 GitHub 同步 star 列表
   - [ ] UC-XX-01 — 跨设备同步(git / iCloud / Dropbox / Obsidian LiveSync 集成) **(占位,待细化)**
   - [ ] UC-XX-02 — LLM 流式输出(实时显示建议生成过程) **(占位,待细化)**
   - [ ] UC-XX-03 — 多用户协作(v3+,需先重构文件锁为 OT/CRDT) **(占位,待细化)**
 - IF
+  - [ ] IF-04-10 [P1] — `$USER_ROOT/taxonomy.yml` 加载器(双源 mtime 缓存 + Zod 校验,IF-04-11 配套使用)
+  - [ ] IF-04-11 [P1] — taxonomy 合并策略(同名 slug 覆盖 + `disabledDeps` 列表 + `hashDependencyWhen()` 工具)
+  - [ ] IF-04-12 [P1] — `applyLlmTop1()` 纯函数(人优先 + 跳过 hiddenDim,UC-04-08 后端支撑)
   - [ ] IF-XX-01 — 向量检索(10k+ repos 用 MiniSearch 已不够) **(占位,待细化)**
   - [ ] IF-XX-02 — 插件 / 扩展 API(第三方自定义 scraper / tag editor / exporter) **(占位,待细化)**
   - [ ] IF-01-07 [P3] — 数据 schema 加 `updatedAt` + 软删除字段(增量同步前置)

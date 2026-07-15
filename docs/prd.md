@@ -70,6 +70,7 @@
 | G-5 | **P1** | **AI 建议在编辑器内** — LLM 自动打标的 tag 在 tag-editor 内以"虚线 border + Sparkles"标记,hover 显示 rationale,点即应用;不切页面、不占独立 section |
 | G-6 | **P0** | **批量添加不被 AI 阻塞** — 在 `/repos/new` 一次性粘贴多 URL(`,\` `;` `\` 空格 换行 多分隔符),submit 后 ≤ 2s 返回,LLM 推荐在后台跑完通过 SSE 推到详情页(详见 UC-12) |
 | G-7 | **P1** | **个人 taxonomy 持久化与可迁移** — 用户在 `$USER_ROOT/taxonomy.yml` 添加自己独有的 tag(如 shape=workflow/plugin/research)或禁用某些默认 dependency 规则,gh-curio 升级 / 多设备 clone 后自动加载;提交到自己的 git 仓库即可随身携带 |
+| G-8 | **P2** | **AI top-1 自动入库(admin 模式)** — admin 模式下,`addRepo` 后 LLM 返回的每个 dim 最高置信度 tag 自动写入 `tags`,跳过"应用 tag"点击;90% 选对,少数在详情页调整;老 repo 不被覆盖 |
 
 > **非目标(明确不做)**:多用户协作 / 云端 SaaS / 关系数据库 / Tauri 桌面打包 / LLM 自动定时重打标 / 真正的鉴权系统 / GitHub Issues 管理。详见 [§3 非目标](#3-非目标) + [§6 范围外](#6-范围外-v1-不做)。
 
@@ -135,6 +136,12 @@ LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher
 - **作为** 收藏 100+ repo 后觉得默认 taxonomy 不够贴合自己技术栈的开发者
 - **我希望** 在 `$USER_ROOT/taxonomy.yml` 加几个独有的 shape(如 `workflow` / `plugin` / `research`)、或禁用某条默认 dependency 规则(比如不让 shape=lib 自动隐 modality),改完重启 dev 立即生效
 - **以便** 个人分类词典不与项目升级冲突,提交到自己的 git 仓库后多设备 / 重装自动加载,不用 PR 改源码
+
+### UC-G:AI top-1 自动入库(UC-04-08)
+
+- **作为** 在 admin 模式下批量加 repo 的单用户
+- **我希望** LLM 打标返回后,每个 dim 的 top-1 置信度 tag 自动写入 `tags`,省去"应用 N 个 tag"点击
+- **以便** submit 后直接跳详情页就能看到已选好 tag,少数在详情页 TagEditor 调整即可;90% AI 选对即可接受
 
 ### UC-E:多 repo 对比
 

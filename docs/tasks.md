@@ -250,6 +250,24 @@
     - **不**做:热重载(避免 fs-watcher 多路 + SSE 重复推送),重启 dev 生效
     - **不**做:三段式 `override/add/remove`(合并语义用"全量补充 + disabledDeps"更简单,见 add.md §DA-18)
 
+- **UC-04-08** [P1]
+  - **作为** 在 admin 模式下批量加 repo 的单用户
+  - **我希望** AI 打标返回后,**每个 dim 的 top-1 置信度 tag 自动写入 `tags` 字段**,省去"应用 N 个 tag"的点击
+  - **以便** submit 后直接跳详情页就能看到已选好 tag,少数在 detail 页调整即可
+  - **实现细节**:
+    - 仅 admin 模式生效:`uiVisibility.canAddRepo && uiVisibility.canEditRepoTags` 双向条件,普通 UI 隐藏(防误触)
+    - 开关:`$USER_ROOT/config.json:isAutoApplyTop1Tags` (bool,默认 `false`);关 = 走原流程
+    - 触发点:`addRepoAction` 内,LLM 调用完之后;**仅**当 `info.json` 首次写入(新 repo,不是 refresh / 重打)才 apply
+    - **人优先**:对老 repo (已有 `tags`)不 apply,避免覆盖用户的手动编辑
+    - **无置信度阈值**:直接取每个 dim 的 `confidence` 最高 tag(`> 0` 即可),90% AI 选对 + 少数详情页可调
+    - **写回**:`patchRepo(slug, { tags: bucketsFromTop1 })` —— 复用 `IF-04-12 applyLlmTop1()` 纯函数
+    - admin 页加 toggle:在 `data/config.json` schema 增 `isAutoApplyTop1Tags` 字段 + admin 渲染 UI(M13-T1 uiVisibility 风格)
+    - `revalidatePath` 不变(详情页 revalidate 时已含 tags)
+    - **不**做:置信度阈值(per-dim 阈值复杂、代价 > 价值)
+    - **不**做:re-suggest 后自动 apply(只针对首次 add,re-suggest 仍走 detail 页人工)
+    - **不**做:per-dim 阈值或 N > 1 同时 apply(只 top1,简单)
+  - **关联 IF**:IF-04-12
+
 ### UC-05: 搜索与筛选
 
 - **UC-05-01** [P2]
@@ -738,6 +756,17 @@
     - hash 算法:对 `when` 对象做 `JSON.stringify` 排序后 SHA-1 取前 12 字符(确定性、用户可在 YAML 里手写)
     - 暴露 `lib/taxonomy.ts:hashDependencyWhen(when)` 工具函数 + `pnpm` CLI `pnpm hash-dep` 帮用户算(可选,放 `scripts/hash-dep.ts`)
     - 单测:同名 slug 覆盖 / 不同名追加 / disabledDeps 生效 / dep hash 冲突去重 / 空 user 文件不破坏 system
+
+- **IF-04-12** [P1]
+  - **特性描述**: `applyLlmTop1()` 纯函数 —— 接受 `SuggestResult` + `TagBuckets` 现状(可能为空),返回每个 dim 合并后的 `TagBuckets`(人优先,只在空 dim 上 apply LLM top1)。UC-04-08 后端支撑。
+  - **实现细节**:
+    - 文件:`lib/llm-apply.ts`(新),`export function applyLlmTop1(suggestions, currentBuckets): TagBuckets`
+    - **人优先逻辑**:遍历 4 个 dim(`shape / modality / task / domain-app`),如果 `currentBuckets[dim]` 已有任何 slug → 跳过(人已选,不动);否则取 `suggestions.tags.filter(t => t.dimension === dim).sort by confidence desc[0]?.slug` 加入
+    - **dropped 处理**:被 `tag-dependencies` 隐藏的 dim(`hiddenDims`)直接跳过,不 apply(避免 dim 隐后还硬塞)
+    - **空 buckets / 全已选**:正常返回(不报错),`patchRepo` 端按需判断是否写
+    - 返回值是**新 TagBuckets**,`patchRepo` 调用方决定写不写
+    - 纯函数 + 无副作用 → 易于单测:4 个 dim 各场景(空 / 已选 / LLM 建议在 hidden dim / 多 LLM 建议)
+    - 与 `IF-11-01` 协同:TagEditor 上 apply 完的 tag 立即按 dim 依赖规则显示/灰显
 
 ### IF-05: 错误处理
 

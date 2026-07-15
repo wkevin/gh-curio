@@ -552,6 +552,7 @@ graph TB
 | DA-16 | Tag 维度依赖规则表达形式(UC-10) | `taxonomy.yml` 内独立 `dependencies` 段(vs 独立 rules.json / hard-code)                                  | 单源 truth + 复用同一加载器 vs 增加 yaml schema 复杂度 | 🟡 v0.4 待实施    |
 | DA-17 | LLM 打标异步化(UC-12)    | Fire-and-forget 后台 + Promise resolve 后跑 + 通过 fs-watcher / SSE 推送(不阻塞 addRepo/ addRepoBatch) | 多 repo 顺序添加无 AI 阻塞 vs 失去同步错误反馈 / 需要失败容错 | 🟡 Backlog 待实施 |
 | DA-18 | 用户 taxonomy 覆盖(UC-04-07) | `$USER_ROOT/taxonomy.yml` 全量补充 + `disabledDeps` 列表(vs 三段式 override/add/remove;vs .env JSON 点状) | 单一文件 + 文件 diff 友好 + 升级不丢 vs 无差异化覆盖能力 | 🟡 v0.5 待实施 |
+| DA-19 | AI top-1 自动入库(UC-04-08) | admin 模式 + 纯函数 `applyLlmTop1()` + 人优先(vs re-suggest 也自动 / vs N>1 阈值过滤) | 复用现成 actions + 单点开关 vs 失去人工纠错窗口 | 🟡 v0.5 待实施 |
 
 ### 7.2 关键 ADR 详解
 
@@ -879,6 +880,36 @@ dependencies:
 | 类型安全 ORM          | Zod schema + 手写 merge         | ORM 要写 schema + entity + migration；本项目数据 schema 与 MD 共生 |
 | 多用户 / 协作         | 单密码 + uiVisibility 矩阵      | PRD §3 / §9 明示"v1 不做"                                          |
 | 实时协作（CRDT）      | chokidar → SSE → router.refresh | 单用户无并发写                                                     |
+
+#### DA-19: AI top-1 自动入库(UC-04-08)
+
+📋 **Context**:v0.3 的 LLM 智能打标流程是"AI 建议 → 用户勾选 → 提交"的二段式,适合普通用户(避免 LLM 幻觉直接污染数据)。但**单用户在 admin 模式下**的痛点:批量加 N 个 repo 时,90% 的 AI 选择是对的,但每个 repo 都要点 2 次("应用 tag"按钮 + 跳详情)让流程变慢。是否能省去这一段?
+
+💭 **Decision**:**admin 模式 + 纯函数 + 人优先** 三条约束:
+
+- **admin 模式** —— 仅 `uiVisibility.canAddRepo && canEditRepoTags` 双向开启时,普通 UI 隐藏入口,防误触
+- **纯函数** —— `lib/llm-apply.ts:applyLlmTop1(suggestions, currentBuckets)` 接受 LLM 建议 + 现状 buckets,返回新 buckets;`addRepoAction` 内决定是否 `patchRepo` 写回
+- **人优先** —— 老 repo(已有任何 tag)不 apply,只对**首次入库**的 repo 生效;**不覆盖**用户手动编辑
+- **无置信度阈值** —— 直接取每个 dim 的 top-1(> 0),信 AI 选
+- 开关:`$USER_ROOT/config.json:isAutoApplyTop1Tags` (bool,默认 `false`),admin 页加 toggle
+
+**Consequences**:
+
+- ✅ 批量加 N 个 repo 时省 2N 次点击;submit 后 1 步到详情页,tag 已好
+- ✅ 纯函数 + 单测覆盖 4 个 dim 的所有边界(空 / 已选 / LLM 在 hidden dim / 多建议)
+- ✅ 退路简单:开关默认 `false`,用户没开 = 跟现在一样;开了不喜欢可在 admin 关掉
+- ✅ 老 repo 不动,re-suggest 不动:可逆性 100%
+- ⚠️ 90% 选对但 10% 选错需要详情页调整:在 admin 模式用户已预料(明确选过此功能)
+- ⚠️ 极少数 LLM 完全无建议时(`suggestions.tags` 空),`applyLlmTop1` 返回空 buckets —— `addRepo` 仍正常入库,只是 `tags` 留空
+- ⚠️ 跟 DA-7 + IF-11-02 的"软约束"协调:被 dependency `hide` 的 dim 上 LLM 不会硬塞(纯函数提前 skip),DA-7 枚举仍是硬门槛
+
+> **不选** re-suggest 也自动 apply —— re-suggest 是用户主动点"重新建议"按钮,行为预期是"看新建议后决定",不该自动入库(会出人意外)
+>
+> **不选** per-dim 置信度阈值(0.6/0.7) —— 复杂度高、用户难调,90% top1 已够准;少数在详情页可调
+>
+> **不选** apply N>1 个 tag (top-3) —— 多 tag 入库让用户难一眼判断"为啥这几个",top-1 简洁明确
+>
+> **关联条目**:`addRepoAction` 内联(无新 server action) + admin toggle UI / `lib/ui-visibility.ts` 增 `isAutoApplyTop1Tags` 字段 / 与 IF-11-01 `useTagDependencies` 协同(灰显 dim 不被 apply)。具体 UC/IF 见下游 tasks.md UC-04-08 / IF-04-12。
 
 ### 7.4 未走的路（Roads Not Taken）⭐
 
