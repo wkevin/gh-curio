@@ -100,7 +100,7 @@ const RESPONSIVE_TRACKS =
   // (~70-115px each), 3 chips + counter fit without clipping. Longer
   // slugs overflow horizontally and the grid's outer `overflow-auto`
   // surfaces a scrollbar instead of clipping.
-  ' lg:grid-cols-[minmax(0,1fr)_4rem_4rem_5rem_minmax(0,320px)_5rem]';
+  ' lg:grid-cols-[minmax(0,1fr)_4rem_4rem_5rem_5rem_minmax(0,320px)]';
 
 /** Build the flat list of tag chips for a repo, dimension-stable order. */
 function tagsFor(repo: RepoSummary): { dim: Dimension; slug: string }[] {
@@ -218,14 +218,12 @@ export function RepoListTable({
                   aria-label="需要复核"
                 />
               )}
+              <span className="hidden shrink-0 truncate font-mono text-xs text-muted-foreground md:inline">
+                {owner}/
+              </span>
               <span className="min-w-0 flex-1 truncate font-mono text-sm font-semibold">
                 <Highlight text={row.original.title} terms={terms} />
               </span>
-              {owner && (
-                <span className="hidden shrink-0 truncate font-mono text-xs text-muted-foreground md:inline">
-                  {owner}
-                </span>
-              )}
             </div>
           );
         },
@@ -237,7 +235,7 @@ export function RepoListTable({
         enableSorting: true,
         sortingFn: 'basic',
         cell: ({ getValue }) => (
-          <span className="inline-flex items-center justify-end gap-1 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+          <span className="flex w-full items-center justify-end gap-1 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
             <Star className="h-3 w-3" />
             {formatCount(getValue<number>())}
           </span>
@@ -250,7 +248,7 @@ export function RepoListTable({
         enableSorting: true,
         sortingFn: 'basic',
         cell: ({ getValue }) => (
-          <span className="inline-flex items-center justify-end gap-1 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+          <span className="flex w-full items-center justify-end gap-1 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
             <GitFork className="h-3 w-3" />
             {formatCount(getValue<number>())}
           </span>
@@ -263,7 +261,7 @@ export function RepoListTable({
         enableSorting: true,
         sortingFn: 'alphanumeric',
         cell: ({ row }) => (
-          <span className="truncate text-xs uppercase text-muted-foreground">
+          <span className="block w-full truncate text-center text-xs uppercase text-muted-foreground">
             {row.original.license ?? '—'}
           </span>
         ),
