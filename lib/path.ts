@@ -228,6 +228,17 @@ export function taxonomyAbsolutePath(): string {
   return path.join(ROOT, "data", "taxonomy.yml");
 }
 
+/**
+ * Absolute path to the USER-level taxonomy YAML — IF-04-10 / UC-04-07.
+ *
+ * Lives under `USER_ROOT` (gitignored) so user overrides of the shipped
+ * default taxonomy never get committed. Missing file is treated as
+ * "no override" by `lib/taxonomy.ts:loadTaxonomy`.
+ */
+export function userTaxonomyAbsolutePath(): string {
+  return path.join(USER_ROOT, "taxonomy.yml");
+}
+
 /** Absolute path to the user config JSON (under project ROOT — shipped default). */
 export function configAbsolutePath(): string {
   return path.join(ROOT, "data", "config.json");

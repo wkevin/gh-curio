@@ -1,11 +1,15 @@
 import fs from 'node:fs/promises';
+import crypto from 'node:crypto';
 import yaml from 'js-yaml';
-import { taxonomyAbsolutePath, type Dimension } from './path';
+import { taxonomyAbsolutePath, userTaxonomyAbsolutePath, type Dimension } from './path';
 import { withFileLock } from './lock';
 import { atomicWrite, readFileOrNull } from './frontmatter';
 import { childLogger } from './logger';
 import {
   TaxonomySchema,
+  DependencyRuleSchema,
+  type DependencyWhen,
+  type DependencyRule,
   displayName as schemaDisplayName,
   validatePathStyleSlug as validatePathStyleSlugInternal,
   type Tag as SchemaTag,
@@ -81,17 +85,41 @@ export { buildTagTree } from './tag-tree';
 /*  Load (with simple in-process cache)                                       */
 /* ────────────────────────────────────────────────────────────────────────── */
 
-let cache: { mtimeMs: number; data: Taxonomy } | null = null;
+/**
+ * In-process taxonomy cache.
+ *
+ * Keyed by the **dual-source** mtime pair — system file's mtime + user
+ * file's mtime (or `null` if the user file is absent). Either side changing
+ * invalidates the cache. The cache is process-local; tests use
+ * `clearTaxonomyCache()` to reset.
+ */
+let cache: {
+  systemMtimeMs: number;
+  userMtimeMs: number | null;
+  data: Taxonomy;
+} | null = null;
 
 /**
- * Load `data/taxonomy.yml` from disk, with an in-process mtime-based cache.
+ * Load the merged taxonomy from disk, with an in-process dual-source
+ * mtime-based cache (IF-04-10).
  *
- * - First call (or after the file's mtime changed) → reads + Zod-validates.
- * - Subsequent calls with the same mtime → returns the cached object (no IO).
- * - The cache is process-local; tests use `clearTaxonomyCache()` to reset.
+ * The taxonomy is read from TWO sources:
+ * - `data/taxonomy.yml` (system, shipped, **required**)
+ * - `$USER_ROOT/taxonomy.yml` (user, optional — UC-04-07 personal override)
+ *
+ * Both pass through `mergeTaxonomy()` (IF-04-11) before Zod validation.
+ * The cache is invalidated when EITHER file's mtime changes (or when the
+ * user file appears/disappears).
+ *
+ * - First call (or after either source's mtime changed) → reads + merges +
+ *   Zod-validates.
+ * - Subsequent calls with the same `(systemMtime, userMtime)` pair →
+ *   returns the cached object (no IO).
  * - Parent references are validated (orphan → throws, see `validateParentReferences`).
  * - Legacy `name: string` entries are lifted into `name_i18n.zh` (with a
  *   `warn` log line) so the in-memory `Tag` always has both fields.
+ * - User file's YAML / Zod errors throw with a path-included message so
+ *   the user knows which file is broken.
  *
  * @example
  *   const t = await loadTaxonomy();
@@ -104,24 +132,100 @@ let cache: { mtimeMs: number; data: Taxonomy } | null = null;
  *   beforeEach(() => clearTaxonomyCache());
  */
 export async function loadTaxonomy(): Promise<Taxonomy> {
-  const abs = taxonomyAbsolutePath();
-  const stat = await fs.stat(abs);
-  if (cache && cache.mtimeMs === stat.mtimeMs) {
+  const systemAbs = taxonomyAbsolutePath();
+  const userAbs = userTaxonomyAbsolutePath();
+  const [systemStat, userStat] = await Promise.all([statOrThrow(systemAbs), statOrNull(userAbs)]);
+  // `mtimeMs` is `number | bigint` on some Node versions; we always
+  // want a number for cache key comparisons.
+  const systemMtime = Number(systemStat.mtimeMs);
+  const userMtime: number | null = userStat ? Number(userStat.mtimeMs) : null;
+  if (
+    cache &&
+    cache.systemMtimeMs === systemMtime &&
+    cache.userMtimeMs === userMtime
+  ) {
     return cache.data;
   }
-  const raw = await fs.readFile(abs, 'utf8');
-  const parsed = yaml.load(raw);
-  const migrated = migrateLegacyTaxonomy(parsed);
-  const result = TaxonomySchema.safeParse(migrated);
-  if (!result.success) {
+  // Read both files (user is optional; ENOENT → empty user taxonomy).
+  const [systemRaw, userRaw] = await Promise.all([
+    fs.readFile(systemAbs, 'utf8'),
+    userStat ? fs.readFile(userAbs, 'utf8').catch(() => null) : Promise.resolve(null),
+  ]);
+  const systemParsed = yaml.load(systemRaw);
+  const systemMigrated = migrateLegacyTaxonomy(systemParsed);
+  const systemResult = TaxonomySchema.safeParse(systemMigrated);
+  if (!systemResult.success) {
     throw new Error(
-      `Invalid taxonomy.yml: ${result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ')}`,
+      `Invalid taxonomy.yml at ${systemAbs}: ${systemResult.error.issues
+        .map((i) => `${i.path.join('.')}: ${i.message}`)
+        .join('; ')}`,
     );
   }
-  validateParentReferences(result.data);
-  const data = withLegacyNameShim(result.data);
-  cache = { mtimeMs: stat.mtimeMs, data };
+  // User taxonomy (optional): parse but don't validate against the closed
+  // schema yet — we want richer shapes (e.g. `disabledDeps`) plus the same
+  // fields. We validate the MERGED result instead so a partial user file
+  // can supplement the system one without restating every dimension.
+  let userPartial: Partial<SchemaTaxonomy> = {};
+  if (userRaw != null) {
+    try {
+      const userParsed = yaml.load(userRaw);
+      if (userParsed == null || typeof userParsed !== 'object') {
+        throw new Error('top-level value must be a mapping');
+      }
+      userPartial = userParsed as Partial<SchemaTaxonomy>;
+    } catch (err) {
+      throw new Error(
+        `Invalid user taxonomy.yml at ${userAbs}: ${(err as Error).message}`,
+      );
+    }
+  }
+  const merged = mergeTaxonomy(systemResult.data, userPartial);
+  const mergedResult = TaxonomySchema.safeParse(merged);
+  if (!mergedResult.success) {
+    throw new Error(
+      `Merged taxonomy invalid (system + user): ${mergedResult.error.issues
+        .map((i) => `${i.path.join('.')}: ${i.message}`)
+        .join('; ')}`,
+    );
+  }
+  validateParentReferences(mergedResult.data);
+  const data = withLegacyNameShim(mergedResult.data);
+  cache = {
+    systemMtimeMs: systemMtime,
+    userMtimeMs: userMtime,
+    data,
+  };
   return data;
+}
+
+/**
+ * `fs.stat` that throws with an absolute-path hint. Used by `loadTaxonomy`
+ * — the system taxonomy is required and a missing file must surface clearly.
+ */
+async function statOrThrow(abs: string): Promise<Awaited<ReturnType<typeof fs.stat>>> {
+  try {
+    return await fs.stat(abs);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      throw new Error(`Required taxonomy file missing: ${abs}`);
+    }
+    throw err;
+  }
+}
+
+/**
+ * `fs.stat` that returns `null` when the file is missing. Used by
+ * `loadTaxonomy` for the optional user-override file.
+ */
+async function statOrNull(abs: string): Promise<Awaited<ReturnType<typeof fs.stat>> | null> {
+  try {
+    return await fs.stat(abs);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      return null;
+    }
+    throw err;
+  }
 }
 
 /**
@@ -352,3 +456,179 @@ export { readFileOrNull };
 
 /** Re-export `displayName` for convenience. */
 export { schemaDisplayName as displayName };
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  IF-04-11 — merge (system + user override)                                 */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Shape of the USER-side taxonomy YAML (`$USER_ROOT/taxonomy.yml`).
+ *
+ * Same as `Taxonomy` PLUS a top-level `disabledDeps: string[]` array —
+ * list of dependency-rule hashes (computed by `hashDependencyWhen()`) that
+ * the user wants to suppress from the system default. All other fields
+ * are partial / optional — the loader only consults the user file for
+ * the differences.
+ *
+ * We accept `unknown` values in YAML and rely on Zod to surface problems
+ * at merge time; the per-section helpers below (`mergeTags`,
+ * `mergeDimensions`) only operate on the parts that ARE present.
+ */
+export interface UserTaxonomyPartial {
+  dimensions?: SchemaTaxonomy['dimensions'];
+  tags?: SchemaTaxonomy['tags'];
+  dependencies?: DependencyRule[];
+  disabledDeps?: string[];
+}
+
+/**
+ * IF-04-11 — merge the system-default taxonomy with a (partial) user
+ * override into one canonical `Taxonomy`.
+ *
+ * Rules (see `docs/add.md §DA-18` + `docs/tasks.md §IF-04-11`):
+ *
+ * - **tags**: union of the two `tags[]` arrays. When a tag with the same
+ *   `(dimension, slug)` appears in both, the user entry wins entirely
+ *   (replaces all fields). Different slugs / dims are appended.
+ * - **dimensions**: union, with the user entry overriding `name` and
+ *   `color` on a matching `id` (so a user can rename `shape` → `形态`
+ *   to localize without losing the system's `color: blue`).
+ * - **dependencies**: deduplicated by `hashDependencyWhen(rule.when)`.
+ *   Any `hash` listed in `user.disabledDeps` is filtered out of the
+ *   system list first, then the user's own deps are appended at the
+ *   end (deterministic order, helpful for diffs).
+ *
+ * Pure function: same inputs → same output. The caller is responsible
+ * for re-validating the merged structure against `TaxonomySchema` and
+ * for re-checking parent references (already done by `loadTaxonomy`).
+ */
+export function mergeTaxonomy(
+  system: SchemaTaxonomy,
+  user: UserTaxonomyPartial,
+): SchemaTaxonomy {
+  // ── tags ──────────────────────────────────────────────────────────────
+  const userTagIndex = new Map<string, number>();
+  for (const t of user.tags ?? []) {
+    userTagIndex.set(`${t.dimension}:${t.slug}`, 1);
+  }
+  const seen = new Set<string>();
+  const mergedTags: SchemaTag[] = [];
+  for (const t of system.tags) {
+    const key = `${t.dimension}:${t.slug}`;
+    if (userTagIndex.has(key)) {
+      // Skip — the user entry will be appended below.
+      seen.add(key);
+      continue;
+    }
+    mergedTags.push(t);
+    seen.add(key);
+  }
+  for (const t of user.tags ?? []) {
+    mergedTags.push(t);
+    seen.add(`${t.dimension}:${t.slug}`);
+  }
+
+  // ── dimensions ────────────────────────────────────────────────────────
+  const dimMap = new Map(system.dimensions.map((d) => [d.id, { ...d }] as const));
+  for (const d of user.dimensions ?? []) {
+    const existing = dimMap.get(d.id);
+    if (existing) {
+      dimMap.set(d.id, { id: existing.id, name: d.name, color: d.color });
+    } else {
+      dimMap.set(d.id, d);
+    }
+  }
+  const mergedDims = Array.from(dimMap.values());
+
+  // ── dependencies (system − disabledDeps) ∪ user ──────────────────────
+  const disabled = new Set(user.disabledDeps ?? []);
+  const ruleSeen = new Set<string>();
+  const mergedDeps: DependencyRule[] = [];
+  for (const r of system.dependencies ?? []) {
+    const h = hashDependencyWhen(r.when);
+    if (ruleSeen.has(h)) continue;
+    if (disabled.has(h)) {
+      taxonomyLog.debug(
+        { hash: h },
+        'taxonomy dependency disabled by user (hash in disabledDeps)',
+      );
+      continue;
+    }
+    mergedDeps.push(r);
+    ruleSeen.add(h);
+  }
+  for (const r of user.dependencies ?? []) {
+    const h = hashDependencyWhen(r.when);
+    if (ruleSeen.has(h)) continue;
+    mergedDeps.push(r);
+    ruleSeen.add(h);
+  }
+
+  return {
+    dimensions: mergedDims,
+    tags: mergedTags,
+    dependencies: mergedDeps,
+  };
+}
+
+/**
+ * Stable hash of a dependency rule's `when` clause.
+ *
+ * Algorithm: sort the keys deterministically (so `{dim, op, values}` and
+ * `{values, op, dim}` produce the same hash) → JSON.stringify → SHA-1 →
+ * first 12 hex chars. 12 chars = 48 bits ≈ 2^48 → collision-free for
+ * thousands of rules in practice; humans can still paste the hash into
+ * `disabledDeps` and the YAML stays readable.
+ *
+ * Pure function. No fs.
+ *
+ * @example
+ *   hashDependencyWhen({ dim: 'shape', op: 'in', values: ['lib', 'framework'] })
+ *   // → '8f3a1c0d9e2b' (or whatever — pinned by the YAML content)
+ */
+export function hashDependencyWhen(when: DependencyWhen): string {
+  const sortedKeys = Object.keys(when).sort();
+  const sortedObj: Record<string, unknown> = {};
+  for (const k of sortedKeys) {
+    const v = (when as unknown as Record<string, unknown>)[k];
+    if (Array.isArray(v)) sortedObj[k] = [...v].sort();
+    else sortedObj[k] = v;
+  }
+  const json = JSON.stringify(sortedObj);
+  return crypto.createHash('sha1').update(json).digest('hex').slice(0, 12);
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  IF-13-01 — getParentPath()                                                */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * IF-13-01 / UC-13-01 — render the path-style slug for a child tag, with
+ * the parent's slug prepended (1 level deep). Top-level tags
+ * (`parent === null`) and tags whose parent can't be located return the
+ * bare slug so the chip never breaks mid-string.
+ *
+ * O(n) over the taxonomy's `tags[]` (called once per chip render; n is
+ * the closed vocabulary — a few dozen entries — so a `Map` index would
+ * be premature).
+ *
+ * Pure function. Safe for both server and client.
+ *
+ * @example
+ *   const t = await loadTaxonomy();
+ *   getParentPath(t, 'task', 'scene-text');     // → 'ocr/scene-text'
+ *   getParentPath(t, 'task', 'ocr');            // → 'ocr'  (parent=null)
+ *   getParentPath(t, 'task', 'nonexistent');    // → 'nonexistent'
+ */
+export function getParentPath(t: Taxonomy, dimension: Dimension, slug: string): string {
+  const self = t.tags.find((tag) => tag.dimension === dimension && tag.slug === slug);
+  if (!self || !self.parent) return slug;
+  const parent = t.tags.find(
+    (tag) => tag.dimension === dimension && tag.slug === self.parent,
+  );
+  // Orphan edge case: schema validation catches self-references and
+  // missing parents at load time, but the helper tolerates either by
+  // returning the bare slug — chips must never throw on a stale disk.
+  if (!parent) return slug;
+  return `${parent.slug}/${slug}`;
+}
