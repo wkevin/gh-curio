@@ -199,6 +199,7 @@
   - [ ] UC-XX-01 — 跨设备同步(git / iCloud / Dropbox / Obsidian LiveSync 集成) **(占位,待细化)**
   - [ ] UC-XX-02 — LLM 流式输出(实时显示建议生成过程) **(占位,待细化)**
   - [ ] UC-XX-03 — 多用户协作(v3+,需先重构文件锁为 OT/CRDT) **(占位,待细化)**
+  - [ ] UC-13-01 [P2] — tag chip 显示子分类带父路径(`ocr/scene-text` / `ocr/document-ai` 等;默认全开,仅 1 级子,parent=null 自身不带前缀)
 - IF
   - [ ] IF-04-10 [P1] — `$USER_ROOT/taxonomy.yml` 加载器(双源 mtime 缓存 + Zod 校验,IF-04-11 配套使用)
   - [ ] IF-04-11 [P1] — taxonomy 合并策略(同名 slug 覆盖 + `disabledDeps` 列表 + `hashDependencyWhen()` 工具)
@@ -211,3 +212,4 @@
   - [ ] IF-02-08 [P3] — GitHub webhook 监听(替代手动 refresh)
   - [ ] IF-04-08 [P3] — SQLite 索引层(10k+ repos 时 `listRepos` 加速)—— 原 Backlog IF-04-06 重新编号
   - [ ] IF-04-09 [P3] — Web Worker 跑搜索 / 排序(主线程不卡)—— 原 Backlog IF-04-07 重新编号
+  - [ ] IF-13-01 [P2] — `getParentPath()` 纯函数 helper(O(n) 扫 taxonomy,parent 不在则回退 slug)

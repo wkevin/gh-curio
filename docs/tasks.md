@@ -531,6 +531,19 @@
     - 详情页 UI:`components/repo-detail.tsx` 接受 `llmStatus: pending | ready | failed`,LLM 未就绪时显示"AI 建议生成中..."(配合 fs-watcher / SSE 实时刷新)
     - 依赖 IF-12-01 / IF-12-02 / IF-12-03;不依赖 IF-06-01 CSV 导入(这是不同 path,但可共享 `parseRepoUrls`)
 
+- **UC-13-01** [P2]
+  - **作为** 收藏 50+ repo 后看到子分类 tag(例如 scene-text 是 ocr 的子分类)的个人用户
+  - **我希望** tag chip 在显示时自动带父路径(`ocr/scene-text` / `ocr/document-ai` / `image-generation`),子分类的归属一眼能看出来
+  - **以便** 不需点进详情页或查 `data/taxonomy.yml`,在 list / detail / TagEditor 中就理解"scene-text 是 ocr 下的场景文字识别"
+  - **实现细节**:
+    - 仅 1 级子展示父路径(与现 taxonomy `parent` 字段匹配,`scene-text` parent=`ocr` → `ocr/scene-text`);多级时按需后续扩展
+    - **不**加 config 开关:默认全开(简单 UX);若用户需要可在 doc 后续追加 `$USER_ROOT/config.json:showParentPath: bool`
+    - 详情页 / 列表页 / TagEditor 三处 chip 都生效(共享 `<TagChip>` 组件,一次性改动)
+    - **不**改变 chip 颜色或 hover 行为 — 只在 chip 文本前加 `parent/` 前缀
+    - 父 tag 自身(parent=null)显示不带前缀,仍是 `ocr` 单独;仅子级带
+    - `parent` slug 缺失(理论上 taxonomy 应保证,但 schema 没硬约束)时回退到 slug 单独显示,不报错
+  - **关联 IF**:IF-13-01(`getParentPath` 纯函数 helper)
+
 ## Inner Feature — 系统内在
 
 ### IF-01: 数据存储与字段契约
@@ -1105,3 +1118,22 @@
     - admin auth 复用 IF-09-01(`addRepoAction` 自己的 middleware)
     - `lib/friendly-error.ts` 复用现有中文错误映射
     - 单测:mock `parseRepoUrls` 返回 N 条合法 + M 条非法;mock `addRepoAction` 部分成功部分失败;验证 `failed[]` 不重试中断 / 串行顺序 / 最终 revalidate 触发
+
+### IF-13: 标签显示
+
+- **IF-13-01** [P2]
+  - **特性描述**: `getParentPath()` 纯函数 helper —— 给定子分类 tag slug,从 taxonomy 中查到 1 级 parent slug,返回 `parent/child` 拼接字符串(parent 不存在时返回原 slug)。UC-13-01 后端支撑。
+  - **实现细节**:
+    - 文件:`lib/tag-types.ts`(新函数,纯 client-safe,无 Node imports)
+    - 签名:`getParentPath(slug: string, tags: readonly Tag[]): string`
+    - 逻辑:在 `tags[]` 中查找 `slug === parent` 的 tag → 找到则返回 `${parent}/${slug}`;找不到 / `parent === null` → 返回原 `slug`
+    - 一次 O(n) 扫描;taxonomy < 100 tags 单次 O(n) 无需缓存(后续 10k+ 再说)
+    - 不在 schema 上加新字段 —— 复用现有 `Tag.parent` 字段(M11-T3 path-style)
+    - 单测:有 parent / parent=null / 找不到 slug / slug 形如 `a/b/c`(3 级)回退到 `a/b/c` 不递归
+  - **配套调用点**:
+    - `components/tag-chip.tsx`: 显示文本用 `getParentPath(slug, taxonomy).join('/')` 替换直接 `slug` (一处改动,3 处场景自动生效)
+    - 详情页 / 列表 / TagEditor 都共享 `<TagChip>` — 一处改动三处见效
+
+## §3 决策依赖
+
+> 跨 UC/IF 的关键依赖决策。Decision View 详见 `add.md` §7。
