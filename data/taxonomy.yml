@@ -25,13 +25,40 @@ dimensions:
 # when.op=in 命中 when.dim 的任一 slug；op=eq 命中 when.value。
 # hide: UI 灰显占位 + LLM 禁填；require: UI 期望 + LLM 应填。
 # 缺省该段 = 无规则（所有维度始终适用），向后兼容 v1。
+# 设计原则: 触发 dim 可以是 shape / modality / task;同一 dim 既被 require
+# 又被 hide 时 hide 胜出(见 lib/tag-dependencies-core.ts:evaluateDependencies)。
 dependencies:
+  # ─────── shape 触发: 决定其它 3 维的可见性 / 必填性 ───────
+  # 库/框架: 被调用而非处理数据,modality 无意义
   - when: { dim: shape, op: in, values: [lib, framework] }
     hide: [modality]
+
+  # 模型/数据集/提示词: 必须说明处理什么数据 (modality) + 做什么 (task)
   - when: { dim: shape, op: in, values: [model, dataset] }
     require: [modality, task]
   - when: { dim: shape, op: eq, value: prompt }
     require: [modality, task]
+
+  # 应用/智能体/基础设施/教程: 必须挂在具体业务领域才能归类检索
+  - when: { dim: shape, op: in, values: [app, agent, infra, tutorial] }
+    require: [domain-app]
+
+  # 智能体额外: modality + task 应明确(它"做什么 + 处理什么")
+  - when: { dim: shape, op: eq, value: agent }
+    require: [modality, task]
+
+  # ─────── modality 触发: 决定 task 必填性 ───────
+  # 视觉类模态(纯视觉 / 多模态) → 应当有 task(否则视觉数据没承载)
+  - when: { dim: modality, op: in, values: [vision, multimodal] }
+    require: [task]
+
+  # ─────── task 触发: 反向约束 modality 必填 ───────
+  # 视觉 task → modality 必填(否则归类冲突)
+  - when: { dim: task, op: in, values: [detection, segmentation, ocr, scene-text, captioning] }
+    require: [modality]
+  # 语音 task → modality 必含 audio(或 multimodal)
+  - when: { dim: task, op: in, values: [tts, transcription] }
+    require: [modality]
 
 tags:
   # ============ 形态 ============
