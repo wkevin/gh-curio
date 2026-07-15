@@ -175,12 +175,15 @@
   - [x] UC-10-03 [P0] — LLM `suggestTags` 提示词注入依赖规则(详见 tasks §1.1)
   - [x] UC-12-01 — 多 repo 文本分隔符输入(`,\` `;` `\` 空格 换行 多种分隔符混用)
   - [x] UC-12-02 — 多 repo 添加时 AI 异步不打断流程(LLM 后台 fire-and-forget)
+  - [ ] UC-04-07 [P1] — 用户覆盖默认 taxonomy(`$USER_ROOT/taxonomy.yml` 全量补充 + `disabledDeps` 列表;重启 dev 生效;加 admin "Reload taxonomy" 按钮)
 - IF
   - [x] IF-11-01 [P0] — `lib/tag-dependencies.ts` + `useTagDependencies` hook + UI 灰显占位(详见 tasks §1.2)
   - [x] IF-11-02 [P0] — LLM 提示词注入依赖规则(必填 + 禁填清单)(详见 tasks §1.2)
   - [x] IF-12-01 — 多 repo 文本分隔符解析器(`lib/repo-input-parser.ts` 纯函数)
   - [x] IF-12-02 — LLM 打标后台 fire-and-forget(`suggestTags({detach: true})` + fs-watcher 推送)
   - [x] IF-12-03 — `addRepoBatchAction` server action 顺序批添加(单条失败不中断)
+  - [ ] IF-04-10 [P1] — `$USER_ROOT/taxonomy.yml` 加载器(双源 mtime 缓存 + Zod 校验,IF-04-11 配套使用)
+  - [ ] IF-04-11 [P1] — taxonomy 合并策略(同名 slug 覆盖 + `disabledDeps` 列表 + `hashDependencyWhen()` 工具)
 
 ## MileStone 02 — 跨设备同步 + 大库性能 + 扩展生态
 

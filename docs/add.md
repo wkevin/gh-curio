@@ -551,6 +551,7 @@ graph TB
 | DA-15 | Audit log 存储格式（v0.4+）     | JSONL append-only 到 `$USER_ROOT/.audit-log.jsonl`，> 10MB 自动 gzip 归档；不存字段值，只存变动 key 列表 | 简单可读 + git 友好 vs 查询需自实现                    | 🟡 Backlog 待实施 |
 | DA-16 | Tag 维度依赖规则表达形式(UC-10) | `taxonomy.yml` 内独立 `dependencies` 段(vs 独立 rules.json / hard-code)                                  | 单源 truth + 复用同一加载器 vs 增加 yaml schema 复杂度 | 🟡 v0.4 待实施    |
 | DA-17 | LLM 打标异步化(UC-12)    | Fire-and-forget 后台 + Promise resolve 后跑 + 通过 fs-watcher / SSE 推送(不阻塞 addRepo/ addRepoBatch) | 多 repo 顺序添加无 AI 阻塞 vs 失去同步错误反馈 / 需要失败容错 | 🟡 Backlog 待实施 |
+| DA-18 | 用户 taxonomy 覆盖(UC-04-07) | `$USER_ROOT/taxonomy.yml` 全量补充 + `disabledDeps` 列表(vs 三段式 override/add/remove;vs .env JSON 点状) | 单一文件 + 文件 diff 友好 + 升级不丢 vs 无差异化覆盖能力 | 🟡 v0.5 待实施 |
 
 ### 7.2 关键 ADR 详解
 
@@ -835,6 +836,38 @@ dependencies:
 - ⚠️ 团队/协作场景不适用(详见 §7.6 适用边界 #1-#6)
 - ⚠️ 跨设备需用户手动 `git pull/push`
 - ⚠️ 误删 `~/.gh-curio` = 数据全失(README 警告 + 软删除兜底,但仍是用户责任)
+
+#### DA-18: 用户 taxonomy 覆盖(UC-04-07)
+
+📋 **Context**:v0.3 之后用户已经能在 `data/taxonomy.yml` 看到 8 条默认 dependency 规则 + 4 维 ~50 个 tag。但**个人开发者**的使用场景(研究 / 写代码 / 工作流模板)会引入**项目没有预见的 shape**(如 `workflow` / `plugin` / `research`)或**项目默认的 dependency 规则不符合个人习惯**(比如有人希望 shape=lib 时**不**隐 modality)。让用户改源码 PR 显然不友好,且 `data/taxonomy.yml` 位于 `$ROOT` 跟代码一起 git,升级 gh-curio 时可能被覆盖。
+
+💭 **Decision**:**双源 taxonomy** —— 系统默认 `data/taxonomy.yml`(只读,跟代码走) + 用户补充 `$USER_ROOT/taxonomy.yml`(gitignored,跨设备随身)。合并语义:
+
+- **同名 slug** —— 用户的 `tags[]` 整个覆盖系统的(同 dimension+slug 则 user 胜)
+- **不同名 slug** —— 用户的 `tags[]` 追加在系统 `tags[]` 之后(同一 dim 下作为子节点)
+- **`disabledDeps` 列表** —— 用户可在自己的文件里列出要禁用的系统 dependency 规则 hash(详见 §IF-04-11 的 hash 规则)
+- **dependencies 全量补充** —— 用户可加自己的 dependency 规则(全量追加在系统 deps 之后,无 hash 冲突则都生效)
+
+`loadTaxonomy()` 读两份 → merge → Zod 验证 → 内存缓存。mtime 缓存:两者任一变化即失效。**改完需重启 `pnpm dev`** 让 mtime 重新读取(不做热重载,避免 fs-watcher 多路 + SSE 重复推送)。
+
+**Consequences**:
+
+- ✅ **可迁移**:用户把 `$USER_ROOT/` 整个 git 起来,新设备 clone 后 `pnpm install && pnpm dev` 即恢复个人 taxonomy
+- ✅ **升级无冲**:gh-curio 升级不会动 `data/taxonomy.yml`(代码层),用户自己的 tag 也不会被冲掉
+- ✅ **diff 友好**:一个文件 = 一份配置;git diff 干净
+- ✅ **复盘低代价**:用户可以对比 `data/taxonomy.yml` vs `$USER_ROOT/taxonomy.yml` 看到默认 vs 自己的差异
+- ⚠️ **无 UI 编辑**:仍然要手编 YAML;admin 页面加个 "Reload taxonomy" 按钮(读两个文件,推 SSE),**不**做可视化编辑(避免 UC-04-06 跟 UC-04-07 重叠)
+- ⚠️ **disabledDeps 用 hash 标识**:规则改一个字段 hash 就变了,用户需要从文档示例复制 hash;下一版可换成"按 when 内容匹配"
+- ⚠️ **零热重载**:重启 dev 才有新效果;不与 SSE 实时推送冲突
+- ⚠️ **可读性 vs 表达力**:全量补充 + disabledDeps 比"3 段 override/add/remove"简单,但少了一层"明确删除某条系统规则"的能力(可暂时用 disabledDeps 模拟)
+
+> **不选** 三段式 `override/add/remove`(schema 复杂度高,实际场景中"override"= user 全文件;少"remove"用例可由 disabledDeps 覆盖)
+>
+> **不选** `.env` JSON 点状覆盖(`CURIO_TAXONOMY_EXTRA_TAGS=[...]`)(env 难 git diff + 不便多 tag 多 dep 维护;YAML 表达力更强)
+>
+> **不选** admin 页可视化编辑器(vs UC-04-06 重复;UX 复杂度高于手编 YAML 的便利)
+>
+> **关联条目**:`$USER_ROOT/taxonomy.yml` 加载器 / merge 策略(同 when.hash 去重) / 升级 README 章节。UC/IF 见下游 tasks.md UC-04-07 / IF-04-10 / IF-04-11。
 
 ### 7.3 显式取舍（Trade-offs）
 

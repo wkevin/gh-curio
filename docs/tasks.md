@@ -236,6 +236,20 @@
     - 切换时若用户已有 repo,LLM `suggestTags` 的 enum 跟着变 → 已打标的 tag 不在当前 taxonomy 时显示 `⚠ 未知 tag` chip + 一键移除入口
     - 数据契约:`data/taxonomy.yml`(v1 默认版)保留向后兼容,新代码优先读 `data/taxonomies/default/` 目录形式
 
+- **UC-04-07** [P1]
+  - **作为** 收藏 100+ repo 后觉得默认 taxonomy 不够贴合自己技术栈的开发者
+  - **我希望** 在 `$USER_ROOT/taxonomy.yml` 加自己独有的 tag(如 `shape: workflow/plugin/research`)、或禁用某条默认 dependency 规则(比如不想让 shape=lib 自动隐 modality),改完重启 dev 立即生效
+  - **以便** 个人分类词典不与项目升级冲突,提交到自己的 git 仓库后多设备 / 重装自动加载,不用 PR 改源码
+  - **实现细节**:
+    - `$USER_ROOT/taxonomy.yml` 文件格式:与 `data/taxonomy.yml` 相同(共享 `TaxonomySchema` 校验),只放用户想补充 / 覆盖的部分
+    - 合并语义:**全量补充** + `disabledDeps` 列表(详见 add.md §DA-18 + IF-04-10/11)
+    - 路径解析复用 `lib/taxonomy.ts:taxonomyAbsolutePath()` 模式,加一个 `userTaxonomyAbsolutePath()` 解析 `$USER_ROOT/taxonomy.yml`
+    - admin 页加 "Reload taxonomy" 按钮(`components/admin-taxonomy-reload.tsx`):点一下 → 调 `reloadTaxonomyAction` server action → 推 SSE → 客户端 router.refresh
+    - 升级 README 章节:"Personal taxonomy" 一节,示例放 `~/.gh-curio/taxonomy.yml` 完整骨架
+    - **不**做:可视化编辑器(避免与 UC-04-06 重叠)
+    - **不**做:热重载(避免 fs-watcher 多路 + SSE 重复推送),重启 dev 生效
+    - **不**做:三段式 `override/add/remove`(合并语义用"全量补充 + disabledDeps"更简单,见 add.md §DA-18)
+
 ### UC-05: 搜索与筛选
 
 - **UC-05-01** [P2]
@@ -703,6 +717,27 @@
     - 触发延迟：hover 300ms 后显示气泡（防误触）
     - 适配 `tag-chip.tsx` 的 `suggested` prop，content 来自 `data-llm-rationale` + `data-llm-confidence`
     - 单测：hover 触发 / 内容渲染 / ESC 关闭 / 键盘可达
+
+- **IF-04-10** [P1]
+  - **特性描述**: `$USER_ROOT/taxonomy.yml` 加载器,与系统默认 `data/taxonomy.yml` 合并;两者任一 mtime 变化都让内存缓存失效(UC-04-07 后端支撑)。
+  - **实现细节**:
+    - 新增 `lib/taxonomy.ts:userTaxonomyAbsolutePath()` 解析 `$USER_ROOT/taxonomy.yml`(`getUserRoot()` 复用)
+    - `loadTaxonomy()` 扩展为:先读 system → 再读 user(文件不存在 = `[]`) → `mergeTaxonomy(system, user)` → Zod validate → mtime 双源缓存
+    - mtime 缓存 key 改成 `\`${systemMtime}|${userMtime}\``;任一变化即失效
+    - user 文件不存在(用户还没定制)→ 静默跳过,不报错
+    - user 文件存在但 YAML 解析失败 / Zod 校验失败 → 抛 `Invalid taxonomy.yml` 同 system 错误,带具体路径便于排查
+    - 单测:user 不存在 / user 存在且合法 / user 存在但 Zod 失败 / 改任意一个文件后缓存失效
+
+- **IF-04-11** [P1]
+  - **特性描述**: taxonomy 合并策略 —— 同名 slug 覆盖 + `disabledDeps` 列表过滤 + dependencies 全量补充(IF-04-10 内部使用)。
+  - **实现细节**:
+    - `lib/taxonomy.ts:mergeTaxonomy(system, user)` 纯函数:输入两个 `Taxonomy`,输出合并后的 `Taxonomy`
+    - **tag 合并**:`dimension+slug` 相同 → user 整条覆盖 system;不同 → user 追加在 system `tags[]` 之后(同一 dim 下作为平级或子节点,parent 关系需在 user 端自行写对)
+    - **dimension 合并**:union,user 的 name/color 覆盖同名 system
+    - **dependency 合并**:用 `hash(rule.when)` 作为去重 key;user 列出 `disabledDeps: string[]` 的 hash 集合 → 从 system deps 中剔除;user 自己的 deps 追加在 system 之后
+    - hash 算法:对 `when` 对象做 `JSON.stringify` 排序后 SHA-1 取前 12 字符(确定性、用户可在 YAML 里手写)
+    - 暴露 `lib/taxonomy.ts:hashDependencyWhen(when)` 工具函数 + `pnpm` CLI `pnpm hash-dep` 帮用户算(可选,放 `scripts/hash-dep.ts`)
+    - 单测:同名 slug 覆盖 / 不同名追加 / disabledDeps 生效 / dep hash 冲突去重 / 空 user 文件不破坏 system
 
 ### IF-05: 错误处理
 

@@ -69,6 +69,7 @@
 | G-4 | **P1** | **键盘可达 + 离线可用** — 常见页面操作(添加 / 删除 / 主题 / 搜索 / 列表导航 / 编辑)有键盘快捷键 + 整个 app 离线跑(`pnpm dev` 起,不依赖云)          |
 | G-5 | **P1** | **AI 建议在编辑器内** — LLM 自动打标的 tag 在 tag-editor 内以"虚线 border + Sparkles"标记,hover 显示 rationale,点即应用;不切页面、不占独立 section |
 | G-6 | **P0** | **批量添加不被 AI 阻塞** — 在 `/repos/new` 一次性粘贴多 URL(`,\` `;` `\` 空格 换行 多分隔符),submit 后 ≤ 2s 返回,LLM 推荐在后台跑完通过 SSE 推到详情页(详见 UC-12) |
+| G-7 | **P1** | **个人 taxonomy 持久化与可迁移** — 用户在 `$USER_ROOT/taxonomy.yml` 添加自己独有的 tag(如 shape=workflow/plugin/research)或禁用某些默认 dependency 规则,gh-curio 升级 / 多设备 clone 后自动加载;提交到自己的 git 仓库即可随身携带 |
 
 > **非目标(明确不做)**:多用户协作 / 云端 SaaS / 关系数据库 / Tauri 桌面打包 / LLM 自动定时重打标 / 真正的鉴权系统 / GitHub Issues 管理。详见 [§3 非目标](#3-非目标) + [§6 范围外](#6-范围外-v1-不做)。
 
@@ -128,6 +129,12 @@ LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher
 - **作为** 几个月累积了一批过时 repo 想清理的开发者
 - **我希望** 在 `/admin` 批量改 tag / 批量删;误删能从 `/trash` 恢复(30 天保留)
 - **以便** 收藏保持新鲜,误删不丢笔记
+
+### UC-F:个人化 taxonomy 覆盖(UC-04-07)
+
+- **作为** 收藏 100+ repo 后觉得默认 taxonomy 不够贴合自己技术栈的开发者
+- **我希望** 在 `$USER_ROOT/taxonomy.yml` 加几个独有的 shape(如 `workflow` / `plugin` / `research`)、或禁用某条默认 dependency 规则(比如不让 shape=lib 自动隐 modality),改完重启 dev 立即生效
+- **以便** 个人分类词典不与项目升级冲突,提交到自己的 git 仓库后多设备 / 重装自动加载,不用 PR 改源码
 
 ### UC-E:多 repo 对比
 
