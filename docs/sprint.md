@@ -184,13 +184,13 @@
 
 ### Sprint 5(v0.5) — SmartTag
 
-- [ ] UC-04-07 [P1] — 用户覆盖默认 taxonomy(`$USER_ROOT/taxonomy.yml` 全量补充 + `disabledDeps` 列表;重启 dev 生效;加 admin "Reload taxonomy" 按钮)
-- [ ] IF-04-10 [P1] — `$USER_ROOT/taxonomy.yml` 加载器(双源 mtime 缓存 + Zod 校验,IF-04-11 配套使用)
-- [ ] IF-04-11 [P1] — taxonomy 合并策略(同名 slug 覆盖 + `disabledDeps` 列表 + `hashDependencyWhen()` 工具)
-- [ ] UC-04-08 [P1] — admin 模式下 AI 打标后 top-1 自动 apply(纯函数 `applyLlmTop1()`;`$USER_ROOT/config.json:isAutoApplyTop1Tags` 开关;仅新 repo;无置信度阈值)
-- [ ] IF-04-12 [P1] — `applyLlmTop1()` 纯函数(人优先 + 跳过 hiddenDim,UC-04-08 后端支撑)
-- [ ] UC-13-01 [P2] — tag chip 显示子分类带父路径(`ocr/scene-text` / `ocr/document-ai` 等;默认全开,仅 1 级子,parent=null 自身不带前缀)
-- [ ] IF-13-01 [P2] — `getParentPath()` 纯函数 helper(O(n) 扫 taxonomy,parent 不在则回退 slug)
+- [x] UC-04-07 [P1] — 用户覆盖默认 taxonomy(`$USER_ROOT/taxonomy.yml` 全量补充 + `disabledDeps` 列表;重启 dev 生效;加 admin "Reload taxonomy" 按钮)
+- [x] IF-04-10 [P1] — `$USER_ROOT/taxonomy.yml` 加载器(双源 mtime 缓存 + Zod 校验,IF-04-11 配套使用)
+- [x] IF-04-11 [P1] — taxonomy 合并策略(同名 slug 覆盖 + `disabledDeps` 列表 + `hashDependencyWhen()` 工具)
+- [x] UC-04-08 [P1] — admin 模式下 AI 打标后 top-1 自动 apply(纯函数 `applyLlmTop1()`;`$USER_ROOT/config.json:isAutoApplyTop1Tags` 开关;仅新 repo;无置信度阈值)
+- [x] IF-04-12 [P1] — `applyLlmTop1()` 纯函数(人优先 + 跳过 hiddenDim,UC-04-08 后端支撑)
+- [x] UC-13-01 [P2] — tag chip 显示子分类带父路径(`ocr/scene-text` / `ocr/document-ai` 等;默认全开,仅 1 级子,parent=null 自身不带前缀)
+- [x] IF-13-01 [P2] — `getParentPath()` 纯函数 helper(O(n) 扫 taxonomy,parent 不在则回退 slug)
 
 ## MileStone 02 — 跨设备同步 + 大库性能 + 扩展生态
 
