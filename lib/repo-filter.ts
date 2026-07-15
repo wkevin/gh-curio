@@ -399,7 +399,7 @@ export function parseSort(
   const [byRaw, orderRaw] = (value ?? '').split(':');
   const by: SortBy = (SORT_FIELDS as readonly string[]).includes(byRaw)
     ? (byRaw as SortBy)
-    : 'fetchedAt';
+    : 'stars';
   const order: SortOrder = orderRaw === 'asc' ? 'asc' : 'desc';
   return { by, order };
 }
