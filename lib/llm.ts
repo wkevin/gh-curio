@@ -1,6 +1,7 @@
 import { SUGGEST_TAGS_SCHEMA, type SuggestTagsRawOutput } from './ai-schemas';
 import { listTags, validateTagExists, type Tag } from './taxonomy';
 import type { Dimension } from './path';
+import type { TagBuckets } from './frontmatter';
 import { getProvider, stripModelPrefix } from './llm-provider';
 import { childLogger } from './logger';
 import { withSpan } from './tracer';
@@ -918,4 +919,105 @@ export async function enrichSuggestions(
     });
   }
   return out;
+}
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  IF-04-12 — applyLlmTop1() (UC-04-08 backend)                              */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * IF-04-12 / UC-04-08 — Given the LLM's `SuggestResult` and the repo's
+ * current `TagBuckets`, return a merged `TagBuckets` where, **only for
+ * dimensions the user has NOT already filled**, the highest-confidence
+ * LLM suggestion per dim is applied.
+ *
+ * Rules (see `docs/tasks.md §IF-04-12` + `§UC-04-08`):
+ *
+ * 1. **Top-1 per dim.** For each dim, take the `TagSuggestion` with the
+ *    highest `confidence`. Break ties by tag slug order (deterministic).
+ * 2. **Confidence > 0.** A suggestion with `confidence ≤ 0` is treated
+ *    as "the model abstained" and is dropped (the user shouldn't see
+ *    a zero-confidence tag silently fill in).
+ * 3. **Human-wins.** For any dim where `currentTags` is non-empty, the
+ *    LLM suggestion is NOT applied. The user's existing picks are
+ *    preserved verbatim.
+ * 4. **Hide-dim redaction.** Suggestions landing in a `hiddenDim` (per
+ *    the dependency-rule output of `getHiddenDims`) are dropped before
+ *    the top-1 selection so we don't accidentally apply a tag in a
+ *    dim that UC-10 says is impossible.
+ *
+ * Returns the merged `TagBuckets`; the caller is responsible for
+ * writing it back to disk (`patchRepo({ tags })`).
+ *
+ * Pure function — no fs, no LLM. Safe to unit-test.
+ *
+ * @example
+ *   const result = await suggestTags(input);
+ *   const next = applyLlmTop1(result, currentBuckets, {
+ *     hiddenDims: new Set(['modality']), // shape=lib was set
+ *   });
+ *   if (bucketsChanged(next, currentBuckets)) {
+ *     await patchRepo(slug, { tags: next });
+ *   }
+ */
+export function applyLlmTop1(
+  result: SuggestResult,
+  currentTags: TagBuckets,
+  options: { hiddenDims?: ReadonlySet<Dimension> } = {},
+): TagBuckets {
+  const hiddenDims = options.hiddenDims ?? new Set<Dimension>();
+  // Pick top-1 per dim from the suggestion list. Empty / filtered list
+  // → "no suggestion" for that dim.
+  const top1ByDim: Partial<Record<Dimension, TagSuggestion>> = {};
+  for (const s of result.tags ?? []) {
+    if (s.confidence <= 0) continue;
+    if (hiddenDims.has(s.dimension)) continue;
+    const have = top1ByDim[s.dimension];
+    if (!have || s.confidence > have.confidence) {
+      top1ByDim[s.dimension] = s;
+    } else if (
+      have && s.confidence === have.confidence && s.slug.localeCompare(have.slug) < 0
+    ) {
+      // Deterministic tie-break: lexicographically smaller slug wins.
+      top1ByDim[s.dimension] = s;
+    }
+  }
+
+  // Build the merged buckets dimension-by-dimension. The user's picks
+  // (if any) are preserved; we only add the LLM's top-1 to EMPTY dims.
+  const dims: Dimension[] = ['shape', 'modality', 'task', 'domain-app'];
+  const next: TagBuckets = {
+    shape: [...(currentTags.shape ?? [])],
+    modality: [...(currentTags.modality ?? [])],
+    task: [...(currentTags.task ?? [])],
+    'domain-app': [...(currentTags['domain-app'] ?? [])],
+  };
+  for (const dim of dims) {
+    const userSlugs = next[dim];
+    if (userSlugs.length > 0) continue; // human-wins
+    const top1 = top1ByDim[dim];
+    if (!top1) continue;
+    next[dim] = [top1.slug];
+  }
+  return next;
+}
+
+/**
+ * Convenience predicate: did `applyLlmTop1` actually add anything?
+ * Callers use this to skip the `patchRepo` round-trip when the result
+ * is identical to the current state (no write = no FS event = no
+ * redundant router.refresh).
+ */
+export function llmTop1Changed(
+  before: TagBuckets,
+  after: TagBuckets,
+): boolean {
+  const dims: Dimension[] = ['shape', 'modality', 'task', 'domain-app'];
+  for (const dim of dims) {
+    const a = before[dim] ?? [];
+    const b = after[dim] ?? [];
+    if (a.length !== b.length) return true;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return true;
+  }
+  return false;
 }
