@@ -25,6 +25,9 @@ import {
   getAdminToken,
   verifyCookieValue,
 } from '@/lib/admin-token';
+import { saveUserConfig, loadUserConfig } from '@/lib/user-config';
+import { clearTaxonomyCache, loadTaxonomy } from '@/lib/taxonomy';
+import { z } from 'zod';
 
 /**
  * Thrown by `requireAdminAuth()` when the cookie is missing or
@@ -87,5 +90,53 @@ export async function restoreUiVisibilityDefaultsAction(): Promise<void> {
   await requireAdminAuth();
   await restoreUiVisibilityDefaults();
   revalidatePath('/', 'layout');
+  revalidatePath('/admin');
+}
+
+/**
+ * UC-04-08 — toggle `$USER_ROOT/config.json:isAutoApplyTop1Tags`.
+ *
+ * Stored in the user-config (alongside locale + themePreset) since
+ * it's strictly per-user / per-install; the shipped `data/config.json`
+ * stays untouched. Round-trip via `loadUserConfig` so concurrent edits
+ * don't lose unrelated fields (locale, themePreset).
+ */
+export async function setAutoApplyTop1TagsAction(input: unknown): Promise<boolean> {
+  await requireAdminAuth();
+  const { value } = z.object({ value: z.boolean() }).parse(input);
+  const current = await loadUserConfig();
+  await saveUserConfig({
+    locale: current.locale,
+    themePreset: current.themePreset,
+    isAutoApplyTop1Tags: value,
+  });
+  revalidatePath('/admin');
+  revalidatePath('/repos/new');
+  return value;
+}
+
+/**
+ * UC-04-07 — admin "Reload taxonomy" button.
+ *
+ * The taxonomy loader (`lib/taxonomy.ts:loadTaxonomy`) keys its
+ * in-process cache by `(systemMtime, userMtime)`. Editing either file
+ * via the filesystem advances mtime automatically, so technically a
+ * `clearTaxonomyCache()` + `router.refresh()` is enough on every
+ * page navigation. But typing out a long YAML by hand and waiting for
+ * the dev server's `chokidar` watcher is annoying; this action is a
+ * single click that clears the cache, re-warms the merged taxonomy,
+ * and revalidates every route that depends on it (nav list, filter
+ * bar, tag editor, /tags page).
+ *
+ * Throws if the merged taxonomy fails validation — the user needs to
+ * see the error path so they can fix the YAML.
+ */
+export async function reloadTaxonomyAction(): Promise<void> {
+  await requireAdminAuth();
+  clearTaxonomyCache();
+  // Force a fresh load (errors bubble up to the client as a friendly card).
+  await loadTaxonomy();
+  revalidatePath('/', 'layout');
+  revalidatePath('/tags');
   revalidatePath('/admin');
 }

@@ -32,6 +32,18 @@ export type ThemePreset = z.infer<typeof ThemePreset>;
 export const UserConfigSchema = z.object({
   locale: Locale.default('zh'),
   themePreset: ThemePreset.default('default'),
+  /**
+   * UC-04-08 — admin-mode opt-in. When `true`, `addRepoAction` will
+   * auto-apply the LLM top-1 tag of each dim to a freshly-added repo
+   * (only when no existing tags + admin permissions allow it). Default
+   * `false` preserves the existing flow: tag suggestions stay in the
+   * detail-page review UI.
+   *
+   * Marked `.optional()` so pre-v0.5 test fixtures (which don't yet
+   * include the field) keep compiling — Zod's `default(false)` still
+   * applies at parse time.
+   */
+  isAutoApplyTop1Tags: z.boolean().default(false).optional(),
 });
 
 export type UserConfig = z.infer<typeof UserConfigSchema>;
@@ -39,6 +51,7 @@ export type UserConfig = z.infer<typeof UserConfigSchema>;
 export const DEFAULT_USER_CONFIG: UserConfig = {
   locale: 'zh',
   themePreset: 'default',
+  isAutoApplyTop1Tags: false,
 };
 
 let cache: { mtimeMs: number | null; data: UserConfig } | null = null;

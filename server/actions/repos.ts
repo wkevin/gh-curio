@@ -21,6 +21,8 @@ import {
   suggestTags,
   enrichSuggestions,
   buildSuggestInputForSlug,
+  applyLlmTop1,
+  llmTop1Changed,
   LlmError,
   type SuggestResult,
   type EnrichedTagSuggestion,
@@ -29,6 +31,9 @@ import { parseGitHubUrl, repoSlug } from '@/lib/path';
 import { getCachedRepoMeta } from '@/lib/cache';
 import { enqueueBackgroundSuggest, clearBackgroundError } from '@/lib/llm-background';
 import { parseRepoUrls } from '@/lib/repo-input-parser';
+import { loadUserConfig, DEFAULT_USER_CONFIG } from '@/lib/user-config';
+import { loadDependencies, getHiddenDims } from '@/lib/tag-dependencies';
+import type { TagBuckets } from '@/lib/frontmatter';
 import { friendlyActionError } from '@/lib/friendly-error';
 import {
   GitHubNotFoundError,
@@ -534,6 +539,72 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
       llmSuggestedTags: suggestions.tags,
       llmNeedsReview,
     });
+  }
+
+  // 4.5 UC-04-08 / IF-04-12 — admin-only auto-apply top-1.
+  //
+  //     Single-repo add AND admin mode AND the user has opted in via
+  //     `$USER_ROOT/config.json:isAutoApplyTop1Tags` → for each empty
+  //     dim, take the LLM's highest-confidence suggestion and write it
+  //     straight into `tags[]`. Pure function (`applyLlmTop1`) keeps the
+  //     no-op case off the disk (UI revalidation is conditional on
+  //     `llmTop1Changed`).
+  //
+  //     Why gates:
+  //     - `existing == null` (i.e. we created, not refreshed) → only
+  //       first-time adds auto-apply, never second-guess a re-suggest.
+  //     - `getUiVisibility().canEditRepoTags` → admin's repo-tag write
+  //       permission. Without it a non-admin user with the config flag
+  //       `true` (somehow) still can't bypass the matrix.
+  //     - `isAutoApplyTop1Tags` flag → opt-in (default `false`).
+  //     - Skip if the LLM call above returned nothing useful — `applyLlmTop1`
+  //       already tolerates an empty `tags[]` and returns the same buckets
+  //       unchanged, but we avoid the fs work entirely.
+  if (
+    !llmError &&
+    suggestions.tags.length > 0 &&
+    existing == null &&
+    (await getUiVisibility()).canEditRepoTags
+  ) {
+    let cfg;
+    try {
+      cfg = await loadUserConfig();
+    } catch {
+      cfg = DEFAULT_USER_CONFIG;
+    }
+    if (cfg.isAutoApplyTop1Tags) {
+      try {
+        const deps = await loadDependencies();
+        const shapeSlugs = suggestions.tags
+          .filter((t) => t.dimension === 'shape')
+          .map((t) => t.slug);
+        const hiddenDims = new Set(
+          getHiddenDims(deps, { shape: shapeSlugs }),
+        );
+        const emptyBuckets: TagBuckets = {
+          shape: [],
+          modality: [],
+          task: [],
+          'domain-app': [],
+        };
+        const next = applyLlmTop1(suggestions, emptyBuckets, {
+          hiddenDims,
+        });
+        if (llmTop1Changed(emptyBuckets, next)) {
+          await patchRepo(slug, { tags: next });
+          actionLog.info(
+            { slug, dims: Object.entries(next).filter(([, v]) => v.length).map(([k]) => k) },
+            'UC-04-08: applied LLM top-1 tags to fresh repo',
+          );
+        }
+      } catch (err) {
+        // Top-1 is a UX nicety; never block the add on its failure.
+        actionLog.warn(
+          { slug, err: (err as Error).message },
+          'UC-04-08: applyLlmTop1 failed; leaving tags empty',
+        );
+      }
+    }
   }
 
   revalidatePath('/');

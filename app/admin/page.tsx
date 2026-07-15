@@ -14,14 +14,19 @@
  */
 import { Shield, LogOut } from 'lucide-react';
 import { getUiVisibility, DEFAULT_UI_VISIBILITY } from '@/lib/ui-visibility';
+import { loadUserConfig } from '@/lib/user-config';
 import { AdminControls } from './admin-controls';
+import { SmartTagControls } from './smarttag-controls';
 
 export const dynamic = 'force-dynamic';
 // Server component — no need for explicit `runtime` since this file
 // has no 'use client' directive and the default is Node.
 
 export default async function AdminPage() {
-  const ui = await getUiVisibility();
+  const [ui, userCfg] = await Promise.all([
+    getUiVisibility(),
+    loadUserConfig(),
+  ]);
 
   return (
     <div className="mx-auto max-w-screen-lg px-6 py-10">
@@ -71,6 +76,20 @@ export default async function AdminPage() {
             <code>CURIO_ADMIN_TOKEN</code> 等于失去 admin 保护。
           </p>
         </div>
+      </section>
+
+      <section className="mt-10 space-y-4">
+        <div>
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            SmartTag (Sprint 5)
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            AI 打标增强 + 用户级 taxonomy 覆盖。
+            配置写入 <code>$USER_ROOT/config.json</code> 与{' '}
+            <code>$USER_ROOT/taxonomy.yml</code>。
+          </p>
+        </div>
+        <SmartTagControls initialAutoApplyTop1={userCfg.isAutoApplyTop1Tags ?? false} />
       </section>
     </div>
   );
