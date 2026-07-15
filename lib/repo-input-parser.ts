@@ -7,11 +7,12 @@
  * is a **pure function** (no fs, no network) so both the client (submit-time
  * preview) and the server (`addRepoBatchAction`) share one implementation.
  *
- * Reuses `lib/path.ts:parseGitHubUrl` for the single-token owner/name / URL
- * parse (single responsibility); this module only owns the split + normalize +
- * dedupe layer on top.
+ * Client-safety: this module has zero Node-only imports. `lib/path.ts` carries
+ * `node:os` / `node:path` and would leak into the client bundle if imported,
+ * so we inline the same owner/name + URL regex parse here (kept identical to
+ * `lib/path.ts:parseGitHubUrl` for single responsibility).
  */
-import { parseGitHubUrl, type RepoId } from './path';
+export type RepoId = { owner: string; name: string };
 
 export interface ParsedRepo extends RepoId {
   /** The raw token this repo was parsed from (for UI echo / retry). */
@@ -35,18 +36,29 @@ export interface ParseResult {
 const SPLIT_RE = /[\s,;`]+/;
 
 /**
- * Extract `owner/name` from a token, tolerating full GitHub URLs that carry
- * extra path segments (`/tree/main`, `/blob/…`, trailing `.git`, query, hash).
- * `parseGitHubUrl` handles the clean cases; this adds the "URL with extra
- * path" case it rejects.
+ * Extract `owner/name` from a single token. Tries the two clean shapes first
+ * (bare `owner/name` and a full `https://github.com/owner/name` URL), then
+ * falls back to a "URL with extra path segments" parser for inputs like
+ * `https://github.com/owner/name/tree/main` (which the clean URL regex
+ * rejects because of the trailing `/tree/main`).
+ *
+ * The two clean shapes use the SAME regex as `lib/path.ts:parseGitHubUrl` —
+ * kept duplicated here so this module stays client-safe (no `lib/path` import
+ * → no `node:os` / `node:path` leak into the browser bundle).
  */
 function extractRepoId(token: string): RepoId | null {
-  const direct = parseGitHubUrl(token);
-  if (direct) return direct;
-  // Full URL with extra path segments: grab the first two path parts after
-  // the host. e.g. https://github.com/owner/name/tree/main → owner/name
-  const m = token.match(/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:[/?#].*)?$/i);
-  if (m) return { owner: m[1], name: m[2] };
+  const trimmed = token.trim();
+  // Bare `owner/repo`
+  const bare = /^([\w.-]+)\/([\w.-]+?)(?:\.git)?$/;
+  const m1 = trimmed.match(bare);
+  if (m1) return { owner: m1[1], name: m1[2] };
+  // Full URL (clean — no extra path segments)
+  const url = /^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/i;
+  const m2 = trimmed.match(url);
+  if (m2) return { owner: m2[1], name: m2[2] };
+  // Full URL with extra path (e.g. /tree/main, /blob/…, query, hash).
+  const m3 = trimmed.match(/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:[/?#].*)?$/i);
+  if (m3) return { owner: m3[1], name: m3[2] };
   return null;
 }
 

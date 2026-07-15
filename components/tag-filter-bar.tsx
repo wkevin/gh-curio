@@ -17,7 +17,7 @@ import { displayName as displayTagName } from '@/lib/taxonomy-schema';
 import { buildTagTree, type TagNode } from '@/lib/tag-tree';
 import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
 import { cn } from '@/lib/utils';
-import type { DependencyRule } from '@/lib/tag-dependencies';
+import type { DependencyRule } from '@/lib/tag-dependencies-core';
 import { useTagDependencies } from './hooks/use-tag-dependencies';
 import {
   SHORTCUT_EVENT,

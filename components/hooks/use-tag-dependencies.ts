@@ -13,10 +13,7 @@
  *                       no rules → every dimension visible, v1 compatible).
  */
 import { useMemo } from 'react';
-import {
-  evaluateDependencies,
-  type DependencyRule,
-} from '@/lib/tag-dependencies';
+import { evaluateDependencies, type DependencyRule } from '@/lib/tag-dependencies-core';
 import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
 
 export interface TagDependencyState {

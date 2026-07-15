@@ -28,7 +28,7 @@ import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
 import type { TagBuckets } from '@/lib/frontmatter';
 import type { ClientTag as Tag } from '@/lib/taxonomy-schema';
 import { displayName as displayTagName } from '@/lib/taxonomy-schema';
-import type { DependencyRule } from '@/lib/tag-dependencies';
+import type { DependencyRule } from '@/lib/tag-dependencies-core';
 import { useTagDependencies } from './hooks/use-tag-dependencies';
 import { friendlyActionError } from '@/lib/friendly-error';
 

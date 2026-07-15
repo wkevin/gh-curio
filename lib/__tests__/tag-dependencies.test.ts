@@ -14,9 +14,9 @@ import {
   isLegalCombination,
   bucketsToSelected,
   formatConstraintsForPrompt,
-  loadDependencies,
   type DependencyRule,
-} from '../tag-dependencies';
+} from '../tag-dependencies-core';
+import { loadDependencies } from '../tag-dependencies';
 import { buildUserPrompt } from '../prompts/user';
 import type { SuggestInput } from '../llm';
 import type { TagBuckets } from '../frontmatter';
