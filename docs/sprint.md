@@ -202,6 +202,8 @@
 > 所有 `[ ]` 待办项按 milestone 归类。状态实时同步于 `git log`。
 
 - UC
+  - [ ] UC-14-01 [P2] — Re-suggest button 直接覆写 doc.tags(替代手动从候选 list 一个个 apply;复用 IF-04-12)
+  - [ ] UC-14-02 [P2] — TagFilterBar sidebar chip 用 displayName(zh)替代 slug
   - [ ] UC-06-04 [P3] — 用户能从 Notion / Obsidian 导入现有笔记
   - [ ] UC-09-04 [P3] — 用户能用 OAuth 登录 GitHub 同步 star 列表
   - [ ] UC-XX-01 — 跨设备同步(git / iCloud / Dropbox / Obsidian LiveSync 集成) **(占位,待细化)**

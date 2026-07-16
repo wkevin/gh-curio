@@ -1135,6 +1135,32 @@
     - `components/tag-chip.tsx`: 显示文本用 `getParentPath(slug, taxonomy).join('/')` 替换直接 `slug` (一处改动,3 处场景自动生效)
     - 详情页 / 列表 / TagEditor 都共享 `<TagChip>` — 一处改动三处见效
 
+### UC-14: AI 智能打标 + sidebar 抛光 (2026-07-16 flesh)
+
+> Sprint 5 (v0.5) 后的反馈整理:re-suggest 行为升级 + sidebar chip 文本从 slug 切到 displayName。
+
+- **UC-14-01** [P2]
+  - **作为** 频繁用 AI 自动打标的单用户
+  - **我希望** 点「重新建议」按钮后,Claude 的输出直接写入当前 repo 的 `tags` 字段,顶部 chip bar 立刻刷新
+  - **以便** 不需要再从「添加 tag」候选 list 里一个个 apply
+  - **实现细节**:
+    - 改 `server/actions/repos.ts:reSuggestRepoAction`: 跑完 `suggestTags()` 后,调 `applyLlmTop1(suggestions, currentTags)` 写 `patchRepo({ tags })`;同时仍写 `llmSuggestedTags`(保持 sparkle tracking 在候选 list 的可见性)
+    - 复用 IF-04-12 (`lib/llm.ts:applyLlmTop1`) 纯函数
+    - 行为策略:**overwrite 老 tags**(清晰激进,失败比悄悄保留好) — 同 UC-04-08 auto-apply 的 `next = applyLlmTop1(...)` 路径,不区分 dim
+    - `revalidatePath('/'), '/repos', '/repos/${slug}'` 不变
+    - **关联 UC**: UC-04-02 行为升级(但 §1.1 中的 UC-04-02 段不改 — 仅 §2 Backlog 加引用行指向新行为)
+  - **关联 IF**: IF-04-12
+
+- **UC-14-02** [P2]
+  - **作为** 浏览首页 `/` 过滤 sidebar 的个人用户
+  - **我希望** 左侧每个 dim 段下的 chip 显示中文 displayName(例如 `库`、`生成`),不是英文 slug(`lib`、`generation`)
+  - **以便** 不需要把 slug 在脑里映射成中文再决定筛选
+  - **实现细节**:
+    - 改 `components/tag-filter-bar.tsx`: chip 文本从 `t.slug` 改为 `displayName(t, locale)`(`lib/taxonomy-schema.ts:displayName` 已有,zh 默认)
+    - slug 仍保留在 `aria-label` 给屏幕阅读器 / E2E selector
+    - 计数 (3 / 当前命中)、点击 toggle、selected 高亮行为不变
+  - **关联 IF**: 无(纯展示改动)
+
 ## §3 决策依赖
 
 > 跨 UC/IF 的关键依赖决策。Decision View 详见 `add.md` §7。
