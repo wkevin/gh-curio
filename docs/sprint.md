@@ -192,6 +192,16 @@
 - [~] UC-13-01 [P2] — tag chip 显示子分类带父路径(`生成/代码生成` 等 displayName 形式;默认全开,仅 1 级子,parent=null 自身不带前缀)
 - [x] IF-13-01 [P2] — `getParentPath()` 纯函数 helper(O(n) 扫 taxonomy,parent 不在则回退 slug)
 
+### Sprint 6(v0.6) - taxonomy 重构
+
+- [ ] IF-15-01 [P1] — taxonomy 重构后端支撑(跨 ~15 文件 dimension rename(`lib/` / `server/actions/` / `components/` / `scripts/` / `app/` / `tailwind` / `data/`)+ Zod schema + CSS 变量 + 测试 fixtures 同步;含 path-style slug 单源父子关系(DA-21);具体 tag snapshot 在实现细节)
+- [ ] UC-15-01 [P1] — shape 维度"软件发布/运行形态"语义锚定 + 可扩展性(详见 tasks.md UC-15-01,IF-15-01 落具体 tag)
+- [ ] UC-15-02 [P1] — modality 维度"LLM/Model/Dataset 数据形态"语义锚定 + 真实有效性(详见 tasks.md UC-15-02)
+- [ ] UC-15-03 [P1] — task 维度"AI/ML 能力类型"父子粒度可预测性 + 可理解性(详见 tasks.md UC-15-03)
+- [ ] UC-15-04 [P1] — domain 维度"应用领域"语义自洽 + 2 级层次(单维度涵盖业务+场景;详见 tasks.md UC-15-04)
+- [ ] UC-14-01 [P2] — Re-suggest button 直接覆写 doc.tags(替代手动从候选 list 一个个 apply;复用 IF-04-12)
+- [ ] UC-14-02 [P2] — TagFilterBar sidebar chip 用 displayName(zh)替代 slug
+
 ## MileStone 02 — 跨设备同步 + 大库性能 + 扩展生态
 
 > **主题**: 当个人知识库增长到 1000+ repos 时,原生文件存储 + REST 抓取开始吃力;同时用户希望从外部(Notion / Obsidian / GitHub stars)拉数据进来。
@@ -202,9 +212,6 @@
 > 所有 `[ ]` 待办 Task 项按 **功能相似度（function simulation）、实现亲和度 (implementation affinity)** 分类 —— 同 sprint 一起做的任务尽量落在一类里（即：setup 成本集中）,但也要考虑优先级和。
 
 ### **UI / 交互** —— 前端组件、chip、按钮、表单、键盘行为
-
-- [ ] UC-14-01 [P2] — Re-suggest button 直接覆写 doc.tags(替代手动从候选 list 一个个 apply;复用 IF-04-12)
-- [ ] UC-14-02 [P2] — TagFilterBar sidebar chip 用 displayName(zh)替代 slug
 
 ### **集成 / 同步** —— 外部服务接入(GitHub OAuth、Notion、跨设备同步)
 
@@ -220,11 +227,6 @@
 
 ### **数据 / 存储** —— schema、cache、跨文件事务、外部索引层
 
-- [ ] UC-15-01 [P1] — shape 维度"软件发布/运行形态"语义锚定 + 可扩展性(详见 tasks.md UC-15-01,IF-15-01 落具体 tag)
-- [ ] UC-15-02 [P1] — modality 维度"LLM/Model/Dataset 数据形态"语义锚定 + 真实有效性(详见 tasks.md UC-15-02)
-- [ ] UC-15-03 [P1] — task 维度"AI/ML 能力类型"父子粒度可预测性 + 可理解性(详见 tasks.md UC-15-03)
-- [ ] UC-15-04 [P1] — domain 维度"应用领域"语义自洽 + 2 级层次(单维度涵盖业务+场景;详见 tasks.md UC-15-04)
-- [ ] IF-15-01 [P1] — taxonomy 重构后端支撑:跨 ~15 文件 dimension rename(`lib/` / `server/actions/` / `components/` / `scripts/` / `app/` / `tailwind` / `data/`)+ Zod schema + CSS 变量 + 测试 fixtures 同步;具体 tag snapshot 在实现细节
 - [ ] IF-01-07 [P3] — 数据 schema 加 `updatedAt` + 软删除字段(增量同步前置)
 - [ ] IF-01-08 [P3] — 跨文件事务(如 info.json + notes.md 同时写)
 - [ ] IF-04-08 [P3] — SQLite 索引层(10k+ repos 时 `listRepos` 加速)—— 原 Backlog IF-04-06 重新编号
