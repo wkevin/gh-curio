@@ -554,6 +554,7 @@ graph TB
 | DA-18 | 用户 taxonomy 覆盖(UC-04-07) | `$USER_ROOT/taxonomy.yml` 全量补充 + `disabledDeps` 列表(vs 三段式 override/add/remove;vs .env JSON 点状) | 单一文件 + 文件 diff 友好 + 升级不丢 vs 无差异化覆盖能力 | 🟡 v0.5 待实施 |
 | DA-19 | AI top-1 自动入库(UC-04-08) | admin 模式 + 纯函数 `applyLlmTop1()` + 人优先(vs re-suggest 也自动 / vs N>1 阈值过滤) | 复用现成 actions + 单点开关 vs 失去人工纠错窗口 | 🟡 v0.5 待实施 |
 | DA-20 | Taxonomy 4-dim 重构(UC-15) | 4 维结构调整(加 cli / 精简 modality / task 10+12 父子一致 / domain 2 级层次 + 改名) + 复合 slug `text/code` 独立 enum + 断骨重生(无迁移脚本) | 一次性结构清晰 + LLM 打标边界更明确 + 2 级层次贴近 GitHub Topics vs 跨 ~15 文件 rename + 旧 `domain-app` 数据需用户手动重打 | 🟡 Backlog 待实施 |
+| DA-21 | Path-style slug 单源父子关系(IF-15-01 扩展) | slug 自带 parent(eg `ocr/scene-text` 替代 `parent: ocr, slug: scene-text`),`parent` 字段降级为可选 schema 字段;父子关系从 slug 第一段 derive | 数据单源 / 避免命名重复(`code-generation` 缩短为 `generation/code`) / 加载器/store O(1) 取 parent vs 现 O(n) 扫表 vs 加载器需额外一致性校验 | 🟡 Sprint 6 待实施 |
 
 ### 7.2 关键 ADR 详解
 
@@ -950,6 +951,44 @@ dependencies:
 > **不选** 在 PRD §idea 段改写具体 tag list —— §idea 是用户的"初心纪念",保留 v0.1 原貌;原则放在 UC-15-01~04 + DA-20,snapshot 放在 IF-15-01 实现细节,**文档层级清晰**(初心 / 原则 / 实现)
 >
 > **关联条目**:data/taxonomy.yml 完整重写;lib/tag-types.ts + lib/frontmatter.ts + lib/taxonomy-schema.ts + lib/notes-schema.ts + lib/tag-dependencies-core.ts dimension enum 同步;lib/theme-presets.ts + app/globals.css + tailwind.config.ts + lib/config.ts + data/config.json dimension 字面值同步;所有 __tests__/* fixture 同步。具体 UC/IF 见 tasks.md UC-15-01~04 / IF-15-01。
+
+#### DA-21: Path-style slug 单源父子关系(IF-15-01 扩展,2026-07-16 flesh)
+
+📋 **Context**:v0.3 至今的 taxonomy schema 用 `parent: <slug>` 字段独立表达父子关系,与 `slug` 字段并列(`slug: scene-text, parent: ocr`)。这种"双字段表达同一关系"的写法暴露三个问题:① **数据冗余 / 单源原则违背** —— parent 和 slug 第一段本质是同一关系,两份字段必须手动同步,任一不一致就破坏父子结构;② **命名重复** —— 子 tag 的 slug 经常重复父级语义(如 `code-generation` / `ocr-document`),冗长且违反 DRY;③ **加载器 / 业务逻辑多处直接读 parent 字段**(`lib/taxonomy.ts:findChildren` 用 `tag.parent === slug` 扫表 O(n²),`lib/tag-store.ts:166/192/260/266/293/299/301/329/578` rename 时 parent 同步逻辑散布),维护成本高且易出 bug。
+
+💭 **Decision**:**path-style slug 自带父子关系** —— `slug` 字段从扁平字符串升级为带 `/` 分隔的路径(如 `ocr/scene-text`、`generation/code`),父子关系从 slug 第一段 `split('/')[0]` 推导。`parent` 字段保留在 schema 但降级为 optional(向后兼容旧 yaml / `$USER_ROOT/taxonomy.yml`),加载时以 slug 为准(parent 字段冗余但不再被业务逻辑读取)。
+
+**具体改造**:
+
+1. **schema 改造** —— `lib/taxonomy-schema.ts:TagSchema` 的 `parent` 字段改 `z.string().nullable().optional()`,加载器在加载时:若 `parent` 字段存在且 ≠ `slug.split('/')[0]`,报 warn(数据不一致,以 slug 为准);若 `parent` 缺失,从 slug 推导并填回内存中的 `tag.parent`(保持下游兼容)。
+2. **加载器改造** —— `lib/taxonomy.ts:loadTaxonomy()` 增加 helper `deriveParent(slug) = slug.includes('/') ? slug.split('/').slice(0, -1).join('/') : null`,加载时若 yaml 写 `parent: ocr, slug: ocr/scene-text`,内部归一为 `parent: ocr, slug: ocr/scene-text`(冗余但不破坏)。
+3. **业务逻辑改造** —— 现有 O(n) / O(n²) 的 parent 扫表逻辑替换为:
+   - `findChildren(parentSlug)`:`tags.filter(t => t.slug.startsWith(parentSlug + '/') && !t.slug.slice(parentSlug.length + 1).includes('/'))`(直接子,不含孙子)→ 复杂度 O(n) 一次扫,语义清晰
+   - `getParentPath(slug)`:简化为 `slug.split('/').slice(0, -1).join('/')`(O(1) 直接取段),**取代 IF-13-01 的 O(n) 扫表实现**(IF-13-01 函数保留但实现改为 split)
+4. **rename 联动** —— `lib/tag-store.ts:renameTagAction` 检测:若被 rename 的 tag 有 `slug.startsWith(oldSlug + '/')` 的子 tag,**子 tag 的 slug 同步更新**(基于新父 slug 重写前缀);现有"parent 字段同步"逻辑改为 slug 前缀扫描,避免 parent 字段与 slug 字段脱钩的不一致 bug。
+5. **存储 layout 不变** —— `tags/<dim>/<full-path>.md`,文件系统天然支持多级目录(`/` 是合法 path separator),loader 读时按 slug 路径定位,**不**拆成多文件(单 tag 仍是单 MD 文件)。
+6. **UI 简化** —— `components/taxonomy-manager.tsx` 添加/编辑表单的 `parent` 字段 UI **保留**(向后兼容 UX),但后端写入只认 slug 推导(parent 字段填了也忽略,以 slug 第一段为准);父级改名 UI 提示"子级 slug 也会自动更新",用户有预期。
+7. **IF-04-10 完全兼容** —— `$USER_ROOT/taxonomy.yml` 仍可写 `parent: <slug>`(旧风格),加载器兼容;**但**推荐用 path-style slug,以保持单源原则;README §"自定义 taxonomy" 段更新建议写法。
+
+**Consequences**:
+
+- ✅ **数据单源** —— slug 即真相,parent 字段是 derive 结果;没有"两边写不一致"的 bug 面
+- ✅ **避免命名重复** —— `code-generation` → `generation/code`,`ocr-document` → `ocr/document`,slug 更短更清晰
+- ✅ **O(1) parent 取值** —— `slug.split('/')` 取代 O(n) 扫表,加载性能 + 业务逻辑性能提升
+- ✅ **rename 联动清晰** —— 基于 slug 前缀扫描,语义"子继承父 rename"自然表达,无需额外 parent 字段同步逻辑
+- ✅ **存储 layout 不变** —— 现有 `tags/<dim>/<full-path>.md` 路径已支持,无需迁移存储
+- ✅ **IF-04-10 完全向后兼容** —— 旧 yaml 用 parent 字段仍可加载,无破坏性变更
+- ⚠️ **schema 改造影响面广** —— `lib/tag-store.ts` 多处需要扫表逻辑改前缀匹配;测试 fixtures 需要从 `{slug: scene-text, parent: ocr}` 改为 `{slug: ocr/scene-text}`
+- ⚠️ **`parent` 字段降级但不删除** —— schema 保留 optional,加载器冗余处理;增加约 10 行兼容代码
+- ⚠️ **UI 上 parent 字段视觉残留** —— taxonomy-manager 表单还显示 parent 字段;用户体验不直观(用户可能困惑"为什么我填的 parent 没生效?")— **必须** 在表单下方加 helper text:"实际父子关系由 slug 第一段决定"
+
+> **不选** 删 `parent` 字段(不留 optional)—— 理由:`$USER_ROOT/taxonomy.yml` 是用户手编文件,跨版本兼容比 schema 严格更重要;保留 optional 字段是"读旧文件时不报错"的最低成本
+>
+> **不选** parent 字段作为冗余 backup(双源校验而非单源)—— 理由:违背单源原则,反而引入"两边不一致"的 bug 面;path-style slug 是更直接的单源选择
+>
+> **不选** 把 `parent: generation, slug: code-generation` 简化为 `slug: generation/code` 之外的其他路径(如 `slug: gen.code` 用 `.` 分隔)—— 理由:`/` 是 URL/文件路径/JSON Pointer 等多场景通用分隔符,生态最广;`.` 容易与 slug 自身字符冲突
+>
+> **关联条目**:data/taxonomy.yml 现有 yaml 一次性 rewrite 为 path-style(随 IF-15-01 一并);lib/taxonomy-schema.ts parent 字段改 optional + helper derive;lib/taxonomy.ts 加载器兼容旧 yaml;lib/taxonomy.ts findChildren / getParentPath 改前缀匹配;lib/tag-store.ts rename 联动改 slug 前缀扫描;components/taxonomy-manager.tsx parent UI 加 helper text;IF-13-01 getParentPath 实现改 split;IF-04-10 完全兼容无需改动。具体 UC/IF 见 tasks.md IF-15-01 段文扩展。
 
 ### 7.4 未走的路（Roads Not Taken）⭐
 

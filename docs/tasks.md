@@ -1140,7 +1140,7 @@
 > 支撑 UC-15-01~04 跨文件落地:dimension enum 重命名 + taxonomy 数据结构升级 + UI/CSS 同步 + 测试 fixtures 同步。
 
 - **IF-15-01** [P1]
-  - **特性描述**: 跨 `lib/` / `server/actions/` / `components/` / `scripts/` / `app/` 联动 dimension rename(`domain-app` → `domain`)+ taxonomy 四维结构调整 + 测试 fixtures 全栈同步。
+  - **特性描述**: 跨 `lib/` / `server/actions/` / `components/` / `scripts/` / `app/` 联动 dimension rename(`domain-app` → `domain`)+ taxonomy 四维结构调整 + path-style slug 单源父子关系 + 测试 fixtures 全栈同步。
   - **实现细节**:
     - `data/taxonomy.yml`: 完整重写四维结构(per UC-15-01~04 决定)
     - `lib/tag-types.ts`: `Dimension = 'shape' | 'modality' | 'task' | 'domain'`;`ALL_DIMS` 同步
@@ -1160,6 +1160,17 @@
     - 所有 `__tests__/*` fixture: `'domain-app'` → `'domain'`(`tag-editor.test.tsx` / `taxonomy-manager.test.tsx` / `batch-retag.test.ts` / `tag-detail-body.test.tsx` / `permissions.test.ts` / `repos.test.ts` / `tag-dependencies.test.ts`)
     - 验收:`grep -rn "'domain-app'\|domain-app:" lib/ components/ server/ scripts/ app/ tailwind.config.ts data/ --include="*.ts" --include="*.tsx" --include="*.css" --include="*.json"` 输出为空(变量名 `domainApp` 替换为 `domain` 同验证)
     - 迁移策略:**断骨重生** — 不写迁移脚本,旧 `domain-app` 数据被 Zod 默认值覆盖为 `[]`,用户手动重打
+    - **path-style slug 单源父子关系**(详见 add.md DA-21):
+      - YAML 写法:`parent: <slug>` + `slug: <leaf>` → `slug: <parent-slug>/<leaf>`(eg `parent: ocr, slug: scene-text` → `slug: ocr/scene-text`;`parent: generation, slug: code-generation` → `slug: generation/code` 缩短命名重复)
+      - `lib/taxonomy-schema.ts:TagSchema`: `parent` 字段改 `optional`(nullable 仍兼容旧 yaml,但 schema 不再读它),新增 `.transform()` 或 load-time helper 从 slug 第一段 derive parent
+      - `lib/taxonomy.ts` 加载器:加载时若 `parent` 字段存在,验证 = `slug.split('/')[0]`(以 slug 为准,parent 字段冗余但兼容旧格式);输出 `parent` 字段统一从 slug 推导
+      - `lib/taxonomy.ts:findChildren` / `findBySlug` 等:基于 slug 前缀(`startsWith(parent + '/')`)替代 `tag.parent === slug` 的 O(n×n) 扫表
+      - `lib/taxonomy.ts:getParentPath`:简化为 `slug.split('/').slice(0, -1).join('/')`(O(1),不再扫表)
+      - `lib/tag-store.ts:166/192/260/266/293/299/301/329/578`:rename 父 tag 时,**所有子 tag 的 slug 同步更新**(基于 `startsWith(oldSlug + '/')` 扫一遍)— 现有 rename 检测机制已支持,但 parent 字段同步逻辑改为 slug 前缀扫描
+      - 存储 layout:`tags/<dim>/<full-path>.md`(路径含 `/`,文件系统支持多级目录,loader 读时按 slug 路径定位)
+      - `components/taxonomy-manager.tsx`:添加/编辑表单的 `parent` 字段 UI **保留**(向后兼容 UX),但后端写入只认 slug 推导;父级改名 UI 提示"子级 slug 也会自动更新"
+      - **IF-04-10 用户 taxonomy 覆盖完全兼容**:`$USER_ROOT/taxonomy.yml` 写 parent 字段仍可工作,但推荐 path-style slug(以 slug 为单源)
+    - 验收扩展:`grep -rn "\.parent\s*===\|tag\.parent\b\|t\.parent\b" lib/ components/ server/ scripts/ app/ --include="*.ts" --include="*.tsx"` 应只剩 `lib/taxonomy-schema.ts:TagSchema`(schema 字段定义)+ 加载器 derive 逻辑 + IF-04-10 兼容回退;业务逻辑代码不再直接读 `parent` 字段
   - **关联 UC**: UC-15-01, UC-15-02, UC-15-03, UC-15-04
 
 ### UC-14: AI 智能打标 + sidebar 抛光 (2026-07-16 flesh)
