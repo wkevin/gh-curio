@@ -5,6 +5,7 @@ import { Search, X } from 'lucide-react';
 import { RepoCard } from './repo-card';
 import { RepoListTable } from './repo-list-table';
 import type { RepoSummary, RepoSearchDoc } from '@/lib/repo-store';
+import type { ClientTag as Tag } from '@/lib/taxonomy-schema';
 import { sortRepos, type SortBy, type SortOrder } from '@/lib/repo-filter';
 import {
   buildSearchIndex,
@@ -29,11 +30,12 @@ interface RepoExplorerProps {
   view: 'card' | 'list';
   sortBy: SortBy;
   sortOrder: SortOrder;
-  /** UC-13-01 — shared `(dim,slug) → parent_slug` lookup from the
-   *  server-rendered taxonomy. Forwarded to the card / table views
-   *  so each chip can render `parent/child` without us shipping the
-   *  full Tag[] array to the client. `null` = top-level. */
-  parentMap?: Record<string, string | null>;
+  /** UC-13-01 (upgrade 2026-07-16) — shared `(dim, slug) → { slug,
+   *  name_i18n, parent }` lookup, built server-side from
+   *  `taxonomy.tags` in `app/page.tsx`. The card / table have no
+   *  per-chip `tag` prop, so this map is what each TagChip needs
+   *  to resolve its displayName path. */
+  tagMap?: Record<string, Pick<Tag, 'slug' | 'name_i18n' | 'parent'>>;
 }
 
 /**
@@ -53,7 +55,7 @@ export function RepoExplorer({
   view,
   sortBy,
   sortOrder,
-  parentMap,
+  tagMap,
 }: RepoExplorerProps) {
   const [query, setQuery] = useState('');
 
@@ -106,13 +108,13 @@ export function RepoExplorer({
           sortBy={sortBy}
           sortOrder={sortOrder}
           highlightTermsBySlug={termsBySlug}
-          parentMap={parentMap}
+          tagMap={tagMap}
         />
       ) : (
         <CardGrid
           repos={visible}
           highlightTermsBySlug={termsBySlug}
-          parentMap={parentMap}
+          tagMap={tagMap}
         />
       )}
     </div>
@@ -197,11 +199,11 @@ function NoSearchHits({ hasQuery }: { hasQuery: boolean }) {
 function CardGrid({
   repos,
   highlightTermsBySlug,
-  parentMap,
+  tagMap,
 }: {
   repos: RepoSummary[];
   highlightTermsBySlug: Map<string, string[]>;
-  parentMap?: Record<string, string | null>;
+  tagMap?: Record<string, Pick<Tag, 'slug' | 'name_i18n' | 'parent'>>;
 }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
@@ -213,7 +215,7 @@ function CardGrid({
             repo={repo}
             variant="card"
             highlightTerms={terms}
-            parentMap={parentMap}
+            tagMap={tagMap}
             className={
               terms ? 'ring-1 ring-yellow-300/60 dark:ring-yellow-500/30' : undefined
             }

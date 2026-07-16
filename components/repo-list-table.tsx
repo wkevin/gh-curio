@@ -25,6 +25,7 @@ import { Highlight } from './highlight';
 import { cn } from '@/lib/utils';
 import type { RepoSummary } from '@/lib/repo-store';
 import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
+import type { ClientTag as Tag } from '@/lib/taxonomy-schema';
 import { defaultOrderFor, type SortBy, type SortOrder } from '@/lib/repo-filter';
 import {
   SHORTCUT_EVENT,
@@ -44,9 +45,11 @@ interface RepoListTableProps {
    *  table doesn't show description / body, so highlighting elsewhere
    *  would be invisible. */
   highlightTermsBySlug?: Map<string, string[]>;
-  /** UC-13-01 — shared `(dim,slug) → parent_slug` lookup so each tag
-   *  chip can render `parent/child` without the full Tag array. */
-  parentMap?: Record<string, string | null>;
+  /** UC-13-01 (upgrade 2026-07-16) — shared `(dim, slug) → { slug,
+   *  name_i18n, parent }` lookup, built server-side from
+   *  `taxonomy.tags`. Carries the displayName + parent metadata each
+   *  TagChip needs to render the path-style chip. */
+  tagMap?: Record<string, Pick<Tag, 'slug' | 'name_i18n' | 'parent'>>;
 }
 
 /** Columns exposed to the WAI-ARIA grid. Tags is NOT a column (multi-value
@@ -141,7 +144,7 @@ export function RepoListTable({
   sortBy,
   sortOrder,
   highlightTermsBySlug,
-  parentMap,
+  tagMap,
 }: RepoListTableProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -761,7 +764,7 @@ export function RepoListTable({
                         key={`${t.dim}:${t.slug}`}
                         dimension={t.dim}
                         slug={t.slug}
-                        parentMap={parentMap}
+                        tagMap={tagMap}
                         // List view: drop the `dim:` prefix — chip color
                         // already conveys the dimension, and the prefix
                         // doubled each chip's text width in the 200px column.

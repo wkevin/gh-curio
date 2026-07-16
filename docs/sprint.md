@@ -189,7 +189,7 @@
 - [x] IF-04-11 [P1] — taxonomy 合并策略(同名 slug 覆盖 + `disabledDeps` 列表 + `hashDependencyWhen()` 工具)
 - [x] UC-04-08 [P1] — admin 模式下 AI 打标后 top-1 自动 apply(纯函数 `applyLlmTop1()`;`$USER_ROOT/config.json:isAutoApplyTop1Tags` 开关;仅新 repo;无置信度阈值)
 - [x] IF-04-12 [P1] — `applyLlmTop1()` 纯函数(人优先 + 跳过 hiddenDim,UC-04-08 后端支撑)
-- [x] UC-13-01 [P2] — tag chip 显示子分类带父路径(`ocr/scene-text` / `ocr/document-ai` 等;默认全开,仅 1 级子,parent=null 自身不带前缀)
+- [~] UC-13-01 [P2] — tag chip 显示子分类带父路径(`生成/代码生成` 等 displayName 形式;默认全开,仅 1 级子,parent=null 自身不带前缀)
 - [x] IF-13-01 [P2] — `getParentPath()` 纯函数 helper(O(n) 扫 taxonomy,parent 不在则回退 slug)
 
 ## MileStone 02 — 跨设备同步 + 大库性能 + 扩展生态

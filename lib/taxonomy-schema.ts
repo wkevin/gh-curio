@@ -208,3 +208,57 @@ export function displayName(tag: Pick<Tag, 'slug' | 'name_i18n'> & Partial<Pick<
   // Last resort: surface the slug so the user sees *something*.
   return tag.slug;
 }
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  Sort comparator — group parents with their children (UC-13-01 UX)           */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * Sort two `Tag`s so that, in the resulting order, each parent is
+ * immediately followed by its children. The grouping key is
+ * `parent-slug/child-slug` (with `parent-slug = ''` for top-level tags),
+ * sorted lexicographically — slug values are ASCII so locale doesn't
+ * matter.
+ *
+ * Why not just sort by `slug`?
+ *   Because `generation` and `image-generation` would land next to each
+ *   other alphabetically, but neither is the parent of the other.
+ *   The compare key `parent/slug` keeps the parent row immediately
+ *   before (or after) its children even when they don't share a prefix.
+ *
+ * Multi-level parents (parent is itself a child) work transparently —
+ * the recursive path key still groups correctly.
+ *
+ * Pure function. Lives in `taxonomy-schema.ts` (no `node:fs` import) so
+ * client components can pull it in directly without dragging the
+ * server-only taxonomy loader into their bundle.
+ *
+ * Used by:
+ * - `<TagEditor>` candidate list (UC-13-01 — the most visible win —
+ *   children no longer scatter to the bottom of their dim section).
+ *
+ * @example
+ *   tags.sort(compareByParentPath);
+ *   // [ocr, ocr/document-ai, ocr/scene-text, generation, generation/code-generation, ...]
+ */
+export function compareByParentPath(
+  a: Pick<Tag, 'parent' | 'slug'>,
+  b: Pick<Tag, 'parent' | 'slug'>,
+): number {
+  const ka = a.parent ? `${a.parent}/${a.slug}` : a.slug;
+  const kb = b.parent ? `${b.parent}/${b.slug}` : b.slug;
+  return ka < kb ? -1 : ka > kb ? 1 : 0;
+}
+
+/**
+ * Convenience helper: return a *copy* of `tags` sorted by
+ * `compareByParentPath`. Doesn't mutate the input. Generic over `T`
+ * so callers can sort narrower shapes without a wide `Tag` allocation.
+ */
+export function sortByParentPath<T extends Pick<Tag, 'parent' | 'slug'>>(
+  tags: readonly T[],
+): T[] {
+  return [...tags].sort((a, b) =>
+    compareByParentPath(a as unknown as Tag, b as unknown as Tag),
+  );
+}

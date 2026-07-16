@@ -46,10 +46,22 @@ export async function RepoDetailBody({ slug }: { slug: string }) {
   if (!doc) notFound();
 
   const metaByKey = new Map<string, Tag>(tagMeta.map((t) => [`${t.dimension}:${t.slug}`, t]));
-  // UC-13-01 — flat `(dim,slug) → parent_slug` map; threaded into
-  // `<TagChip>` via `parentMap` so chips render `parent/child`.
-  const parentMap: Record<string, string | null> = {};
-  for (const t of tagMeta) parentMap[`${t.dimension}:${t.slug}`] = t.parent;
+  // UC-13-01 (upgrade 2026-07-16) — flat `(dim,slug) → { slug, name_i18n,
+  // parent }` map threaded into the TagEditor's TagChip so each chip can
+  // render its displayName path (`OCR/场景文字识别`). Built once here
+  // because the detail page is a Server Component and the TagEditor runs
+  // client-side.
+  const tagMap: Record<
+    string,
+    { slug: string; name_i18n: { zh?: string; en?: string } & Record<string, string>; parent: string | null }
+  > = {};
+  for (const t of tagMeta) {
+    tagMap[`${t.dimension}:${t.slug}`] = {
+      slug: t.slug,
+      name_i18n: t.name_i18n,
+      parent: t.parent,
+    };
+  }
 
   const totalLoc = Object.values(doc.languages ?? {}).reduce((s, n) => s + n, 0);
   const primaryLang = doc.language;

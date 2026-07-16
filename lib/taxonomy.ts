@@ -456,6 +456,15 @@ export { readFileOrNull };
 /** Re-export `displayName` for convenience. */
 export { schemaDisplayName as displayName };
 
+/* `compareByParentPath` / `sortByParentPath` are defined in
+ * `taxonomy-schema.ts` (client-safe — no `node:fs`) so client
+ * components can import them directly without dragging the server-only
+ * taxonomy loader into their bundle. Re-exported here for ergonomic
+ * server-side callers. */
+
+/** Re-export `compareByParentPath` for server-side callers. */
+export { compareByParentPath, sortByParentPath } from './taxonomy-schema';
+
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  IF-04-11 — merge (system + user override)                                 */
 /* ────────────────────────────────────────────────────────────────────────── */

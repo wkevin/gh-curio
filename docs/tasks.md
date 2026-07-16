@@ -533,15 +533,16 @@
 
 - **UC-13-01** [P2]
   - **作为** 收藏 50+ repo 后看到子分类 tag(例如 scene-text 是 ocr 的子分类)的个人用户
-  - **我希望** tag chip 在显示时自动带父路径(`ocr/scene-text` / `ocr/document-ai` / `image-generation`),子分类的归属一眼能看出来
+  - **我希望** tag chip 在显示时自动带父路径(`生成/代码生成` 等 displayName 形式),子分类的归属一眼能看出来
   - **以便** 不需点进详情页或查 `data/taxonomy.yml`,在 list / detail / TagEditor 中就理解"scene-text 是 ocr 下的场景文字识别"
   - **实现细节**:
-    - 仅 1 级子展示父路径(与现 taxonomy `parent` 字段匹配,`scene-text` parent=`ocr` → `ocr/scene-text`);多级时按需后续扩展
+    - 仅 1 级子展示父路径(与现 taxonomy `parent` 字段匹配,`scene-text` parent=`ocr` → `生成/场景文字识别`);多级时按需后续扩展
     - **不**加 config 开关:默认全开(简单 UX);若用户需要可在 doc 后续追加 `$USER_ROOT/config.json:showParentPath: bool`
     - 详情页 / 列表页 / TagEditor 三处 chip 都生效(共享 `<TagChip>` 组件,一次性改动)
-    - **不**改变 chip 颜色或 hover 行为 — 只在 chip 文本前加 `parent/` 前缀
-    - 父 tag 自身(parent=null)显示不带前缀,仍是 `ocr` 单独;仅子级带
+    - **不**改变 chip 颜色或 hover 行为 — 只在 chip 文本前加 `parent-display-name/` 前缀
+    - 父 tag 自身(parent=null)显示不带前缀,仍是 `OCR` 单独;仅子级带
     - `parent` slug 缺失(理论上 taxonomy 应保证,但 schema 没硬约束)时回退到 slug 单独显示,不报错
+    - **upgrade 2026-07-16**:前缀从 spec 里写的 slug 形式(`ocr/scene-text` / `generation/code-generation`)改成 displayName(`生成/代码生成` / `OCR/场景文字识别`)。原因:用户实测觉得英文 slug 阅读不友好。建议 B 的理由是 list / detail / TagEditor 三处的 chip body 已经是 displayName-first,前缀切到 slug 会让 chip 在 zh locale 下视觉异常。slug 仍保留在 `aria-label` 里给 screen reader / E2E。
   - **关联 IF**:IF-13-01(`getParentPath` 纯函数 helper)
 
 ## Inner Feature — 系统内在

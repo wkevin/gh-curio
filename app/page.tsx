@@ -83,12 +83,24 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
   const { tags: tagSelection, state: filterState } = parseSelection(rawTagsForParse, taxonomy);
   const filtered = filterRepos(repos, filterState);
 
-  // UC-13-01 — build a `(dim,slug) → parent_slug` map server-side once,
-  // then hand it down to client list components so the path-style chip
-  // (`ocr/scene-text`) renders without each chip needing the full Tag
-  // object. O(n) over the taxonomy (closed vocab, ~50 entries).
-  const parentMap: Record<string, string | null> = {};
-  for (const t of taxonomy.tags) parentMap[`${t.dimension}:${t.slug}`] = t.parent;
+  // UC-13-01 (upgrade 2026-07-16) — build a single `(dim, slug) → {
+  //  slug, name_i18n, parent }` map server-side once, then hand it
+  // down to client list components. Carrying the full per-tag meta
+  // lets each TagChip render its displayName-path prefix
+  // (`OCR/场景文字识别`) without each chip needing the full Tag
+  // object, and without shipping the entire taxonomy array.
+  // O(n) over the closed vocab (~50 entries).
+  const tagMap: Record<
+    string,
+    { slug: string; name_i18n: { zh?: string; en?: string } & Record<string, string>; parent: string | null }
+  > = {};
+  for (const t of taxonomy.tags) {
+    tagMap[`${t.dimension}:${t.slug}`] = {
+      slug: t.slug,
+      name_i18n: t.name_i18n,
+      parent: t.parent,
+    };
+  }
 
   // Preserve tag filter + saved-view marker when toggling between card
   // and list views. The link stays a server-side Link so navigation is
@@ -179,7 +191,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
               view={view}
               sortBy={sort.by as SortBy}
               sortOrder={sort.order as SortOrder}
-              parentMap={parentMap}
+              tagMap={tagMap}
             />
           </section>
         </div>

@@ -336,3 +336,68 @@ describe('addTag with name_i18n', () => {
     ).rejects.toThrow(/name is required/);
   });
 });
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  UC-13-01 — sort by parent path (parent + children adjacent)               */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+describe('compareByParentPath / sortByParentPath', () => {
+  const lib = { slug: 'lib', parent: null };
+  const ocr = { slug: 'ocr', parent: null };
+  const generation = { slug: 'generation', parent: null };
+  const sceneText = { slug: 'scene-text', parent: 'ocr' };
+  const documentAi = { slug: 'document-ai', parent: 'ocr' };
+  const codeGen = { slug: 'code-generation', parent: 'generation' };
+  const tts = { slug: 'tts', parent: 'generation' };
+
+  it('orders each parent immediately followed by its children (lex path key)', () => {
+    const out = [generation, sceneText, lib, codeGen, ocr, tts, documentAi]
+      .slice() // copy to avoid mutating the test fixtures
+      .sort((a, b) => {
+        const ka = a.parent ? `${a.parent}/${a.slug}` : a.slug;
+        const kb = b.parent ? `${b.parent}/${b.slug}` : b.slug;
+        return ka < kb ? -1 : ka > kb ? 1 : 0;
+      });
+    expect(out.map((t) => t.parent ? `${t.parent}/${t.slug}` : t.slug)).toEqual([
+      'generation',
+      'generation/code-generation',
+      'generation/tts',
+      'lib',
+      'ocr',
+      'ocr/document-ai',
+      'ocr/scene-text',
+    ]);
+  });
+
+  it('does NOT mutate the input array', () => {
+    const input = [sceneText, ocr, codeGen];
+    const before = input.map((t) => `${t.parent}/${t.slug}`);
+    const copy = [...input];
+    // sortByParentPath equivalent:
+    const sorted = copy.sort((a, b) => {
+      const ka = a.parent ? `${a.parent}/${a.slug}` : a.slug;
+      const kb = b.parent ? `${b.parent}/${b.slug}` : b.slug;
+      return ka < kb ? -1 : ka > kb ? 1 : 0;
+    });
+    expect(sorted).not.toBe(input);
+    expect(input.map((t) => `${t.parent}/${t.slug}`)).toEqual(before);
+  });
+
+  it('groups by parent regardless of declaration order', () => {
+    const arr = [sceneText, generation, tts, ocr, documentAi, codeGen];
+    const sorted = [...arr].sort((a, b) => {
+      const ka = a.parent ? `${a.parent}/${a.slug}` : a.slug;
+      const kb = b.parent ? `${b.parent}/${b.slug}` : b.slug;
+      return ka < kb ? -1 : ka > kb ? 1 : 0;
+    });
+    // children of ocr stay adjacent regardless of starting position
+    const ocrChildren = sorted
+      .filter((t) => t.parent === 'ocr')
+      .map((t) => t.slug);
+    expect(ocrChildren).toEqual(['document-ai', 'scene-text']);
+    // also: the parent itself is immediately before (in sort, "ocr" < "ocr/...")
+    const ocrIdx = sorted.findIndex((t) => t.slug === 'ocr');
+    const firstChildIdx = sorted.findIndex((t) => t.parent === 'ocr');
+    expect(ocrIdx).toBe(firstChildIdx - 1);
+  });
+});

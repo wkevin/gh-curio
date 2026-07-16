@@ -27,6 +27,7 @@ import { updateRepoTagsAction } from '@/server/actions/repos';
 import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
 import type { TagBuckets } from '@/lib/frontmatter';
 import type { ClientTag as Tag } from '@/lib/taxonomy-schema';
+import { compareByParentPath } from '@/lib/taxonomy-schema';
 import { displayName as displayTagName } from '@/lib/taxonomy-schema';
 import type { DependencyRule } from '@/lib/tag-dependencies-core';
 import { useTagDependencies } from './hooks/use-tag-dependencies';
@@ -103,6 +104,43 @@ export function TagEditor({
   const saveRef = useRef(save);
   saveRef.current = save;
 
+  // UC-13-01 (upgrade 2026-07-16) — `tagByKey` resolves a child's parent
+  // slug to the parent's full Tag so the candidate add buttons can render
+  // `生成/代码生成` instead of `generation/code-generation`. The tag list
+  // is small (~50 closed vocabulary), so a plain Map beats re-scanning
+  // the array on every render.
+  const tagByKey = useMemo(
+    () => new Map<string, Tag>(taxonomy.map((t) => [`${t.dimension}:${t.slug}`, t])),
+    [taxonomy],
+  );
+  // UC-13-01 (upgrade 2026-07-16) — full per-tag meta map (`{ slug,
+  // name_i18n, parent }`) for the TagChips in both the "current tags"
+  // row and (via pathLabelFor) the candidate list. Built once; closes
+  // over `tagByKey` so it's cheap to recompute when the upstream
+  // taxonomy changes.
+  const tagMap = useMemo<
+    Record<string, Pick<Tag, 'slug' | 'name_i18n' | 'parent'>>
+  >(() => {
+    const out: Record<string, Pick<Tag, 'slug' | 'name_i18n' | 'parent'>> = {};
+    for (const t of taxonomy) {
+      out[`${t.dimension}:${t.slug}`] = {
+        slug: t.slug,
+        name_i18n: t.name_i18n,
+        parent: t.parent,
+      };
+    }
+    return out;
+  }, [taxonomy]);
+  const pathLabelFor = useCallback(
+    (t: Tag): string => {
+      if (!t.parent) return displayTagName(t, 'zh');
+      const parentTag = tagByKey.get(`${t.dimension}:${t.parent}`);
+      const parentName = parentTag ? displayTagName(parentTag, 'zh') : t.parent;
+      return `${parentName}/${displayTagName(t, 'zh')}`;
+    },
+    [tagByKey],
+  );
+
   // Per-invocation sequence number; post-await setters skip themselves if a
   // newer save has started. Combined with the unmount ref below this also
   // handles "save resolves after the editor has torn down".
@@ -173,6 +211,12 @@ export function TagEditor({
     [debouncedSave],
   );
 
+  // UC-13-01 (2026-07-16 UX) — sort each dim's tag list so a parent
+  // and its children sit adjacent (e.g. `OCR` immediately followed
+  // by `OCR/场景文字识别` and `OCR/文档智能`). The default declaration
+  // order in `data/taxonomy.yml` separates them; the user asked for
+  // path-style grouping so the chip rows match the parent/child UI
+  // affordance we just added.
   const taxonomyByDim = useMemo(() => {
     const byDim: Record<Dimension, Tag[]> = {
       shape: [],
@@ -181,6 +225,7 @@ export function TagEditor({
       'domain-app': [],
     };
     for (const t of taxonomy) byDim[t.dimension].push(t);
+    for (const dim of ALL_DIMS) byDim[dim].sort(compareByParentPath);
     return byDim;
   }, [taxonomy]);
 
@@ -265,6 +310,7 @@ export function TagEditor({
                   dimension={dim}
                   slug={s}
                   tag={t}
+                  tagMap={tagMap}
                   size="md"
                   locale="zh"
                   showDim={false}
@@ -395,7 +441,7 @@ export function TagEditor({
                                       aria-hidden="true"
                                     />
                                   )}
-                                  <code className="font-mono">{t.slug}</code>
+                                  <code className="font-mono">{pathLabelFor(t)}</code>
                                 </button>
                               </HoverCard>
                             );

@@ -5,6 +5,7 @@ import { Highlight } from './highlight';
 import { cn } from '@/lib/utils';
 import type { RepoSummary } from '@/lib/repo-store';
 import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
+import type { ClientTag as Tag } from '@/lib/taxonomy-schema';
 
 /**
  * Repo row for the home page. Two visual variants:
@@ -24,7 +25,7 @@ export function RepoCard({
   className,
   variant = 'card',
   highlightTerms,
-  parentMap,
+  tagMap,
 }: {
   repo: RepoSummary;
   className?: string;
@@ -33,9 +34,12 @@ export function RepoCard({
    *  repo. When provided, the title and (card variant only) description
    *  wrap matches in a `<mark>` to show the user what they hit. */
   highlightTerms?: readonly string[];
-  /** UC-13-01 — shared `(dim,slug) → parent_slug` lookup so chips
-   *  render as `parent/child` rather than bare slug. */
-  parentMap?: Record<string, string | null>;
+  /** UC-13-01 (upgrade 2026-07-16) — shared `(dim,slug) → { slug,
+   *  name_i18n, parent }` lookup. The card / table have no per-chip
+   *  `tag` prop, so this map is the chip's only source of
+   *  displayName + parent metadata. Built once on the server from
+   *  `taxonomy.tags` (see `app/page.tsx`). */
+  tagMap?: Record<string, Pick<Tag, 'slug' | 'name_i18n' | 'parent'>>;
 }) {
   const allTags: { dim: Dimension; slug: string }[] = [];
   for (const dim of ALL_DIMS) {
@@ -121,7 +125,7 @@ export function RepoCard({
               dimension={t.dim}
               slug={t.slug}
               showDim={false}
-              parentMap={parentMap}
+              tagMap={tagMap}
               className="shrink-0 whitespace-nowrap"
             />
           ))}
@@ -219,7 +223,7 @@ export function RepoCard({
               key={`${t.dim}:${t.slug}`}
               dimension={t.dim}
               slug={t.slug}
-              parentMap={parentMap}
+              tagMap={tagMap}
             />
           ))}
           {hiddenCount > 0 && (

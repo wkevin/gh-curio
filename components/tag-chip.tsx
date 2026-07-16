@@ -46,22 +46,27 @@ interface TagChipProps {
    *  TagEditor "current tags" section passes `false` because the dim is
    *  already implied by the chip's color. */
   showDim?: boolean;
-  /** M14-T1 — toggle the slug (`<code>`) segment. Default `true`. When
-   *  `false`, only the locale-aware display name is rendered. Combined with
-   *  `showDim={false}` this yields a single localized name per chip — the
-   *  shape the TagEditor current-tags section wants. */
+  /** M14-T1 — toggle the `<code>`-style visual. Default `true`. When
+   *  `false`, the chip body renders the displayName-path text in plain
+   *  span (no `<code>` styling). The actual visible text doesn't
+   *  differ between true/false any more — both now prefer displayName
+   *  per the 2026-07-16 re-scope — this prop is kept for API stability
+   *  and lets the TagEditor's "current tags" row opt out of the
+   *  mono font if needed. */
   showSlug?: boolean;
-  /** UC-13-01 — explicit parent-slug override. Set when the caller has a
-   *  `parentMap` but doesn't bother looking it up per-chip. Mutually
-   *  compatible with `tag.parent` (the tag wins). */
+  /** UC-13-01 — explicit parent override. The chip's parent-resolution
+   *  chain is, in order: `tag.parent` (full Tag) > this `parent` prop >
+   *  `tagMap[childKey].parent`. Slug or `null` for top-level. */
   parent?: string | null;
-  /** UC-13-01 — per-dim parent lookup. Keys are `${dim}:${slug}`; values
-   *  are the parent's slug (or `null` for top-level tags). When a chip's
-   *  own `tag.parent` is set, this map is ignored for that chip. The
-   *  map is built once on the server (e.g. in `app/page.tsx`) and
-   *  passed down to client components that render many chips without
-   *  per-chip `tag` props. */
-  parentMap?: Record<string, string | null>;
+  /** UC-13-01 (upgrade 2026-07-16) — per-tag metadata lookup used as a
+   *  fallback when the caller has only `(dim, slug)` and no `tag` object.
+   *  Keys are `${dim}:${slug}` (the *tag's* own key, applies equally to
+   *  the rendered chip and to its parent lookup); values carry the tag's
+   *  `slug`, `parent`, and the locale-aware `name_i18n` map. Built once
+   *  on the server (e.g. in `app/page.tsx`, `repo-detail-body.tsx`,
+   *  `TagEditor`) so client components can render displayName chips
+   *  without shipping the full taxonomy array. */
+  tagMap?: Record<string, Pick<Tag, 'slug' | 'name_i18n' | 'parent'>>;
 }
 
 /**
@@ -98,7 +103,7 @@ export function TagChip({
   showDim = true,
   showSlug = true,
   parent: parentProp,
-  parentMap,
+  tagMap,
 }: TagChipProps) {
   const sizeClass = size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-sm';
   const style = {
@@ -107,39 +112,57 @@ export function TagChip({
   };
   const ModeIcon =
     mode === 'include' ? Check : mode === 'only' ? CircleDot : mode === 'exclude' ? XCircle : null;
-  const displayLabel = tag ? displayTagName(tag, locale) : null;
+  // 2026-07-16 — displayLabel resolution chain:
+  //   1. `tag` prop (full Tag object)
+  //   2. `tagMap[childKey]` (built once server-side; carries name_i18n)
+  //   3. bare slug
+  const childKey = `${dimension}:${slug}`;
+  const childMeta = tag ?? tagMap?.[childKey];
+  const displayLabel = childMeta ? displayTagName(childMeta, locale) : null;
   // M14-T1: dashed border + Sparkles icon when rendered as an AI suggestion.
   const suggestedClass = suggested ? 'border border-dashed' : '';
-  // UC-13-01: parent-resolution priority — `tag.parent` (full Tag object)
-  // > explicit `parent` prop > `parentMap` lookup > bare slug. Top-level
-  // tags (`parent === null`) and unknown slugs render as bare slug so
-  // chips never break on a stale taxonomy.
-  const resolvedParent =
+  // UC-13-01 — resolution priority for the parent:
+  //   1. `tag.parent` (full Tag object via the `tag` prop)
+  //   2. explicit `parent` prop
+  //   3. `tagMap[childKey].parent` (server-built)
+  // Top-level tags (`parent === null`) and unknown slugs render as bare
+  // child so chips never break on a stale taxonomy.
+  const resolvedParentSlug =
     tag?.parent !== undefined
       ? tag.parent
       : parentProp !== undefined
         ? parentProp
-        : (parentMap?.[`${dimension}:${slug}`] ?? null);
-  const effectiveSlug =
-    resolvedParent && resolvedParent.length > 0 ? `${resolvedParent}/${slug}` : slug;
-  // Pre-compute the displayLabel rendering so we can pick the right prefix
-  // outside the JSX (template literals inside JSX `{...}` expressions are
-  // fine in principle, but extracting avoids any parser ambiguity).
-  const displayLabelNode = displayLabel
-    ? showSlug || showDim
-      ? ` · ${displayLabel}`
-      : displayLabel
+        : (childMeta?.parent ?? null);
+  // Visible parent text: prefer the parent's DISPLAYNAME (per the
+  // 2026-07-16 re-scope), fall back to the parent slug. The parent
+  // lookup uses `tagMap[parentKey]` to get its `name_i18n`.
+  const parentKey = resolvedParentSlug && resolvedParentSlug.length > 0
+    ? `${dimension}:${resolvedParentSlug}`
     : null;
+  const parentMeta = parentKey ? tagMap?.[parentKey] : undefined;
+  const resolvedParentLabel =
+    resolvedParentSlug && resolvedParentSlug.length > 0
+      ? (parentMeta ? displayTagName(parentMeta, locale) : resolvedParentSlug)
+      : null;
+  const hasParentPrefix = resolvedParentLabel != null && resolvedParentLabel.length > 0;
+  // Path-style string used inside the chip body — **always** in
+  // displayName (zh by default; falls through to slug only when the
+  // taxonomy lookup misses). The 2026-07-16 re-scope moved both
+  // showSlug=true and showSlug=false modes onto the displayName path.
+  const pathLabel = hasParentPrefix
+    ? `${resolvedParentLabel}/${displayLabel ?? slug}`
+    : (displayLabel ?? slug);
+  // Slug-form (locale-neutral) for screen readers / copy-paste.
+  const ariaPath = hasParentPrefix ? `${resolvedParentSlug}/${slug}` : slug;
   const inner = (
     <>
       {suggested && <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />}
       {ModeIcon && <ModeIcon className="h-3 w-3 shrink-0" aria-hidden="true" />}
       {showDim && <span className="opacity-85">{dimension}:</span>}
-      {showSlug && <code className="font-mono">{effectiveSlug}</code>}
-      {displayLabel && (
-        <span className="opacity-90" aria-label={`显示名: ${displayLabel}`}>
-          {displayLabelNode}
-        </span>
+      {showSlug ? (
+        <code className="font-mono" aria-label={ariaPath}>{pathLabel}</code>
+      ) : (
+        <span className="font-mono" aria-label={ariaPath}>{pathLabel}</span>
       )}
     </>
   );
