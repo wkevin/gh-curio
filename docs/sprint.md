@@ -197,24 +197,39 @@
 > **主题**: 当个人知识库增长到 1000+ repos 时,原生文件存储 + REST 抓取开始吃力;同时用户希望从外部(Notion / Obsidian / GitHub stars)拉数据进来。
 > **主题**: 单用户项目走向"长期生产可用"——跨设备无缝、大库(10k+)仍流畅、第三方扩展入口。
 
-## Product Backlog
+## Backlog
 
-> 所有 `[ ]` 待办项按 milestone 归类。状态实时同步于 `git log`。
+> 所有 `[ ]` 待办 Task 项按 **功能相似度（function simulation）、实现亲和度 (implementation affinity)** 分类 —— 同 sprint 一起做的任务尽量落在一类里（即：setup 成本集中）,但也要考虑优先级和。
 
-- UC
-  - [ ] UC-14-01 [P2] — Re-suggest button 直接覆写 doc.tags(替代手动从候选 list 一个个 apply;复用 IF-04-12)
-  - [ ] UC-14-02 [P2] — TagFilterBar sidebar chip 用 displayName(zh)替代 slug
-  - [ ] UC-06-04 [P3] — 用户能从 Notion / Obsidian 导入现有笔记
-  - [ ] UC-09-04 [P3] — 用户能用 OAuth 登录 GitHub 同步 star 列表
-  - [ ] UC-XX-01 — 跨设备同步(git / iCloud / Dropbox / Obsidian LiveSync 集成) **(占位,待细化)**
-  - [ ] UC-XX-02 — LLM 流式输出(实时显示建议生成过程) **(占位,待细化)**
-  - [ ] UC-XX-03 — 多用户协作(v3+,需先重构文件锁为 OT/CRDT) **(占位,待细化)**
-- IF
-  - [ ] IF-XX-01 — 向量检索(10k+ repos 用 MiniSearch 已不够) **(占位,待细化)**
-  - [ ] IF-XX-02 — 插件 / 扩展 API(第三方自定义 scraper / tag editor / exporter) **(占位,待细化)**
-  - [ ] IF-01-07 [P3] — 数据 schema 加 `updatedAt` + 软删除字段(增量同步前置)
-  - [ ] IF-01-08 [P3] — 跨文件事务(如 info.json + notes.md 同时写)
-  - [ ] IF-02-07 [P3] — GitHub GraphQL API(一次拿全元数据,省 rate limit)
-  - [ ] IF-02-08 [P3] — GitHub webhook 监听(替代手动 refresh)
-  - [ ] IF-04-08 [P3] — SQLite 索引层(10k+ repos 时 `listRepos` 加速)—— 原 Backlog IF-04-06 重新编号
-  - [ ] IF-04-09 [P3] — Web Worker 跑搜索 / 排序(主线程不卡)—— 原 Backlog IF-04-07 重新编号
+### **UI / 交互** —— 前端组件、chip、按钮、表单、键盘行为
+
+- [ ] UC-14-01 [P2] — Re-suggest button 直接覆写 doc.tags(替代手动从候选 list 一个个 apply;复用 IF-04-12)
+- [ ] UC-14-02 [P2] — TagFilterBar sidebar chip 用 displayName(zh)替代 slug
+
+### **集成 / 同步** —— 外部服务接入(GitHub OAuth、Notion、跨设备同步)
+
+- [ ] UC-06-04 [P3] — 用户能从 Notion / Obsidian 导入现有笔记
+- [ ] UC-09-04 [P3] — 用户能用 OAuth 登录 GitHub 同步 star 列表
+- [ ] UC-XX-01 — 跨设备同步(git / iCloud / Dropbox / Obsidian LiveSync 集成) **(占位,待细化)**
+- [ ] IF-02-07 [P3] — GitHub GraphQL API(一次拿全元数据,省 rate limit)
+- [ ] IF-02-08 [P3] — GitHub webhook 监听(替代手动 refresh)
+
+### **LLM / AI** —— AI 能力深化、流式输出、A/B test
+
+- [ ] UC-XX-02 — LLM 流式输出(实时显示建议生成过程) **(占位,待细化)**
+
+### **数据 / 存储** —— schema、cache、跨文件事务、外部索引层
+
+- [ ] IF-01-07 [P3] — 数据 schema 加 `updatedAt` + 软删除字段(增量同步前置)
+- [ ] IF-01-08 [P3] — 跨文件事务(如 info.json + notes.md 同时写)
+- [ ] IF-04-08 [P3] — SQLite 索引层(10k+ repos 时 `listRepos` 加速)—— 原 Backlog IF-04-06 重新编号
+
+### **引擎 / 性能** —— 检索、worker、并发计算
+
+- [ ] IF-XX-01 — 向量检索(10k+ repos 用 MiniSearch 已不够) **(占位,待细化)**
+- [ ] IF-04-09 [P3] — Web Worker 跑搜索 / 排序(主线程不卡)—— 原 Backlog IF-04-07 重新编号
+
+### **架构占位** —— 需要先做架构决策(锁模型 / 插件契约)才能实现的远期功能
+
+- [ ] UC-XX-03 — 多用户协作(v3+,需先重构文件锁为 OT/CRDT) **(占位,待细化)**
+- [ ] IF-XX-02 — 插件 / 扩展 API(第三方自定义 scraper / tag editor / exporter) **(占位,待细化)**
