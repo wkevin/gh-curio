@@ -1135,6 +1135,33 @@
     - `components/tag-chip.tsx`: 显示文本用 `getParentPath(slug, taxonomy).join('/')` 替换直接 `slug` (一处改动,3 处场景自动生效)
     - 详情页 / 列表 / TagEditor 都共享 `<TagChip>` — 一处改动三处见效
 
+### IF-15: Taxonomy 4-dim 重构后端支撑 (2026-07-16 flesh)
+
+> 支撑 UC-15-01~04 跨文件落地:dimension enum 重命名 + taxonomy 数据结构升级 + UI/CSS 同步 + 测试 fixtures 同步。
+
+- **IF-15-01** [P1]
+  - **特性描述**: 跨 `lib/` / `server/actions/` / `components/` / `scripts/` / `app/` 联动 dimension rename(`domain-app` → `domain`)+ taxonomy 四维结构调整 + 测试 fixtures 全栈同步。
+  - **实现细节**:
+    - `data/taxonomy.yml`: 完整重写四维结构(per UC-15-01~04 决定)
+    - `lib/tag-types.ts`: `Dimension = 'shape' | 'modality' | 'task' | 'domain'`;`ALL_DIMS` 同步
+    - `lib/frontmatter.ts`: `TagBucketsSchema` key `domain-app` → `domain`;`TagFrontmatterSchema` dimension enum 同步;`llmSuggestedTags` dimension enum 同步
+    - `lib/taxonomy-schema.ts`: `DimensionSchema.id` / `DIMENSION_IDS` / `TagSchema.dimension` / `DependencyWhenSchema.dim` 同步
+    - `lib/notes-schema.ts`: `TagBucketsSchema` + `dimension` enum 同步
+    - `lib/tag-dependencies-core.ts`: `DIMENSION_IDS` + `bucketsToSelected()` 同步
+    - `lib/theme-presets.ts`: `PresetPalette.domainApp` → `domain`,所有 5 个 palette literal 同步
+    - `app/globals.css`: `--tag-domain-app` / `--tag-domain-app-fg` → `--tag-domain` / `--tag-domain-fg`(light + dark 两块)
+    - `app/layout.tsx`: `paletteCss` 内 `--tag-domain-app` → `--tag-domain`
+    - `tailwind.config.ts`: `'domain-app':` → `'domain':`
+    - `lib/config.ts`: `KNOWN_COLUMNS` 同步
+    - `data/config.json`: `columnsVisible` 同步
+    - `components/tag-editor.tsx` / `tag-filter-bar.tsx` / `taxonomy-manager.tsx` / `saved-views-bar.tsx` / `theme-preset-picker.tsx` / `app/repos/new/add-repo-form.tsx` / `app/tags/page.tsx`: 字面值替换
+    - `server/actions/tags.ts` / `views.ts` / `repos.ts` + `scripts/batch-retag.ts`: enum + TagBuckets 同步
+    - `lib/prompts/user.ts` / `lib/prompts/system.v1.md`: dimension 字符串列表
+    - 所有 `__tests__/*` fixture: `'domain-app'` → `'domain'`(`tag-editor.test.tsx` / `taxonomy-manager.test.tsx` / `batch-retag.test.ts` / `tag-detail-body.test.tsx` / `permissions.test.ts` / `repos.test.ts` / `tag-dependencies.test.ts`)
+    - 验收:`grep -rn "'domain-app'\|domain-app:" lib/ components/ server/ scripts/ app/ tailwind.config.ts data/ --include="*.ts" --include="*.tsx" --include="*.css" --include="*.json"` 输出为空(变量名 `domainApp` 替换为 `domain` 同验证)
+    - 迁移策略:**断骨重生** — 不写迁移脚本,旧 `domain-app` 数据被 Zod 默认值覆盖为 `[]`,用户手动重打
+  - **关联 UC**: UC-15-01, UC-15-02, UC-15-03, UC-15-04
+
 ### UC-14: AI 智能打标 + sidebar 抛光 (2026-07-16 flesh)
 
 > Sprint 5 (v0.5) 后的反馈整理:re-suggest 行为升级 + sidebar chip 文本从 slug 切到 displayName。
@@ -1160,6 +1187,75 @@
     - slug 仍保留在 `aria-label` 给屏幕阅读器 / E2E selector
     - 计数 (3 / 当前命中)、点击 toggle、selected 高亮行为不变
   - **关联 IF**: 无(纯展示改动)
+
+### UC-15: Taxonomy 可扩展性 + 可理解性 + 真实有效性 (2026-07-16 flesh)
+
+> 当前 4 维 taxonomy 在实际使用中暴露三类系统性问题:**① 可扩展性不足** —— 新形态(如 CLI)无合适 tag 可挂,被勉强归类到 `app` / `lib`;**② 可理解性不一致** —— task 维度父子粒度不齐(`generation` 详细、其余粗糙),用户和 LLM 都无法预测"细化到哪一层";**③ 真实有效性偏差** —— 部分 tag 表达的不是该维度真正该表达的概念(`tabular` / `graph` 是数据建模概念而非 LLM 模态;`domain-app` 承担"业务领域 + 应用场景"两种语义,扁平列表无法分层)。本次以三类原则为价值锚点重塑四维结构,详见 add.md DA-20。
+>
+> **本节不枚举具体 tag list** —— 具体 tag 是 IF-15-01 实现细节的产物,因 LLM 时代 / GitHub Topics 头部会持续演化;UC 关注**原则**,IF 关注**当前快照**。
+
+- **UC-15-01** [P1]
+  - **作为** 在 gh-curio 收藏 GitHub repo 的单用户
+  - **我希望** shape 维度的"软件发布/运行形态"语义可扩展 —— 新出现的形态(CLI / TUI / VS Code extension / Jupyter notebook 等)能在该维度下找到独立 tag,不被勉强归类到 `app` / `lib`
+  - **以便** LLM 打标时不再"勉强匹配",每种形态都有清晰的边界和可观察证据,降低手动纠正成本
+  - **实现细节**:
+    - 维度语义锚:**shape = "软件发布或运行的形态"**(不是应用场景,不是业务领域);description 写清
+    - 现状评估:缺 `cli` 这类高频形态;有 `infra` 这种名实不符(实际是 k8s 应用场景,不应在 shape 下)
+    - 加 `cli`(独立于 `app`):description 写清"shell invocation / man page / 单二进制 vs `app` GUI/服务 vs `lib` 被 import"
+    - 清理 `dependencies` 段死引用:`prompt` 规则从未实施 + `infra` 规则中的 `infra` slug 实际不存在
+    - `model` / `dataset` 补 description(沿 shape 已有"可观察证据 + 区别于 X"范式)
+    - dependency 规则补:`shape ∈ {app, agent, cli, tutorial}` → `require: [domain]`(这些是典型业务域内的产物)
+    - 不动:`lib` / `app` / `framework` / `agent` / `tutorial` / `skill` / `mcp` 的 description(已合格)
+  - **关联 IF**: IF-15-01
+
+- **UC-15-02** [P1]
+  - **作为** 主要收藏 LLM / 模型 / 数据集的单用户
+  - **我希望** modality 维度只表达 **LLM / Model / Dataset 真实处理的数据形态**,不混入数据建模概念或其他维度语义
+  - **以便** LLM 看 Codex / CLIP / Whisper 这种 repo 时,modality 能精确描述"处理什么数据",而不是被迫在"能力域"和"数据形态"两种语义间猜测
+  - **实现细节**:
+    - 维度语义锚:**modality = "LLM / Model / Dataset 处理什么数据"**(不是泛泛的"能力域")
+    - 现状评估:`tabular` / `graph` 是数据建模概念,不是 LLM 模态(GNN 仓库极少,不构成主要模态);`code` 应作为 `text/code` 复合而非独立模态(code 本质是文本的子集但有独立 LLM 类型)
+    - `tabular` / `graph` / `code`:删除
+    - `image`:加(标识纯图像数据,区别于 `video`)
+    - `text/code`:加(标识 code LLM,如 Codex / Copilot / CodeLlama)
+    - `text/chat`:加(标识 chat LLM,如 ChatGPT / Claude)
+    - `text/code` / `text/chat` 用斜杠作为独立 enum slug(`parent: null`)—— 不是 path-style 父子,是"X 类型的 Y"复合语义;path-style slug regex 本就支持
+    - 每个 modality 写 description,沿 shape 范式:`multimodal` 明确"≥ 2 种其他模态";`text/code` / `text/chat` 与 `text` 边界
+    - 不动:`vision` / `text` / `audio` / `video` / `multimodal` 主体
+  - **关联 IF**: IF-15-01
+
+- **UC-15-03** [P1]
+  - **作为** 收藏各种 AI 能力(repo / lib / app / cli / dataset)的单用户
+  - **我希望** task 维度的父子粒度可预测 —— 每个顶层 task 都有清晰的"是否下挂子级"语义,用户和 LLM 都能预测"细化到哪一层"
+  - **以便** 不再有"generation 详细、detection / reasoning 粗糙"的不一致;LLM 打标不再因粒度不齐而漏选或错选;用户描述能力时不再思考"该打顶层还是子级"
+  - **实现细节**:
+    - 维度语义锚:**task = "AI / ML 能力类型"**,顶层 = 通用类别(与模态无关),子级 = 该类别下的具体形态或常用别名
+    - 现状评估:`generation` 已细分 4 子级,但 `detection` / `classification` / `translation` / `captioning` / `summarization` 等独立顶层无子级;`understanding`(合并感知)缺顶层抽象
+    - 新顶层 10 个(原则:模态无关 + 通用类别):
+      - `understanding`(感知/理解,合并原 classification/detection/segmentation)
+      - `ocr`(独立顶层,因为 OCR 仓库量大且语义明确)
+      - `generation`(生成)
+      - `transformation`(转换,合并原 translation/transcription/tts/captioning/summarization)
+      - `retrieval`、`reasoning`、`embedding`、`finetuning`、`inference`、`eval`
+    - 子级挂在对应顶层下,父子关系明确(description 里说明"打子级就不打父级",避免冗余)
+    - dependency 规则更新:`task ∈ {understanding, ocr}` → `require: [modality]`(合并原散落的 detection/segmentation/ocr/scene-text/captioning 列表)
+    - 不动:整体维度中文 name(保持"任务")
+  - **关联 IF**: IF-15-01
+
+- **UC-15-04** [P1]
+  - **作为** 收藏跨多个业务领域 / 应用场景 repo 的单用户
+  - **我希望** "应用领域"维度的语义自洽(只表达"在哪用 / 为谁用")且支持 2 级层次(大类 + 小类)
+  - **以便** 业务领域(finance / healthcare)和应用场景(devtools / cloud)在同一维度内统一表达;大类 → 小类的层次贴近 GitHub Topics 真实生态,而不是扁平列表里 10 个互不相干的 tag
+  - **实现细节**:
+    - 维度语义锚:**domain = "应用领域(在哪用 / 为谁用)"**,单一语义,涵盖业务 + 场景;非"业务领域"专属
+    - 现状评估:`domain-app` 名实不符(`app` 后缀暗示仅 app 用,实际所有 shape 都需)+ 扁平 10 项无层次(GitHub Topics 真实生态有清晰大类/小类)
+    - 维度 id 重命名:`domain-app` → `domain`(语义聚焦"应用领域")
+    - 结构:大类(15 个,`parent: null`)+ 小类(每大类 2-3 个,`parent: <大类 slug>`),沿用现有 path-style slug 机制
+    - 大类覆盖面:基于 Gartner / IDC / GitHub Topics 头部,优先常见领域(finance / healthcare / education / legal / retail / devtools / security / data / cloud / media / gaming / design / robotics / scientific / blockchain);冷门领域不预设,留给用户 `$USER_ROOT/taxonomy.yml` 自加(IF-04-10)
+    - 每个 tag 写 description(沿 shape 范式)
+    - dependency 规则:沿 UC-15-01 同步:`shape ∈ {app, agent, cli, tutorial}` → `require: [domain]`
+    - 迁移策略:**断骨重生**(语义已变,自动映射会误导);不写迁移脚本,旧 `domain-app: [...]` 数据被 Zod 默认值 `[]` 覆盖,用户在 README §"升级"段被告知需手动重打
+  - **关联 IF**: IF-15-01
 
 ## §3 决策依赖
 

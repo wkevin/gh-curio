@@ -553,6 +553,7 @@ graph TB
 | DA-17 | LLM 打标异步化(UC-12)    | Fire-and-forget 后台 + Promise resolve 后跑 + 通过 fs-watcher / SSE 推送(不阻塞 addRepo/ addRepoBatch) | 多 repo 顺序添加无 AI 阻塞 vs 失去同步错误反馈 / 需要失败容错 | 🟡 Backlog 待实施 |
 | DA-18 | 用户 taxonomy 覆盖(UC-04-07) | `$USER_ROOT/taxonomy.yml` 全量补充 + `disabledDeps` 列表(vs 三段式 override/add/remove;vs .env JSON 点状) | 单一文件 + 文件 diff 友好 + 升级不丢 vs 无差异化覆盖能力 | 🟡 v0.5 待实施 |
 | DA-19 | AI top-1 自动入库(UC-04-08) | admin 模式 + 纯函数 `applyLlmTop1()` + 人优先(vs re-suggest 也自动 / vs N>1 阈值过滤) | 复用现成 actions + 单点开关 vs 失去人工纠错窗口 | 🟡 v0.5 待实施 |
+| DA-20 | Taxonomy 4-dim 重构(UC-15) | 4 维结构调整(加 cli / 精简 modality / task 10+12 父子一致 / domain 2 级层次 + 改名) + 复合 slug `text/code` 独立 enum + 断骨重生(无迁移脚本) | 一次性结构清晰 + LLM 打标边界更明确 + 2 级层次贴近 GitHub Topics vs 跨 ~15 文件 rename + 旧 `domain-app` 数据需用户手动重打 | 🟡 Backlog 待实施 |
 
 ### 7.2 关键 ADR 详解
 
@@ -910,6 +911,45 @@ dependencies:
 > **不选** apply N>1 个 tag (top-3) —— 多 tag 入库让用户难一眼判断"为啥这几个",top-1 简洁明确
 >
 > **关联条目**:`addRepoAction` 内联(无新 server action) + admin toggle UI / `lib/ui-visibility.ts` 增 `isAutoApplyTop1Tags` 字段 / 与 IF-11-01 `useTagDependencies` 协同(灰显 dim 不被 apply)。具体 UC/IF 见下游 tasks.md UC-04-08 / IF-04-12。
+
+#### DA-20: Taxonomy 4-dim 重构 + 2 级层次 + 复合 slug 决策(UC-15,2026-07-16 flesh)
+
+📋 **Context**:v0.1 至今的 4 维 taxonomy 在实际使用中暴露三类系统性问题:① **可扩展性不足** —— 新形态(如 CLI)无合适 tag 可挂,被勉强归类到 `app` / `lib`;② **可理解性不一致** —— task 维度父子粒度不齐,用户和 LLM 都无法预测"细化到哪一层";③ **真实有效性偏差** —— 部分 tag 表达的不是该维度真正该表达的概念(`tabular` / `graph` 是数据建模概念不是 LLM 模态;`domain-app` 名实不符且扁平无层次)。LLM 自动打标时,这三类问题直接体现为标签边界模糊、AI 打偏、用户手动纠正成本高。
+
+💭 **Decision**:四维以**原则**而非 tag list 为锚,各自聚焦一类问题:
+
+1. **shape:可扩展性** —— 维度语义锚 = "软件发布或运行的形态",新形态(CLI / TUI / IDE extension / notebook 等)有独立 tag 可挂,不勉强归类到 `app` / `lib`;`infra` 这种名实不符的 slug 移除(实际是 k8s 应用场景,不属于 shape 范畴);补齐缺 description 的 tag(`model` / `dataset`);`dependencies` 段清理死引用。
+2. **modality:真实有效性** —— 维度语义锚 = "LLM / Model / Dataset 处理什么数据",不混入数据建模概念或其他维度语义;`tabular` / `graph` / `code` 这种"非 LLM 模态"或"复合语义"的 tag 重构;`text/code` / `text/chat` 用斜杠作**独立 enum slug**(`parent: null`)而非 path-style 父子 —— path-style slug regex `^[a-z0-9-]+(\/[a-z0-9-]+)*$` 本就支持,且独立 slug 比 path-style 更精准表达"X 类型的 Y"复合语义。
+3. **task:可理解性** —— 维度语义锚 = "AI / ML 能力类型",顶层 = 通用类别(与模态无关),子级 = 该类别下的具体形态或常用别名;每个顶层有清晰"是否下挂子级"语义,父子粒度可预测。
+4. **domain:真实有效性 + 可理解性** —— 维度语义锚 = "应用领域(在哪用 / 为谁用)",单一语义(涵盖业务 + 场景);`domain-app` 改名 `domain`(去掉 `app` 后缀暗示);结构 = 大类 + 小类 两级层次,贴近 GitHub Topics 真实生态;大类覆盖面基于 Gartner / IDC / GitHub Topics 头部,冷门领域不预设(留给用户 `$USER_ROOT/taxonomy.yml` 自加,IF-04-10)。
+
+**5. 原则优先于 snapshot** —— UC-15-01~04 关注**原则**(可扩展性 / 可理解性 / 真实有效性),具体 tag list 是 IF-15-01 实现细节的产物(因 LLM 时代 / GitHub Topics 头部会持续演化);ADR 也不再枚举具体 tag,只锚定原则 + 决策策略。
+
+**5. 断骨重生策略** —— **不写迁移脚本**,旧 `domain-app: [...]` 数据被 Zod 默认值 `[]` 覆盖(因为 `TagBucketsSchema` 改 key 后 `'domain-app'` 字段被 Zod 当未知字段忽略,`'domain'` 字段缺失回退为 `[]`);用户在 README §"升级"段被告知需手动重打 domain tags。理由:① 改 key 是结构性变更,数据语义已变(从"业务域"扩到"业务域 + 场景"),自动映射容易误导;② 单用户项目,迁移收益 < 维护成本;③ IF-04-10 已支持 `$USER_ROOT/taxonomy.yml` 用户级覆盖,长期迭代成本可控。
+
+**6. 死引用清理** —— `dependencies` 段里 `when: dim: shape, op: eq, value: prompt` 和 `shape ∈ {app, agent, infra, tutorial}` 里的 `infra` 是 v0.1 规划时埋下但从未真正实现的 slug,清理掉避免运行时校验失败。
+
+**Consequences**:
+
+- ✅ **原则锚定后,后续 tag 增减不再需要新 ADR** —— 只要符合维度语义锚(可扩展性 / 真实有效性 / 可理解性),增减 tag 是日常 taxonomy 维护,不需要再次走 flesh 流程
+- ✅ **LLM 打标边界明确** —— modality 收紧到 LLM 真实模态后,`Codex` 仓库被打 `text/code` 而非空 `modality`,准确率提升
+- ✅ **task 粒度统一** —— 所有顶层 task 都有子级或保留为顶层,AI 知道细化到哪一层
+- ✅ **domain 2 级层次贴近 GitHub Topics** —— 用户熟悉的语义层级(大类 + 小类)
+- ✅ **维度语义自洽** —— `shape` = "软件发布/运行形态",`modality` = "LLM/Model/Dataset 数据形态",`domain` = "应用领域"
+- ⚠️ **跨 ~15 文件 rename** —— `domain-app` → `domain` 涉及 lib/server/components/scripts/app/tailwind/config/css,需 grep 联动改全(IF-15-01 详列)
+- ⚠️ **CSS variable 重命名** —— `--tag-domain-app` / `--tag-domain-app-fg` → `--tag-domain` / `--tag-domain-fg`,新旧主题 preset 字段同步
+- ⚠️ **断骨重生** —— 旧 user data 中 `domain-app` 字段被无声丢弃,用户需手动重打;在 release notes 中显著提示
+- ⚠️ **复合 slug 的 `text/code` 与 path-style 的 `image/something` 在 UI 上视觉相似** —— description 必须明确"独立 enum 而非父子"
+
+> **不选** 写迁移脚本(graph→image、code→text/code、domain-app→domain 全局重映射)—— 理由:① 改 key 是结构性变化,语义已变,自动映射会误导;② 单用户项目,迁移 ROI 低;③ IF-04-10 用户级 taxonomy 覆盖机制已经给"长期迭代成本"留口
+>
+> **不选** `text/code` 作为 path-style 真父子(parent: text)—— 理由:`text/code` 表达的是"LLM 类型"(code LLM)而非"data 父子关系";独立 slug 更精准,且符合 `parent` 字段本意(同一 dim 内的父子)
+>
+> **不选** 新加维度"应用场景"单独存在 —— 理由:应用场景 (k8s / browser / vscode) 与业务领域 (finance / healthcare) 都是"在哪/为谁使用",合并到 `domain` 大类下(比如 `devtools` / `cloud`)已覆盖,无需拆维;且 v1 4 维定锚不变符合 G-3
+>
+> **不选** 在 PRD §idea 段改写具体 tag list —— §idea 是用户的"初心纪念",保留 v0.1 原貌;原则放在 UC-15-01~04 + DA-20,snapshot 放在 IF-15-01 实现细节,**文档层级清晰**(初心 / 原则 / 实现)
+>
+> **关联条目**:data/taxonomy.yml 完整重写;lib/tag-types.ts + lib/frontmatter.ts + lib/taxonomy-schema.ts + lib/notes-schema.ts + lib/tag-dependencies-core.ts dimension enum 同步;lib/theme-presets.ts + app/globals.css + tailwind.config.ts + lib/config.ts + data/config.json dimension 字面值同步;所有 __tests__/* fixture 同步。具体 UC/IF 见 tasks.md UC-15-01~04 / IF-15-01。
 
 ### 7.4 未走的路（Roads Not Taken）⭐
 

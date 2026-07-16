@@ -220,6 +220,11 @@
 
 ### **数据 / 存储** —— schema、cache、跨文件事务、外部索引层
 
+- [ ] UC-15-01 [P1] — shape 维度"软件发布/运行形态"语义锚定 + 可扩展性(详见 tasks.md UC-15-01,IF-15-01 落具体 tag)
+- [ ] UC-15-02 [P1] — modality 维度"LLM/Model/Dataset 数据形态"语义锚定 + 真实有效性(详见 tasks.md UC-15-02)
+- [ ] UC-15-03 [P1] — task 维度"AI/ML 能力类型"父子粒度可预测性 + 可理解性(详见 tasks.md UC-15-03)
+- [ ] UC-15-04 [P1] — domain 维度"应用领域"语义自洽 + 2 级层次(单维度涵盖业务+场景;详见 tasks.md UC-15-04)
+- [ ] IF-15-01 [P1] — taxonomy 重构后端支撑:跨 ~15 文件 dimension rename(`lib/` / `server/actions/` / `components/` / `scripts/` / `app/` / `tailwind` / `data/`)+ Zod schema + CSS 变量 + 测试 fixtures 同步;具体 tag snapshot 在实现细节
 - [ ] IF-01-07 [P3] — 数据 schema 加 `updatedAt` + 软删除字段(增量同步前置)
 - [ ] IF-01-08 [P3] — 跨文件事务(如 info.json + notes.md 同时写)
 - [ ] IF-04-08 [P3] — SQLite 索引层(10k+ repos 时 `listRepos` 加速)—— 原 Backlog IF-04-06 重新编号
