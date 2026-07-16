@@ -21,7 +21,7 @@ function makeRepo(over: Partial<RepoSummary> = {}): RepoSummary {
     description: '',
     stars: 0,
     language: null,
-    tags: { shape: [], modality: [], task: [], 'domain-app': [] },
+    tags: { shape: [], modality: [], task: [], 'domain': [] },
     reviewStatus: 'new',
     priority: 'P2',
     confidence: 'low',
@@ -104,7 +104,7 @@ describe('parseSelection (basic — no taxonomy)', () => {
 
   it('treats an unprefixed slug as a wildcard across all dims', () => {
     const out = parseSelection('lib');
-    expect(out.tags.map((t) => t.dim)).toEqual(['shape', 'modality', 'task', 'domain-app']);
+    expect(out.tags.map((t) => t.dim)).toEqual(['shape', 'modality', 'task', 'domain']);
     expect(out.tags.every((t) => t.slug === 'lib' && t.mode === 'include')).toBe(true);
   });
 
@@ -180,17 +180,17 @@ describe('collectDescendants', () => {
 
 describe('matchesSelection (include only)', () => {
   it('matches when repo has the selected tag', () => {
-    const repo = makeRepo({ tags: { shape: ['lib'], modality: [], task: [], 'domain-app': [] } });
+    const repo = makeRepo({ tags: { shape: ['lib'], modality: [], task: [], 'domain': [] } });
     expect(matchesSelection(repo, { include: { shape: ['lib'] }, exclude: {} })).toBe(true);
   });
 
   it('does not match when repo lacks the selected tag', () => {
-    const repo = makeRepo({ tags: { shape: ['app'], modality: [], task: [], 'domain-app': [] } });
+    const repo = makeRepo({ tags: { shape: ['app'], modality: [], task: [], 'domain': [] } });
     expect(matchesSelection(repo, { include: { shape: ['lib'] }, exclude: {} })).toBe(false);
   });
 
   it('OR within a dimension', () => {
-    const repo = makeRepo({ tags: { shape: ['agent'], modality: [], task: [], 'domain-app': [] } });
+    const repo = makeRepo({ tags: { shape: ['agent'], modality: [], task: [], 'domain': [] } });
     expect(
       matchesSelection(repo, { include: { shape: ['lib', 'agent'] }, exclude: {} }),
     ).toBe(true);
@@ -198,7 +198,7 @@ describe('matchesSelection (include only)', () => {
 
   it('AND across dimensions', () => {
     const repo = makeRepo({
-      tags: { shape: ['lib'], modality: [], task: ['generation'], 'domain-app': [] },
+      tags: { shape: ['lib'], modality: [], task: ['generation'], 'domain': [] },
     });
     expect(
       matchesSelection(repo, { include: { shape: ['lib'], task: ['generation'] }, exclude: {} }),
@@ -224,7 +224,7 @@ describe('matchesSelection (children expansion via pre-expanded state)', () => {
       exclude: {},
     };
     const repo = makeRepo({
-      tags: { shape: [], modality: [], task: ['image-generation'], 'domain-app': [] },
+      tags: { shape: [], modality: [], task: ['image-generation'], 'domain': [] },
     });
     expect(matchesSelection(repo, state)).toBe(true);
   });
@@ -232,7 +232,7 @@ describe('matchesSelection (children expansion via pre-expanded state)', () => {
   it('only-this: does NOT match a child of the selected parent', () => {
     // '=task/generation' is just ['generation'] in the include set.
     const repo = makeRepo({
-      tags: { shape: [], modality: [], task: ['image-generation'], 'domain-app': [] },
+      tags: { shape: [], modality: [], task: ['image-generation'], 'domain': [] },
     });
     expect(
       matchesSelection(repo, { include: { task: ['generation'] }, exclude: {} }),
@@ -243,7 +243,7 @@ describe('matchesSelection (children expansion via pre-expanded state)', () => {
 describe('matchesSelection (exclude)', () => {
   it('excludes repos that have the excluded tag', () => {
     const repo = makeRepo({
-      tags: { shape: ['lib'], modality: [], task: ['ocr'], 'domain-app': [] },
+      tags: { shape: ['lib'], modality: [], task: ['ocr'], 'domain': [] },
     });
     expect(
       matchesSelection(repo, { include: { shape: ['lib'] }, exclude: { task: ['ocr'] } }),
@@ -252,7 +252,7 @@ describe('matchesSelection (exclude)', () => {
 
   it('passes repos that do not have the excluded tag', () => {
     const repo = makeRepo({
-      tags: { shape: ['lib'], modality: [], task: ['generation'], 'domain-app': [] },
+      tags: { shape: ['lib'], modality: [], task: ['generation'], 'domain': [] },
     });
     expect(
       matchesSelection(repo, { include: { shape: ['lib'] }, exclude: { task: ['ocr'] } }),
@@ -268,13 +268,13 @@ describe('matchesSelection (exclude)', () => {
       },
     };
     const childRepo = makeRepo({
-      tags: { shape: [], modality: [], task: ['image-generation'], 'domain-app': [] },
+      tags: { shape: [], modality: [], task: ['image-generation'], 'domain': [] },
     });
     const parentRepo = makeRepo({
-      tags: { shape: [], modality: [], task: ['generation'], 'domain-app': [] },
+      tags: { shape: [], modality: [], task: ['generation'], 'domain': [] },
     });
     const unrelated = makeRepo({
-      tags: { shape: [], modality: [], task: ['ocr'], 'domain-app': [] },
+      tags: { shape: [], modality: [], task: ['ocr'], 'domain': [] },
     });
     expect(matchesSelection(childRepo, state)).toBe(false);
     expect(matchesSelection(parentRepo, state)).toBe(false);
@@ -286,10 +286,10 @@ describe('matchesSelection (exclude)', () => {
     // a repo tagged with both lib and app fails.
     const state: FilterState = { include: { shape: ['lib'] }, exclude: { shape: ['app'] } };
     const pass = makeRepo({
-      tags: { shape: ['lib'], modality: [], task: [], 'domain-app': [] },
+      tags: { shape: ['lib'], modality: [], task: [], 'domain': [] },
     });
     const fail = makeRepo({
-      tags: { shape: ['lib', 'app'], modality: [], task: [], 'domain-app': [] },
+      tags: { shape: ['lib', 'app'], modality: [], task: [], 'domain': [] },
     });
     expect(matchesSelection(pass, state)).toBe(true);
     expect(matchesSelection(fail, state)).toBe(false);
@@ -304,8 +304,8 @@ describe('filterRepos', () => {
 
   it('filters down to include matches', () => {
     const repos = [
-      makeRepo({ slug: 'a/b', tags: { shape: ['lib'], modality: [], task: [], 'domain-app': [] } }),
-      makeRepo({ slug: 'c/d', tags: { shape: ['app'], modality: [], task: [], 'domain-app': [] } }),
+      makeRepo({ slug: 'a/b', tags: { shape: ['lib'], modality: [], task: [], 'domain': [] } }),
+      makeRepo({ slug: 'c/d', tags: { shape: ['app'], modality: [], task: [], 'domain': [] } }),
     ];
     const out = filterRepos(repos, { include: { shape: ['lib'] }, exclude: {} });
     expect(out.map((r) => r.slug)).toEqual(['a/b']);
@@ -316,12 +316,12 @@ describe('filterRepos', () => {
       // has lib but also ocr → excluded
       makeRepo({
         slug: 'a/b',
-        tags: { shape: ['lib'], modality: [], task: ['ocr'], 'domain-app': [] },
+        tags: { shape: ['lib'], modality: [], task: ['ocr'], 'domain': [] },
       }),
       // has lib, no ocr → passes
       makeRepo({
         slug: 'c/d',
-        tags: { shape: ['lib'], modality: [], task: ['generation'], 'domain-app': [] },
+        tags: { shape: ['lib'], modality: [], task: ['generation'], 'domain': [] },
       }),
     ];
     const out = filterRepos(repos, {
@@ -658,13 +658,13 @@ describe('M11-T5: default-include with path-style slugs', () => {
     // nested repos pass.
     const { state } = parseSelection('shape/foo', PATH_STYLE_TAXONOMY);
     const parentRepo = makeRepo({
-      tags: { shape: ['foo'], modality: [], task: [], 'domain-app': [] },
+      tags: { shape: ['foo'], modality: [], task: [], 'domain': [] },
     });
     const childRepo = makeRepo({
-      tags: { shape: ['foo/bar'], modality: [], task: [], 'domain-app': [] },
+      tags: { shape: ['foo/bar'], modality: [], task: [], 'domain': [] },
     });
     const grandchildRepo = makeRepo({
-      tags: { shape: ['foo/bar/baz'], modality: [], task: [], 'domain-app': [] },
+      tags: { shape: ['foo/bar/baz'], modality: [], task: [], 'domain': [] },
     });
     expect(matchesSelection(parentRepo, state)).toBe(true);
     expect(matchesSelection(childRepo, state)).toBe(true);
@@ -676,7 +676,7 @@ describe('M11-T5: default-include with path-style slugs', () => {
     // subtree rooted at `foo` is in scope.
     const { state } = parseSelection('shape/foo', PATH_STYLE_TAXONOMY);
     const sibling = makeRepo({
-      tags: { shape: ['leaf'], modality: [], task: [], 'domain-app': [] },
+      tags: { shape: ['leaf'], modality: [], task: [], 'domain': [] },
     });
     expect(matchesSelection(sibling, state)).toBe(false);
   });
@@ -693,10 +693,10 @@ describe('M11-T5: default-include with path-style slugs', () => {
   it('explicit only mode matches a repo tagged `foo` but rejects `foo/bar`', () => {
     const { state } = parseSelection('=shape/foo', PATH_STYLE_TAXONOMY);
     const parentRepo = makeRepo({
-      tags: { shape: ['foo'], modality: [], task: [], 'domain-app': [] },
+      tags: { shape: ['foo'], modality: [], task: [], 'domain': [] },
     });
     const childRepo = makeRepo({
-      tags: { shape: ['foo/bar'], modality: [], task: [], 'domain-app': [] },
+      tags: { shape: ['foo/bar'], modality: [], task: [], 'domain': [] },
     });
     expect(matchesSelection(parentRepo, state)).toBe(true);
     expect(matchesSelection(childRepo, state)).toBe(false);

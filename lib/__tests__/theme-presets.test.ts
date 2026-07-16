@@ -42,7 +42,7 @@ describe('THEME_PRESETS', () => {
       expect(typeof palette.shape).toBe('string');
       expect(typeof palette.modality).toBe('string');
       expect(typeof palette.task).toBe('string');
-      expect(typeof palette.domainApp).toBe('string');
+      expect(typeof palette.domain).toBe('string');
       expect(typeof palette.accent).toBe('string');
       // HSL triple format: "<hue> <sat>% <light>%" where each number may
       // have a decimal part (e.g. `4.8%`). We don't pin to a precision
@@ -51,7 +51,7 @@ describe('THEME_PRESETS', () => {
       expect(palette.shape).toMatch(tripleRe);
       expect(palette.modality).toMatch(tripleRe);
       expect(palette.task).toMatch(tripleRe);
-      expect(palette.domainApp).toMatch(tripleRe);
+      expect(palette.domain).toMatch(tripleRe);
       expect(palette.accent).toMatch(tripleRe);
     }
   });
@@ -77,7 +77,7 @@ describe('paletteToCss()', () => {
     expect(css).toContain('--tag-shape:');
     expect(css).toContain('--tag-modality:');
     expect(css).toContain('--tag-task:');
-    expect(css).toContain('--tag-domain-app:');
+    expect(css).toContain('--tag-domain:');
     expect(css).toContain('--accent:');
     expect(css.trim().endsWith('}')).toBe(true);
   });
@@ -88,7 +88,7 @@ describe('paletteToCss()', () => {
     expect(css).toContain(palette.shape);
     expect(css).toContain(palette.modality);
     expect(css).toContain(palette.task);
-    expect(css).toContain(palette.domainApp);
+    expect(css).toContain(palette.domain);
     expect(css).toContain(palette.accent);
   });
 });

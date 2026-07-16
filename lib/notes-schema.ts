@@ -32,7 +32,7 @@ const TagBucketsSchema = z.object({
   shape: z.array(z.string()).default([]),
   modality: z.array(z.string()).default([]),
   task: z.array(z.string()).default([]),
-  'domain-app': z.array(z.string()).default([]),
+  domain: z.array(z.string()).default([]),
 });
 
 export type TagBuckets = z.infer<typeof TagBucketsSchema>;
@@ -48,14 +48,14 @@ export type Confidence = z.infer<typeof Confidence>;
 
 export const NotesSchema = z.object({
   // User-owned (and LLM-suggested for the `tags` set) tags.
-  tags: TagBucketsSchema.default({ shape: [], modality: [], task: [], 'domain-app': [] }),
+  tags: TagBucketsSchema.default({ shape: [], modality: [], task: [], domain: [] }),
   // LLM-suggested tags — kept separately so the user can see Claude's full
   // pick even after cherry-picking a subset into `tags`.
   llmSuggestedTags: z
     .array(
       z.object({
         slug: z.string(),
-        dimension: z.enum(['shape', 'modality', 'task', 'domain-app']) satisfies z.ZodType<Dimension>,
+        dimension: z.enum(['shape', 'modality', 'task', 'domain']) satisfies z.ZodType<Dimension>,
         confidence: z.number(),
         rationale: z.string(),
       }),

@@ -162,7 +162,7 @@ describe("stripTagFromRepos", () => {
       },
     });
     await patchRepo("x/y", {
-      tags: { shape: ["lib"], modality: [], task: [], "domain-app": [] },
+      tags: { shape: ["lib"], modality: [], task: [], "domain": [] },
     });
 
     const before = await listRepos();

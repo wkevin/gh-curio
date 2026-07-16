@@ -76,7 +76,7 @@ const DIMENSION_NAMES = {
   shape: "形态",
   modality: "模态",
   task: "任务",
-  "domain-app": "应用域",
+  "domain": "应用域",
 } as const;
 
 /**

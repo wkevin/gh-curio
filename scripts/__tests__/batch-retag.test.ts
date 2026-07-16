@@ -93,7 +93,7 @@ function makeRepo(overrides: Partial<RepoFrontmatter> = {}): RepoFrontmatter {
     sizeKB: 0,
     topics: [],
     readme: '# React\nA JavaScript library for building user interfaces.',
-    tags: { shape: [], modality: [], task: [], 'domain-app': [] },
+    tags: { shape: [], modality: [], task: [], 'domain': [] },
     reviewStatus: 'new',
     priority: 'P2',
     confidence: 'low',
@@ -115,7 +115,7 @@ describe('needsRetag', () => {
 
   it('returns false when the user has curated any tag in any bucket', () => {
     expect(
-      needsRetag(makeRepo({ tags: { shape: ['lib'], modality: [], task: [], 'domain-app': [] } })),
+      needsRetag(makeRepo({ tags: { shape: ['lib'], modality: [], task: [], 'domain': [] } })),
     ).toBe(false);
   });
 
@@ -167,7 +167,7 @@ describe('selectTargetsToRetag', () => {
       makeRepo({ slug: 'a/b' }),
       makeRepo({
         slug: 'c/d',
-        tags: { shape: ['lib'], modality: [], task: [], 'domain-app': [] },
+        tags: { shape: ['lib'], modality: [], task: [], 'domain': [] },
       }),
     ];
     const out = selectTargetsToRetag(fixtureState.repos);
@@ -201,7 +201,7 @@ describe('writeBackResults', () => {
     await upsertRepo(
       {
         url: 'https://github.com/facebook/react',
-        tags: { shape: [], modality: [], task: [], 'domain-app': [] },
+        tags: { shape: [], modality: [], task: [], 'domain': [] },
       },
       '',
     );
@@ -320,7 +320,7 @@ describe('main', () => {
     await upsertRepo(
       {
         url: 'https://github.com/a/b',
-        tags: { shape: [], modality: [], task: [], 'domain-app': [] },
+        tags: { shape: [], modality: [], task: [], 'domain': [] },
       },
       '',
     );

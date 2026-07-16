@@ -99,7 +99,7 @@ export async function listTagNotes(dimension?: Dimension): Promise<TagListEntry[
  * location has no file, and lazy-migrates the file on a successful read
  * so subsequent calls hit the new path.
  *
- * @param dimension  One of `'shape' | 'modality' | 'task' | 'domain-app'`.
+ * @param dimension  One of `'shape' | 'modality' | 'task' | 'domain'`.
  * @param slug       Kebab-case path-style slug (e.g. `lib`, `lib/cli`).
  *
  * @example
@@ -448,7 +448,7 @@ export async function stripTagFromRepos(
   let updated = 0;
   for (const summary of repos) {
     const dimKey: keyof TagBucketsCompat =
-      dimension === "domain-app" ? "domain-app" : (dimension as keyof TagBucketsCompat);
+      dimension === "domain" ? "domain" : (dimension as keyof TagBucketsCompat);
     const current = summary.tags[dimKey] ?? [];
     if (!current.includes(slug)) continue;
     const next = current.filter((s) => s !== slug);
@@ -479,7 +479,7 @@ type TagBucketsCompat = {
   shape: string[];
   modality: string[];
   task: string[];
-  "domain-app": string[];
+  "domain": string[];
 };
 
 /**

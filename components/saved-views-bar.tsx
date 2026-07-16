@@ -80,8 +80,8 @@ export function SavedViewsBar({
       if (slashIdx === -1) return null;
       const dim = decoded.slice(0, slashIdx);
       const slug = decoded.slice(slashIdx + 1);
-      if (!['shape', 'modality', 'task', 'domain-app'].includes(dim)) return null;
-      return { dim: dim as 'shape' | 'modality' | 'task' | 'domain-app', slug, mode };
+      if (!['shape', 'modality', 'task', 'domain'].includes(dim)) return null;
+      return { dim: dim as 'shape' | 'modality' | 'task' | 'domain', slug, mode };
     }).filter((x): x is NonNullable<typeof x> => x !== null);
 
     return {

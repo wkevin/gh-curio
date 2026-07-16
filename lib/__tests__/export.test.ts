@@ -39,7 +39,7 @@ function fm(overrides: Partial<RepoFrontmatter> = {}): RepoFrontmatter {
     sizeKB: 1024,
     topics: ['javascript', 'typescript', 'ui'],
     readme: '',
-    tags: { shape: ['lib'], modality: [], task: [], 'domain-app': [] },
+    tags: { shape: ['lib'], modality: [], task: [], 'domain': [] },
     reviewStatus: 'reading',
     priority: 'P1',
     confidence: 'high',
@@ -193,7 +193,7 @@ describe('reposToCsv', () => {
         shape: ['lib', 'framework'],
         modality: ['text'],
         task: ['generation'],
-        'domain-app': ['web-ui'],
+        'domain': ['web-ui'],
       },
     });
     const out = reposToCsv([row]);

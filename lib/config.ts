@@ -36,7 +36,7 @@ export const KNOWN_COLUMNS = [
   'shape',
   'modality',
   'task',
-  'domain-app',
+  'domain',
   'status',
   'priority',
   'fetchedAt',
@@ -134,7 +134,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   schemaVersion: 1,
   theme: 'system',
   defaultSort: { by: 'fetchedAt', order: 'desc' },
-  columnsVisible: ['stars', 'shape', 'modality', 'task', 'domain-app', 'status', 'priority', 'fetchedAt'],
+  columnsVisible: ['stars', 'shape', 'modality', 'task', 'domain', 'status', 'priority', 'fetchedAt'],
   uiVisibility: { ...DEFAULT_UI_VISIBILITY },
 };
 

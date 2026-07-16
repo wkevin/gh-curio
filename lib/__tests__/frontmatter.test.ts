@@ -39,7 +39,7 @@ const SAMPLE: RepoFrontmatter = {
   sizeKB: 102400,
   topics: ['javascript', 'typescript', 'ui'],
   readme: '# React\nA JavaScript library for building user interfaces.',
-  tags: { shape: ['lib'], modality: [], task: ['generation'], 'domain-app': [] },
+  tags: { shape: ['lib'], modality: [], task: ['generation'], 'domain': [] },
   reviewStatus: 'reading',
   priority: 'P1',
   confidence: 'medium',
@@ -105,7 +105,7 @@ describe('RepoFrontmatterSchema', () => {
     };
     const parsed = RepoFrontmatterSchema.parse(minimal);
     expect(parsed.stars).toBe(0);
-    expect(parsed.tags).toEqual({ shape: [], modality: [], task: [], 'domain-app': [] });
+    expect(parsed.tags).toEqual({ shape: [], modality: [], task: [], 'domain': [] });
     expect(parsed.reviewStatus).toBe('new');
   });
 

@@ -40,7 +40,7 @@ const BASE_CONFIG = {
     'shape',
     'modality',
     'task',
-    'domain-app',
+    'domain',
     'status',
     'priority',
     'fetchedAt',

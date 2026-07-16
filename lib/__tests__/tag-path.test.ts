@@ -71,7 +71,7 @@ describe("tagAbsolutePath", () => {
   });
 
   it("works for every dimension", () => {
-    const dims: Dimension[] = ["shape", "modality", "task", "domain-app"];
+    const dims: Dimension[] = ["shape", "modality", "task", "domain"];
     for (const dim of dims) {
       expect(tagAbsolutePath(dim, "lib/cli")).toBe(
         path.join(getUserRoot(), "tags", dim, "lib", "cli.md"),

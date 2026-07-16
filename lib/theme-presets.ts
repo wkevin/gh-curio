@@ -50,8 +50,8 @@ export interface PresetPalette {
   modality: string;
   /** task hue (e.g. green, lime) */
   task: string;
-  /** domain-app hue (e.g. orange, amber) */
-  domainApp: string;
+  /** domain hue (e.g. orange, amber) */
+  domain: string;
   /** neutral accent for hover/focus tints */
   accent: string;
 }
@@ -64,7 +64,7 @@ export const PRESET_PALETTES: Record<ThemePreset, PresetPalette> = {
     shape: '217 91% 60%',
     modality: '271 81% 56%',
     task: '142 71% 45%',
-    domainApp: '25 95% 53%',
+    domain: '25 95% 53%',
     accent: '240 4.8% 95.9%',
   },
   ocean: {
@@ -73,25 +73,25 @@ export const PRESET_PALETTES: Record<ThemePreset, PresetPalette> = {
     shape: '199 89% 48%',       // sky blue
     modality: '231 76% 56%',    // indigo
     task: '174 72% 41%',        // teal
-    domainApp: '47 95% 53%',    // golden yellow (the "sun on water" accent)
+    domain: '47 95% 53%',    // golden yellow (the "sun on water" accent)
     accent: '210 20% 96%',
   },
   forest: {
-    // Earthy greens + warm browns. Task and domain-app stay distinct via
+    // Earthy greens + warm browns. Task and domain stay distinct via
     // hue distance (~95° apart on the wheel).
     shape: '122 39% 49%',       // sage green
     modality: '88 50% 42%',     // olive
     task: '46 65% 47%',         // mustard
-    domainApp: '18 70% 50%',    // terracotta
+    domain: '18 70% 50%',    // terracotta
     accent: '90 15% 95%',
   },
   sunset: {
     // Warm palette: orange / pink / amber. Task shifts to a deep red so
-    // it doesn't blend with domain-app's orange.
+    // it doesn't blend with domain's orange.
     shape: '14 90% 58%',        // coral
     modality: '330 81% 60%',    // hot pink
     task: '355 78% 52%',        // crimson
-    domainApp: '45 95% 55%',    // amber
+    domain: '45 95% 55%',    // amber
     accent: '20 30% 96%',
   },
   lavender: {
@@ -100,7 +100,7 @@ export const PRESET_PALETTES: Record<ThemePreset, PresetPalette> = {
     shape: '262 70% 68%',       // lavender
     modality: '291 55% 62%',    // mauve
     task: '199 65% 60%',        // periwinkle
-    domainApp: '328 70% 70%',   // rose
+    domain: '328 70% 70%',   // rose
     accent: '270 25% 96%',
   },
 };
@@ -134,7 +134,7 @@ export function paletteToCss(palette: PresetPalette): string {
   --tag-shape: ${palette.shape};
   --tag-modality: ${palette.modality};
   --tag-task: ${palette.task};
-  --tag-domain-app: ${palette.domainApp};
+  --tag-domain: ${palette.domain};
   --accent: ${palette.accent};
 }`;
 }

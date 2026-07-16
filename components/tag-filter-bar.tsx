@@ -145,7 +145,7 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount, depen
       shape: [],
       modality: [],
       task: [],
-      'domain-app': [],
+      'domain': [],
     };
     for (const dim of ALL_DIMS) {
       out[dim] = buildTagTree({ dimensions: [], tags }, dim);
@@ -162,7 +162,7 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount, depen
       shape: [],
       modality: [],
       task: [],
-      'domain-app': [],
+      'domain': [],
     };
     for (const dim of ALL_DIMS) {
       if (!q) {

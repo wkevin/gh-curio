@@ -585,7 +585,7 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
           shape: [],
           modality: [],
           task: [],
-          'domain-app': [],
+          'domain': [],
         };
         const next = applyLlmTop1(suggestions, emptyBuckets, {
           hiddenDims,
@@ -821,7 +821,7 @@ const TagBucketsSchema = z.object({
   shape: z.array(z.string()).default([]),
   modality: z.array(z.string()).default([]),
   task: z.array(z.string()).default([]),
-  'domain-app': z.array(z.string()).default([]),
+  'domain': z.array(z.string()).default([]),
 });
 
 const UpdateTagsInput = z.object({

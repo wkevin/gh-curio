@@ -27,7 +27,7 @@
     --tag-shape: 217 91% 60%;        /* blue */
     --tag-modality: 271 81% 56%;     /* purple */
     --tag-task: 142 71% 45%;         /* green */
-    --tag-domain-app: 25 95% 53%;    /* orange */
+    --tag-domain: 25 95% 53%;    /* orange */
 
     /* tag 文字色：与 bg 同色相但 lightness 大幅压低，保证在浅彩底上 AA+ 对比度
      * (实测 ~7-10:1)。Background 仍用上面的 --tag-* + /0.15 透明度，文字与
@@ -35,7 +35,7 @@
     --tag-shape-fg: 217 91% 30%;     /* dark blue text */
     --tag-modality-fg: 271 81% 26%;  /* dark purple text */
     --tag-task-fg: 142 71% 22%;      /* dark green text */
-    --tag-domain-app-fg: 25 95% 28%; /* dark orange text */
+    --tag-domain-fg: 25 95% 28%; /* dark orange text */
   }
 
   .dark {
@@ -56,7 +56,7 @@
     --tag-shape-fg: 217 91% 80%;
     --tag-modality-fg: 271 81% 76%;
     --tag-task-fg: 142 71% 72%;
-    --tag-domain-app-fg: 25 95% 78%;
+    --tag-domain-fg: 25 95% 78%;
   }
 
   * {

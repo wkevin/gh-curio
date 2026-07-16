@@ -105,7 +105,7 @@ export function ThemePresetPicker({ initial }: { initial: ThemePreset }) {
                   <Swatch color={palette.shape} />
                   <Swatch color={palette.modality} />
                   <Swatch color={palette.task} />
-                  <Swatch color={palette.domainApp} />
+                  <Swatch color={palette.domain} />
                 </span>
                 <span className="flex-1 truncate">{t(`theme.preset.${preset}`)}</span>
               </button>

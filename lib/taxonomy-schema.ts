@@ -97,7 +97,7 @@ export const NameI18nSchema = z
 
 export const TagSchema = z.object({
   slug: z.string().regex(PATH_STYLE_SLUG_RE, 'slug must be path-style kebab-case (e.g. lib/cli)'),
-  dimension: z.enum(['shape', 'modality', 'task', 'domain-app']),
+  dimension: z.enum(['shape', 'modality', 'task', 'domain']),
   parent: z.string().nullable().default(null),
   name_i18n: NameI18nSchema,
   description: z.string().optional(),
@@ -129,7 +129,7 @@ export type Tag = z.infer<typeof TagSchema>;
 export type NameI18n = z.infer<typeof NameI18nSchema>;
 
 const DimensionSchema = z.object({
-  id: z.enum(['shape', 'modality', 'task', 'domain-app']),
+  id: z.enum(['shape', 'modality', 'task', 'domain']),
   name: z.string(),
   color: z.string(),
 });
@@ -139,7 +139,7 @@ const DimensionSchema = z.object({
 /* ────────────────────────────────────────────────────────────────────────── */
 
 /** The four tag dimensions, reused by the dependency-rule schema. */
-export const DIMENSION_IDS = ['shape', 'modality', 'task', 'domain-app'] as const;
+export const DIMENSION_IDS = ['shape', 'modality', 'task', 'domain'] as const;
 
 /**
  * A single dependency rule's `when` clause — the predicate that decides

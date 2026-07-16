@@ -415,7 +415,7 @@ function taxonomyForPrompt(tags: Tag[]): {
     shape: [],
     modality: [],
     task: [],
-    'domain-app': [],
+    'domain': [],
   };
   for (const t of tags) byDim[t.dimension].push(t);
 
@@ -432,14 +432,14 @@ function taxonomyForPrompt(tags: Tag[]): {
   // Truncate: every dimension gets >= 1 slot; remainder split by current share.
   // We track `remaining` so the per-dim quota can absorb rounding dust and we
   // never under-fill the budget.
-  const dims: Dimension[] = ['shape', 'modality', 'task', 'domain-app'];
+  const dims: Dimension[] = ['shape', 'modality', 'task', 'domain'];
   const nonEmpty = dims.filter((d) => byDim[d].length > 0);
   const nonEmptyTotal = nonEmpty.reduce((acc, d) => acc + byDim[d].length, 0);
   const quotas: Record<Dimension, number> = {
     shape: 0,
     modality: 0,
     task: 0,
-    'domain-app': 0,
+    'domain': 0,
   };
   let allocated = 0;
   for (const d of nonEmpty) {
@@ -471,7 +471,7 @@ function taxonomyForPrompt(tags: Tag[]): {
     shape: [],
     modality: [],
     task: [],
-    'domain-app': [],
+    'domain': [],
   };
   let sampledCount = 0;
   for (const d of dims) {
@@ -840,7 +840,7 @@ function normalizeTagShape(parsed: unknown): SuggestTagsRawOutput {
     // Case 2 — per-dimension keys. Each value should have
     // `{slug, confidence, rationale}` (sometimes wrapped in arrays).
     const tags: Array<{ slug: string; dimension: string; confidence: number; rationale: string }> = [];
-    for (const dim of ['shape', 'modality', 'task', 'domain-app'] as const) {
+    for (const dim of ['shape', 'modality', 'task', 'domain'] as const) {
       const entry = obj[dim];
       if (!entry) continue;
       const items = Array.isArray(entry) ? entry : [entry];
@@ -866,7 +866,7 @@ function normalizeTagShape(parsed: unknown): SuggestTagsRawOutput {
 }
 
 function isDimension(d: string): d is Dimension {
-  return d === 'shape' || d === 'modality' || d === 'task' || d === 'domain-app';
+  return d === 'shape' || d === 'modality' || d === 'task' || d === 'domain';
 }
 
 /** Exported so the batch wrapper can apply the same per-item filter the
@@ -985,12 +985,12 @@ export function applyLlmTop1(
 
   // Build the merged buckets dimension-by-dimension. The user's picks
   // (if any) are preserved; we only add the LLM's top-1 to EMPTY dims.
-  const dims: Dimension[] = ['shape', 'modality', 'task', 'domain-app'];
+  const dims: Dimension[] = ['shape', 'modality', 'task', 'domain'];
   const next: TagBuckets = {
     shape: [...(currentTags.shape ?? [])],
     modality: [...(currentTags.modality ?? [])],
     task: [...(currentTags.task ?? [])],
-    'domain-app': [...(currentTags['domain-app'] ?? [])],
+    'domain': [...(currentTags['domain'] ?? [])],
   };
   for (const dim of dims) {
     const userSlugs = next[dim];
@@ -1012,7 +1012,7 @@ export function llmTop1Changed(
   before: TagBuckets,
   after: TagBuckets,
 ): boolean {
-  const dims: Dimension[] = ['shape', 'modality', 'task', 'domain-app'];
+  const dims: Dimension[] = ['shape', 'modality', 'task', 'domain'];
   for (const dim of dims) {
     const a = before[dim] ?? [];
     const b = after[dim] ?? [];

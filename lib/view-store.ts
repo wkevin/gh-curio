@@ -27,7 +27,7 @@ import { withFileLock } from './lock';
 // Schema
 // ────────────────────────────────────────────────────────────────────────────
 
-const DIMENSIONS = ['shape', 'modality', 'task', 'domain-app'] as const;
+const DIMENSIONS = ['shape', 'modality', 'task', 'domain'] as const;
 const TAG_MODES = ['include', 'only', 'exclude'] as const;
 const VIEW_MODES = ['card', 'list'] as const;
 const SORT_FIELDS = [

@@ -37,7 +37,7 @@ const PRESET: DependencyRule[] = [
 ];
 
 function buckets(over: Partial<TagBuckets> = {}): TagBuckets {
-  return { shape: [], modality: [], task: [], 'domain-app': [], ...over };
+  return { shape: [], modality: [], task: [], 'domain': [], ...over };
 }
 
 describe('whenMatches', () => {
@@ -102,7 +102,7 @@ describe('getVisibleDims / getHiddenDims / getRequiredDims', () => {
     expect(getVisibleDims(PRESET, { shape: ['lib'] })).toEqual([
       'shape',
       'task',
-      'domain-app',
+      'domain',
     ]);
     expect(getHiddenDims(PRESET, { shape: ['lib'] })).toEqual(['modality']);
     expect(getRequiredDims(PRESET, { shape: ['model'] })).toEqual(['modality', 'task']);
@@ -182,7 +182,7 @@ describe('bucketsToSelected', () => {  it('coerces a partial TagBuckets to a com
       shape: ['lib'],
       modality: [],
       task: [],
-      'domain-app': [],
+      'domain': [],
     });
   });
 });
@@ -211,7 +211,7 @@ describe('loadDependencies (yaml integration)', () => {
     { id: 'shape', name: 'S', color: 'blue' },
     { id: 'modality', name: 'M', color: 'purple' },
     { id: 'task', name: 'T', color: 'green' },
-    { id: 'domain-app', name: 'D', color: 'orange' },
+    { id: 'domain', name: 'D', color: 'orange' },
   ];
   const baseTags = [
     { slug: 'lib', dimension: 'shape', parent: null, name_i18n: { zh: '库' } },

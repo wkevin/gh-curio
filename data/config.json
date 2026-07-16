@@ -7,7 +7,7 @@
     "shape",
     "modality",
     "task",
-    "domain-app",
+    "domain",
     "status",
     "priority",
     "fetchedAt"

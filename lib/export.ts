@@ -168,7 +168,7 @@ function csvQuote(s: string): string {
 
 /** Project a `RepoFrontmatter` to a flat row keyed by `CSV_COLUMNS`. */
 function projectRow(r: RepoFrontmatter): Record<(typeof CSV_COLUMNS)[number], unknown> {
-  const tags = r.tags ?? { shape: [], modality: [], task: [], 'domain-app': [] };
+  const tags = r.tags ?? { shape: [], modality: [], task: [], 'domain': [] };
   return {
     slug: r.slug ?? '',
     title: r.title ?? '',
@@ -184,7 +184,7 @@ function projectRow(r: RepoFrontmatter): Record<(typeof CSV_COLUMNS)[number], un
     tag_shape: tags.shape ?? [],
     tag_modality: tags.modality ?? [],
     tag_task: tags.task ?? [],
-    tag_domain_app: tags['domain-app'] ?? [],
+    tag_domain_app: tags['domain'] ?? [],
     reviewStatus: r.reviewStatus,
     priority: r.priority,
     confidence: r.confidence,

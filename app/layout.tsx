@@ -93,7 +93,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   --tag-shape: ${PRESET_PALETTES[themePreset].shape};
   --tag-modality: ${PRESET_PALETTES[themePreset].modality};
   --tag-task: ${PRESET_PALETTES[themePreset].task};
-  --tag-domain-app: ${PRESET_PALETTES[themePreset].domainApp};
+  --tag-domain: ${PRESET_PALETTES[themePreset].domain};
   --accent: ${PRESET_PALETTES[themePreset].accent};
 }`;
   return (

@@ -23,7 +23,7 @@ export default async function TagsPage() {
     shape: dimensions.find((d) => d.id === 'shape')?.name ?? 'shape',
     modality: dimensions.find((d) => d.id === 'modality')?.name ?? 'modality',
     task: dimensions.find((d) => d.id === 'task')?.name ?? 'task',
-    'domain-app': dimensions.find((d) => d.id === 'domain-app')?.name ?? 'domain-app',
+    'domain': dimensions.find((d) => d.id === 'domain')?.name ?? 'domain',
   };
 
   // Build one tree per dimension so each section shows that dim's tags
@@ -33,7 +33,7 @@ export default async function TagsPage() {
     shape: buildTagTree(taxonomy, 'shape'),
     modality: buildTagTree(taxonomy, 'modality'),
     task: buildTagTree(taxonomy, 'task'),
-    'domain-app': buildTagTree(taxonomy, 'domain-app'),
+    'domain': buildTagTree(taxonomy, 'domain'),
   } as const;
 
   return (

@@ -4,13 +4,13 @@
  * browser bundle.
  */
 
-export type Dimension = 'shape' | 'modality' | 'task' | 'domain-app';
+export type Dimension = 'shape' | 'modality' | 'task' | 'domain';
 
 export const ALL_DIMS: readonly Dimension[] = [
   'shape',
   'modality',
   'task',
-  'domain-app',
+  'domain',
 ] as const;
 
 export function isDimension(d: string): d is Dimension {

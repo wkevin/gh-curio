@@ -26,7 +26,7 @@ import { requirePermission } from "@/lib/permissions";
  * actions, mutations with `revalidatePath`.
  */
 
-const DimensionSchema = z.enum(["shape", "modality", "task", "domain-app"]);
+const DimensionSchema = z.enum(["shape", "modality", "task", "domain"]);
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Queries                                                                   */

@@ -13,7 +13,7 @@ function makeRepo(over: Partial<RepoSummary> = {}): RepoSummary {
     description: '',
     stars: 0,
     language: null,
-    tags: { shape: [], modality: [], task: [], 'domain-app': [] },
+    tags: { shape: [], modality: [], task: [], 'domain': [] },
     reviewStatus: 'new',
     priority: 'P2',
     confidence: 'low',

@@ -32,7 +32,7 @@ const TagBucketsSchema = z.object({
   shape: z.array(z.string()).default([]),
   modality: z.array(z.string()).default([]),
   task: z.array(z.string()).default([]),
-  "domain-app": z.array(z.string()).default([]),
+  domain: z.array(z.string()).default([]),
 });
 
 export type TagBuckets = z.infer<typeof TagBucketsSchema>;
@@ -92,7 +92,7 @@ export const RepoFrontmatterSchema = z.object({
   readme: z.string().default(""),
 
   // User-owned
-  tags: TagBucketsSchema.default({ shape: [], modality: [], task: [], "domain-app": [] }),
+  tags: TagBucketsSchema.default({ shape: [], modality: [], task: [], domain: [] }),
   reviewStatus: ReviewStatus.default("new"),
   priority: Priority.default("P2"),
   confidence: Confidence.default("low"),
@@ -113,7 +113,7 @@ export const RepoFrontmatterSchema = z.object({
     .array(
       z.object({
         slug: z.string(),
-        dimension: z.enum(["shape", "modality", "task", "domain-app"]),
+        dimension: z.enum(["shape", "modality", "task", "domain"]),
         confidence: z.number(),
         rationale: z.string(),
       }),
@@ -220,7 +220,7 @@ function stripUndefined<T>(obj: T): T {
  */
 export const TagFrontmatterSchema = z.object({
   slug: z.string(),
-  dimension: z.enum(["shape", "modality", "task", "domain-app"]),
+  dimension: z.enum(["shape", "modality", "task", "domain"]),
   name: z.string(),
   name_i18n: z
     .object({

@@ -13,7 +13,7 @@
 
 import type { Dimension } from './path';
 
-export const DIMENSIONS = ['shape', 'modality', 'task', 'domain-app'] as const satisfies readonly Dimension[];
+export const DIMENSIONS = ['shape', 'modality', 'task', 'domain'] as const satisfies readonly Dimension[];
 
 /**
  * Output schema for `suggestTags()` — a list of `{slug, dimension, confidence, rationale}`

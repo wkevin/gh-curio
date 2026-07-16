@@ -480,7 +480,7 @@ function TagList({ tags, setTags, dimensionNames, onAfterChange }: ListProps) {
       shape: [],
       modality: [],
       task: [],
-      "domain-app": [],
+      "domain": [],
     };
     for (const t of tags) out[t.dimension].push(t);
     for (const dim of ALL_DIMS) {

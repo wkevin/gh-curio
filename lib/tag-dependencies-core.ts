@@ -21,7 +21,7 @@ export const DIMENSION_IDS: readonly Dimension[] = [
   'shape',
   'modality',
   'task',
-  'domain-app',
+  'domain',
 ] as const;
 
 /**
@@ -148,7 +148,7 @@ export function bucketsToSelected(
     shape: buckets.shape ?? [],
     modality: buckets.modality ?? [],
     task: buckets.task ?? [],
-    'domain-app': buckets['domain-app'] ?? [],
+    domain: buckets.domain ?? [],
   };
 }
 

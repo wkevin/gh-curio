@@ -9,7 +9,7 @@ const VALID_CONFIG = {
   schemaVersion: 1,
   theme: 'system',
   defaultSort: { by: 'fetchedAt', order: 'desc' },
-  columnsVisible: ['stars', 'shape', 'modality', 'task', 'domain-app', 'status', 'priority', 'fetchedAt'],
+  columnsVisible: ['stars', 'shape', 'modality', 'task', 'domain', 'status', 'priority', 'fetchedAt'],
 };
 
 let root: string;

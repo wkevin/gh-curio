@@ -81,12 +81,12 @@ export function selectTargetsToRetag(repos: RepoFrontmatter[]): BatchRepoTarget[
 /** One repo's "needs retag?" decision — split out so it's trivial to unit
  *  test the boolean predicates in isolation. Exported for tests. */
 export function needsRetag(r: RepoFrontmatter): boolean {
-  const t = r.tags ?? { shape: [], modality: [], task: [], 'domain-app': [] };
+  const t = r.tags ?? { shape: [], modality: [], task: [], 'domain': [] };
   const anyUserTag =
     t.shape.length > 0 ||
     t.modality.length > 0 ||
     t.task.length > 0 ||
-    t['domain-app'].length > 0;
+    t['domain'].length > 0;
   if (anyUserTag) return false; // user already curated — don't override
 
   const llm = r.llmSuggestedTags ?? [];
@@ -109,7 +109,7 @@ export function needsRetag(r: RepoFrontmatter): boolean {
  *  `llmSuggestedTags` shape in the frontmatter schema. */
 interface SuggestedTag {
   slug: string;
-  dimension: 'shape' | 'modality' | 'task' | 'domain-app';
+  dimension: 'shape' | 'modality' | 'task' | 'domain';
   confidence: number;
   rationale: string;
 }

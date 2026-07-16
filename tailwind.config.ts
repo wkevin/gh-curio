@@ -21,7 +21,7 @@ const config: Config = {
         shape: 'hsl(var(--tag-shape) / <alpha-value>)',
         modality: 'hsl(var(--tag-modality) / <alpha-value>)',
         task: 'hsl(var(--tag-task) / <alpha-value>)',
-        'domain-app': 'hsl(var(--tag-domain-app) / <alpha-value>)',
+        'domain': 'hsl(var(--tag-domain) / <alpha-value>)',
         border: 'hsl(var(--border) / <alpha-value>)',
         background: 'hsl(var(--background) / <alpha-value>)',
         foreground: 'hsl(var(--foreground) / <alpha-value>)',
