@@ -54,7 +54,7 @@ export function buildUserPrompt(
   lines.push('{');
   lines.push('  "tags": [');
   lines.push(
-    '    { "slug": "<tag-slug>", "dimension": "shape|modality|task|domain-app", "confidence": 0.0–1.0, "rationale": "<≤280 chars citing a SPECIFIC signal>" },',
+    '    { "slug": "<tag-slug>", "dimension": "shape|modality|task|domain", "confidence": 0.0–1.0, "rationale": "<≤280 chars citing a SPECIFIC signal>" },',
   );
   lines.push('    ...');
   lines.push('  ],');

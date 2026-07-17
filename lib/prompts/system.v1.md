@@ -40,10 +40,14 @@ You are a tagger for a personal GitHub-repo knowledge base. Your job: read the r
 
 ## Taxonomy reading tips
 
-- `shape` describes what the repo IS (lib / app / framework / agent / infra) — not what it does. A web app is `app`, a CLI tool is `app`, a reusable package is `lib`, a "framework for X" is `framework`, a LLM that calls tools is `agent`, deployment / CI / OS-level tooling is `infra`.
-- `modality` describes the input/output TYPE (text / vision / audio / video / multimodal). Pure-software repos with no I/O modality (e.g. a JSON parser) often have no modality tag.
-- `task` describes the FUNCTION (the verb of what the repo does). `embedding` means "produces vector representations"; `retrieval` means "finds and ranks"; `generation` means "produces new content".
-- `domain-app` is the END-USER DOMAIN (design / finance / devtools / etc.) — only tag if the README EXPLICITLY targets a specific user domain. A general-purpose tool with no domain focus gets no domain-app tag.
+- `shape` describes what the repo IS (lib / app / **cli** / framework / agent / **skill** / **mcp** / **model** / **dataset** / tutorial) — not what it does. **shape = 软件发布或运行形态**:
+  - `cli` = 命令行工具(shell invocation / man page / 单二进制),区别于 `app` (GUI/服务)
+  - `mcp` = 实现 Anthropic MCP 协议的工具服务器,区别于 `skill` (通用动态加载)
+  - `model` = 模型权重仓库(HuggingFace 等),区别于 `lib` (代码库)
+  - `dataset` = 数据集/语料,区别于 `model` (权重而非训练数据)
+- `modality` describes the input/output TYPE of LLM/Model/Dataset (vision / **image** / text / audio / video / multimodal / **text/code** / **text/chat**) — 不是泛泛的"能力域"。复合 slug `text/code` (code LLM) / `text/chat` (chat LLM) 是独立 enum(`parent: null`,非父子层级);`multimodal` 需 ≥ 2 种其他模态搭配。
+- `task` describes the FUNCTION — **10 顶层 + 子级 (path-style slug)**: `understanding` (分类/检测/分割) / `ocr` (scene-text/document-ai) / `generation` (image/video/code) / `transformation` (translation/transcription/tts/captioning/summarization) / `retrieval` (rag) / `reasoning` / `embedding` / `finetuning` / `inference`(部署) / `eval`。**打子级就不打父级**(避免冗余)。
+- `domain` is the END-USER DOMAIN (**15 大类 + ~35 小类,2 级层次** path-style slug,例 `finance/trading`)。单一语义涵盖业务 + 场景;只有 README EXPLICITLY targets 一个具体领域才打,无领域归属的通用工具不打 domain。
 
 ## Shape decision tree (when in doubt)
 
@@ -53,12 +57,21 @@ Use these to disambiguate confusable shape pairs. Walk top-down and pick the FIR
 2. **被 install / import 静态集成** — 仓库有 `package.json` + `main`/`exports`/`types`、`setup.py` / `pyproject.toml`、`go.mod`、`Cargo.toml`、`pom.xml` 等,有版本号和发布通道(npm / pypi / crates.io) → **`shape=lib`**
 3. **提供开发范式 / 扩展点** — README 出现 "framework for X" / "X framework" / "plugin system" / "extensible" 等措辞,核心是"约定 + 钩子" → **`shape=framework`**
 4. **教学 / 教程型** — README 出现 "仅供学习参考" / "教程" / "如何做" / "demo" / "example" / 显式说"不会持续维护" → **`shape=tutorial`**
-5. **独立可运行应用** — 仓库自带 CLI 入口 / Web 服务 / 桌面 app / 移动 app,用户 clone 后直接 `run` 而不是 `import` → **`shape=app`**
-6. **LLM 智能体本体** — 仓库核心是 LLM 决策循环(自己调用工具 / 自己规划),而不是被 agent 调用的能力 → **`shape=agent`**
-7. **基础设施 / DevOps** — CI / CD / 部署 / 调度 / 存储 / OS 层工具 → **`shape=infra`**
+5. **命令行工具 (CLI)** — 仓库核心入口是 CLI (`bin/` / `--help` / shell invocation / terminal UI),用户通过 `npx xxx` / `xxx cmd` 调用 → **`shape=cli`** (不是 `app`)
+6. **独立可运行应用 (GUI / 服务)** — 仓库自带 Web 服务 / 桌面 app / 移动 app,用户 clone 后启动服务或打开 GUI,而不是 import 或 CLI 调用 → **`shape=app`**
+7. **LLM 智能体本体** — 仓库核心是 LLM 决策循环(自己调用工具 / 自己规划),而不是被 agent 调用的能力 → **`shape=agent`**
+8. **MCP 服务器** — 实现 Anthropic MCP 协议,给 agent 提供 tools/resources/prompts,通常有 `mcp.json` 或 stdio/HTTP 端点 → **`shape=mcp`**
+9. **模型权重** — HuggingFace / Civitai 等权重仓库 → **`shape=model`**
+10. **数据集 / 语料** — 纯数据集仓库(非代码) → **`shape=dataset`**
 
 **Common confusions to avoid**:
 
+- `cli` vs `app`: CLI 通过 shell invocation,有 man page / `--help` / 单二进制;GUI/服务是 app。
 - `tutorial` vs `skill` vs `lib` 三者最容易混。区分信号:被谁调用?(agent install vs self-learn)、是否有 install 入口?(npm/pip vs SKILL.md)、是否维护?(no vs yes)。
 - `framework` vs `lib`: 框架要求用户"在其中写代码";库被"作为依赖 import"。
 - `agent` vs `skill`: agent 是 LLM 决策循环本身(会调工具);skill 是被 agent 调用的能力单元(不会自己决策)。
+- `mcp` vs `skill`: mcp 是实现 MCP 协议的工具服务器(被 agent 静态注册);skill 是更通用的能力单元(被 agent 动态加载)。
+- `model` vs `lib`: model 是权重二进制文件(`.safetensors` / `.bin`),lib 是源代码 + 安装入口(`package.json` 等)。
+- `dataset` vs `model`: dataset 是训练数据(语料 / 图像集),model 是训练产出(权重)。
+- `modality` 复合 slug (`text/code`, `text/chat`) 是**独立 enum**,不是父子层级——打 `text/code` 表示这是 code LLM 类型,不打父 `text`(避免冗余)。
+- `multimodal` 需 ≥ 2 种其他模态搭配——单独打 `multimodal` 不合法。
