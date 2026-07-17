@@ -202,6 +202,7 @@
 - [x] UC-14-01 [P2] — Re-suggest button 直接覆写 doc.tags(替代手动从候选 list 一个个 apply;复用 IF-04-12)
 - [x] UC-14-02 [P2] — TagFilterBar sidebar chip 用 displayName(zh)替代 slug
 - [ ] IF-16-01 [P1] — Repo info + readme 刷新调度:`lib/refresh-scheduler.ts` 纯函数 + `app/api/cron/refresh-stale-repos` API route + 阈值规则(`fetchedAt > 14d` AND GH 新 commit)+ readme 截断检测(`<!-- truncated -->` OR size < 5KB)+ per-run limit 10(详见 tasks.md IF-16-01,add.md DA-22;支撑 UC-01-04 升级: 解决 stale 2K readme bug + 自动化避免逐个手动刷新)
+- [ ] IF-15-01 polish [P2] — taxonomy schema polish 3 步(详见 tasks.md §1.2 IF-15-01 'taxonomy schema polish' 子段): 步 1 删 `dimensions[].color` (3 文件 + 1 test) / 步 2 `dim.name` → `dim.name_i18n: {zh, en}` + 新 `displayDimensionName` helper (1 UI 切换) / 步 3 删 `tags[].name` shim (软迁移, `TagFrontmatterSchema.name` 改 optional, 5 个 UI consumer 改 `displayTagName`, 4 test 改断言);IF-15-01 主干已在 Sprint 6 [x], 本条目补 backlog 防止 task-dev 疏漏
 
 ## MileStone 02 — 跨设备同步 + 大库性能 + 扩展生态
 

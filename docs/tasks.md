@@ -1178,6 +1178,13 @@
       - `components/taxonomy-manager.tsx`:添加/编辑表单的 `parent` 字段 UI **保留**(向后兼容 UX),但后端写入只认 slug 推导;父级改名 UI 提示"子级 slug 也会自动更新"
       - **IF-04-10 用户 taxonomy 覆盖完全兼容**:`$USER_ROOT/taxonomy.yml` 写 parent 字段仍可工作,但推荐 path-style slug(以 slug 为单源)
     - 验收扩展:`grep -rn "\.parent\s*===\|tag\.parent\b\|t\.parent\b" lib/ components/ server/ scripts/ app/ --include="*.ts" --include="*.tsx"` 应只剩 `lib/taxonomy-schema.ts:TagSchema`(schema 字段定义)+ 加载器 derive 逻辑 + IF-04-10 兼容回退;业务逻辑代码不再直接读 `parent` 字段
+    - **taxonomy schema polish — 3 步落地** (2026-07-17 flesh,基于用户 5 个 cleanup 提案 + plan 研究):
+      - **步 1 — 删 `dimensions[].color`**:纯 dead code,色值走 theme 系统 + CSS variable。`DimensionSchema` 去掉 `color` 字段;merge 简化;3 文件 + 1 test。零 UI 影响。
+      - **步 2 — `dim.name` → `dim.name_i18n: {zh, en}`**:**只**做 name_i18n 部分(**跳过** `description` —— YAGNI,零 consumer);加 `displayDimensionName(dim, locale)` helper (mirror `displayTagName`);`app/tags/page.tsx:23-26, 84` 切换。
+      - **步 3 — 删 `tags[].name` shim (soft migration)**:`tag.name` 已是 `name_i18n.zh` 的 shim;删后单源;`TagFrontmatterSchema.name` 改 optional(软迁移,老 MD 文件兼容);5 个 UI consumer 改 `displayTagName(tag, locale)`;`lib/tag-store.ts` 4 个 frontmatter writer 去掉 name 字段。
+      - **Defer 2 步**:
+        - **步 4 — 删 `tags[].parent`**:DA-21 (add.md:956-992) 已明确不删(cross-version compat);50+ 消费者 + 2 个 text/* 路径异常 + drag-reparent UX 改动需要多 Sprint 重构,**不是 polish**。
+        - **步 5 — top-level 重构** (`shape: {name, description, tags: []}`):YAGNI;`ALL_DIMS` 硬编码 4 处,dynamic discovery 重构 ROI 低;只在加第 5 维时再做。
   - **关联 UC**: UC-15-01, UC-15-02, UC-15-03, UC-15-04
 
 ### IF-16: Repo info + readme 刷新调度 (2026-07-17 flesh)
