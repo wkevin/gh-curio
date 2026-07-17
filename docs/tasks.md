@@ -17,93 +17,27 @@
 > - 父 bullet **状态在前**:`- [x] **UC-XX-YY** [P?]`(markdown checkbox 风格)— 5 形态:`[—]` 未开始 / `[N/M]` 进行中(子任务计数) / `[x]` 完成 / `[~]` in-progress / `[!]` 阻塞
 > - 子任务在父 bullet 尾部 2 空格缩进的 `**子任务**:` 子节,使用 markdown native checkbox `- [ ]` / `- [x]`(状态在每条子任务前)
 >
-> **不再有 sprint.md**:状态机内聚于本文档自身 —— `## §0 Backlog` + 父 bullet inline 注解 + 子任务列表。wk-task-dev 直接读本文档。历史归档见 [CHANGELOG-history.md](./CHANGELOG-history.md)。
+> **状态语义**(整仓库 `[x]/[ ]/[~]/[!]` 共用):
+>
+> - `[x]` 完成 · `[~]` in-progress · `[ ]` 待办 · `[!]` 阻塞 · `[—]` 未开始 · `[N/M]` 进行中计数
+> - 父 bullet **状态在前**(markdown checkbox 风格):`[—]` / `[N/M]` / `[x]` / `[~]` / `[!]`,如 `- [x] **UC-XX-YY** [P?]`
+> - 子任务在父 bullet 尾部 2 空格缩进的 `**子任务**:` 子节,使用 markdown native checkbox `- [ ]` / `- [x]`
+>
+> 跨 UC/IF 的关键依赖决策。Decision View 详见 `add.md` §7。
 
 ---
 
 ## 文档导航
 
-| 章节                                          | 内容                                                              |
-| --------------------------------------------- | ----------------------------------------------------------------- |
-| [§0 Backlog](#0-backlog)                       | raw idea / 未塑形候选项 / flesh 入口                              |
-| [§1.1 User Case](#user-case--用户视角)        | UC-XX-YY 用户视角 catalog(带 inline `[P?][状态]` + 子任务列表)     |
-| [§1.2 Inner Feature](#inner-feature--系统内在) | IF-MM-NN 系统能力 catalog(带 inline `[P?][状态]` + 子任务列表)     |
-| [Version](#version)                            | 当前 + 近 N 版(v0.1–v0.6)的覆盖范围                             |
-| [§3 决策依赖](#3-决策依赖)                    | D-1 ~ D-N,跨 UC/IF 的关键依赖决策                                |
+| 章节                                      | 内容                                                           |
+| ----------------------------------------- | -------------------------------------------------------------- |
+| [User Case](#user-case--用户视角)         | UC-XX-YY 用户视角 catalog(带 inline `[P?][状态]` + 子任务列表) |
+| [Inner Feature](#inner-feature--系统内在) | IF-MM-NN 系统能力 catalog(带 inline `[P?][状态]` + 子任务列表) |
+| [Backlog](#0-backlog)                     | raw idea / 未塑形候选项 / flesh 入口                           |
 
 ---
 
-## Version
-
-> 当前 + 近 N 版覆盖范围。**仅 v0.6 详细,余 commit message 查 git log**(命名约定 `feat(UC-XX-YY)` / `fix(UC-XX-YY)` / `refactor(...)`)。
-
-| Version | 状态     | 覆盖范围                                                          |
-| ------- | -------- | --------------------------------------------------------------- |
-| **v0.7** | active     | sidebar polish(UC-14-02 子任务 + UC-14-03 砍 only 模式);IF-15-01 polish 步 3 + IF-16-01;DA-21/22 |
-| v0.6     | shipped | IF-15-01 + UC-15-01~04 taxonomy 锚定 + UC-14-01/02 + DA-20 |
-| v0.5     | shipped | SmartTag:UC-04-07/08、IF-04-10/11/12、UC-13-01 [~](未合,重开)   |
-| v0.4     | shipped | LLM 异步化 + Fire-and-forget(UC-12-01/02) + taxonomy 依赖规则(UC-10-01~03) |
-| v0.3     | shipped | AI 标签深度集成 + i18n scaffold(IF-10-06/07) + prompt 工程(IF-03-05) + note mindmap(IF-10-05) |
-| v0.2     | shipped | 优化与 bug fix(path-style slug 升级 M11-T3~T6)                  |
-| v0.1     | shipped | 初次实现(UC-01-01~UC-09-03 + IF-01-01~IF-10-03)              |
-
-> **状态语义**(整仓库 `[x]/[ ]/[~]/[!]` 共用):
-> - `[x]` 完成 · `[~]` in-progress · `[ ]` 待办 · `[!]` 阻塞 · `[—]` 未开始 · `[N/M]` 进行中计数
-> - 父 bullet **状态在前**(markdown checkbox 风格):`[—]` / `[N/M]` / `[x]` / `[~]` / `[!]`,如 `- [x] **UC-XX-YY** [P?]`
-> - 子任务在父 bullet 尾部 2 空格缩进的 `**子任务**:` 子节,使用 markdown native checkbox `- [ ]` / `- [x]`
->
-> 完成的 `[x]` 历史保留在每条 UC/IF 标题行(不另存)。本节只表达"v0.X 聚合"而非"per-task 状态汇总"。
->
-> 历史 sprint.md(v0.1–v0.6 narrative + 老编号 M-N-T-N 映射)已归档到 `docs/CHANGELOG-history.md`,**只读、不再接受新增**。
-
----
-
-## §0 Backlog
-
-> raw idea / 未塑形候选项 / flesh 入口。flesh 时从这里抠出 → 在 §1.1 / §1.2 写出完整 UC/IF 三段式定义 → 从本节删除对应 raw 行(闭环)。
->
-> 本节条目**不强求 UC 范式**:可一句话、可带占位 ID(仅用于"已塑形 polish 待做"子类)、可纯文字。
-
-### §0.1 raw(占位,待塑形)
-
-- 跨设备同步 — 用户调研显示 ≥ 30% 反馈"想要" → flesh 时拆 UC
-- 向量检索 — pgvector / Qdrant / MiniSearch 候选对比 → flesh 时拆 IF
-- 多用户协作 — 需先重构文件锁为 OT/CRDT → flesh 时拆 UC + 配套 IF
-- 插件 / 扩展 API — 需先定契约 → flesh 时拆 IF
-- 从 Notion / Obsidian 导入现有笔记(§1.2 UC-06-04 已定义)
-- OAuth 登录 GitHub 同步 star 列表(§1.2 UC-09-04 已定义)
-- LLM 流式输出(实时显示建议生成过程) → flesh 时拆 UC
-- 数据 schema 加 `updatedAt` + 软删除字段(IF-01-07)
-- 跨文件事务(IF-01-08)
-- SQLite 索引层(IF-04-08)
-- Web Worker 跑搜索 / 排序(IF-04-09)
-- 向量检索(IF-XX-01 占位,待 flesh 时开 ID)
-- GitHub GraphQL API(IF-02-07)
-- GitHub webhook 监听(IF-02-08)
-
-### §0.2 已分配 ID 但未塑形
-
-> 占位 ID 留给未来 flesh 时分配。raw 行不写 ID;真要 flesh 时统一在 §1.x 升。
-
-### §0.3 已塑形 polish / 升级(详见 §1.x 段文,flesh 完成后已并入)
-
-- [ ] **UC-14-02 polish** — sidebar 三连 polish(详见 §1.1 UC-14-02 段扩)
-  - 子任务① Active chips 挪顶部(搜框下、dim 段上)
-  - 子任务② 4 dim 加折叠手风琴(localStorage 记忆,首次全折叠)
-  - 子任务③ dim label i18n(zh/en 字典 4 键 → `t('dim.${dim}')`)
-- [ ] **UC-14-03** — TagFilterBar 点击 cycle 从 4 态降到 3 态 + saved view URL `=` → `+` 迁移
-- [ ] **IF-15-01 polish** — schema polish 步 3 删 `tags[].name` shim(详见 §1.2 IF-15-01)
-- [ ] **IF-16-01** — Repo info + readme 刷新调度(详见 §1.2 IF-16-01)
-
-### §0.4 已存在 §1.x 段文的"polish / 升级"占位
-
-> 这些是 §1.x 段文已定义的 polish/bug fix 选项,未单独开新条目(写在 §1.x 段文里)。flesh 时不需要重写,直接由 wk-task-dev 拆解。
-
----
-
-## User Case — 用户视角
-
-## User Case — 用户视角
+## User Case
 
 > 每条 UC 按敏捷 user story 格式：**作为** / **我希望** / **以便** + 实现细节。
 
@@ -137,7 +71,7 @@
     - README 走 `react-markdown` + `remark-gfm` 渲染
     - 详情页骨架优先渲染（IF-04-05）—— container 先到，README/笔记流式填
 
-- [x] **UC-01-04** [P1] *(2026-07-17 flesh 升级: 手动刷新 + 定时刷新)*
+- [x] **UC-01-04** [P1] _(2026-07-17 flesh 升级: 手动刷新 + 定时刷新)_
   - **作为** 收藏的仓库在上游被更新的开发者
   - **我希望** (1) 点击"Refresh"拉取最新的 stars/forks/pushed-date + **info.json + readme.md 完整内容**; (2) 系统**定时**(每日)自动刷新超过 14 天且 GitHub 有新 commit 的 repo; (3) **readme 截断自动修复**(M11-T2 升级前的 stale 2K readme)
   - **以便** 视图保持新鲜 + 不再需要逐个手动点刷新 + 解决 stale 2K readme 误判 ⚠️"需要复核"问题
@@ -637,7 +571,7 @@
     - [ ] 详情页 / 列表页 chip prefix 视觉验证 + E2E snapshot
   - **关联 IF**:IF-13-01(`getParentPath` 纯函数 helper)
 
-## Inner Feature — 系统内在
+## Inner Feature
 
 ### IF-01: 数据存储与字段契约
 
@@ -1442,6 +1376,37 @@
     - 迁移策略:**断骨重生**(语义已变,自动映射会误导);不写迁移脚本,旧 `domain-app: [...]` 数据被 Zod 默认值 `[]` 覆盖,用户在 README §"升级"段被告知需手动重打
   - **关联 IF**: IF-15-01
 
-## §3 决策依赖
+## Backlog
 
-> 跨 UC/IF 的关键依赖决策。Decision View 详见 `add.md` §7。
+> raw idea / 未塑形候选项 / flesh 入口。flesh 时从这里抠出 → 在 §1.1 / §1.2 写出完整 UC/IF 三段式定义 → 从本节删除对应 raw 行(闭环)。
+>
+> 本节条目**不强求 UC 范式**:可一句话、可带占位 ID(仅用于"已塑形 polish 待做"子类)、可纯文字。
+
+### 未方案设计，无 Task ID
+
+- 跨设备同步 — 用户调研显示 ≥ 30% 反馈"想要" → flesh 时拆 UC
+- 向量检索 — pgvector / Qdrant / MiniSearch 候选对比 → flesh 时拆 IF
+- 多用户协作 — 需先重构文件锁为 OT/CRDT → flesh 时拆 UC + 配套 IF
+- 插件 / 扩展 API — 需先定契约 → flesh 时拆 IF
+- 从 Notion / Obsidian 导入现有笔记(§1.2 UC-06-04 已定义)
+- OAuth 登录 GitHub 同步 star 列表(§1.2 UC-09-04 已定义)
+- LLM 流式输出(实时显示建议生成过程) → flesh 时拆 UC
+- 数据 schema 加 `updatedAt` + 软删除字段(IF-01-07)
+- 跨文件事务(IF-01-08)
+- SQLite 索引层(IF-04-08)
+- Web Worker 跑搜索 / 排序(IF-04-09)
+- 向量检索(IF-XX-01 占位,待 flesh 时开 ID)
+- GitHub GraphQL API(IF-02-07)
+- GitHub webhook 监听(IF-02-08)
+
+### 已方案设计，无 Task ID
+
+### 已方案设计，已 Task 设计（有 Task ID）
+
+- [ ] **UC-14-02 polish** — sidebar 三连 polish(详见 §1.1 UC-14-02 段扩)
+  - 子任务① Active chips 挪顶部(搜框下、dim 段上)
+  - 子任务② 4 dim 加折叠手风琴(localStorage 记忆,首次全折叠)
+  - 子任务③ dim label i18n(zh/en 字典 4 键 → `t('dim.${dim}')`)
+- [ ] **UC-14-03** — TagFilterBar 点击 cycle 从 4 态降到 3 态 + saved view URL `=` → `+` 迁移
+- [ ] **IF-15-01 polish** — schema polish 步 3 删 `tags[].name` shim(详见 §1.2 IF-15-01)
+- [ ] **IF-16-01** — Repo info + readme 刷新调度(详见 §1.2 IF-16-01)
