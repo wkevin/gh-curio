@@ -156,7 +156,7 @@ export function TagChip({
   const ariaPath = hasParentPrefix ? `${resolvedParentSlug}/${slug}` : slug;
   const inner = (
     <>
-      {suggested && <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />}
+      {suggested && <Sparkles className="h-3 w-3 shrink-0 text-amber-500 dark:text-amber-400" aria-hidden="true" />}
       {ModeIcon && <ModeIcon className="h-3 w-3 shrink-0" aria-hidden="true" />}
       {showDim && <span className="opacity-85">{dimension}:</span>}
       {showSlug ? (
