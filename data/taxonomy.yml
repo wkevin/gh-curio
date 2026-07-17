@@ -1,16 +1,12 @@
 dimensions:
   - id: shape
     name: 形态(软件发布/运行形态)
-    color: blue
   - id: modality
     name: 模态(LLM / Model / Dataset 数据形态)
-    color: purple
   - id: task
     name: 任务(AI / ML 能力类型)
-    color: green
   - id: domain
     name: 应用领域(业务 + 场景,15 大类 + ~35 小类)
-    color: orange
 tags:
   # ─── shape: 软件发布/运行形态 ───
   - slug: lib

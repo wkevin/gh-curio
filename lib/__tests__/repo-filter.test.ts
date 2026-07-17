@@ -43,8 +43,8 @@ function makeRepo(over: Partial<RepoSummary> = {}): RepoSummary {
  */
 const SAMPLE_TAXONOMY: Taxonomy = {
   dimensions: [
-    { id: 'shape', name: 'Shape', color: 'blue' },
-    { id: 'task', name: 'Task', color: 'green' },
+    { id: 'shape', name: 'Shape' },
+    { id: 'task', name: 'Task' },
   ],
   tags: [
     { slug: 'lib', dimension: 'shape', parent: null, name: 'Library', name_i18n: { zh: 'Library', en: 'Library' } },
@@ -621,8 +621,8 @@ describe('sortRepos', () => {
  */
 const PATH_STYLE_TAXONOMY: Taxonomy = {
   dimensions: [
-    { id: 'shape', name: 'Shape', color: 'blue' },
-    { id: 'task', name: 'Task', color: 'green' },
+    { id: 'shape', name: 'Shape' },
+    { id: 'task', name: 'Task' },
   ],
   tags: [
     { slug: 'foo', dimension: 'shape', parent: null, name: 'Foo', name_i18n: { zh: 'Foo', en: 'Foo' } },

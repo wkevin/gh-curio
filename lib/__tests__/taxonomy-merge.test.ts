@@ -91,8 +91,8 @@ describe('mergeTaxonomy', () => {
   function fixture(): Taxonomy {
     return {
       dimensions: [
-        { id: 'shape', name: 'Shape', color: 'blue' },
-        { id: 'task', name: 'Task', color: 'green' },
+        { id: 'shape', name: 'Shape' },
+        { id: 'task', name: 'Task' },
       ],
       tags: [
         {
@@ -152,16 +152,15 @@ describe('mergeTaxonomy', () => {
     expect(out.tags.at(-1)?.slug).toBe('workflow');
   });
 
-  it('dimension fields merged; name/color overridden per id', () => {
+  it('dimension fields merged; name overridden per id', () => {
     const out = mergeTaxonomy(fixture(), {
       dimensions: [
-        { id: 'shape', name: '形态', color: 'red' },
-        { id: 'modality', name: 'Modality', color: 'purple' },
+        { id: 'shape', name: '形态' },
+        { id: 'modality', name: 'Modality' },
       ],
     });
     const shape = out.dimensions.find((d) => d.id === 'shape');
     expect(shape?.name).toBe('形态');
-    expect(shape?.color).toBe('red');
     expect(out.dimensions.find((d) => d.id === 'modality')?.name).toBe('Modality');
   });
 

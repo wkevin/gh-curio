@@ -541,7 +541,7 @@ export function mergeTaxonomy(
   for (const d of user.dimensions ?? []) {
     const existing = dimMap.get(d.id);
     if (existing) {
-      dimMap.set(d.id, { id: existing.id, name: d.name, color: d.color });
+      dimMap.set(d.id, { id: existing.id, name: d.name });
     } else {
       dimMap.set(d.id, d);
     }

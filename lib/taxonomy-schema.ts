@@ -131,7 +131,6 @@ export type NameI18n = z.infer<typeof NameI18nSchema>;
 const DimensionSchema = z.object({
   id: z.enum(['shape', 'modality', 'task', 'domain']),
   name: z.string(),
-  color: z.string(),
 });
 
 /* ────────────────────────────────────────────────────────────────────────── */
