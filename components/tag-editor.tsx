@@ -304,6 +304,8 @@ export function TagEditor({
           {ALL_DIMS.flatMap((dim) =>
             (tags[dim] ?? []).map((s) => {
               const t = taxonomy.find((x) => x.dimension === dim && x.slug === s);
+              // 如果已选 tag 也在 llmSuggestedTags 里,带 Sparkles 标记 (与候选区的 sparkles 一致)
+              const isLlmSuggested = rationaleByKey.has(`${dim}:${s}`);
               return (
                 <TagChip
                   key={`${dim}:${s}`}
@@ -315,6 +317,7 @@ export function TagEditor({
                   locale="zh"
                   showDim={false}
                   showSlug={false}
+                  suggested={isLlmSuggested || undefined}
                   href={`/tags/${dim}/${s}`}
                   onRemove={readOnly ? undefined : () => removeTag(dim, s)}
                   removeLabel={`从该仓库移除 ${s} 标签`}
