@@ -554,6 +554,7 @@ graph TB
 | DA-18 | 用户 taxonomy 覆盖(UC-04-07) | `$USER_ROOT/taxonomy.yml` 全量补充 + `disabledDeps` 列表(vs 三段式 override/add/remove;vs .env JSON 点状) | 单一文件 + 文件 diff 友好 + 升级不丢 vs 无差异化覆盖能力 | 🟡 v0.5 待实施 |
 | DA-19 | AI top-1 自动入库(UC-04-08) | admin 模式 + 纯函数 `applyLlmTop1()` + 人优先(vs re-suggest 也自动 / vs N>1 阈值过滤) | 复用现成 actions + 单点开关 vs 失去人工纠错窗口 | 🟡 v0.5 待实施 |
 | DA-20 | Taxonomy 4-dim 重构(UC-15) | 4 维结构调整(加 cli / 精简 modality / task 10+12 父子一致 / domain 2 级层次 + 改名) + 复合 slug `text/code` 独立 enum + 断骨重生(无迁移脚本) | 一次性结构清晰 + LLM 打标边界更明确 + 2 级层次贴近 GitHub Topics vs 跨 ~15 文件 rename + 旧 `domain-app` 数据需用户手动重打 | 🟡 Backlog 待实施 |
+| DA-22 | Repo info + readme 刷新调度(UC-01-04 升级) | 手动刷新(info+readme 完整重写) + 外部 cron 定时调度(`/api/cron/refresh-stale-repos`) + 阈值规则(`fetchedAt > 14d` AND GH 有新 commit)+ readme 截断检测(`<!-- truncated -->` 结尾 OR size < 5KB)+ per-run limit 10 + 详情页 UI 提示 + 单用户本地应用无内置 daemon | 解决 M11-T2 升级前的 stale 2K readme bug + 自动化避免逐个手动刷新 vs 外部 cron 依赖 + GH API 配额风险(per-run limit 兜底) | 🟡 Backlog 待实施 |
 | DA-21 | Path-style slug 单源父子关系(IF-15-01 扩展) | slug 自带 parent(eg `ocr/scene-text` 替代 `parent: ocr, slug: scene-text`),`parent` 字段降级为可选 schema 字段;父子关系从 slug 第一段 derive | 数据单源 / 避免命名重复(`code-generation` 缩短为 `generation/code`) / 加载器/store O(1) 取 parent vs 现 O(n) 扫表 vs 加载器需额外一致性校验 | 🟡 Sprint 6 待实施 |
 
 ### 7.2 关键 ADR 详解
@@ -989,6 +990,47 @@ dependencies:
 > **不选** 把 `parent: generation, slug: code-generation` 简化为 `slug: generation/code` 之外的其他路径(如 `slug: gen.code` 用 `.` 分隔)—— 理由:`/` 是 URL/文件路径/JSON Pointer 等多场景通用分隔符,生态最广;`.` 容易与 slug 自身字符冲突
 >
 > **关联条目**:data/taxonomy.yml 现有 yaml 一次性 rewrite 为 path-style(随 IF-15-01 一并);lib/taxonomy-schema.ts parent 字段改 optional + helper derive;lib/taxonomy.ts 加载器兼容旧 yaml;lib/taxonomy.ts findChildren / getParentPath 改前缀匹配;lib/tag-store.ts rename 联动改 slug 前缀扫描;components/taxonomy-manager.tsx parent UI 加 helper text;IF-13-01 getParentPath 实现改 split;IF-04-10 完全兼容无需改动。具体 UC/IF 见 tasks.md IF-15-01 段文扩展。
+
+#### DA-22: Repo info + readme 刷新调度(UC-01-04 升级,2026-07-17 flesh)
+
+📋 **Context**:UC-01-04 (手动刷新元数据) v0.1 至今只刷新 `info.json`,且 readme 长期未刷新 — 暴露 3 个问题:① **stale readme** — M11-T2 升级前用 `slice(0, 2000)` 截断的 2K readme 长期遗留,LLM 输入太短导致 ⚠️"需要复核"误判(典型:facebook/react 这种 well-known repo 也被标 stale);② **手动负担** — 收藏 ≥ 10 个 repo 后,逐个点"刷新"按钮不现实,数据新鲜度逐月下降;③ **缺调度机制** — 单用户本地应用,无内置 cron daemon。需要: 手动刷新也覆盖完整 readme; 自动判定哪些 repo 该刷; 外部触发调度的轻量方案。
+
+💭 **Decision**:**手动 + 定时双触发 + 截断检测 + commit activity 过滤**,具体五条:
+
+1. **手动刷新覆盖完整 readme** — `lib/repo-store.ts:refreshMeta()` 同时调 `writeRepoReadme(id, fullReadme)` 完整重写 `<slug>/readme.md`(不只是 info.json)。M11-T2 升级的 512KB cap + `<!-- truncated -->` marker 一起复用,作为截断检测信号。
+
+2. **定时调度 = Next.js API route + 外部 cron trigger** — `app/api/cron/refresh-stale-repos/route.ts` 暴露 `GET` handler;用户配 cron-job.org / GitHub Actions 每日凌晨 3 点触发。**不**引入内置 daemon(单用户本地应用,daemon 维护成本高)。`CRON_SECRET` 环境变量做轻量认证,防外部误触发。
+
+3. **阈值规则** — `lib/refresh-scheduler.ts:shouldRefresh(repoMeta, readmeMeta, ghLatestCommitDate): boolean`:
+   - **规则 1**:`fetchedAt > 14 天` **AND** GH `/repos/{id}/commits` 返回的 `latestCommitDate > repoMeta.pushedAt`(GH 有新 commit)
+   - **规则 2**(短路):`readmeMeta.truncated === true` (即 `<!-- truncated -->` marker 结尾) **OR** `readmeMeta.sizeBytes < 5 * 1024` — 解决 stale 2K readme 问题
+   - 任一规则满足就刷
+
+4. **per-run limit 10** — 单次 cron 跑最多刷 10 条,防 GH API 配额被吃光。剩余的留到明天。失败 repo 写 stderr 供用户后续手动重试。
+
+5. **详情页 UI 提示** — `app/repos/[slug]/page.tsx` 加:
+   - "上次刷新: <相对时间>" (从 `info.json.fetchedAt` 推导)
+   - 横幅: "⚠️ readme 不完整,刷新?" — `shouldRefresh` 返回 true 时显示
+
+**Consequences**:
+
+- ✅ **stale 2K readme 自动修复** — facebook/react 这种 well-known repo 触发规则 2 (size < 5KB) → 下次 cron 自动重写为完整 5-7KB → LLM 输入充足 → ⚠️ 消失
+- ✅ **零手动负担** — 收藏 50+ repo 也无感,后台 cron 自动维护数据新鲜度
+- ✅ **GH 配额风险可控** — commit activity 过滤 (避免无变化 repo 重复拉) + per-run limit 10(每日不超过)
+- ✅ **零运维 daemon** — 复用用户已有的 cron-job.org / GitHub Actions,无新进程
+- ⚠️ **依赖外部 cron** — 用户需手动配一次 cron-job.org URL(README 加 1 段 onboarding)
+- ⚠️ **commit API 多一次调用** — `/repos/{id}/commits` 每 repo 多 1 次 API(单次 N+1 次,GH 配额 ≤ 5000/h 仍安全)
+- ⚠️ **首批 cron 触发时** — 收藏 N 个 repo 全部超过 14d,会刷 N 个(可能 > 10 走多日分批) — 用户可能发现"列表里有些还没刷",但属于正常节奏
+
+> **不选** 内置 daemon (Node child process + node-cron) — 理由:① 维护成本(进程保活 / 启动脚本);② 跨平台(macOS launchd / Linux systemd 差异);③ 单用户本地应用没"server uptime"概念;外部 cron 触发是更轻的选择
+>
+> **不选** Web Worker / Service Worker 客户端定时 — 理由:浏览器关闭就不跑;且不能写文件系统;本地应用不该用 client-side scheduler
+>
+> **不选** per-repo 自定义频率 — 理由:增加 UX 复杂度(用户得为每个 repo 配);14d 是合理 default,单用户场景无需 fine-tune
+>
+> **不选** GH webhook 触发 (DA-XX 候选) — 理由:需要公网 endpoint 接收 GH POST + 用户配 webhook,setup 比 cron 复杂;且不是所有 repo 都是 GH 关注的(关注成本高)
+>
+> **关联条目**:lib/refresh-scheduler.ts 纯函数 (`shouldRefresh` / `pickRefreshTargets` / `runBatchRefresh`);app/api/cron/refresh-stale-repos/route.ts (Next.js API route);lib/repo-store.ts:refreshMeta() 扩展 (写 readme);components/refresh-button.tsx UI 更新 (toast + 失败列表);app/repos/[slug]/page.tsx 加 "上次刷新" + ⚠️ 横幅;README.md 加 cron 配置 onboarding 段。具体 UC/IF 见 tasks.md UC-01-04 升级 + IF-16-01。
 
 ### 7.4 未走的路（Roads Not Taken）⭐
 

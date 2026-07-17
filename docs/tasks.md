@@ -57,14 +57,21 @@
     - README 走 `react-markdown` + `remark-gfm` 渲染
     - 详情页骨架优先渲染（IF-04-05）—— container 先到，README/笔记流式填
 
-- **UC-01-04** [P2]
+- **UC-01-04** [P1] *(2026-07-17 flesh 升级: 手动刷新 + 定时刷新)*
   - **作为** 收藏的仓库在上游被更新的开发者
-  - **我希望** 点击"Refresh"拉取最新的 stars/forks/pushed-date
-  - **以便** 视图保持新鲜，不用重新添加或手改 frontmatter
+  - **我希望** (1) 点击"Refresh"拉取最新的 stars/forks/pushed-date + **info.json + readme.md 完整内容**; (2) 系统**定时**(每日)自动刷新超过 14 天且 GitHub 有新 commit 的 repo; (3) **readme 截断自动修复**(M11-T2 升级前的 stale 2K readme)
+  - **以便** 视图保持新鲜 + 不再需要逐个手动点刷新 + 解决 stale 2K readme 误判 ⚠️"需要复核"问题
   - **实现细节**:
-    - `components/refresh-button.tsx` 触发 `refreshRepoAction`
-    - `lib/repo-store.ts:refreshMeta()` + `mergeGitHubMeta` 白名单只覆盖 GitHub-sourced 字段
-    - rename 检测：GitHub owner/name 变化 → `fs.rename` 文件 + 改 frontmatter `slug` / `url`
+    - `components/refresh-button.tsx` 触发 `refreshRepoAction`(手动入口,行为不变,新增 readme 写入)
+    - `lib/repo-store.ts:refreshMeta()` 现在同时**完整重写** `<slug>/readme.md` (不只是 info.json) — 复用 IF-02-01 (Octokit `getReadme`)
+    - **定时调度**(详见 add.md DA-22):
+      - 新 API route `/api/cron/refresh-stale-repos`(外部 cron 触发, cron-job.org 或 GitHub Actions)
+      - 判定阈值 `shouldRefresh(repoMeta)`: (a) `fetchedAt` 超过 14 天 **AND** GH `/repos/{id}/commits` 比 `pushed_at` 有新 commit; (b) **readme 截断检测** — `<!-- truncated -->` 结尾 或 size < 5KB; 任一满足就刷
+      - per-run limit:每日 cron 最多刷 N=10 条(防 GH 配额)
+      - 日志写 stderr(`pino` child logger),失败 repo 列出供用户后续手动重试
+    - **UI 提示**: 详情页头部加 "上次刷新: <相对时间>" + "⚠️ readme 不完整,刷新?" 横幅(基于 `shouldRefresh` 判定)
+    - rename 检测: GitHub owner/name 变化 → `fs.rename` 文件 + 改 frontmatter `slug` / `url`(沿用)
+    - 升级触发条件: 从 [P2] → [P1](价值明确 — 解决 stale 2K readme bug)
 
 - **UC-01-05** [P0]
   - **作为** 意识到某个仓库不再有趣的开发者
@@ -1172,6 +1179,38 @@
       - **IF-04-10 用户 taxonomy 覆盖完全兼容**:`$USER_ROOT/taxonomy.yml` 写 parent 字段仍可工作,但推荐 path-style slug(以 slug 为单源)
     - 验收扩展:`grep -rn "\.parent\s*===\|tag\.parent\b\|t\.parent\b" lib/ components/ server/ scripts/ app/ --include="*.ts" --include="*.tsx"` 应只剩 `lib/taxonomy-schema.ts:TagSchema`(schema 字段定义)+ 加载器 derive 逻辑 + IF-04-10 兼容回退;业务逻辑代码不再直接读 `parent` 字段
   - **关联 UC**: UC-15-01, UC-15-02, UC-15-03, UC-15-04
+
+### IF-16: Repo info + readme 刷新调度 (2026-07-17 flesh)
+
+> 支撑 UC-01-04 升级(手动 + 定时刷新 + readme 截断自动修复)。
+> 详见 add.md DA-22 决策记录。
+
+- **IF-16-01** [P1]
+  - **特性描述**: `lib/refresh-scheduler.ts` 纯函数 + Next.js API route handler — 扫描所有 repo,按阈值过滤,批量刷新 info + readme,per-run 限流。
+  - **实现细节**:
+    - `lib/refresh-scheduler.ts`(纯函数,client/server 都可 import):
+      - `shouldRefresh(repoMeta: RepoMeta, readmeMeta: { truncated: boolean; sizeBytes: number }, ghLatestCommitDate: string | null): boolean`
+        - 规则 1: `fetchedAt` 超过 14 天 **AND** `ghLatestCommitDate > repoMeta.pushedAt`(GH 有新 commit)
+        - 规则 2: **readme 截断** — `truncated === true` (即 `<!-- truncated -->` marker 结尾) **OR** `sizeBytes < 5 * 1024`(M11-T2 升级前 stale 2K readme 检测)
+      - `pickRefreshTargets(repos: RepoMeta[], readmeMetas: Map<slug, ReadmeMeta>, ghClient: Octokit): Promise<RefreshTarget[]>` — 调 `/repos/{id}/commits` 比对,返回应刷的 repo 列表
+      - `runBatchRefresh(targets: RefreshTarget[], perRunLimit = 10): Promise<RefreshResult[]>` — 串行执行(防 GH 配额),返回每条的 success/error
+    - 新 API route `app/api/cron/refresh-stale-repos/route.ts`:
+      - `GET` handler 调 `pickRefreshTargets` + `runBatchRefresh`,用环境变量 `CRON_SECRET` 做轻量认证(防止外部误触发)
+      - 返回 `{ refreshed: number, failed: number, results: [{slug, ok, reason}] }` JSON
+      - 用户配 cron-job.org 每日凌晨 3 点触发 `https://<host>/api/cron/refresh-stale-repos?secret=<CRON_SECRET>`
+    - `lib/repo-store.ts:refreshMeta()` 扩展:
+      - 现在同时调用 `writeRepoReadme(id, fullReadme)` 完整重写 readme.md (不只是 info.json)
+      - 写完更新 `fetchedAt = new Date().toISOString()`
+    - `components/refresh-button.tsx` UI 更新:
+      - 成功后 toast: "已刷新 N 个 repo(含完整 readme)"
+      - 失败: 显示具体失败的 slug list
+    - 详情页 `app/repos/[slug]/page.tsx` 加:
+      - "上次刷新: <相对时间>" (从 `info.json.fetchedAt` 推导)
+      - 横幅: "⚠️ readme 不完整,刷新?" — `shouldRefresh` 返回 true 时显示
+    - 日志: pino child logger `module: refresh-scheduler`,失败 repo 写 stderr 供用户观察
+    - 不引入 cron daemon 进程 — 单用户本地应用,外部 cron trigger 是更简单的选择
+    - 单测: `shouldRefresh` 各规则 / `pickRefreshTargets` 阈值过滤 / per-run limit 边界 / 截断检测 / stale readme 修复路径
+  - **关联 UC**: UC-01-04
 
 ### UC-14: AI 智能打标 + sidebar 抛光 (2026-07-16 flesh)
 

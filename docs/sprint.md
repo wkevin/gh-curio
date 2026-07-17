@@ -201,6 +201,7 @@
 - [x] UC-15-04 [P1] — domain 维度"应用领域"语义自洽 + 2 级层次(单维度涵盖业务+场景;详见 tasks.md UC-15-04)
 - [x] UC-14-01 [P2] — Re-suggest button 直接覆写 doc.tags(替代手动从候选 list 一个个 apply;复用 IF-04-12)
 - [x] UC-14-02 [P2] — TagFilterBar sidebar chip 用 displayName(zh)替代 slug
+- [ ] IF-16-01 [P1] — Repo info + readme 刷新调度:`lib/refresh-scheduler.ts` 纯函数 + `app/api/cron/refresh-stale-repos` API route + 阈值规则(`fetchedAt > 14d` AND GH 新 commit)+ readme 截断检测(`<!-- truncated -->` OR size < 5KB)+ per-run limit 10(详见 tasks.md IF-16-01,add.md DA-22;支撑 UC-01-04 升级: 解决 stale 2K readme bug + 自动化避免逐个手动刷新)
 
 ## MileStone 02 — 跨设备同步 + 大库性能 + 扩展生态
 
