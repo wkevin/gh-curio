@@ -177,5 +177,45 @@ export function formatConstraintsForPrompt(
       `- You SHOULD suggest at least one tag in these dimensions (expected for this shape): ${requiredDims.join(', ')}`,
     );
   }
+  // UC-15-02 / UC-15-03 / UC-15-04: 维度特定规则(只在 modality / task / domain 被要求时附加)
+  if (requiredDims.includes('modality')) {
+    lines.push('');
+    lines.push('### Modality-specific rules (UC-15-02)');
+    lines.push(
+      '- Compound slugs `text/code` and `text/chat` are INDEPENDENT enum values (not children of `text`): use them to indicate the LLM type (code LLM vs chat LLM)',
+    );
+    lines.push(
+      '- `multimodal` requires ≥ 2 single modalities (vision/image/text/audio/video); NEVER suggest `multimodal` alone',
+    );
+    lines.push(
+      '- For pure-software repos with no I/O modality (e.g. JSON parser), leave modality empty',
+    );
+  }
+  if (requiredDims.includes('task')) {
+    lines.push('');
+    lines.push('### Task-specific rules (UC-15-03)');
+    lines.push(
+      '- Task uses 10 top-level + 12 sub-level (path-style slug, e.g. `generation/code`); pick the SPECIFIC sub-level when applicable, NOT the parent',
+    );
+    lines.push(
+      '- DO NOT suggest both a parent and its child (e.g. `generation` + `generation/code`); pick ONE level only',
+    );
+    lines.push(
+      '- If only the top-level applies (no specific sub matches), pick the top-level alone',
+    );
+  }
+  if (requiredDims.includes('domain')) {
+    lines.push('');
+    lines.push('### Domain-specific rules (UC-15-04)');
+    lines.push(
+      '- Domain uses 2-level hierarchy (大类 → 小类, path-style slug e.g. `finance/trading`); pick the SPECIFIC sub-level when applicable, NOT the 大类 alone',
+    );
+    lines.push(
+      '- For repo whose README explicitly targets a specific industry/domain, suggest BOTH the 大类 AND its 小类 (e.g. `finance` + `finance/trading`)',
+    );
+    lines.push(
+      '- For general-purpose tools with no specific domain focus, leave domain empty',
+    );
+  }
   return lines.join('\n');
 }

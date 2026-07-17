@@ -37,6 +37,36 @@ const TagBucketsSchema = z.object({
 
 export type TagBuckets = z.infer<typeof TagBucketsSchema>;
 
+/**
+ * UC-15-02 — modality 复合 slug + multimodal 规则验证(纯函数,可在客户端/服务端共用)
+ *
+ * 规则:
+ * 1. **multimodal ≥ 2 单模态**: `multimodal` 必须搭配至少 2 个其他单模态
+ *    (vision / image / text / audio / video);单独打 `multimodal` 不合法。
+ * 2. **复合 slug 独立**: `text/code` 和 `text/chat` 是"X 类型的 Y"复合语义,
+ *    **不是** `text` 的子级;与 `text` 可同时打但需注意:
+ *    - 打 `text/code` 表明是 code LLM (Codex 类)
+ *    - 打 `text/chat` 表明是 chat LLM (ChatGPT 类)
+ *    - `text` 表示通用文本,不与复合 slug 互斥(可同时打,如 GPT 既 chat 又 plain text)
+ *
+ * 失败时返回错误信息数组;成功返回 null。
+ */
+export function validateModalityConstraints(slugs: readonly string[]): string[] {
+  const errors: string[] = [];
+  const hasMultimodal = slugs.includes('multimodal');
+  if (hasMultimodal) {
+    const SINGLE_MODALITIES = new Set(['vision', 'image', 'text', 'audio', 'video']);
+    const singleCount = slugs.filter((s) => SINGLE_MODALITIES.has(s)).length;
+    if (singleCount < 2) {
+      errors.push(
+        `modality "multimodal" requires ≥ 2 single modalities (vision/image/text/audio/video); got ${singleCount}`,
+      );
+    }
+  }
+  // 复合 slug 是独立 enum,无需额外校验(打 text/code 不需要同时打 text)
+  return errors
+}
+
 export const ReviewStatus = z.enum(["new", "reading", "digested", "archived", "to-try"]);
 export type ReviewStatus = z.infer<typeof ReviewStatus>;
 
