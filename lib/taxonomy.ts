@@ -541,7 +541,13 @@ export function mergeTaxonomy(
   for (const d of user.dimensions ?? []) {
     const existing = dimMap.get(d.id);
     if (existing) {
-      dimMap.set(d.id, { id: existing.id, name: d.name });
+      // IF-15-01 polish 步 2: prefer user override's name_i18n (or legacy name)
+      // so a user can localize the dimension label without losing it.
+      dimMap.set(d.id, {
+        id: existing.id,
+        ...(d.name_i18n ? { name_i18n: d.name_i18n } : {}),
+        ...(d.name ? { name: d.name } : {}),
+      });
     } else {
       dimMap.set(d.id, d);
     }

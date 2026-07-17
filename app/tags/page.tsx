@@ -4,6 +4,7 @@ import { listTagNotesAction } from '@/server/actions/tags';
 import { listDimensions } from '@/lib/taxonomy';
 import { buildTagTree } from '@/lib/taxonomy';
 import { loadTaxonomy } from '@/lib/taxonomy';
+import { displayDimensionName } from '@/lib/taxonomy-schema';
 import { TaxonomyManager } from '@/components/taxonomy-manager';
 import { getUiVisibility } from '@/lib/ui-visibility';
 import type { Dimension } from '@/lib/tag-types';
@@ -16,14 +17,13 @@ export default async function TagsPage() {
     getUiVisibility(),
   ]);
 
-  // Pre-shape the dimension name lookup so the client component doesn't
-  // need to receive the raw `dimensions` array (avoids an unused import in
-  // the bundle). Falls back to the dimension id if a label is missing.
+  // IF-15-01 polish 步 2: locale-aware dim labels via `displayDimensionName`.
+  // Falls back to dimension id if a label is missing entirely.
   const dimensionNames: Record<Dimension, string> = {
-    shape: dimensions.find((d) => d.id === 'shape')?.name ?? 'shape',
-    modality: dimensions.find((d) => d.id === 'modality')?.name ?? 'modality',
-    task: dimensions.find((d) => d.id === 'task')?.name ?? 'task',
-    'domain': dimensions.find((d) => d.id === 'domain')?.name ?? 'domain',
+    shape: displayDimensionName(dimensions.find((d) => d.id === 'shape') ?? { id: 'shape' }, 'zh'),
+    modality: displayDimensionName(dimensions.find((d) => d.id === 'modality') ?? { id: 'modality' }, 'zh'),
+    task: displayDimensionName(dimensions.find((d) => d.id === 'task') ?? { id: 'task' }, 'zh'),
+    'domain': displayDimensionName(dimensions.find((d) => d.id === 'domain') ?? { id: 'domain' }, 'zh'),
   };
 
   // Build one tree per dimension so each section shows that dim's tags

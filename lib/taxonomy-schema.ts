@@ -130,7 +130,8 @@ export type NameI18n = z.infer<typeof NameI18nSchema>;
 
 const DimensionSchema = z.object({
   id: z.enum(['shape', 'modality', 'task', 'domain']),
-  name: z.string(),
+  name: z.string().optional(), // @deprecated; use name_i18n.zh (kept for legacy YAML compat)
+  name_i18n: NameI18nSchema.optional(),
 });
 
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -206,6 +207,25 @@ export function displayName(tag: Pick<Tag, 'slug' | 'name_i18n'> & Partial<Pick<
   if (i18n.en && i18n.en.length > 0) return i18n.en;
   // Last resort: surface the slug so the user sees *something*.
   return tag.slug;
+}
+
+/**
+ * IF-15-01 polish 步 2 — locale-aware display name for a dimension.
+ * Mirror of `displayName()` for tags. Falls back: explicit `name` (legacy) →
+ * `name_i18n[locale]` → `name_i18n.zh` → `name_i18n.en` → dimension id.
+ */
+export function displayDimensionName(
+  dim: { id: string; name?: string; name_i18n?: { zh?: string; en?: string } & Record<string, string> },
+  locale: string,
+): string {
+  if (dim.name_i18n) {
+    const i18n = dim.name_i18n;
+    if (i18n[locale] && i18n[locale]!.length > 0) return i18n[locale]!;
+    if (i18n.zh && i18n.zh.length > 0) return i18n.zh;
+    if (i18n.en && i18n.en.length > 0) return i18n.en;
+  }
+  if (dim.name && dim.name.length > 0) return dim.name;
+  return dim.id;
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */

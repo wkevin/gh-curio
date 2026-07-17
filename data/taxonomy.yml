@@ -1,12 +1,20 @@
 dimensions:
   - id: shape
-    name: 形态(软件发布/运行形态)
+    name_i18n:
+      zh: 形态
+      en: Shape
   - id: modality
-    name: 模态(LLM / Model / Dataset 数据形态)
+    name_i18n:
+      zh: 模态
+      en: Modality
   - id: task
-    name: 任务(AI / ML 能力类型)
+    name_i18n:
+      zh: 任务
+      en: Task
   - id: domain
-    name: 应用领域(业务 + 场景,15 大类 + ~35 小类)
+    name_i18n:
+      zh: 应用领域
+      en: Domain
 tags:
   # ─── shape: 软件发布/运行形态 ───
   - slug: lib
