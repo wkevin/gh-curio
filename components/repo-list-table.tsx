@@ -759,7 +759,7 @@ export function RepoListTable({
                     title={allTags.map((t) => `${t.dim}:${t.slug}`).join(', ')}
                     className="hidden min-w-0 cursor-pointer items-center justify-end gap-1 whitespace-nowrap focus:bg-accent focus:outline-none lg:flex"
                   >
-                    {allTags.slice(0, 3).map((t) => (
+                    {allTags.slice(0, 4).map((t) => (
                       <TagChip
                         key={`${t.dim}:${t.slug}`}
                         dimension={t.dim}
@@ -771,16 +771,16 @@ export function RepoListTable({
                         showDim={false}
                         // `shrink-0 + whitespace-nowrap` keeps each chip at
                         // intrinsic width and prevents the slug from breaking
-                        // mid-text. The 320px lg column holds 3 chips; rare
+                        // mid-text. The 320px lg column holds 4 chips; rare
                         // long-slug overflows are clipped by the parent's
                         // horizontal scrollbar, not by `overflow-hidden`
                         // here (which would hide chips from the user).
                         className="shrink-0 whitespace-nowrap"
                       />
                     ))}
-                    {allTags.length > 3 && (
+                    {allTags.length > 4 && (
                       <span className="shrink-0 self-center text-[10px] text-muted-foreground">
-                        +{allTags.length - 3}
+                        +{allTags.length - 4}
                       </span>
                     )}
                   </div>

@@ -119,7 +119,7 @@ export function RepoCard({
           title={allTags.map((t) => `${t.dim}:${t.slug}`).join(', ')}
           className="hidden items-center justify-end gap-1 whitespace-nowrap lg:flex"
         >
-          {allTags.slice(0, 3).map((t) => (
+          {allTags.slice(0, 4).map((t) => (
             <TagChip
               key={`${t.dim}:${t.slug}`}
               dimension={t.dim}
@@ -129,9 +129,9 @@ export function RepoCard({
               className="shrink-0 whitespace-nowrap"
             />
           ))}
-          {allTags.length > 3 && (
+          {allTags.length > 4 && (
             <span className="shrink-0 self-center text-[10px] text-muted-foreground">
-              +{allTags.length - 3}
+              +{allTags.length - 4}
             </span>
           )}
         </div>
