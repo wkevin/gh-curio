@@ -49,7 +49,7 @@ export type TagBuckets = z.infer<typeof TagBucketsSchema>;
  *    - 打 `text/chat` 表明是 chat LLM (ChatGPT 类)
  *    - `text` 表示通用文本,不与复合 slug 互斥(可同时打,如 GPT 既 chat 又 plain text)
  *
- * 失败时返回错误信息数组;成功返回 null。
+ * 失败时返回错误信息数组;成功返回空数组。
  */
 export function validateModalityConstraints(slugs: readonly string[]): string[] {
   const errors: string[] = [];
@@ -64,6 +64,41 @@ export function validateModalityConstraints(slugs: readonly string[]): string[] 
     }
   }
   // 复合 slug 是独立 enum,无需额外校验(打 text/code 不需要同时打 text)
+  return errors
+}
+
+/**
+ * UC-15-03 — task 父子关系 + 父子互斥校验
+ *
+ * 规则:
+ * 1. **父子互斥**: 打子级就不打父级(避免冗余)。
+ *    例: 打 `generation/code` 时不应同时打 `generation`。
+ * 2. **path-style 子级必须有路径前缀**: task 子级用 path-style slug
+ *    (如 `generation/code`, `ocr/scene-text`),父级必须在同 dim 的 tags 列表里存在。
+ *
+ * @param slugs  task 维度下的所有 slug
+ * @param knownSlugs  全部 task 维度已知 slug(用于校验 path-style 父级存在)
+ */
+export function validateTaskParentChild(
+  slugs: readonly string[],
+  knownSlugs: ReadonlySet<string>,
+): string[] {
+  const errors: string[] = [];
+  const slugSet = new Set(slugs);
+  for (const slug of slugs) {
+    if (!slug.includes('/')) continue; // 顶层 slug,跳过
+    const parent = slug.split('/').slice(0, -1).join('/');
+    // 规则 1: 父子互斥
+    if (slugSet.has(parent)) {
+      errors.push(
+        `task "${slug}" and its parent "${parent}" are mutually exclusive; pick ONE level only (UC-15-03 打子不打父)`,
+      );
+    }
+    // 规则 2: 父级 slug 必须存在
+    if (!knownSlugs.has(parent)) {
+      errors.push(`task "${slug}" has unknown parent "${parent}" in known taxonomy`);
+    }
+  }
   return errors
 }
 
