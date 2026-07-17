@@ -207,10 +207,10 @@ git commit -m "feat(M1-T5): 新贡献者能按文档走通 dev / test / build" \
 
 ## 7. 选任务从哪里开始
 
-1. 看 [docs/tasks.md](./docs/tasks.md) 顶部 **状态 `[ ]`** 的项。
+1. 看 [docs/tasks.md](./docs/tasks.md) §1.1 User Case / §1.2 Inner Feature 段(标题行 inline `[P?][状态]`)或 §0 Backlog 段的 `[ ]` raw 项。
 2. **P0 > P1 > P2 > P3** 顺序挑。
-3. 想认领的项：开 issue / 在 [已有的 milestone](#) 评论 "I'd like to take M*-T*"。
-4. 拉分支、写代码、PR。**一任务一 PR** —— 别把多个 `M*-T*` 揉一起。
+3. 想认领的项：开 issue / 在 [已有的 milestone](#) 评论 "I'd like to take UC-XX-YY"。
+4. 拉分支、写代码、PR。**一任务一 PR** —— 别把多个 `UC-XX-YY` 揉一起。
 
 ---
 

@@ -23,7 +23,7 @@
 
 - [prd.md](./prd.md): **PRD，产品需求、产品契约**——讲清"做什么 / 不做什么 / 为什么 / 怎么算成功"。读者:产品决策者 / 新加入的协作者。
 - [add.md](./add.md) 是**架构契约**(下游,本文件不引用其内部章节)。
-- [tasks.md](./tasks.md) 是**执行 catalog**(下游,本文件不引用其内部 UC/IF 编号)。
-- [sprint.md](./sprint.md) 是**当前进度**(下游,本文件不引用其内部状态)。
+- [tasks.md](./tasks.md) 是**执行 catalog + 进度 + Backlog + Version**(下游,本文件不引用其内部 UC/IF 编号)。
+- [CHANGELOG-history.md](./CHANGELOG-history.md) 是**历史归档**(只读),承接原 sprint.md(v0.1–v0.6 narrative + 老编号映射)。
 
-**依赖方向**:prd → add → tasks → sprint。**上游文档不引用下游文档内的内容**——这是本文件的硬约束。
+**依赖方向**:prd → add → tasks。**上游文档不引用下游文档内的内容**——这是本文件的硬约束。

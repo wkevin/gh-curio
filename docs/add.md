@@ -78,7 +78,7 @@
 
 ## 2. Data View — 数据契约与存储
 
-### 2.1 核心实体（v1 = M11-T1 之后的目录布局）
+### 2.1 核心实体（v1 = IF-01-01(3-file split)之后的目录布局）
 
 ```
 ┌─────────────────────────────────────┐
@@ -340,7 +340,7 @@ sequenceDiagram
 
 ### 4.3 进程模型
 
-- **dev (HMR)**：单 Node.js 进程。`lib/llm-provider` 用 `globalThis` 缓存 SDK 客户端 + `module.hot.dispose` 主动失效（M2-T3 防 HMR 漏 SDK 客户端）。
+- **dev (HMR)**：单 Node.js 进程。`lib/llm-provider` 用 `globalThis` 缓存 SDK 客户端 + `module.hot.dispose` 主动失效(IF-01-04 防 HMR 漏 SDK 客户端)。
 - **prod**：单 Node.js 进程（自包含）。无外部 worker / queue / cron。
 - **LLM / GitHub 调用**：同步 HTTP。💭 推测：v2 候选 streaming LLM（已注释于 §3.1 链路）。
 - **SSE 通道**：`app/api/events/route.ts` 推 chokidar 事件 → 客户端 `components/fs-event-listener.tsx` 收 → `router.refresh()`。
@@ -410,10 +410,10 @@ graph TB
 
 ```
 [User] → 首页（卡片/列表视图，j/k 键导航，M12）
-       → sidebar 选 tag 筛选（M4-T4 三态：include / only / exclude；v0.7 起改二态 include / exclude，详见 UC-14-03，旧 `=` 前缀主动迁移到 `+`）
+       → sidebar 选 tag 筛选(UC-02-01 三态: include / only / exclude;v0.7 起改二态 include / exclude,详见 UC-14-03,旧 `=` 前缀主动迁移到 `+`)
        → 点 repo card → 详情页
-       → 看 README 渲染 + tag 列表 + 笔记（tag-editor 内联 M14）
-       → Esc 退出（输入框 Esc M14-T3 修）
+       → 看 README 渲染 + tag 列表 + 笔记（tag-editor 内联 UC-04-07 / v0.5 落 taxonomy 覆盖）
+       → Esc 退出(输入框 Esc UC-12-02 修)
 ```
 
 ### 6.2 添加新 repo
@@ -546,16 +546,16 @@ graph TB
 | DA-10 | 客户端搜索                      | MiniSearch（非服务端索引）                                                                               | v1 < 5k repos 够用 vs 10k+ 性能悬崖 ⚠️                 | ✅                |
 | DA-11 | 文件监听                        | chokidar + SSE（非 WebSocket）                                                                           | 单向广播够用 vs 双向通信缺                             | ✅                |
 | DA-12 | 无多用户 / 无云端 / 无协作      | 单用户本地                                                                                               | 简单 vs 协作场景不支持                                 | ✅ v1 不做        |
-| DA-13 | AI 建议入口位置（M14-T1）       | tag-editor 内部横栏（vs 独立 section）                                                                   | 视线零跳转 vs 组件改造 + 术语统一                      | 🟡 M14 待实施     |
-| DA-14 | Locale 配置（M15）              | `$USER_ROOT/config.json` per-user + server-side read + client-side React Context；默认 zh 兜底           | 跨会话稳定 vs 启动需读一次文件                         | 🟡 M15 待实施     |
+| DA-13 | AI 建议入口位置(UC-04-07)       | tag-editor 内部横栏(vs 独立 section)                                                                   | 视线零跳转 vs 组件改造 + 术语统一                      | ✅ v0.5 已实施     |
+| DA-14 | Locale 配置(IF-10-06 / IF-10-07)              | `$USER_ROOT/config.json` per-user + server-side read + client-side React Context;默认 zh 兜底           | 跨会话稳定 vs 启动需读一次文件                         | ✅ v0.3 已实施     |
 | DA-15 | Audit log 存储格式（v0.4+）     | JSONL append-only 到 `$USER_ROOT/.audit-log.jsonl`，> 10MB 自动 gzip 归档；不存字段值，只存变动 key 列表 | 简单可读 + git 友好 vs 查询需自实现                    | 🟡 Backlog 待实施 |
 | DA-16 | Tag 维度依赖规则表达形式(UC-10) | `taxonomy.yml` 内独立 `dependencies` 段(vs 独立 rules.json / hard-code)                                  | 单源 truth + 复用同一加载器 vs 增加 yaml schema 复杂度 | 🟡 v0.4 待实施    |
 | DA-17 | LLM 打标异步化(UC-12)    | Fire-and-forget 后台 + Promise resolve 后跑 + 通过 fs-watcher / SSE 推送(不阻塞 addRepo/ addRepoBatch) | 多 repo 顺序添加无 AI 阻塞 vs 失去同步错误反馈 / 需要失败容错 | 🟡 Backlog 待实施 |
 | DA-18 | 用户 taxonomy 覆盖(UC-04-07) | `$USER_ROOT/taxonomy.yml` 全量补充 + `disabledDeps` 列表(vs 三段式 override/add/remove;vs .env JSON 点状) | 单一文件 + 文件 diff 友好 + 升级不丢 vs 无差异化覆盖能力 | 🟡 v0.5 待实施 |
 | DA-19 | AI top-1 自动入库(UC-04-08) | admin 模式 + 纯函数 `applyLlmTop1()` + 人优先(vs re-suggest 也自动 / vs N>1 阈值过滤) | 复用现成 actions + 单点开关 vs 失去人工纠错窗口 | 🟡 v0.5 待实施 |
 | DA-20 | Taxonomy 4-dim 重构(UC-15) | 4 维结构调整(加 cli / 精简 modality / task 10+12 父子一致 / domain 2 级层次 + 改名) + 复合 slug `text/code` 独立 enum + 断骨重生(无迁移脚本) | 一次性结构清晰 + LLM 打标边界更明确 + 2 级层次贴近 GitHub Topics vs 跨 ~15 文件 rename + 旧 `domain-app` 数据需用户手动重打 | 🟡 Backlog 待实施 |
-| DA-22 | Repo info + readme 刷新调度(UC-01-04 升级) | 手动刷新(info+readme 完整重写) + 外部 cron 定时调度(`/api/cron/refresh-stale-repos`) + 阈值规则(`fetchedAt > 14d` AND GH 有新 commit)+ readme 截断检测(`<!-- truncated -->` 结尾 OR size < 5KB)+ per-run limit 10 + 详情页 UI 提示 + 单用户本地应用无内置 daemon | 解决 M11-T2 升级前的 stale 2K readme bug + 自动化避免逐个手动刷新 vs 外部 cron 依赖 + GH API 配额风险(per-run limit 兜底) | 🟡 Backlog 待实施 |
-| DA-21 | Path-style slug 单源父子关系(IF-15-01 扩展) | slug 自带 parent(eg `ocr/scene-text` 替代 `parent: ocr, slug: scene-text`),`parent` 字段降级为可选 schema 字段;父子关系从 slug 第一段 derive | 数据单源 / 避免命名重复(`code-generation` 缩短为 `generation/code`) / 加载器/store O(1) 取 parent vs 现 O(n) 扫表 vs 加载器需额外一致性校验 | 🟡 Sprint 6 待实施 |
+| DA-22 | Repo info + readme 刷新调度(UC-01-04 升级) | 手动刷新(info+readme 完整重写) + 外部 cron 定时调度(`/api/cron/refresh-stale-repos`) + 阈值规则(`fetchedAt > 14d` AND GH 有新 commit)+ readme 截断检测(`<!-- truncated -->` 结尾 OR size < 5KB)+ per-run limit 10 + 详情页 UI 提示 + 单用户本地应用无内置 daemon | 解决 IF-16-01 关联的 stale 2K readme bug + 自动化避免逐个手动刷新 vs 外部 cron 依赖 + GH API 配额风险(per-run limit 兜底) | 🟡 v0.7 待实施 |
+| DA-21 | Path-style slug 单源父子关系(IF-15-01 扩展) | slug 自带 parent(eg `ocr/scene-text` 替代 `parent: ocr, slug: scene-text`),`parent` 字段降级为可选 schema 字段;父子关系从 slug 第一段 derive | 数据单源 / 避免命名重复(`code-generation` 缩短为 `generation/code`) / 加载器/store O(1) 取 parent vs 现 O(n) 扫表 vs 加载器需额外一致性校验 | ✅ v0.6 已实施 |
 
 ### 7.2 关键 ADR 详解
 
@@ -640,7 +640,7 @@ graph TB
 - ✅ 未来扩展 locale（ja / ko / fr...）只需加 `messages.<locale>` 键，无需改组件代码
 - ⚠️ 每个 user-facing 字符串都要走 `t()`，是一次性 cleanup（不可逆；commit 前需 grep 完整）
 - ⚠️ `lib/i18n/messages.ts` 体积随功能增长；超过 ~50 KB 时考虑按需加载（当前规模不需要）
-- ⚠️ TagChip 的 `displayName(tag, locale)` 已存在（v0 引入 `name_i18n` 时就埋好了），M15 只需把硬编码的 `locale="zh"` 替换为 `useLocale()` 返回值
+- ⚠️ TagChip 的 `displayName(tag, locale)` 已存在(v0 引入 `name_i18n` 时就埋好了),UC-07-07 只需把硬编码的 `locale="zh"` 替换为 `useLocale()` 返回值
 
 #### DA-15: Audit log 格式(v0.4+)
 
@@ -813,7 +813,7 @@ dependencies:
 
 #### DA-11: 文件监听走 chokidar + SSE(非 WebSocket)
 
-📋 **Context**:外编编辑 MD 后,UI 需要 reflect 这个变化(M1-T3 已实施 chokidar + SSE);WebSocket 是另一选择。
+📋 **Context**:外编编辑 MD 后,UI 需要 reflect 这个变化(IF-03-02 已实施 chokidar + SSE);WebSocket 是另一选择。
 
 💭 **Decision**:`chokidar` 监听 `$USER_ROOT` + `app/api/events/route.ts` 推 SSE → 客户端 `fs-event-listener.tsx` 收 → `router.refresh()`。
 
@@ -993,11 +993,11 @@ dependencies:
 
 #### DA-22: Repo info + readme 刷新调度(UC-01-04 升级,2026-07-17 flesh)
 
-📋 **Context**:UC-01-04 (手动刷新元数据) v0.1 至今只刷新 `info.json`,且 readme 长期未刷新 — 暴露 3 个问题:① **stale readme** — M11-T2 升级前用 `slice(0, 2000)` 截断的 2K readme 长期遗留,LLM 输入太短导致 ⚠️"需要复核"误判(典型:facebook/react 这种 well-known repo 也被标 stale);② **手动负担** — 收藏 ≥ 10 个 repo 后,逐个点"刷新"按钮不现实,数据新鲜度逐月下降;③ **缺调度机制** — 单用户本地应用,无内置 cron daemon。需要: 手动刷新也覆盖完整 readme; 自动判定哪些 repo 该刷; 外部触发调度的轻量方案。
+📋 **Context**:UC-01-04 (手动刷新元数据) v0.1 至今只刷新 `info.json`,且 readme 长期未刷新 — 暴露 3 个问题:① **stale readme** — IF-16-01 关联:之前用 `slice(0, 2000)` 截断的 2K readme 长期遗留,LLM 输入太短导致 ⚠️"需要复核"误判(典型:facebook/react 这种 well-known repo 也被标 stale);② **手动负担** — 收藏 ≥ 10 个 repo 后,逐个点"刷新"按钮不现实,数据新鲜度逐月下降;③ **缺调度机制** — 单用户本地应用,无内置 cron daemon。需要: 手动刷新也覆盖完整 readme; 自动判定哪些 repo 该刷; 外部触发调度的轻量方案。
 
 💭 **Decision**:**手动 + 定时双触发 + 截断检测 + commit activity 过滤**,具体五条:
 
-1. **手动刷新覆盖完整 readme** — `lib/repo-store.ts:refreshMeta()` 同时调 `writeRepoReadme(id, fullReadme)` 完整重写 `<slug>/readme.md`(不只是 info.json)。M11-T2 升级的 512KB cap + `<!-- truncated -->` marker 一起复用,作为截断检测信号。
+1. **手动刷新覆盖完整 readme** — `lib/repo-store.ts:refreshMeta()` 同时调 `writeRepoReadme(id, fullReadme)` 完整重写 `<slug>/readme.md`(不只是 info.json)。IF-16-01 引的 512KB cap + `<!-- truncated -->` marker 一起复用,作为截断检测信号。
 
 2. **定时调度 = Next.js API route + 外部 cron trigger** — `app/api/cron/refresh-stale-repos/route.ts` 暴露 `GET` handler;用户配 cron-job.org / GitHub Actions 每日凌晨 3 点触发。**不**引入内置 daemon(单用户本地应用,daemon 维护成本高)。`CRON_SECRET` 环境变量做轻量认证,防外部误触发。
 
@@ -1197,7 +1197,7 @@ dependencies:
 
 📋 用户字段 vs GitHub 字段 vs LLM 字段**严格分离**——文件级 + key 级双层防御。
 
-💭 **WHY 是骨架**：这是整个架构的**灵魂约束**——决定了三文件拆分（DA-1 物理化）、mergeGitHubMeta 白名单（DA-6）、LLM schema enum（DA-7）、refreshMeta 检测重命名（M2-T1）等几乎所有写入路径的实现方式。**改坏这条 = 用户的笔记被 LLM 重打标时无声覆盖 = 整个产品价值崩塌**。
+💭 **WHY 是骨架**:这是整个架构的**灵魂约束**——决定了三文件拆分(DA-1 物理化)、mergeGitHubMeta 白名单(DA-6)、LLM schema enum(DA-7)、refreshMeta 检测重命名(IF-02-04)等几乎所有写入路径的实现方式。**改坏这条 = 用户的笔记被 LLM 重打标时无声覆盖 = 整个产品价值崩塌**。
 
 #### 🥈 骨架 2：**写边界 = Server Action**（DA-未编号但是隐含约束）
 

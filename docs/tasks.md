@@ -2,8 +2,8 @@
 
 > **文档范式**
 >
-> - **UC (User Case)** — 用户视角的功能特性。编号 `UC-xx-yy`，`xx` = 分组，`yy` = 流水号。
-> - **IF (Inner Feature)** — 系统内部能力。编号 `IF-mm-nn`，`mm` = 分组，`nn` = 流水号。
+> - **UC (User Case)** — 用户视角的功能特性。编号 `UC-xx-yy`,`xx` = 分组,`yy` = 流水号。
+> - **IF (Inner Feature)** — 系统内部能力。编号 `IF-mm-nn`,`mm` = 分组,`nn` = 流水号。
 >
 > **优先级**(写在每条 UC/IF 标题行):
 >
@@ -11,17 +11,97 @@
 > - `P1` — 接下来要做的高价值项
 > - `P2` — 稍后再做
 > - `P3` — 远期 / nice-to-have
+>
+> **状态**(写在每条 UC/IF 标题行 + 子任务列表,与 `## Version` 段共用):
+>
+> - 父 bullet **状态在前**:`- [x] **UC-XX-YY** [P?]`(markdown checkbox 风格)— 5 形态:`[—]` 未开始 / `[N/M]` 进行中(子任务计数) / `[x]` 完成 / `[~]` in-progress / `[!]` 阻塞
+> - 子任务在父 bullet 尾部 2 空格缩进的 `**子任务**:` 子节,使用 markdown native checkbox `- [ ]` / `- [x]`(状态在每条子任务前)
+>
+> **不再有 sprint.md**:状态机内聚于本文档自身 —— `## §0 Backlog` + 父 bullet inline 注解 + 子任务列表。wk-task-dev 直接读本文档。历史归档见 [CHANGELOG-history.md](./CHANGELOG-history.md)。
 
 ---
 
 ## 文档导航
 
-| 章节                       | 内容                                                              |
-| -------------------------- | ----------------------------------------------------------------- |
-| [§1 功能特性](#1-功能特性) | UC + IF 全量清单(按业务 / 工程域分组;每条带详细描述,**不带状态**) |
-| [§3 决策依赖](#3-决策依赖) | D-1 ~ D-N,跨 UC/IF 的关键依赖决策                                 |
+| 章节                                          | 内容                                                              |
+| --------------------------------------------- | ----------------------------------------------------------------- |
+| [§0 Backlog](#0-backlog)                       | raw idea / 未塑形候选项 / flesh 入口                              |
+| [§1.1 User Case](#user-case--用户视角)        | UC-XX-YY 用户视角 catalog(带 inline `[P?][状态]` + 子任务列表)     |
+| [§1.2 Inner Feature](#inner-feature--系统内在) | IF-MM-NN 系统能力 catalog(带 inline `[P?][状态]` + 子任务列表)     |
+| [Version](#version)                            | 当前 + 近 N 版(v0.1–v0.6)的覆盖范围                             |
+| [§3 决策依赖](#3-决策依赖)                    | D-1 ~ D-N,跨 UC/IF 的关键依赖决策                                |
 
 ---
+
+## Version
+
+> 当前 + 近 N 版覆盖范围。**仅 v0.6 详细,余 commit message 查 git log**(命名约定 `feat(UC-XX-YY)` / `fix(UC-XX-YY)` / `refactor(...)`)。
+
+| Version | 状态     | 覆盖范围                                                          |
+| ------- | -------- | --------------------------------------------------------------- |
+| **v0.7** | active     | sidebar polish(UC-14-02 子任务 + UC-14-03 砍 only 模式);IF-15-01 polish 步 3 + IF-16-01;DA-21/22 |
+| v0.6     | shipped | IF-15-01 + UC-15-01~04 taxonomy 锚定 + UC-14-01/02 + DA-20 |
+| v0.5     | shipped | SmartTag:UC-04-07/08、IF-04-10/11/12、UC-13-01 [~](未合,重开)   |
+| v0.4     | shipped | LLM 异步化 + Fire-and-forget(UC-12-01/02) + taxonomy 依赖规则(UC-10-01~03) |
+| v0.3     | shipped | AI 标签深度集成 + i18n scaffold(IF-10-06/07) + prompt 工程(IF-03-05) + note mindmap(IF-10-05) |
+| v0.2     | shipped | 优化与 bug fix(path-style slug 升级 M11-T3~T6)                  |
+| v0.1     | shipped | 初次实现(UC-01-01~UC-09-03 + IF-01-01~IF-10-03)              |
+
+> **状态语义**(整仓库 `[x]/[ ]/[~]/[!]` 共用):
+> - `[x]` 完成 · `[~]` in-progress · `[ ]` 待办 · `[!]` 阻塞 · `[—]` 未开始 · `[N/M]` 进行中计数
+> - 父 bullet **状态在前**(markdown checkbox 风格):`[—]` / `[N/M]` / `[x]` / `[~]` / `[!]`,如 `- [x] **UC-XX-YY** [P?]`
+> - 子任务在父 bullet 尾部 2 空格缩进的 `**子任务**:` 子节,使用 markdown native checkbox `- [ ]` / `- [x]`
+>
+> 完成的 `[x]` 历史保留在每条 UC/IF 标题行(不另存)。本节只表达"v0.X 聚合"而非"per-task 状态汇总"。
+>
+> 历史 sprint.md(v0.1–v0.6 narrative + 老编号 M-N-T-N 映射)已归档到 `docs/CHANGELOG-history.md`,**只读、不再接受新增**。
+
+---
+
+## §0 Backlog
+
+> raw idea / 未塑形候选项 / flesh 入口。flesh 时从这里抠出 → 在 §1.1 / §1.2 写出完整 UC/IF 三段式定义 → 从本节删除对应 raw 行(闭环)。
+>
+> 本节条目**不强求 UC 范式**:可一句话、可带占位 ID(仅用于"已塑形 polish 待做"子类)、可纯文字。
+
+### §0.1 raw(占位,待塑形)
+
+- 跨设备同步 — 用户调研显示 ≥ 30% 反馈"想要" → flesh 时拆 UC
+- 向量检索 — pgvector / Qdrant / MiniSearch 候选对比 → flesh 时拆 IF
+- 多用户协作 — 需先重构文件锁为 OT/CRDT → flesh 时拆 UC + 配套 IF
+- 插件 / 扩展 API — 需先定契约 → flesh 时拆 IF
+- 从 Notion / Obsidian 导入现有笔记(§1.2 UC-06-04 已定义)
+- OAuth 登录 GitHub 同步 star 列表(§1.2 UC-09-04 已定义)
+- LLM 流式输出(实时显示建议生成过程) → flesh 时拆 UC
+- 数据 schema 加 `updatedAt` + 软删除字段(IF-01-07)
+- 跨文件事务(IF-01-08)
+- SQLite 索引层(IF-04-08)
+- Web Worker 跑搜索 / 排序(IF-04-09)
+- 向量检索(IF-XX-01 占位,待 flesh 时开 ID)
+- GitHub GraphQL API(IF-02-07)
+- GitHub webhook 监听(IF-02-08)
+
+### §0.2 已分配 ID 但未塑形
+
+> 占位 ID 留给未来 flesh 时分配。raw 行不写 ID;真要 flesh 时统一在 §1.x 升。
+
+### §0.3 已塑形 polish / 升级(详见 §1.x 段文,flesh 完成后已并入)
+
+- [ ] **UC-14-02 polish** — sidebar 三连 polish(详见 §1.1 UC-14-02 段扩)
+  - 子任务① Active chips 挪顶部(搜框下、dim 段上)
+  - 子任务② 4 dim 加折叠手风琴(localStorage 记忆,首次全折叠)
+  - 子任务③ dim label i18n(zh/en 字典 4 键 → `t('dim.${dim}')`)
+- [ ] **UC-14-03** — TagFilterBar 点击 cycle 从 4 态降到 3 态 + saved view URL `=` → `+` 迁移
+- [ ] **IF-15-01 polish** — schema polish 步 3 删 `tags[].name` shim(详见 §1.2 IF-15-01)
+- [ ] **IF-16-01** — Repo info + readme 刷新调度(详见 §1.2 IF-16-01)
+
+### §0.4 已存在 §1.x 段文的"polish / 升级"占位
+
+> 这些是 §1.x 段文已定义的 polish/bug fix 选项,未单独开新条目(写在 §1.x 段文里)。flesh 时不需要重写,直接由 wk-task-dev 拆解。
+
+---
+
+## User Case — 用户视角
 
 ## User Case — 用户视角
 
@@ -29,7 +109,7 @@
 
 ### UC-01: 仓库管理
 
-- **UC-01-01** [P1]
+- [x] **UC-01-01** [P1]
   - **作为** 一个刚发现有趣 GitHub 仓库的开发者
   - **我希望** 把 URL 粘贴到添加表单，自动保存元数据 + AI 建议的 tag
   - **以便** 在忘记前捕获这个发现，不用手动填 10 个字段
@@ -39,7 +119,7 @@
     - 服务端动作 `addRepoAction`（`server/actions/repos.ts`）：scraper 抓取 + LLM 建议 + 三文件落盘
     - 跳转详情页，用户手动挑 LLM 建议 → `updateRepoTagsAction`
 
-- **UC-01-02** [P1]
+- [x] **UC-01-02** [P1]
   - **作为** 翻阅逐渐增长收藏的开发者
   - **我希望** 在卡片网格和可排序表格视图之间切换
   - **以便** 根据任务场景选择视觉浏览（卡片）或对比字段（表格）
@@ -48,7 +128,7 @@
     - 卡片视图 `components/repo-card.tsx`；表格视图 `components/repo-list-table.tsx`
     - TanStack Table 渲染（IF-10-01）
 
-- **UC-01-03** [P1]
+- [x] **UC-01-03** [P1]
   - **作为** 几周后回头看某个仓库的开发者
   - **我希望** 一个详情页同时展示 README、tag、笔记和 GitHub 元数据
   - **以便** 10 秒内回忆起这个仓库是什么、为什么收藏
@@ -57,7 +137,7 @@
     - README 走 `react-markdown` + `remark-gfm` 渲染
     - 详情页骨架优先渲染（IF-04-05）—— container 先到，README/笔记流式填
 
-- **UC-01-04** [P1] *(2026-07-17 flesh 升级: 手动刷新 + 定时刷新)*
+- [x] **UC-01-04** [P1] *(2026-07-17 flesh 升级: 手动刷新 + 定时刷新)*
   - **作为** 收藏的仓库在上游被更新的开发者
   - **我希望** (1) 点击"Refresh"拉取最新的 stars/forks/pushed-date + **info.json + readme.md 完整内容**; (2) 系统**定时**(每日)自动刷新超过 14 天且 GitHub 有新 commit 的 repo; (3) **readme 截断自动修复**(M11-T2 升级前的 stale 2K readme)
   - **以便** 视图保持新鲜 + 不再需要逐个手动点刷新 + 解决 stale 2K readme 误判 ⚠️"需要复核"问题
@@ -73,7 +153,7 @@
     - rename 检测: GitHub owner/name 变化 → `fs.rename` 文件 + 改 frontmatter `slug` / `url`(沿用)
     - 升级触发条件: 从 [P2] → [P1](价值明确 — 解决 stale 2K readme bug)
 
-- **UC-01-05** [P0]
+- [x] **UC-01-05** [P0]
   - **作为** 意识到某个仓库不再有趣的开发者
   - **我希望** 删除但保留可恢复的能力
   - **以便** 一周后改主意时不丢笔记
@@ -82,7 +162,7 @@
     - `mv repos/<slug> → .trash/<slug>.<ts>/`
     - 跳转 `/trash`（UC-08）
 
-- **UC-01-06** [P3]
+- [—] **UC-01-06** [P3]
   - **作为** 在 2-4 个相似 repo 间做"选哪个深入"决策的开发者
   - **我希望** 列表勾选后跳转并排对比页,一次看清 stars / forks / languages / topics / pushed date / personalRating / 笔记摘要 等核心字段
   - **以便** 不用来回切 4 个 tab 用脑补 diff,10 秒决定深入哪个
@@ -96,7 +176,7 @@
 
 ### UC-02: 标签与分类
 
-- **UC-02-01** [P1]
+- [x] **UC-02-01** [P1]
   - **作为** 收藏了几百个仓库的开发者
   - **我希望** 按 4 维 tag 筛选（shape / modality / task / domain-app），支持 include / only / exclude 语义
   - **以便** 快速定位"multimodal + generation + devtools"组合，不用滚 1000 行
@@ -105,7 +185,7 @@
     - 4 维度（shape / modality / task / domain-app），见 `lib/tag-types.ts:Dimension`
     - M13-T4 筛选语义：`foo`（include children 默认） / `=foo`（only this） / `-foo`（exclude）
 
-- **UC-02-02** [P1]
+- [x] **UC-02-02** [P1]
   - **作为** 对某个 tag 感到好奇的开发者
   - **我希望** 点击 tag 看到使用它的所有 repo + tag 自身的笔记
   - **以便** 理解这个 tag 在我的私人 taxonomy 里是什么意思
@@ -114,7 +194,7 @@
     - 反向链接：从 `repo-store` 反查使用此 tag 的所有 repo
     - path-style slug（`a/b/c`），最多 3 级；笔记路径 `tags/<dim>/<slug-path>.md`（`/` 映射为子目录）
 
-- **UC-02-03** [P1]
+- [x] **UC-02-03** [P1]
   - **作为** 搭建个人知识图谱的开发者
   - **我希望** 给每个 tag 挂 Markdown 笔记
   - **以便** 记录每个 tag 的含义和创建时机
@@ -122,7 +202,7 @@
     - `components/note-editor.tsx` 复用（同 repo 笔记）
     - `server/actions/tags.ts:updateTagNoteAction` + `lib/tag-store.ts:writeTagNote`（带 `withFileLock`）
 
-- **UC-02-04** [P2]
+- [x] **UC-02-04** [P2]
   - **作为** 工作流独特、闭集 taxonomy 不够用的开发者
   - **我希望** 在 admin 模式下添加自定义 tag
   - **以便** 捕获默认 4 维集合之外的 concept
@@ -131,7 +211,7 @@
     - 受 `uiVisibility.canAddTag` / `canDeleteTag` 守卫（IF-07-04）
     - `deleteTag` 跨 repo 清理（`lib/tag-store.ts:stripTagFromRepos`）
 
-- **UC-02-05** [P2]
+- [x] **UC-02-05** [P2]
   - **作为** 不认同默认 taxonomy 层级结构的开发者
   - **我希望** 拖拽 tag 到父/子关系，并添加 i18n 显示名
   - **以便** 结构反映我的心智模型，而不是出厂默认
@@ -142,7 +222,7 @@
 
 ### UC-03: 笔记系统
 
-- **UC-03-01** [P1]
+- [x] **UC-03-01** [P1]
   - **作为** 从某个 repo 学习的开发者
   - **我希望** 在详情页内联写 Markdown 笔记，自动保存 + 预览
   - **以便** 思考时灵感自然留存，不用找保存按钮
@@ -151,7 +231,7 @@
     - `NOTES_DEBOUNCE_MS` 防抖（`lib/debounce.ts`）+ `useTransition` 接 server action
     - 写 `repos/<slug>/notes.md` 的 body 部分
 
-- **UC-03-02** [P1]
+- [x] **UC-03-02** [P1]
   - **作为** 调整某个 repo 分类的开发者
   - **我希望** 在详情页增删 tag，防抖保存 + 可见的保存状态
   - **以便** 边想边改，实时知道编辑是否已保存
@@ -160,7 +240,7 @@
     - tag chip 渲染走 `components/tag-chip.tsx`（lucide icon + 虚线 border 表"AI 建议"）
     - 修复了 "Saving…" 状态卡死不消失的 bug（M5-T3）
 
-- **UC-03-03** [P2]
+- [x] **UC-03-03** [P2]
   - **作为** 使用多台设备（桌面 + 笔电）的开发者
   - **我希望** 笔记通过 git 同步（因为本来就是纯 Markdown 文件）
   - **以便** 任何地方都能工作，不用手动复制
@@ -168,7 +248,7 @@
     - 因 IF-01-01 三文件拆分（info.json + notes.md + readme.md），git diff 友好
     - 用户自行 `git add` + `commit` + `push`；无自动 sync
 
-- **UC-03-04** [P2]
+- [x] **UC-03-04** [P2]
   - **作为** 一段时间后回头看笔记的开发者
   - **我希望** 在详情页笔记预览上方切换 "Markdown / 脑图" 视图，脑图自动按 markdown 标题层级展开节点
   - **以便** 一眼把握笔记大纲，不用通读全部正文；切换选择持久化，下次打开沿用
@@ -181,7 +261,7 @@
 
 ### UC-04: LLM 智能打标
 
-- **UC-04-01** [P1]
+- [x] **UC-04-01** [P1]
   - **作为** 每天添加很多 repo 的开发者
   - **我希望** LLM 按我的闭集 taxonomy 建议 tag，但绝不自动写入
   - **以便** 3 秒获得分类起步，同时保持编辑控制权
@@ -190,7 +270,7 @@
     - 详情页展示候选列表，**用户手动勾选**写入 `tags`
     - LLM 调用走 `lib/llm-provider.ts` 双 vendor + fallback
 
-- **UC-04-02** [P2]
+- [x] **UC-04-02** [P2]
   - **作为** 收藏的 repo 在上游 README 被重写的开发者
   - **我希望** 点"重新建议"让 LLM 重新分类
   - **以便** 旧 tag 根据新内容刷新，不用我重读 50 页 README
@@ -199,7 +279,7 @@
     - `buildSuggestInputForSlug` 读 `readme.md` + `info.json` 构造 `SuggestInput`
     - 失败 / skipped 不计入 llm-stats
 
-- **UC-04-03** [P1]
+- [x] **UC-04-03** [P1]
   - **作为** 筛选大量 AI 建议 tag 的开发者
   - **我希望** 在 tag 编辑框内联看建议 tag，hover 显示 rationale + 一键应用
   - **以便** 不用离开编辑器或滚到独立 section 就能采取行动
@@ -212,7 +292,7 @@
     - rationale 通过 hover tooltip 显示（@radix-ui/react-tooltip 或手写 `HoverCard`，≤ 280 字符 + confidence %）
     - 复用 `reSuggestTagsAction`（已支持返回 enriched suggestions + llmError）
 
-- **UC-04-04** [P3]
+- [x] **UC-04-04** [P3]
   - **作为** 关注 LLM 成本的开发者
   - **我希望** 在 settings 页看月度 token 用量 + cache 命中率
   - **以便** 知道用量是否可持续，或是否在接近意外账单
@@ -222,7 +302,7 @@
     - cacheHitRate = cacheRead / (cacheRead + input)，分母为 0 时返回 0
     - 累计文件 `$USER_ROOT/.llm-stats.json`（tmp + rename 原子写，按 `YYYY-MM` 聚合）
 
-- **UC-04-05** [P2]
+- [x] **UC-04-05** [P2]
   - **作为** 阅读英文 SDK stack trace 不熟练的开发者
   - **我希望** 所有错误——鉴权 / 404 / 网络 / 解析——都以友好中文消息呈现
   - **以便** 能在不解码 SDK 异常的情况下处理错误
@@ -231,7 +311,7 @@
     - `lib/friendly-error.ts` 服务端 action throw → UI 友好映射
     - 错误信息走 `lib/log-sanitizer.ts` 脱敏后写 stderr JSON
 
-- **UC-04-06** [P3]
+- [—] **UC-04-06** [P3]
   - **作为** 工作流独特、闭集 taxonomy 不够用的开发者
   - **我希望** 在 admin 入口选不同 taxonomy 变体(默认 / 个人 / 团队 / 自定义子集),整体应用立即生效
   - **以便** 不同场景用不同分类维度(如个人项目看 shape+task,团队项目看 domain-app),不强迫单一 taxonomy
@@ -243,7 +323,7 @@
     - 切换时若用户已有 repo,LLM `suggestTags` 的 enum 跟着变 → 已打标的 tag 不在当前 taxonomy 时显示 `⚠ 未知 tag` chip + 一键移除入口
     - 数据契约:`data/taxonomy.yml`(v1 默认版)保留向后兼容,新代码优先读 `data/taxonomies/default/` 目录形式
 
-- **UC-04-07** [P1]
+- [x] **UC-04-07** [P1]
   - **作为** 收藏 100+ repo 后觉得默认 taxonomy 不够贴合自己技术栈的开发者
   - **我希望** 在 `$USER_ROOT/taxonomy.yml` 加自己独有的 tag(如 `shape: workflow/plugin/research`)、或禁用某条默认 dependency 规则(比如不想让 shape=lib 自动隐 modality),改完重启 dev 立即生效
   - **以便** 个人分类词典不与项目升级冲突,提交到自己的 git 仓库后多设备 / 重装自动加载,不用 PR 改源码
@@ -257,7 +337,7 @@
     - **不**做:热重载(避免 fs-watcher 多路 + SSE 重复推送),重启 dev 生效
     - **不**做:三段式 `override/add/remove`(合并语义用"全量补充 + disabledDeps"更简单,见 add.md §DA-18)
 
-- **UC-04-08** [P1]
+- [x] **UC-04-08** [P1]
   - **作为** 在 admin 模式下批量加 repo 的单用户
   - **我希望** AI 打标返回后,**每个 dim 的 top-1 置信度 tag 自动写入 `tags` 字段**,省去"应用 N 个 tag"的点击
   - **以便** submit 后直接跳详情页就能看到已选好 tag,少数在 detail 页调整即可
@@ -277,7 +357,7 @@
 
 ### UC-05: 搜索与筛选
 
-- **UC-05-01** [P2]
+- [x] **UC-05-01** [P2]
   - **作为** 隐约记得 repo 用途但不记得名字的开发者
   - **我希望** 跨 title、description 和笔记的全文搜索
   - **以便** 通过模糊关键词匹配找到，而不是精确 slug
@@ -285,14 +365,14 @@
     - `lib/search.ts` 客户端 `MiniSearch` 索引
     - 索引字段：`title` + `description` + `body`（notes.md 的 body 部分）
 
-- **UC-05-02** [P1]
+- [x] **UC-05-02** [P1]
   - **作为** 对比 repo 的开发者
   - **我希望** 按 stars、pushed date、名字或其他列排序（asc / desc）
   - **以便** 优先看"热门"或"近期活跃"
   - **实现细节**:
     - `lib/repo-filter.ts:sortRepos` 支持 numeric / text / 日期，全 8 字段 + asc/desc + 空值永远末位
 
-- **UC-05-03** [P1]
+- [x] **UC-05-03** [P1]
   - **作为** 有 1000+ repo 的开发者
   - **我希望** 虚拟滚动 + 键盘导航（j/k/o/n/c/e/f/?）
   - **以便** 大规模浏览仍流畅，免鼠标
@@ -304,7 +384,7 @@
 
 ### UC-06: 导入导出与同步
 
-- **UC-06-01** [P2]
+- [x] **UC-06-01** [P2]
   - **作为** 想要可移植备份知识库的开发者
   - **我希望** 导出全部到 CSV 或 JSON
   - **以便** 外部版本化或在 spreadsheet 里分析
@@ -312,7 +392,7 @@
     - `lib/export.ts` 序列化全部 repos
     - `app/api/export/route.ts` 提供下载端点
 
-- **UC-06-02** [P3]
+- [x] **UC-06-02** [P3]
   - **作为** 使用多设备的开发者
   - **我希望** 拉取自上次同步以来的变更（增量 diff）
   - **以便** 每次会话不用重新下载 50MB 未变更的 Markdown
@@ -320,7 +400,7 @@
     - JSON 输出含每文件的 `mtime`（info.json mtime = 抓取时间真相）
     - 客户端对比 `mtime > since` 拉差异
 
-- **UC-06-03** [P3]
+- [x] **UC-06-03** [P3]
   - **作为** 拥有早于 LLM tagger 的旧 repo 的开发者
   - **我希望** 一个批量工具为它们统一补打 LLM tag
   - **以便** 整个收藏的分类统一，不只是 M3 之后
@@ -331,7 +411,7 @@
 
 ### UC-07: 主题与可访问性
 
-- **UC-07-01** [P1]
+- [x] **UC-07-01** [P1]
   - **作为** 夜深工作的开发者
   - **我希望** 切换 dark / light 主题，首屏不闪烁
   - **以便** 前 100ms 不被白底闪瞎眼
@@ -341,7 +421,7 @@
     - `try/catch` 容错（private-browsing localStorage 抛错 / 老浏览器无 matchMedia）
     - 严格 CSP 环境需 `'unsafe-inline'` ⚠️
 
-- **UC-07-02** [P1]
+- [x] **UC-07-02** [P1]
   - **作为** 手不离键盘的开发者
   - **我希望** 常用导航 + 操作的 j/k/o/n/c/e/f/? 快捷键
   - **以便** 常规工作完全不依赖鼠标
@@ -350,7 +430,7 @@
     - cheat sheet dialog（`?`）扩展列出全部新增快捷键 + 触发场景 + 平台差异
     - 单测：按键 → 操作映射（j/k 改变选中 index、o/n 触发 router.push、c 清空筛选、? 打开 dialog 等）；input 中按键被忽略
 
-- **UC-07-03** [P2]
+- [x] **UC-07-03** [P2]
   - **作为** 使用屏幕阅读器或辅助技术的开发者
   - **我希望** 每个交互元素都有正确的 lang / aria 属性
   - **以便** 辅助技术正确朗读 UI（而不是"button button button"）
@@ -359,7 +439,7 @@
     - tag chip / button / icon 全套 aria-pressed / aria-label
     - a11y：Toggle / 焦点 / 对比度达标
 
-- **UC-07-04** [P3]
+- [x] **UC-07-04** [P3]
   - **作为** 刚装上 gh-curio 的开发者
   - **我希望** 一次性 onboarding banner 讲解 add → tag → note 工作流
   - **以便** 5 分钟上手，不用先读 README
@@ -367,7 +447,7 @@
     - `components/onboarding-banner.tsx`
     - localStorage 标记首次访问
 
-- **UC-07-05** [P2]
+- [x] **UC-07-05** [P2]
   - **作为** 想用英文界面工作的开发者
   - **我希望** 在偏好入口（顶 nav 或 `/settings`）看到一个语言下拉 / 开关，可选 zh / en
   - **以便** 不需要手动改源码 / 配置文件来切语言
@@ -377,7 +457,7 @@
     - 当前选中态高亮；保存即生效，不需"应用"按钮
     - 走 `setLocaleAction` server action → 写 `$USER_ROOT/config.json`
 
-- **UC-07-06** [P2]
+- [—] **UC-07-06** [P2]
   - **作为** 切换了语言的开发者
   - **我希望** 当前页所有 UI 文案 / 错误消息 / TagChip 显示名立即重渲染成新语言
   - **以便** 不需要刷新页面或重新登录
@@ -390,7 +470,7 @@
 
 ### UC-08: 回收站
 
-- **UC-08-01** [P0]
+- [x] **UC-08-01** [P0]
   - **作为** 误删 repo 的开发者
   - **我希望** 从回收站恢复
   - **以便** 笔记、tag、review 状态完整保留
@@ -399,21 +479,21 @@
     - Restore → `mv` 回 `repos/`
     - 跳详情页
 
-- **UC-08-02** [P1]
+- [x] **UC-08-02** [P1]
   - **作为** 确定不再需要某个回收站项的开发者
   - **我希望** 仅永久删除那一个
   - **以便** 回收站保持干净，不用全清
   - **实现细节**:
     - 单个 Permanent delete → `rm -rf`
 
-- **UC-08-03** [P2]
+- [x] **UC-08-03** [P2]
   - **作为** 几个月累积了 50 个回收站项的开发者
   - **我希望** 一键清空整个回收站
   - **以便** 不用逐个 permanent delete
   - **实现细节**:
     - 受 `uiVisibility.canEmptyTrash` 守卫（IF-07-04）
 
-- **UC-08-04** [P3]
+- [—] **UC-08-04** [P3]
   - **作为** 长期使用(> 半年)后回收站累积了一堆几月前的旧删除项的开发者
   - **我希望** 超过 N 天的回收站项自动清理
   - **以便** 不必手动定期清空,也不必担心磁盘空间被永久占用
@@ -427,7 +507,7 @@
 
 ### UC-09: 管理与鉴权
 
-- **UC-09-01** [P1]
+- [x] **UC-09-01** [P1]
   - **作为** 想防止偶然访客进入危险设置的项目所有者
   - **我希望** 用单一共享密码登录 `/admin`
   - **以便** 破坏性 toggle 不会因任何拿到 URL 的人手滑触发
@@ -438,7 +518,7 @@
     - 服务端 HMAC 签名 cookie（httpOnly + Secure + SameSite=Lax + 24h 过期，`COOKIE_MAX_AGE_MS`）
     - matcher: `['/admin/:path*', '/api/admin/:path*']`
 
-- **UC-09-02** [P1]
+- [x] **UC-09-02** [P1]
   - **作为** 大多数时间处于"仅浏览"模式的开发者
   - **我希望** 破坏性按钮（delete、manage tags、empty trash）通过 uiVisibility 矩阵隐藏
   - **以便** 随便点击时不会误删 repo
@@ -452,7 +532,7 @@
     - nav 栏 / 列表 CTA / 详情页 Delete / tag-editor 只读 / tag 详情 Delete / 回收站 清空按钮 都按矩阵渲染
     - 单测：默认值、缺失字段回退、损坏 JSON 回退、mtime 缓存命中
 
-- **UC-09-03** [P1]
+- [x] **UC-09-03** [P1]
   - **作为** 拥有单一共享 admin 密码的项目所有者
   - **我希望** `/admin` 登录限速（5 分钟 5 次失败 → 该 IP 冷却 15 分钟）
   - **以便** 即使密码较弱，也能缓解暴力破解
@@ -461,7 +541,7 @@
     - `lib/admin-token.ts:checkBruteForce`
     - 失败 / 成功 attempt 走 pino
 
-- **UC-09-05** [P3]
+- [—] **UC-09-05** [P3]
   - **作为** 误改 / 误删后想定位"刚才发生了什么"的项目所有者
   - **我希望** 在 /admin 看 audit log 时间线(谁、何时、改了什么字段)
   - **以便** 5 秒定位误操作并 restore,而不是翻 git log + frontmatter diff
@@ -477,7 +557,7 @@
 
 > 让 shape / modality / task / domain-app 四个维度之间的语义依赖可声明（例:`shape=lib/framework` 不再要求 `modality`），UI / LLM / 筛选三处共用同一份规则。软提示策略保留向后兼容。详见 add.md §DA-16。
 
-- **UC-10-01** [P0]
+- [x] **UC-10-01** [P0]
   - **作为** 想自定义 tag 维度依赖规则的知识库管理员
   - **我希望** 在 `taxonomy.yml` 内独立 `dependencies` 段声明规则,并由统一加载器暴露给 UI / LLM / 筛选
   - **以便** 改动一处就能让三处都遵守,不用为每处重复维护
@@ -489,7 +569,7 @@
     - 不破坏旧数据:Zod `TaxonomySchema` 加 `dependencies` 为 optional,缺失时按"无规则"处理
     - 单测:yaml 解析 + 规则求值 + 缺失字段回退
 
-- **UC-10-02** [P0]
+- [x] **UC-10-02** [P0]
   - **作为** 在 TagEditor / 列表筛选时面对不适用维度的开发者
   - **我希望** UI 按依赖规则自动灰显占位不适用维度(而非强迫配置)
   - **以便** 注意力只集中在当前 shape 实际相关的字段,不被无关维度噪声干扰
@@ -499,7 +579,7 @@
     - 列表筛选侧栏 `components/repo-filter.tsx`:被 `hide` 的维度筛选项同样灰显占位 + tooltip(防止筛出空组合)
     - 依赖 `lib/tag-dependencies.ts:getVisibleDims()`,无规则时所有维度正常显示(v1 现状兼容)
 
-- **UC-10-03** [P0]
+- [x] **UC-10-03** [P0]
   - **作为** 长期使用 gh-curio 并依赖 LLM 自动打标的开发者
   - **我希望** LLM `suggestTags` 收到依赖规则作为禁填清单,跳过违例字段
   - **以便** 不用每次手动删 shape=lib 时 LLM 乱填的 modality,降低返工成本
@@ -513,7 +593,7 @@
 
 > 让 `/repos/new` 一次性粘贴多个 GitHub URL 顺次添加,且 LLM 打标改为后台执行不阻塞 addRepo 流程(详见 add.md §DA-17)。
 
-- **UC-12-01** [P0]
+- [x] **UC-12-01** [P0]
   - **作为** 发现一批相关 GitHub repo 想一起入库的知识库管理员
   - **我希望** 在 `/repos/new` 表单的 input(textarea)里一次性粘贴多个 URL,支持 `,`、`;`、`\`、空格、换行等多种分隔符混用
   - **以便** 一次提交即可添加 N 个 repo,不用逐个粘贴等待 30 秒循环
@@ -524,7 +604,7 @@
     - `lib/repo-input-parser.ts` 必须纯函数 + 无副作用,单测覆盖各类分隔符混用 / 非法输入(空 / 纯空格 / 重复 / 完整 URL vs `owner/name`)
     - 不破坏 UC-B 单 URL 输入向后兼容(若输入含 0 个分隔符,即按单 URL 处理)
 
-- **UC-12-02** [P0]
+- [x] **UC-12-02** [P0]
   - **作为** 在 `/repos/new` 一次性添加多个 repo 的知识库管理员
   - **我希望** 多个 repo 按顺序顺次添加,AI 打标在后台异步执行,不阻塞 submit 返回
   - **以便** submit 后 ≤ 2 秒看到"已添加 N 个"的 toast,而非等待 N × 5-15s 才返回;AI 标签后续通过详情页横栏自动出现
@@ -538,7 +618,7 @@
     - 详情页 UI:`components/repo-detail.tsx` 接受 `llmStatus: pending | ready | failed`,LLM 未就绪时显示"AI 建议生成中..."(配合 fs-watcher / SSE 实时刷新)
     - 依赖 IF-12-01 / IF-12-02 / IF-12-03;不依赖 IF-06-01 CSV 导入(这是不同 path,但可共享 `parseRepoUrls`)
 
-- **UC-13-01** [P2]
+- [~] **UC-13-01** [P2]
   - **作为** 收藏 50+ repo 后看到子分类 tag(例如 scene-text 是 ocr 的子分类)的个人用户
   - **我希望** tag chip 在显示时自动带父路径(`生成/代码生成` 等 displayName 形式),子分类的归属一眼能看出来
   - **以便** 不需点进详情页或查 `data/taxonomy.yml`,在 list / detail / TagEditor 中就理解"scene-text 是 ocr 下的场景文字识别"
@@ -550,13 +630,18 @@
     - 父 tag 自身(parent=null)显示不带前缀,仍是 `OCR` 单独;仅子级带
     - `parent` slug 缺失(理论上 taxonomy 应保证,但 schema 没硬约束)时回退到 slug 单独显示,不报错
     - **upgrade 2026-07-16**:前缀从 spec 里写的 slug 形式(`ocr/scene-text` / `generation/code-generation`)改成 displayName(`生成/代码生成` / `OCR/场景文字识别`)。原因:用户实测觉得英文 slug 阅读不友好。建议 B 的理由是 list / detail / TagEditor 三处的 chip body 已经是 displayName-first,前缀切到 slug 会让 chip 在 zh locale 下视觉异常。slug 仍保留在 `aria-label` 里给 screen reader / E2E。
+  - **子任务**(部分已合,部分重开):
+    - [x] `getParentPath` helper 实现(IF-13-01 已 shipped)
+    - [x] chip body 加 `parent-display-name/` 前缀(3 处组件 list / detail / TagEditor)
+    - [ ] parent slug 缺失回退(当前样例有 1 例 local data 触发,未 commit)
+    - [ ] 详情页 / 列表页 chip prefix 视觉验证 + E2E snapshot
   - **关联 IF**:IF-13-01(`getParentPath` 纯函数 helper)
 
 ## Inner Feature — 系统内在
 
 ### IF-01: 数据存储与字段契约
 
-- **IF-01-01** [P1]
+- [x] **IF-01-01** [P1]
   - **特性描述**: 每个仓库用 per-directory + 三文件拆分存储不同归属的数据，物理隔离 GitHub 事实与用户/LLM 派生数据，让 `refreshMeta` 重抓不会覆盖用户编辑。
   - **实现细节**:
     - `repos/<owner>__<name>/info.json` — GitHub 抓取的事实（JSON，Zod 校验，mtime = 抓取时间）
@@ -565,7 +650,7 @@
     - 关键设计：`info.json` **不含** tag / reviewStatus / personalRating；`notes.md` **不含** stars / forks
     - 文件可选性：`info.json` 必有，`readme.md` / `notes.md` 可选
 
-- **IF-01-02** [P0]
+- [x] **IF-01-02** [P0]
   - **特性描述**: 显式声明每个 frontmatter 字段属于 GitHub-sourced / User-owned / LLM-suggested 三层之一，让 `mergeGitHubMeta` 在重抓时只覆盖 GitHub 层，用户字段绝不被动。
   - **实现细节**:
     - **GitHub-sourced**：`stars` / `forks` / `watchers` / `openIssues` / `defaultBranch` / `language` / `languages` / `license` / `createdAt` / `pushedAt` / `fetchedAt` / `sizeKB` / `topics` / `readme`
@@ -574,28 +659,28 @@
     - `mergeGitHubMeta` 仅替换 GitHub-sourced 字段；用户字段**绝不**覆盖
     - 改数据模型前先确认归属
 
-- **IF-01-03** [P0]
+- [x] **IF-01-03** [P0]
   - **特性描述**: 用 tmp + rename 保证 frontmatter 写入不会被半写损坏（断电 / 进程被杀不会留下半行 YAML）。
   - **实现细节**:
     - `lib/frontmatter.ts:atomicWrite`
     - 防半写损坏 frontmatter（断电 / 进程被杀）
     - ⚠️ tmp 与 target 跨 fs 时 `rename` 退化为 copy + delete（mount 检测缺失）
 
-- **IF-01-04** [P0]
+- [x] **IF-01-04** [P0]
   - **特性描述**: 用 proper-lockfile 做跨进程文件级锁，防止外部编辑器（vim / VS Code）与 Next.js 进程并发写同一 MD 导致文件撕裂；5s 超时抛错让用户感知而非沉默延迟。
   - **实现细节**:
     - `lib/lock.ts:withFileLock` / `LockBusyError`
     - 锁文件 `.locks/<hash>.lock`（hash 是 target abs path 的转义）
     - 超时不重试——让用户感知冲突而非沉默延迟
 
-- **IF-01-05** [P1]
+- [x] **IF-01-05** [P1]
   - **特性描述**: 用 Zod 校验 frontmatter 结构，解析失败时不抛而是 skip + warn 单文件，避免坏文件拖死整个列表加载。
   - **实现细节**:
     - `lib/frontmatter.ts:RepoFrontmatterSchema` / `TagBucketsSchema`
     - `parseRepoMdOrThrow` / `serializeRepoMd`
     - `listRepos` 解析失败**skip + warn 单文件**，不抛（DA-5）
 
-- **IF-01-06** [P2]
+- [x] **IF-01-06** [P2]
   - **特性描述**: 旧版扁平 `<owner>__<name>.md` 在读取时自动就地升级到新三文件目录布局，用户无感迁移。
   - **实现细节**:
     - `getRepo()` 检测到旧布局时**就地升级**到新布局
@@ -604,14 +689,14 @@
 
 ### IF-02: GitHub 集成
 
-- **IF-02-01** [P0]
+- [x] **IF-02-01** [P0]
   - **特性描述**: 用官方 Octokit SDK 抓取 GitHub 仓库元数据和 README 原文，作为 `scraper` 的默认实现。
   - **实现细节**:
     - `lib/github.ts:fetchRepoMeta` / `fetchRepoReadme`
     - `RepoMeta` 类型（`lib/github.ts`）
     - User-Agent 字符串 `gh-curio`（M2-T5 修复）
 
-- **IF-02-02** [P1]
+- [x] **IF-02-02** [P1]
   - **特性描述**: 把 GitHub API 返回的元数据本地缓存 7 天，避免频繁重复抓取触发 60/h 限速。
   - **实现细节**:
     - `lib/cache.ts`：`META_TTL_MS = 7 * 24 * 60 * 60 * 1000`
@@ -619,27 +704,27 @@
     - `getCachedRepoMeta()` 兜底：MD frontmatter 的 `readme` 为空时回退读 on-disk JSON cache
     - 过期清理：`readCache` 主动 unlink
 
-- **IF-02-03** [P2]
+- [x] **IF-02-03** [P2]
   - **特性描述**: 抽象 scraper 接口，优先调用用户的自定义 CLI scraper（`data/scraper.*`），缺省时回落到 Octokit；内存缓存用 LRU 控制容量。
   - **实现细节**:
     - `lib/scraper.ts:runScraper` / `hasUserScraper`
     - 优先用户自定义 CLI scraper（`data/scraper.*`），否则走 Octokit
     - `scraper.memCache` 改为 LRU（手写 Map-based，2000 条上限），过期与淘汰都要触发
 
-- **IF-02-04** [P0]
+- [x] **IF-02-04** [P0]
   - **特性描述**: 检测到 GitHub 上仓库被改名（owner / name 变化）后，本地自动 mv 文件到新路径并同步更新 frontmatter 的 `slug` / `url` / `readme`。
   - **实现细节**:
     - `lib/repo-store.ts:refreshMeta` 检测 GitHub 实际 owner/name 跟本地 slug 不一致
     - 不一致则 `fs.rename` 文件到新位置 + 改 frontmatter `slug` / `url` / `readme`
     - 单测：mock GitHub 返回不同 owner/name，验证文件被 mv 且 frontmatter 更新
 
-- **IF-02-05** [P3]
+- [x] **IF-02-05** [P3]
   - **特性描述**: HTTP 请求带上 `gh-curio` User-Agent，让 GitHub 后端识别为本工具（避免被识别为老的 repo-mind 工具）。
   - **实现细节**:
     - `lib/github.ts:75` userAgent 字符串从 `repo-mind` 改为 `gh-curio`
     - 防止 GitHub 把请求识别为老的 repo-mind 工具
 
-- **IF-02-06** [P2]
+- [x] **IF-02-06** [P2]
   - **特性描述**: 把 GitHub API 的 404 / 403 / 429 等错误响应转换为带类型的领域错误（`GitHubNotFoundError` / `GitHubRateLimitError`），供上层友好提示。
   - **实现细节**:
     - `fetchRepoMetaById` 404 → `GitHubNotFoundError`（含 `x-ratelimit-remaining` reset 兜底分支）
@@ -648,7 +733,7 @@
 
 ### IF-03: LLM 集成
 
-- **IF-03-01** [P1]
+- [x] **IF-03-01** [P1]
   - **特性描述**: 抽象 Anthropic + OpenAI 两个 vendor，主 vendor 瞬时失败时自动 fallback 到备 vendor；鉴权 / 解析错误不 fallback，避免掩盖真 bug。
   - **实现细节**:
     - `lib/llm-provider.ts:LlmProvider` + `AnthropicProvider` + `OpenAiProvider` + `FallbackLlmProvider`
@@ -658,14 +743,14 @@
     - 启用前提：`OPENAI_API_KEY` 已设 + 主 provider 不是 openai
     - `CURIO_FALLBACK_MODEL=disabled` 显式关 fallback
 
-- **IF-03-02** [P0]
+- [x] **IF-03-02** [P0]
   - **特性描述**: LLM 输出强制走 JSON Schema enum + Zod 二次校验，标签 slug 必须在闭集 taxonomy 内，防止"幻觉标签"污染 taxonomy。
   - **实现细节**:
     - `lib/ai-schemas.ts` Zod schema：tag slug + dimension + confidence [0,1] + rationale < 280 char
     - LLM 输出强制 enum：tag slug 必须在 taxonomy 内；dimension ∈ {shape, modality, task, domain-app}
     - confidence < 0.6 → 标 `needsReview=true`
 
-- **IF-03-03** [P2]
+- [x] **IF-03-03** [P2]
   - **特性描述**: 当 taxonomy 大于 80 tag 或 README 超长时按比例抽样 / 截断，控制单次 LLM 调用 prompt 的 token 数。
   - **实现细节**:
     - `lib/llm.ts:taxonomyForPrompt` + `MAX_TAGS_IN_PROMPT = 80`
@@ -673,7 +758,7 @@
     - README smart-truncate：`README_MAX_CHARS = 4000`，超长在末尾加 `README_TRUNCATED_MARKER`
     - 单测：采样比例正确 + 截断行为
 
-- **IF-03-04** [P3]
+- [x] **IF-03-04** [P3]
   - **特性描述**: 累计每月 LLM token 用量与 cache 命中率，原子写入 JSON 文件，settings 页可查。
   - **实现细节**:
     - `lib/llm-stats.ts` 累计 input/output/cacheRead/cacheWrite tokens 到 `$USER_ROOT/.llm-stats.json`
@@ -681,7 +766,7 @@
     - `cacheHitRate = cacheRead / (cacheRead + input)`，分母为 0 时返回 0
     - tmp + rename 原子写
 
-- **IF-03-05** [P1]
+- [x] **IF-03-05** [P1]
   - **特性描述**: 把硬编码在源码里的 prompt 抽到独立目录，支持版本控制 + golden set 评测，让 prompt 迭代不再依赖 PR review 主观判断。
   - **实现细节**:
     - 当前：`SYSTEM_PROMPT` 35 行硬编码在 `lib/llm.ts:519`；改 prompt = 改源码 + git commit
@@ -692,7 +777,7 @@
       - `pnpm eval-prompts` 跑评测 + 输出 pass rate
     - WHY：add.md §10 毛病 2——prompt 是源码字面值，无版本控制 / A/B 基础设施
 
-- **IF-03-06** [P2]
+- [x] **IF-03-06** [P2]
   - **特性描述**: 从 `~/.claude/settings.json` / `~/.codex/config.toml` 自动发现 API key + base URL，简化多 vendor 切换的环境配置。
   - **实现细节**:
     - `lib/llm-config.ts:loadClaudeConfig` / `loadCodexConfig`
@@ -701,7 +786,7 @@
     - `ANTHROPIC_AUTH_TOKEN` 作为 `ANTHROPIC_API_KEY` alias
     - `BUB_MODEL` legacy alias（保留 chat-agent 分支）
 
-- **IF-03-08** [P3]
+- [—] **IF-03-08** [P3]
   - **特性描述**: 当月 LLM 累计花费(input + output + cache read/write token × 单价)超过预算阈值时,触发告警通知,防止意外大额账单。
   - **实现细节**:
     - 数据源:复用 `lib/llm-stats.ts:loadMonthlyStats()`(IF-03-04 写入的 `$USER_ROOT/.llm-stats.json`)
@@ -714,40 +799,40 @@
 
 ### IF-04: 性能与缓存
 
-- **IF-04-01** [P2]
+- [x] **IF-04-01** [P2]
   - **特性描述**: 用 `globalThis` 缓存 SDK 客户端实例，配合 `module.hot.dispose` 主动失效，避免 HMR 重复创建 SDK 客户端（导致连接泄漏 / 配置漂移）。
   - **实现细节**:
     - `lib/llm-provider.ts:getProvider()` 用 `globalThis` 缓存（HMR 不漏 SDK 客户端）
     - `module.hot.dispose` 主动失效
     - 单测：HMR 失效
 
-- **IF-04-02** [P2]
+- [x] **IF-04-02** [P2]
   - **特性描述**: 手写 LRU 控制 scraper 内存缓存和 listRepos 缓存大小，防止大库场景下内存无限增长。
   - **实现细节**:
     - `lib/lru.ts` 手写 Map-based LRU
     - `scraper.memCache` 改为 LRU；过期与淘汰都要触发
     - 单测：LRU 淘汰
 
-- **IF-04-03** [P2]
+- [x] **IF-04-03** [P2]
   - **特性描述**: `listRepos()` 加 5s TTL + 全局 LRU 缓存，写操作时主动失效，平衡列表读取性能与数据一致性。
   - **实现细节**:
     - `listRepos()` 加 5s TTL + 全局 LRU
     - upsert / patch / delete / refresh 时显式失效
     - 单测：TTL 命中 / 写后失效
 
-- **IF-04-04** [P1]
+- [x] **IF-04-04** [P1]
   - **特性描述**: 列表页用 TanStack Table virtualizer，1000+ repos 也能流畅滚动。
   - **实现细节**:
     - TanStack Table virtualizer
     - 列表页 `components/repo-list-table.tsx` 启用
 
-- **IF-04-05** [P2]
+- [x] **IF-04-05** [P2]
   - **特性描述**: 详情页用 RSC streaming + Suspense，骨架先到再流式填 README / 笔记，首屏体感更快。
   - **实现细节**:
     - `app/repos/[...slug]/page.tsx` 先返回 layout，再流式填 README / 笔记
     - RSC streaming + Suspense 包裹
 
-- **IF-04-06** [P1]
+- [x] **IF-04-06** [P1]
   - **特性描述**: tag chip 鼠标悬停显示 rationale tooltip（≤ 280 字符 + confidence %），用于"AI 建议"标记的 tag 让用户点之前先看为什么建议。
   - **实现细节**:
     - 依赖：UC-04-03 + IF-03-02（rationale 字段由 LLM 输出 + Zod 校验）
@@ -757,7 +842,7 @@
     - 适配 `tag-chip.tsx` 的 `suggested` prop，content 来自 `data-llm-rationale` + `data-llm-confidence`
     - 单测：hover 触发 / 内容渲染 / ESC 关闭 / 键盘可达
 
-- **IF-04-10** [P1]
+- [x] **IF-04-10** [P1]
   - **特性描述**: `$USER_ROOT/taxonomy.yml` 加载器,与系统默认 `data/taxonomy.yml` 合并;两者任一 mtime 变化都让内存缓存失效(UC-04-07 后端支撑)。
   - **实现细节**:
     - 新增 `lib/taxonomy.ts:userTaxonomyAbsolutePath()` 解析 `$USER_ROOT/taxonomy.yml`(`getUserRoot()` 复用)
@@ -767,7 +852,7 @@
     - user 文件存在但 YAML 解析失败 / Zod 校验失败 → 抛 `Invalid taxonomy.yml` 同 system 错误,带具体路径便于排查
     - 单测:user 不存在 / user 存在且合法 / user 存在但 Zod 失败 / 改任意一个文件后缓存失效
 
-- **IF-04-11** [P1]
+- [x] **IF-04-11** [P1]
   - **特性描述**: taxonomy 合并策略 —— 同名 slug 覆盖 + `disabledDeps` 列表过滤 + dependencies 全量补充(IF-04-10 内部使用)。
   - **实现细节**:
     - `lib/taxonomy.ts:mergeTaxonomy(system, user)` 纯函数:输入两个 `Taxonomy`,输出合并后的 `Taxonomy`
@@ -778,7 +863,7 @@
     - 暴露 `lib/taxonomy.ts:hashDependencyWhen(when)` 工具函数 + `pnpm` CLI `pnpm hash-dep` 帮用户算(可选,放 `scripts/hash-dep.ts`)
     - 单测:同名 slug 覆盖 / 不同名追加 / disabledDeps 生效 / dep hash 冲突去重 / 空 user 文件不破坏 system
 
-- **IF-04-12** [P1]
+- [x] **IF-04-12** [P1]
   - **特性描述**: `applyLlmTop1()` 纯函数 —— 接受 `SuggestResult` + `TagBuckets` 现状(可能为空),返回每个 dim 合并后的 `TagBuckets`(人优先,只在空 dim 上 apply LLM top1)。UC-04-08 后端支撑。
   - **实现细节**:
     - 文件:`lib/llm-apply.ts`(新),`export function applyLlmTop1(suggestions, currentBuckets): TagBuckets`
@@ -791,21 +876,21 @@
 
 ### IF-05: 错误处理
 
-- **IF-05-01** [P2]
+- [x] **IF-05-01** [P2]
   - **特性描述**: 路由级 + 根级双层 error boundary，防止未捕获错误导致白屏；错误同时落到 stderr JSON 便于排查。
   - **实现细节**:
     - `app/error.tsx` 路由级 error boundary
     - `app/global-error.tsx` 根 error boundary（捕获 layout 错误）
     - 错误同时落到 stderr JSON 便于排查
 
-- **IF-05-02** [P1]
+- [x] **IF-05-02** [P1]
   - **特性描述**: 把 SDK 原始错误统一映射为 `LlmUserError`，UI 显示友好中文消息而非英文 stack trace。
   - **实现细节**:
     - `lib/friendly-error.ts` 集中映射
     - Server Action throw → UI 友好映射
     - 覆盖鉴权 / 404 / 网络错误 / context 过长 / 解析失败
 
-- **IF-05-03** [P2]
+- [x] **IF-05-03** [P2]
   - **特性描述**: GitHub / LLM 错误按类型分类（`GitHubNotFoundError` / `GitHubRateLimitError` / `AuthError` 等），server action 按类型返回不同用户提示。
   - **实现细节**:
     - 区分不同错误类型，server action 按类型返回不同提示
@@ -813,7 +898,7 @@
 
 ### IF-06: 日志与可观测性
 
-- **IF-06-01** [P2]
+- [x] **IF-06-01** [P2]
   - **特性描述**: 用 pino 统一结构化 JSON 日志输出，自动注入 trace_id / span_id，便于 ELK / Datadog 等聚合工具消费。
   - **实现细节**:
     - `lib/logger.ts` 统一 pino logger
@@ -821,20 +906,20 @@
     - `CURIO_LOG_LEVEL` 控级别（默认 `info`）
     - 路由走 `process.stderr.write` 让现有 `stderr.write` 单测可继续拦截
 
-- **IF-06-02** [P2]
+- [x] **IF-06-02** [P2]
   - **特性描述**: 最小 W3C trace-context tracer，让日志和后续 OTLP exporter 共享同一根 trace。
   - **实现细节**:
     - `lib/tracer.ts` 最小 W3C trace-context tracer
     - `startActiveSpan` + `traceparent` header
     - 日志和后续 OTLP exporter 都能挂上同一根 trace
 
-- **IF-06-03** [P3]
+- [x] **IF-06-03** [P3]
   - **特性描述**: 应用本身不发 OTLP，由 OTel Collector / Datadog Agent 通过 stdout 日志里的 trace 字段 join trace，避免直接耦合 OTLP SDK。
   - **实现细节**:
     - 应用**不发** OTLP；OTel Collector / Datadog Agent 通过 stdout 日志里的 `trace_id` / `span_id` 把日志和 traces join 起来
     - `app/error.tsx` + `app/global-error.tsx` 浏览器侧 `console.error` + 服务侧 pino 双写（保留 `digest` 作为 trace id）
 
-- **IF-06-04** [P2]
+- [x] **IF-06-04** [P2]
   - **特性描述**: 每次 LLM 调用写一条结构化日志（含 model / status / durationMs / cache_hit），并替换各模块裸 `console.warn` 走 pino，统一日志输出。
   - **实现细节**:
     - `lib/llm.ts:logLlmCall` + `lib/llm-provider.ts:logFallbackTriggered` 走 pino
@@ -842,7 +927,7 @@
     - `CURIO_LLM_LOG=silent` 关掉 per-call JSON 日志
     - 替换 `lib/cache.ts` / `lib/repo-store.ts` / `lib/tag-store.ts` / `lib/scraper.ts` / `lib/taxonomy.ts` 的裸 `console.warn` 走 pino（child logger 带 module 名）
 
-- **IF-06-05** [P3]
+- [—] **IF-06-05** [P3]
   - **特性描述**: 接入 Sentry 做错误聚合(服务端 runtime + 浏览器 Error Boundary),所有未捕获错误自动上报到 Sentry dashboard,不再依赖人工翻日志。
   - **实现细节**:
     - 依赖:`@sentry/nextjs ^8`(官方 SDK,自动处理 client/server/edge 三端)
@@ -856,7 +941,7 @@
 
 ### IF-07: 安全与脱敏
 
-- **IF-07-01** [P2]
+- [x] **IF-07-01** [P2]
   - **特性描述**: 自动抹掉日志中的 GitHub PAT / OpenAI & Anthropic `sk-…` / Authorization / Bearer / api_key 等敏感字段，防止凭证意外落盘。
   - **实现细节**:
     - `lib/log-sanitizer.ts:sanitize(s)`
@@ -865,14 +950,14 @@
     - `lib/llm.ts:logLlmCall` 走 `sanitize`（error message + 整个 record 递归抹）
     - 单测：覆盖所有 pattern + 嵌套 + 不破坏正常文本
 
-- **IF-07-02** [P2]
+- [x] **IF-07-02** [P2]
   - **特性描述**: `/admin` 登录失败次数过多时按 IP 冷却，防止字典攻击单密码 admin。
   - **实现细节**:
     - `lib/admin-token.ts:checkBruteForce`
     - 同 IP 5 分钟内 5 次失败 → 15 分钟冷却
     - 失败 / 成功 attempt 走 pino
 
-- **IF-07-03** [P1]
+- [x] **IF-07-03** [P1]
   - **特性描述**: 用 HMAC 签名 admin cookie（httpOnly + Secure + SameSite=Lax + 24h 过期），避免 client-side bypass 与伪造；Edge + Node 共享同一鉴权逻辑避免 `node:crypto` 进 Edge bundle。
   - **实现细节**:
     - `lib/admin-auth.ts:decideAdminAuth`（Edge + Node 双实现，共享同一逻辑避免 `node:crypto` 进 Edge bundle）
@@ -880,7 +965,7 @@
     - `middleware.ts` matcher `['/admin/:path*', '/api/admin/:path*']`
     - 失败 / 过期清 cookie + 跳 `/admin/login`
 
-- **IF-07-04** [P1]
+- [x] **IF-07-04** [P1]
   - **特性描述**: 每个写操作 server action 在入口校验 uiVisibility 矩阵，越权抛 `PermissionDeniedError`；即使 client 直接 fetch 也无法 bypass UI 控制。
   - **实现细节**:
     - `server/actions/__tests__/permissions.test.ts`
@@ -888,7 +973,7 @@
     - 即使 client 直接 fetch 也无法 bypass
     - `addRepoAction` → `canAddRepo` / `deleteRepoAction` → `canDeleteRepo` / `updateRepoTagsAction` → `canEditRepoTags` / `updateRepoNotesAction` → `canEditRepoNotes` / `addTagAction` → `canAddTag` / `deleteTagAction` → `canDeleteTag`
 
-- **IF-07-05** [P3]
+- [—] **IF-07-05** [P3]
   - **特性描述**: 通用令牌桶 Rate limit 中间件,保护 `/admin*` 与 `/api/*` 写端点不被高频请求刷爆(区别于 IF-07-02 仅 admin 登录限速)。
   - **实现细节**:
     - `lib/rate-limit.ts` 手写令牌桶(LRU Map,key = IP + endpoint,value = { tokens, lastRefill });无第三方依赖
@@ -902,7 +987,7 @@
 
 ### IF-08: 工程化与质量门禁
 
-- **IF-08-01** [P1]
+- [x] **IF-08-01** [P1]
   - **特性描述**: 统一 ESLint + Prettier + EditorConfig 配置，编辑器即时提示 + 自动格式化代码风格。
   - **实现细节**:
     - `.eslintrc.json` 启用 `next/core-web-vitals` + `next/typescript`
@@ -910,7 +995,7 @@
     - `.editorconfig` 统一缩进 / 换行（2 空格 / LF / UTF-8）
     - `next.config.mjs` 故意禁掉 build 时 lint（独立 CI 步骤；M1 旧债未清前 re-enable 会炸 PR）
 
-- **IF-08-02** [P1]
+- [x] **IF-08-02** [P1]
   - **特性描述**: CI 在 PR 合并前自动跑 typecheck + test + lint + dependency audit，作为质量门禁。
   - **实现细节**:
     - `.github/workflows/test.yml`
@@ -918,20 +1003,20 @@
     - `pnpm audit --prod --audit-level=moderate`（fail on advisory；`--prod` 跳过 devDependencies）
     - Node 20，pnpm 9.x；缓存 `~/.local/share/pnpm/store`
 
-- **IF-08-03** [P2]
+- [x] **IF-08-03** [P2]
   - **特性描述**: Dependabot 自动周更 patch / minor 依赖，major 升级留单独 PR。
   - **实现细节**:
     - `.github/dependabot.yml`
     - 周一（Asia/Shanghai 09:00）开 PR；major 升级留单独 PR
     - 自动 group 的 patch / minor 升级 review 锁文件 diff 即可合
 
-- **IF-08-04** [P2]
+- [x] **IF-08-04** [P2]
   - **特性描述**: 用 pnpm 9.x 锁文件管理依赖，CI 用 `--frozen-lockfile` 确保 lockfile 与本地一致。
   - **实现细节**:
     - `package.json` `packageManager: "pnpm@9.15.0"`
     - CI `pnpm install --frozen-lockfile`
 
-- **IF-08-05** [P3]
+- [—] **IF-08-05** [P3]
   - **特性描述**: 提供官方 Dockerfile + docker-compose.yml,实现一条命令启动 gh-curio,降低部署门槛(免去 Node ≥ 20 / pnpm 9.x / 端口 / $USER_ROOT 挂载等手动配置)。
   - **实现细节**:
     - 多阶段构建:`deps` 阶段(pnpm install --frozen-lockfile)→ `builder` 阶段(pnpm build)→ `runner` 阶段(只复制 `.next/standalone` + `public/` + `static/`),最终镜像 < 200MB
@@ -945,7 +1030,7 @@
 
 ### IF-09: 测试
 
-- **IF-09-01** [P1]
+- [x] **IF-09-01** [P1]
   - **特性描述**: 每个 lib 模块对应一个 `.test.ts`，覆盖核心逻辑；测试用 tmpdir 隔离，不污染真实 `~/.gh-curio`。
   - **实现细节**:
     - `vitest.config.ts` 默认 node 环境；按文件 `// @vitest-environment jsdom` 标注
@@ -955,7 +1040,7 @@
     - 涉及时间的用 `vi.useFakeTimers()` + `useRealTimers()` 收尾
     - 单个文件：`pnpm test lib/__tests__/<name>.test.ts`
 
-- **IF-09-02** [P2]
+- [x] **IF-09-02** [P2]
   - **特性描述**: 用 Playwright 覆盖核心 add → edit → delete → restore 流程的真浏览器 E2E 测试。
   - **实现细节**:
     - `playwright.config.ts`：port 3636 / timeout 90s / workers 1（单 user root 不能并行）
@@ -964,7 +1049,7 @@
     - 测试覆盖：添加 → 编辑 → 删除 → 恢复路径
     - 跑：`pnpm exec playwright test`
 
-- **IF-09-03** [P2]
+- [x] **IF-09-03** [P2]
   - **特性描述**: 用 @testing-library/react 覆盖关键 client component（note-editor / tag-editor / re-suggest-button），断言 DOM + 行为。
   - **实现细节**:
     - `components/__tests__/*.test.tsx`
@@ -972,14 +1057,14 @@
     - tag-editor 加 `data-llm-suggested` / `data-llm-rationale` 断言
     - re-suggest-button（新增）：点 → 调 server action → 等待 → 看到 suggested tag 列表
 
-- **IF-09-04** [P1]
+- [x] **IF-09-04** [P1]
   - **特性描述**: 每个 server action 配 uiVisibility=true/false 两种 case 测试，覆盖权限拒绝路径。
   - **实现细节**:
     - `server/actions/__tests__/*.test.ts`
     - 每个 server action 配 uiVisibility=true/false 两种 case
     - 越权时抛 `PermissionDeniedError` 且不调用底层 store
 
-- **IF-09-05** [P3]
+- [—] **IF-09-05** [P3]
   - **特性描述**: 用 Playwright screenshot diff 做视觉回归测试,关键页面(列表卡片 / 列表表格 / 详情页 / admin / settings / compare)UI 改动时自动发现像素级回归。
   - **实现细节**:
     - `playwright.config.ts` 启用 `expect.toHaveScreenshot()` 自动截图 + 像素 diff
@@ -991,7 +1076,7 @@
     - 字体锁定:CSS `font-family` + 浏览器 `--font-stack` 走 Noto Sans CJK + system-ui,避免 CI/本地字体不一致导致假阳性
     - 不引入 Percy / Chromatic 等 SaaS(都是收费 + 上传截图;Playwright 自带够用)
 
-- **IF-09-06** [P3]
+- [—] **IF-09-06** [P3]
   - **特性描述**: 用 Playwright + lighthouse-ci 自动跑性能基准测试,跟踪 PRD §成功指标(列表页 < 500ms / AddRepo < 30s 等),回归时自动告警。
   - **实现细节**:
     - `tests/perf/` 目录,Playwright 测脚本:`page.goto('/')` → `page.evaluate(() => performance.timing.loadEventEnd - performance.timing.navigationStart)`
@@ -1003,27 +1088,27 @@
 
 ### IF-10: UI 组件库
 
-- **IF-10-01** [P1]
+- [x] **IF-10-01** [P1]
   - **特性描述**: 列表表格视图用 TanStack Table 渲染，支持排序 / 虚拟滚动 / 列钉选。
   - **实现细节**:
     - `@tanstack/react-table ^8.20`
     - `components/repo-list-table.tsx` 表格视图
     - 虚拟滚动集成（IF-04-04）
 
-- **IF-10-02** [P2]
+- [x] **IF-10-02** [P2]
   - **特性描述**: 客户端用 MiniSearch 索引 title / description / body，支持模糊全文搜索（v1 < 5k repos 够用，免服务端索引）。
   - **实现细节**:
     - `minisearch ^7.2`
     - 索引：`title` + `description` + `body`
     - 客户端搜索（非服务端索引）
 
-- **IF-10-03** [P3]
+- [x] **IF-10-03** [P3]
   - **特性描述**: 统一用 lucide-react 替代 react-icons，tree-shakable 减小包体积。
   - **实现细节**:
     - `lucide-react ^0.469`
     - tree-shakable；包体积小
 
-- **IF-10-04** [P3]
+- [—] **IF-10-04** [P3]
   - **特性描述**: 用 Tiptap(或 Lexical)替换 react-markdown 作为笔记编辑器,提供富文本(WYSIWYG)体验,同时保持存储仍是 Markdown 文本。
   - **实现细节**:
     - 候选:`@tiptap/react ^2`(生态最完整,ProseMirror 内核)/ Lexical(meta 出品,bundle 更小)。倾向 Tiptap(扩展多、社区活跃)
@@ -1035,7 +1120,7 @@
     - 单测:round-trip(Markdown → 编辑 → Markdown 内容不变)+ 特殊字符(code block / table / emoji 不损坏)
     - 路线:① v0.4 rich 编辑器 opt-in;② 收集 1-2 个月反馈;③ v0.5 默认切到 rich,react-markdown 编辑器只读兜底
 
-- **IF-10-05** [P2]
+- [x] **IF-10-05** [P2]
   - **特性描述**: 笔记预览的脑图视图组件，基于 markmap 将 markdown 标题层级自动展开为可缩放节点树。
   - **实现细节**:
     - `markmap-view ^0.16` + `markmap-lib ^0.16`（add.md §3.2 技术栈矩阵已登记）
@@ -1045,7 +1130,7 @@
     - 单测：`components/__tests__/note-mindmap.test.tsx` —— 输入空 markdown / 仅标题 / 含代码块 / 含表格 / 大文档（10k 字符）的渲染快照
     - 与 IF-10-01（TanStack Table）一致走 jsdom 测试环境（`// @vitest-environment jsdom`）
 
-- **IF-10-06** [P2]
+- [x] **IF-10-06** [P2]
   - **特性描述**: 客户端 `LocaleProvider`（React Context） + `useLocale()` hook，订阅当前 locale，所有调用 `t('key')` 的组件通过 hook 触发 re-render。
   - **实现细节**:
     - `components/locale-provider.tsx`（client component，挂载在 root layout 下方）
@@ -1054,7 +1139,7 @@
     - server 端读 locale 走独立 `lib/locale.ts:readLocale()`（RSC 不通过 Context）
     - 不引入 `next-intl` / `react-intl` —— 4 维度文本量小，自写 ~150 行比拉依赖轻
 
-- **IF-10-07** [P2]
+- [x] **IF-10-07** [P2]
   - **特性描述**: locale 持久化到 `$USER_ROOT/config.json`，server 首屏直接读到目标 locale 渲染（无 hydrate 闪烁）。
   - **实现细节**:
     - 扩展 `data/config.json` schema：加 `locale?: 'zh' | 'en'` 字段（optional，默认 undefined → 兜底 zh）
@@ -1067,7 +1152,7 @@
 
 > 支撑 UC-10-01 / UC-10-02 / UC-10-03 的底层能力:依赖规则 yaml schema + 加载器 + LLM 注入。
 
-- **IF-11-01** [P0]
+- [x] **IF-11-01** [P0]
   - **特性描述**: TagEditor / 列表筛选按依赖规则动态显示/隐藏维度编辑区（灰显占位 + tooltip），列表列同步。
   - **实现细节**:
     - 新增 `lib/tag-dependencies.ts`：`loadDependencies()`（读 `taxonomy.yml` 的 `dependencies` 段，Zod 校验失败回退空规则）+ `getVisibleDims(shape)` / `getRequiredDims(shape)` / `getIllegalCombinations()`
@@ -1078,7 +1163,7 @@
     - 占位 UI 不允许新增 tag，但允许展开看历史（向后兼容已有违例 tag）
     - 单测：`loadDependencies` yaml 解析失败回退 + `getVisibleDims` 各 shape 场景 + UI 灰显占位渲染（可选 jsdom）
 
-- **IF-11-02** [P0]
+- [x] **IF-11-02** [P0]
   - **特性描述**: LLM `suggestTags` 提示词注入依赖规则（必填 + 禁填清单），Zod 二次校验（DA-7）兜底拒绝违例 tag。
   - **实现细节**:
     - 依赖 IF-03-* `lib/llm.ts:buildSuggestInput`：构造 prompt 时调用 `lib/tag-dependencies.ts:getRequiredDims(currentShape)` + `getHiddenDims(currentShape)`，把"必填维度"和"禁填维度"两个清单注入 system prompt 末尾
@@ -1091,7 +1176,7 @@
 
 > 支撑 UC-12-01 / UC-12-02 的底层能力:多 URL 文本解析器 + LLM 打标 fire-and-forget + server action 批添加。
 
-- **IF-12-01** [P0]
+- [x] **IF-12-01** [P0]
   - **特性描述**: 多 URL 文本解析器(纯函数),前后端复用,支持多种分隔符混用。
   - **实现细节**:
     - 新增 `lib/repo-input-parser.ts`,导出 `parseRepoUrls(text: string): ParseResult`
@@ -1104,7 +1189,7 @@
       - 纯函数 + 无副作用,单测覆盖:各类分隔符组合 / 完整 URL 解析 / 非法行跳过 / dedupe / 边界(空 / 纯空白 / 单行)
       - 复用现有 `lib/github.ts:parseOwnerRepoUrl(rawUrl)` 处理完整 URL(单一职责),`parseRepoUrls` 内部调用它
 
-- **IF-12-02** [P0]
+- [x] **IF-12-02** [P0]
   - **特性描述**: LLM 打标后台 fire-and-forget,server action 立即返回,LLM 结果走 fs-watcher / SSE 自动推到详情页(不阻塞调用方)。
   - **实现细节**:
     - 改造 `lib/llm.ts:suggestTags`(加 `{ detach?: true }` 参数):默认同步(单 repo 路径,保持 DA-7 错误反馈);`detach: true` 时 `void Promise.resolve().then(() => doSuggest())`,不返回结果,异常被吞进 `lib/llm-status.ts` 的 `lastError`(不是 silent —— 用户在详情页看得到)
@@ -1114,7 +1199,7 @@
     - `app/api/events` SSE 流无需改造(fs-watcher 已监听 `notes.md`)
     - 单测:`suggestTags({ detach: true })` 同步返回;`patchLlmSuggestedTags` 走 withFileLock 原子写;mock 抛出时 `lastError` 被记录
 
-- **IF-12-03** [P0]
+- [x] **IF-12-03** [P0]
   - **特性描述**: server action `addRepoBatchAction` 顺序串行批添加(单条失败不中断整批),复用 IF-12-01 解析器 + IF-12-02 后台 LLM。
   - **实现细节**:
     - 新增 `server/actions/repos.ts:addRepoBatchAction(text: string)`,流程:
@@ -1129,7 +1214,7 @@
 
 ### IF-13: 标签显示
 
-- **IF-13-01** [P2]
+- [x] **IF-13-01** [P2]
   - **特性描述**: `getParentPath()` 纯函数 helper —— 给定子分类 tag slug,从 taxonomy 中查到 1 级 parent slug,返回 `parent/child` 拼接字符串(parent 不存在时返回原 slug)。UC-13-01 后端支撑。
   - **实现细节**:
     - 文件:`lib/tag-types.ts`(新函数,纯 client-safe,无 Node imports)
@@ -1146,7 +1231,7 @@
 
 > 支撑 UC-15-01~04 跨文件落地:dimension enum 重命名 + taxonomy 数据结构升级 + UI/CSS 同步 + 测试 fixtures 同步。
 
-- **IF-15-01** [P1]
+- [x] **IF-15-01** [P1]
   - **特性描述**: 跨 `lib/` / `server/actions/` / `components/` / `scripts/` / `app/` 联动 dimension rename(`domain-app` → `domain`)+ taxonomy 四维结构调整 + path-style slug 单源父子关系 + 测试 fixtures 全栈同步。
   - **实现细节**:
     - `data/taxonomy.yml`: 完整重写四维结构(per UC-15-01~04 决定)
@@ -1185,6 +1270,11 @@
       - **Defer 2 步**:
         - **步 4 — 删 `tags[].parent`**:DA-21 (add.md:956-992) 已明确不删(cross-version compat);50+ 消费者 + 2 个 text/* 路径异常 + drag-reparent UX 改动需要多 Sprint 重构,**不是 polish**。
         - **步 5 — top-level 重构** (`shape: {name, description, tags: []}`):YAGNI;`ALL_DIMS` 硬编码 4 处,dynamic discovery 重构 ROI 低;只在加第 5 维时再做。
+  - **子任务**(polish 步序追踪):
+    - [x] **步 1** — 删 `dimensions[].color`(commit e1ccea8,3 文件 + 1 test)
+    - [x] **步 2** — `dim.name` → `dim.name_i18n: {zh, en}` + `displayDimensionName`(commit 5cb16f4)
+    - [ ] **步 3** — 删 `tags[].name` shim(软迁移,5 个 UI consumer + 4 test)
+    - [ ] **步 4** — 删 `tags[].parent`(已 defer,DA-21 决定保留;非本 polish 范围)
   - **关联 UC**: UC-15-01, UC-15-02, UC-15-03, UC-15-04
 
 ### IF-16: Repo info + readme 刷新调度 (2026-07-17 flesh)
@@ -1192,7 +1282,7 @@
 > 支撑 UC-01-04 升级(手动 + 定时刷新 + readme 截断自动修复)。
 > 详见 add.md DA-22 决策记录。
 
-- **IF-16-01** [P1]
+- [—] **IF-16-01** [P1]
   - **特性描述**: `lib/refresh-scheduler.ts` 纯函数 + Next.js API route handler — 扫描所有 repo,按阈值过滤,批量刷新 info + readme,per-run 限流。
   - **实现细节**:
     - `lib/refresh-scheduler.ts`(纯函数,client/server 都可 import):
@@ -1217,13 +1307,20 @@
     - 日志: pino child logger `module: refresh-scheduler`,失败 repo 写 stderr 供用户观察
     - 不引入 cron daemon 进程 — 单用户本地应用,外部 cron trigger 是更简单的选择
     - 单测: `shouldRefresh` 各规则 / `pickRefreshTargets` 阈值过滤 / per-run limit 边界 / 截断检测 / stale readme 修复路径
+  - **子任务**:
+    - [ ] `lib/refresh-scheduler.ts` 纯函数(`shouldRefresh` / `pickRefreshTargets` / `runBatchRefresh`)+ 单测
+    - [ ] `app/api/cron/refresh-stale-repos/route.ts` API route(GET handler + CRON_SECRET 鉴权)+ JSON 响应
+    - [ ] `lib/repo-store.ts:refreshMeta()` 扩展(`writeRepoReadme` 完整重写 + `fetchedAt` 更新)
+    - [ ] `components/refresh-button.tsx` UI 更新(success/failure toast + 失败 slug list)
+    - [ ] 详情页 `app/repos/[slug]/page.tsx` "上次刷新" 横幅(`<!-- truncated -->` 检测 + `shouldRefresh` 触发)
+    - [ ] pino child logger `module: refresh-scheduler` + 失败 stderr 输出
   - **关联 UC**: UC-01-04
 
 ### UC-14: AI 智能打标 + sidebar 抛光 (2026-07-16 flesh)
 
 > Sprint 5 (v0.5) 后的反馈整理:re-suggest 行为升级 + sidebar chip 文本从 slug 切到 displayName。
 
-- **UC-14-01** [P2]
+- [x] **UC-14-01** [P2]
   - **作为** 频繁用 AI 自动打标的单用户
   - **我希望** 点「重新建议」按钮后,Claude 的输出直接写入当前 repo 的 `tags` 字段,顶部 chip bar 立刻刷新
   - **以便** 不需要再从「添加 tag」候选 list 里一个个 apply
@@ -1235,7 +1332,7 @@
     - **关联 UC**: UC-04-02 行为升级(但 §1.1 中的 UC-04-02 段不改 — 仅 §2 Backlog 加引用行指向新行为)
   - **关联 IF**: IF-04-12
 
-- **UC-14-02** [P2]
+- [x] **UC-14-02** [P2]
   - **作为** 浏览首页 `/` 过滤 sidebar 的个人用户
   - **我希望** ① 左侧每个 dim 段下的 chip 显示中文 displayName(例如 `库`、`生成`),不是英文 slug(`lib`、`generation`);② 已筛选的 tag chip 段固定显示在 sidebar 顶部(搜框 / 计数之下、4 dim 段之上),一眼看到「我筛了什么」;③ 4 个 dim 各有折叠 / 展开控件,**默认全部折叠**,open 状态用 localStorage 记忆(刷新后保留);④ dim 标题随语言切换(zh: 形态 / 模态 / 任务 / 应用域;en: Shape / Modality / Task / Domain)
   - **以便** sidebar 不被 4 dim 全部铺平的长度淹没;切语言后 dim 名跟着翻;打开页面就立刻看到已选项和能用的 dim
@@ -1249,9 +1346,13 @@
     - 改 `lib/i18n/dictionaries.ts`: ZH / EN 各加 4 键 `dim.shape` / `dim.modality` / `dim.task` / `dim.domain`(形态 / 模态 / 任务 / 应用域;Shape / Modality / Task / Domain)
     - 同步: `components/taxonomy-manager.tsx` + `components/tag-editor.tsx` 中类似的 dim 硬编码文本(若有)一并迁到 `useLocale()` + `t()`,避免侧栏 i18n 后两处不一致
     - **本次仅扩写段文,实际实现拆 3 commit**(按项目 polish-commit 惯例: 步 1 active 挪顶部 / 步 2 dim 折叠手风琴 / 步 3 dim label i18n)
+  - **子任务**:
+    - [ ] Active chips 段从 dim 段底部 cut 挪到顶部(`components/tag-filter-bar.tsx` line 282-300 → 搜框下 + dim 段上)
+    - [ ] 4 dim 加折叠手风琴(ChevronDown/Right 切换,localStorage `curio.sidebar.dim-open` 记忆,首次全折叠)
+    - [ ] dim label i18n(`lib/i18n/dictionaries.ts` ZH/EN 加 4 键 + `tag-filter-bar.tsx` / `taxonomy-manager.tsx` / `tag-editor.tsx` 迁到 `useLocale()` + `t(\`dim.${dim}\`)`)
   - **关联 IF**: 无(纯展示改动)
 
-- **UC-14-03** [P2]
+- [—] **UC-14-03** [P2]
   - **作为** 浏览首页 `/` 用 sidebar 筛选 tag 的个人用户
   - **我希望** 点击 tag 的状态从 4 态降到 3 态:`off → include → exclude → off`,不再有「only」中间态
   - **以便** 不再需要记忆 4 步 cycle(尤其「only」与「include + 子级」在视觉上难区分);点击状态机清晰,鼠标负担降低
@@ -1264,6 +1365,12 @@
     - `components/tag-filter-bar.tsx:392-397` `advanceMode` 改 3 态;`<ModeIcon>` 移除 `only` 分支
     - **迁移策略**: 旧 saved view URL 或 stored selection 含 `mode: 'only'` 或 prefix `=…` 时,渲染时主动迁移为 `include`(等价 include,行为更宽,但不丢用户 filter 上下文 —— 同一 slug 仍被筛进来);迁移在 `serializeTagSelection` 输出阶段做(向后写安全)
     - 数据契约: `lib/repo-filter.ts` 顶部头注释从「4 状态」改为「3 状态」,其余 doc 引用同步
+  - **子任务**:
+    - [ ] `lib/repo-filter.ts` TagMode type 删 `'only'` + `modeToPrefix`/`prefixToMode` 删 `=` 映射
+    - [ ] `lib/view-store.ts` + `server/actions/views.ts` `TAG_MODES` 常量同步去 `'only'`
+    - [ ] 3 个组件迁移:`saved-views-bar.tsx` 解析 fall-through + `tag-chip.tsx` mode→icon 删 CircleDot + `tag-filter-bar.tsx:advanceMode` 改 3 态
+    - [ ] 旧 saved view `=` 前缀迁移到 `+`(`serializeTagSelection` 输出阶段做)
+    - [ ] 更新 doc 引用(add.md §6.1 line 413 等)+ README/CHANGELOG-history + 验证 E2E(saved view 跳转)
   - **关联 IF**: 无(直接改 lib + 组件,无新抽象)
 
 ### UC-15: Taxonomy 可扩展性 + 可理解性 + 真实有效性 (2026-07-16 flesh)
@@ -1272,7 +1379,7 @@
 >
 > **本节不枚举具体 tag list** —— 具体 tag 是 IF-15-01 实现细节的产物,因 LLM 时代 / GitHub Topics 头部会持续演化;UC 关注**原则**,IF 关注**当前快照**。
 
-- **UC-15-01** [P1]
+- [x] **UC-15-01** [P1]
   - **作为** 在 gh-curio 收藏 GitHub repo 的单用户
   - **我希望** shape 维度的"软件发布/运行形态"语义可扩展 —— 新出现的形态(CLI / TUI / VS Code extension / Jupyter notebook 等)能在该维度下找到独立 tag,不被勉强归类到 `app` / `lib`
   - **以便** LLM 打标时不再"勉强匹配",每种形态都有清晰的边界和可观察证据,降低手动纠正成本
@@ -1286,7 +1393,7 @@
     - 不动:`lib` / `app` / `framework` / `agent` / `tutorial` / `skill` / `mcp` 的 description(已合格)
   - **关联 IF**: IF-15-01
 
-- **UC-15-02** [P1]
+- [x] **UC-15-02** [P1]
   - **作为** 主要收藏 LLM / 模型 / 数据集的单用户
   - **我希望** modality 维度只表达 **LLM / Model / Dataset 真实处理的数据形态**,不混入数据建模概念或其他维度语义
   - **以便** LLM 看 Codex / CLIP / Whisper 这种 repo 时,modality 能精确描述"处理什么数据",而不是被迫在"能力域"和"数据形态"两种语义间猜测
@@ -1302,7 +1409,7 @@
     - 不动:`vision` / `text` / `audio` / `video` / `multimodal` 主体
   - **关联 IF**: IF-15-01
 
-- **UC-15-03** [P1]
+- [x] **UC-15-03** [P1]
   - **作为** 收藏各种 AI 能力(repo / lib / app / cli / dataset)的单用户
   - **我希望** task 维度的父子粒度可预测 —— 每个顶层 task 都有清晰的"是否下挂子级"语义,用户和 LLM 都能预测"细化到哪一层"
   - **以便** 不再有"generation 详细、detection / reasoning 粗糙"的不一致;LLM 打标不再因粒度不齐而漏选或错选;用户描述能力时不再思考"该打顶层还是子级"
@@ -1320,7 +1427,7 @@
     - 不动:整体维度中文 name(保持"任务")
   - **关联 IF**: IF-15-01
 
-- **UC-15-04** [P1]
+- [x] **UC-15-04** [P1]
   - **作为** 收藏跨多个业务领域 / 应用场景 repo 的单用户
   - **我希望** "应用领域"维度的语义自洽(只表达"在哪用 / 为谁用")且支持 2 级层次(大类 + 小类)
   - **以便** 业务领域(finance / healthcare)和应用场景(devtools / cloud)在同一维度内统一表达;大类 → 小类的层次贴近 GitHub Topics 真实生态,而不是扁平列表里 10 个互不相干的 tag

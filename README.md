@@ -89,7 +89,7 @@ pnpm lint        # next lint
 - 4 个 tag 维度: `shape` / `modality` / `task` / `domain-app`（闭集 taxonomy，见 `data/taxonomy.yml`）
 - 详细字段定义、GitHub vs 用户字段划分规则：见 [`docs/prd.md` § 5](./docs/prd.md)
 
-### 个人 taxonomy 覆盖 (Sprint 5 / UC-04-07)
+### 个人 taxonomy 覆盖 (v0.5 / UC-04-07)
 
 觉得默认 taxonomy 不够贴合自己的技术栈？在 `$USER_ROOT/taxonomy.yml`
 里加自己独有的 tag（同 `(dimension, slug)` 覆盖系统项）或在 `disabledDeps`

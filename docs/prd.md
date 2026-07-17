@@ -183,9 +183,9 @@ LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher
 
 ## §6 roadmap
 
-> **详细 Sprint 计划 + Product Backlog + 当前状态 + Commit Reference** → 见 [`sprint.md`](./sprint.md)。
+> **当前进度 + 子任务追踪 + Version 索引**(自包含)→ 见 [`tasks.md`](./tasks.md) `## Version` + `## §0 Backlog` 段。
 >
-> 本节是 PRD 视角的"高层进度看板",只列 Sprint 代号 + 主题 + 状态。
+> 历史 sprint.md(v0.1–v0.6 narrative + 老编号 M-N-T-N 映射)已归档到 [`CHANGELOG-history.md`](./CHANGELOG-history.md),只读。
 
 ### M1
 
@@ -221,7 +221,7 @@ LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher
 | K-4 | **性能**       | 1000+ repos 下列表流畅(虚拟滚动 + 列钉选 + j/k 键盘导航)                    | ✅                |
 | K-5 | **体验**       | 全键盘可达(j/k/o/n/c/e/f/? 完成列表导航 / 添加 / 删除 / 主题 / 搜索)        | ✅                |
 
-> **Lighthouse / Playwright perf 基线**:详见 [sprint.md](./sprint.md) + CI `perf` job 数据。
+> **Lighthouse / Playwright perf 基线**:详见 [tasks.md](./tasks.md) UC / IF 段文与 CI `perf` job 数据。
 
 ---
 
@@ -250,7 +250,7 @@ LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher
 | 这个产品做什么 / 不做什么 / 怎么算成功                          | **本文件 prd.md**(§1-§9) |
 | UC/IF 完整定义 + agile 三段式 + 实现细节                        | [tasks.md](./tasks.md)   |
 | 架构(模块 / 数据 / 技术栈 / 运行时 / 部署)+ ADR + Critical Lens | [add.md](./add.md)       |
-| 当前 Sprint / Product Backlog / 状态 / commit 历史              | [sprint.md](./sprint.md) |
+| 当前进度 / 子任务状态 / commit 历史                           | [tasks.md](./tasks.md)   |
 | 旧 M*-T* 编号 → 新 UC/IF 的追溯映射                             | [tasks.md](./tasks.md)   |
 | 跨 UC/IF 的关键决策依赖(D-1 ~ D-N)                              | [tasks.md](./tasks.md)   |
 | 风险缓解的"具体修法" + 失败模式                                 | [add.md](./add.md)       |
