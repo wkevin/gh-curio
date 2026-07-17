@@ -410,7 +410,7 @@ graph TB
 
 ```
 [User] → 首页（卡片/列表视图，j/k 键导航，M12）
-       → sidebar 选 tag 筛选（M4-T4 三态：include / only / exclude）
+       → sidebar 选 tag 筛选（M4-T4 三态：include / only / exclude；v0.7 起改二态 include / exclude，详见 UC-14-03，旧 `=` 前缀主动迁移到 `+`）
        → 点 repo card → 详情页
        → 看 README 渲染 + tag 列表 + 笔记（tag-editor 内联 M14）
        → Esc 退出（输入框 Esc M14-T3 修）

@@ -215,6 +215,9 @@
 
 ### **UI / 交互** —— 前端组件、chip、按钮、表单、键盘行为
 
+- [ ] UC-14-02 polish [P2] — sidebar 三连 polish(详见 tasks.md §1.1 UC-14-02 段文扩展): ① Active chips 挪顶部(搜框下、dim 段上)② 4 dim 加折叠手风琴(localStorage 记忆,首次全折叠)③ dim label i18n(zh/en 字典 4 键 → `t('dim.${dim}')`);UC-14-02 在 Sprint 6 段已 [x],本次为段文升级,代码实现待 task-dev 拆 3 commit
+- [ ] UC-14-03 [P2] — TagFilterBar 点击 cycle 从 4 态降到 3 态(砍 `'only'` 模式);saved view URL 旧 `=` 前缀迁移到 `+`(`lib/repo-filter.ts` TagMode type + `lib/view-store.ts` + `server/actions/views.ts` + 3 组件;迁移在 serialize 阶段)
+
 ### **集成 / 同步** —— 外部服务接入(GitHub OAuth、Notion、跨设备同步)
 
 - [ ] UC-06-04 [P3] — 用户能从 Notion / Obsidian 导入现有笔记

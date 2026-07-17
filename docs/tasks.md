@@ -1237,13 +1237,34 @@
 
 - **UC-14-02** [P2]
   - **作为** 浏览首页 `/` 过滤 sidebar 的个人用户
-  - **我希望** 左侧每个 dim 段下的 chip 显示中文 displayName(例如 `库`、`生成`),不是英文 slug(`lib`、`generation`)
-  - **以便** 不需要把 slug 在脑里映射成中文再决定筛选
+  - **我希望** ① 左侧每个 dim 段下的 chip 显示中文 displayName(例如 `库`、`生成`),不是英文 slug(`lib`、`generation`);② 已筛选的 tag chip 段固定显示在 sidebar 顶部(搜框 / 计数之下、4 dim 段之上),一眼看到「我筛了什么」;③ 4 个 dim 各有折叠 / 展开控件,**默认全部折叠**,open 状态用 localStorage 记忆(刷新后保留);④ dim 标题随语言切换(zh: 形态 / 模态 / 任务 / 应用域;en: Shape / Modality / Task / Domain)
+  - **以便** sidebar 不被 4 dim 全部铺平的长度淹没;切语言后 dim 名跟着翻;打开页面就立刻看到已选项和能用的 dim
   - **实现细节**:
-    - 改 `components/tag-filter-bar.tsx`: chip 文本从 `t.slug` 改为 `displayName(t, locale)`(`lib/taxonomy-schema.ts:displayName` 已有,zh 默认)
-    - slug 仍保留在 `aria-label` 给屏幕阅读器 / E2E selector
-    - 计数 (3 / 当前命中)、点击 toggle、selected 高亮行为不变
+    - 改 `components/tag-filter-bar.tsx`:
+      - chip 文本从 `t.slug` 改为 `displayName(t, locale)`(`lib/taxonomy-schema.ts:displayName` 已有,zh 默认)
+      - slug 仍保留在 `aria-label` 给屏幕阅读器 / E2E selector
+      - Active chips 段(原 line 282-300)从 dim 段底部 cut,挪到搜框 + 计数之下、4 dim 段之上;计数 (3 / 当前命中) 不变
+      - 每个 dim 段加 `<ChevronDown>` / `<ChevronRight>` 切换按钮,open 状态读 / 写 `localStorage.curio.sidebar.dim-open`(结构: `{ shape: bool, modality: bool, task: bool, domain: bool }`);首次访问 4 dim 全折叠(false);SSR 时不读 localStorage,client 端 `useEffect` 读后 setState(避免水合不一致)
+      - dim 标题 `<div>{dim}</div>` 改为 `useLocale()` + `t(\`dim.${dim}\`)`
+    - 改 `lib/i18n/dictionaries.ts`: ZH / EN 各加 4 键 `dim.shape` / `dim.modality` / `dim.task` / `dim.domain`(形态 / 模态 / 任务 / 应用域;Shape / Modality / Task / Domain)
+    - 同步: `components/taxonomy-manager.tsx` + `components/tag-editor.tsx` 中类似的 dim 硬编码文本(若有)一并迁到 `useLocale()` + `t()`,避免侧栏 i18n 后两处不一致
+    - **本次仅扩写段文,实际实现拆 3 commit**(按项目 polish-commit 惯例: 步 1 active 挪顶部 / 步 2 dim 折叠手风琴 / 步 3 dim label i18n)
   - **关联 IF**: 无(纯展示改动)
+
+- **UC-14-03** [P2]
+  - **作为** 浏览首页 `/` 用 sidebar 筛选 tag 的个人用户
+  - **我希望** 点击 tag 的状态从 4 态降到 3 态:`off → include → exclude → off`,不再有「only」中间态
+  - **以便** 不再需要记忆 4 步 cycle(尤其「only」与「include + 子级」在视觉上难区分);点击状态机清晰,鼠标负担降低
+  - **实现细节**:
+    - `lib/repo-filter.ts:34` `TagMode = 'include' | 'exclude'`(删除 `'only'`)
+    - `lib/repo-filter.ts:97-117` `modeToPrefix` / `prefixToMode`: 删 `only` ↔ `'='` 映射
+    - `lib/view-store.ts:31` + `server/actions/views.ts:30` `TAG_MODES` 常量同步去掉 `'only'`
+    - `components/saved-views-bar.tsx:72-75` 解析: 未知 prefix fall-through 到 `'include'`(不再产出 `'only'`)
+    - `components/tag-chip.tsx:127` mode → icon 映射删 `CircleDot` 分支
+    - `components/tag-filter-bar.tsx:392-397` `advanceMode` 改 3 态;`<ModeIcon>` 移除 `only` 分支
+    - **迁移策略**: 旧 saved view URL 或 stored selection 含 `mode: 'only'` 或 prefix `=…` 时,渲染时主动迁移为 `include`(等价 include,行为更宽,但不丢用户 filter 上下文 —— 同一 slug 仍被筛进来);迁移在 `serializeTagSelection` 输出阶段做(向后写安全)
+    - 数据契约: `lib/repo-filter.ts` 顶部头注释从「4 状态」改为「3 状态」,其余 doc 引用同步
+  - **关联 IF**: 无(直接改 lib + 组件,无新抽象)
 
 ### UC-15: Taxonomy 可扩展性 + 可理解性 + 真实有效性 (2026-07-16 flesh)
 
