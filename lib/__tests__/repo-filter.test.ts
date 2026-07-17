@@ -47,13 +47,13 @@ const SAMPLE_TAXONOMY: Taxonomy = {
     { id: 'task', name: 'Task' },
   ],
   tags: [
-    { slug: 'lib', dimension: 'shape', parent: null, name: 'Library', name_i18n: { zh: 'Library', en: 'Library' } },
-    { slug: 'agent', dimension: 'shape', parent: null, name: 'Agent', name_i18n: { zh: 'Agent', en: 'Agent' } },
-    { slug: 'generation', dimension: 'task', parent: null, name: 'Generation', name_i18n: { zh: 'Generation', en: 'Generation' } },
-    { slug: 'ocr', dimension: 'task', parent: null, name: 'OCR', name_i18n: { zh: 'OCR', en: 'OCR' } },
-    { slug: 'image-generation', dimension: 'task', parent: 'generation', name: 'Image Gen', name_i18n: { zh: 'Image Gen', en: 'Image Gen' } },
-    { slug: 'video-generation', dimension: 'task', parent: 'generation', name: 'Video Gen', name_i18n: { zh: 'Video Gen', en: 'Video Gen' } },
-    { slug: 'code-generation', dimension: 'task', parent: 'generation', name: 'Code Gen', name_i18n: { zh: 'Code Gen', en: 'Code Gen' } },
+    { slug: 'lib', dimension: 'shape', parent: null, name_i18n: { zh: 'Library', en: 'Library' } },
+    { slug: 'agent', dimension: 'shape', parent: null, name_i18n: { zh: 'Agent', en: 'Agent' } },
+    { slug: 'generation', dimension: 'task', parent: null, name_i18n: { zh: 'Generation', en: 'Generation' } },
+    { slug: 'ocr', dimension: 'task', parent: null, name_i18n: { zh: 'OCR', en: 'OCR' } },
+    { slug: 'image-generation', dimension: 'task', parent: 'generation', name_i18n: { zh: 'Image Gen', en: 'Image Gen' } },
+    { slug: 'video-generation', dimension: 'task', parent: 'generation', name_i18n: { zh: 'Video Gen', en: 'Video Gen' } },
+    { slug: 'code-generation', dimension: 'task', parent: 'generation', name_i18n: { zh: 'Code Gen', en: 'Code Gen' } },
   ],
 };
 
@@ -625,11 +625,11 @@ const PATH_STYLE_TAXONOMY: Taxonomy = {
     { id: 'task', name: 'Task' },
   ],
   tags: [
-    { slug: 'foo', dimension: 'shape', parent: null, name: 'Foo', name_i18n: { zh: 'Foo', en: 'Foo' } },
-    { slug: 'foo/bar', dimension: 'shape', parent: 'foo', name: 'Bar', name_i18n: { zh: 'Bar', en: 'Bar' } },
-    { slug: 'foo/bar/baz', dimension: 'shape', parent: 'foo/bar', name: 'Baz', name_i18n: { zh: 'Baz', en: 'Baz' } },
-    { slug: 'leaf', dimension: 'shape', parent: null, name: 'Leaf', name_i18n: { zh: 'Leaf', en: 'Leaf' } },
-    { slug: 'standalone', dimension: 'task', parent: null, name: 'Standalone', name_i18n: { zh: 'Standalone', en: 'Standalone' } },
+    { slug: 'foo', dimension: 'shape', parent: null, name_i18n: { zh: 'Foo', en: 'Foo' } },
+    { slug: 'foo/bar', dimension: 'shape', parent: 'foo', name_i18n: { zh: 'Bar', en: 'Bar' } },
+    { slug: 'foo/bar/baz', dimension: 'shape', parent: 'foo/bar', name_i18n: { zh: 'Baz', en: 'Baz' } },
+    { slug: 'leaf', dimension: 'shape', parent: null, name_i18n: { zh: 'Leaf', en: 'Leaf' } },
+    { slug: 'standalone', dimension: 'task', parent: null, name_i18n: { zh: 'Standalone', en: 'Standalone' } },
   ],
 };
 

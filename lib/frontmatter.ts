@@ -309,10 +309,12 @@ function stripUndefined<T>(obj: T): T {
 
 /** Minimal tag-file frontmatter (just identification; the body holds the note).
  *
- * M11-T3: now carries `name_i18n` (multi-locale) alongside the legacy
- * `name` shim. The store layer writes both — `name` is set to
- * `name_i18n.zh` for back-compat with older readers; `name_i18n` is
- * the canonical source for any UI that wants a specific locale.
+ * IF-15-01 polish 步 3 (2026-07): `name` is now optional. The canonical
+ * display-name field is `name_i18n`; the legacy `name: string` shim is
+ * kept optional purely for **soft migration** of older MD files that
+ * still carry it. The store layer no longer writes `name` (single
+ * source of truth). UI code reads `displayTagName(tag, locale)` from
+ * the in-memory `Tag`, not from this frontmatter.
  *
  * M11-T4 (double-write): `parent` and `description` are mirrored here so
  * a tag note MD can be read in isolation (e.g. `getTagNote` returns
@@ -323,7 +325,8 @@ function stripUndefined<T>(obj: T): T {
 export const TagFrontmatterSchema = z.object({
   slug: z.string(),
   dimension: z.enum(["shape", "modality", "task", "domain"]),
-  name: z.string(),
+  /** @deprecated soft-migration only. Use `name_i18n` instead. */
+  name: z.string().optional(),
   name_i18n: z
     .object({
       zh: z.string().optional(),

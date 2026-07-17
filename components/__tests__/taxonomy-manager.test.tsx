@@ -59,7 +59,6 @@ function makeTag(
     slug,
     dimension,
     parent,
-    name,
     name_i18n: { zh: name, en: name },
   };
 }
@@ -137,7 +136,6 @@ describe("TaxonomyManager — drag-and-drop reparenting (M11-T6)", () => {
         slug: input.slug,
         dimension: input.dimension,
         parent: input.parent,
-        name: input.slug,
         name_i18n: { zh: input.slug, en: input.slug },
       }),
     );

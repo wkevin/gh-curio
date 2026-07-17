@@ -95,8 +95,6 @@ const AddTagInput = z.object({
     })
     .catchall(z.string())
     .optional(),
-  /** @deprecated use `name_i18n.zh` instead. Kept for legacy callers. */
-  name: z.string().min(1).optional(),
   parent: z.string().nullable().optional(),
   description: z.string().optional(),
 });
@@ -119,7 +117,6 @@ export async function addTagAction(input: z.infer<typeof AddTagInput>) {
     slug: parsed.slug,
     dimension: parsed.dimension,
     name_i18n: parsed.name_i18n as Record<string, string> | undefined,
-    name: parsed.name,
     parent: parsed.parent ?? null,
     description: parsed.description,
   });

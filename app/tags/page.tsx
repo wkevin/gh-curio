@@ -4,7 +4,7 @@ import { listTagNotesAction } from '@/server/actions/tags';
 import { listDimensions } from '@/lib/taxonomy';
 import { buildTagTree } from '@/lib/taxonomy';
 import { loadTaxonomy } from '@/lib/taxonomy';
-import { displayDimensionName } from '@/lib/taxonomy-schema';
+import { displayDimensionName, displayName as displayTagName } from '@/lib/taxonomy-schema';
 import { TaxonomyManager } from '@/components/taxonomy-manager';
 import { getUiVisibility } from '@/lib/ui-visibility';
 import type { Dimension } from '@/lib/tag-types';
@@ -129,7 +129,7 @@ function renderNode(node: ReturnType<typeof buildTagTree>[number], depth: number
           }}
           aria-hidden
         />
-        <span>{node.tag.name}</span>
+        <span>{displayTagName(node.tag, 'zh')}</span>
         <span className="text-xs text-muted-foreground">{node.tag.slug}</span>
       </Link>
       {node.children.length > 0 && (

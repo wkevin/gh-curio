@@ -12,7 +12,7 @@
  * We mock all three so the body can render deterministically in a pure
  * jsdom environment. The contracts we cover:
  *
- *   - Hero: dim pill (dimension name), h1 = tag.name, code = tag.slug,
+ *   - Hero: dim pill (dimension name), h1 = displayTagName(tag), code = tag.slug,
  *     optional description, the "{n} repo(s) use this tag" counter that
  *     reflects the FILTERED repo list (only repos whose `tags[dim]`
  *     contains this slug), singular vs. plural copy.
@@ -86,7 +86,6 @@ function makeTag(overrides: Partial<Tag> = {}): Tag {
     slug: 'cli',
     dimension: 'shape',
     parent: null,
-    name: 'Command-line interface',
     name_i18n: { zh: 'Command-line interface', en: 'Command-line interface' },
     description: 'Tools that run in a terminal.',
     ...overrides,
@@ -246,7 +245,7 @@ describe('TagDetailBody (M6-T3)', () => {
         slug: 'image-generation',
         dimension: 'task',
         parent: 'generation',
-        name: 'Image Generation',
+        name_i18n: { zh: 'Image Generation', en: 'Image Generation' },
         description: 'Models that produce images.',
       }),
     );

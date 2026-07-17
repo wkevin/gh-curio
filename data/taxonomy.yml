@@ -27,7 +27,6 @@ tags:
       可被 import / install 集成的库包 —— 有 package.json / setup.py / go.mod,
       被其他项目作为依赖引入,有版本号与 API 稳定性承诺。区别于
       framework (提供范式) 与 tutorial (代码仅作示例)。
-    name: 库
   - slug: app
     dimension: shape
     parent: null
@@ -37,7 +36,6 @@ tags:
     description: |
       可独立运行的 GUI 应用 / Web 服务 / 后端服务(进程常驻)。区别于
       cli (shell invocation / terminal UI) 与 lib (被 import)。
-    name: 应用
   - slug: cli
     dimension: shape
     parent: null
@@ -48,7 +46,6 @@ tags:
       可独立运行的命令行工具 —— shell invocation / terminal UI;
       常见有 man page / --help / 单二进制发布。区别于
       app (GUI / 常驻服务) 与 lib (被 install)。
-    name: 命令行工具
   - slug: framework
     dimension: shape
     parent: null
@@ -59,7 +56,6 @@ tags:
       提供开发范式与扩展点的框架 —— 用户在框架约定下写代码被框架调用,
       README 多见 "a framework for X" / "plugin system" 等措辞。区别于
       lib(被 import 集成) 与 skill(被 agent 加载)。
-    name: 框架
   - slug: agent
     dimension: shape
     parent: null
@@ -69,7 +65,6 @@ tags:
     description: |
       可自主规划 / 调用工具的 LLM 智能体 —— 自身用 LLM 做决策循环。区别于
       skill (skill 是被 agent 调用的"能力单元"而非 agent 本体)。
-    name: 智能体
   - slug: model
     dimension: shape
     parent: null
@@ -79,7 +74,6 @@ tags:
     description: |
       模型权重仓库 (huggingface / HF mirror / Civitai 等)。
       区别于 lib (代码库) 与 framework (提供训练/推理范式)。
-    name: 模型权重
   - slug: dataset
     dimension: shape
     parent: null
@@ -89,7 +83,6 @@ tags:
     description: |
       数据集 / 语料仓库(原始或处理后)。区别于 lib (代码库)
       与 model (权重而非训练数据)。
-    name: 数据集
   - slug: tutorial
     dimension: shape
     parent: null
@@ -100,7 +93,6 @@ tags:
       教学 / 教程型 repo —— README 以"如何做"为主线,代码仅作示例,
       通常显式说"仅供学习参考 / 不会持续更新 / 不维护"。区别于
       skill(被 agent 加载) 和 lib(被 install 集成)。
-    name: 教程
   - slug: skill
     dimension: shape
     parent: null
@@ -114,7 +106,6 @@ tags:
       SKILL.md / 自己的 README / 自己被调用的触发条件);agent 在合适场景
       下"加载并调用"而非 install 到依赖。区别于 lib (被 npm/pip install
       静态集成) 与 tutorial (仅作学习示例)。
-    name: 技能
   - slug: mcp
     dimension: shape
     parent: null
@@ -127,7 +118,6 @@ tags:
       mcp.json / tools 目录 / 暴露 stdio 或 HTTP 端点;被 Claude Code
       / Cursor 等 agent 静态注册后调用。区别于 skill(通用动态加载)
       与 lib (被 import 集成)。
-    name: MCP 服务器
 
   # ─── modality: LLM / Model / Dataset 数据形态 ───
   - slug: vision
@@ -139,7 +129,6 @@ tags:
     description: |
       处理视觉输入/输出 —— 涵盖图像 + 视频感知(广义 CV)。
       区别于 image(纯图像数据)。
-    name: 视觉
   - slug: image
     dimension: modality
     parent: null
@@ -149,7 +138,6 @@ tags:
     description: |
       纯图像数据(非视频)—— image generation / image classification / CLIP 等。
       区别于 vision(广义视觉) 与 video(时序数据)。
-    name: 图像
   - slug: text
     dimension: modality
     parent: null
@@ -158,7 +146,6 @@ tags:
       en: Text
     description: |
       通用文本数据。区别于 text/code(编程语言文本) 与 text/chat(对话轮次)。
-    name: 文本
   - slug: audio
     dimension: modality
     parent: null
@@ -166,7 +153,6 @@ tags:
       zh: 音频
       en: Audio
     description: 音频数据(语音/音乐/音效)。区别于 text(文本)。
-    name: 音频
   - slug: video
     dimension: modality
     parent: null
@@ -174,7 +160,6 @@ tags:
       zh: 视频
       en: Video
     description: 视频数据(时序图像)。区别于 image(静态图像) 与 vision(广义视觉)。
-    name: 视频
   - slug: multimodal
     dimension: modality
     parent: null
@@ -184,7 +169,6 @@ tags:
     description: |
       ≥ 2 种其他模态组合(例 vision+text 的 VLM, audio+text 的语音模型)。
       必须搭配至少一个单模态使用 —— 不能与单模态重复。
-    name: 多模态
   - slug: text/code
     dimension: modality
     parent: null
@@ -194,7 +178,6 @@ tags:
     description: |
       代码 LLM 的"text/code"复合模态 —— Codex / Copilot / CodeLlama 等。
       独立 enum slug(`parent: null`),非父子层级;path-style 表达"X 类型 Y"复合语义。
-    name: 代码 LLM
   - slug: text/chat
     dimension: modality
     parent: null
@@ -204,7 +187,6 @@ tags:
     description: |
       对话 LLM 的"text/chat"复合模态 —— ChatGPT / Claude / 文心一言等。
       独立 enum slug(`parent: null`),非父子层级;path-style 表达"X 类型 Y"复合语义。
-    name: 对话 LLM
 
   # ─── task: AI / ML 能力类型 (10 顶层 + 12 子级) ───
   - slug: understanding
@@ -216,7 +198,6 @@ tags:
     description: |
       感知/理解任务(合并原 classification/detection/segmentation)——
       "模型看到了什么"。子级见 understanding/*。
-    name: 理解
   - slug: understanding/classification
     dimension: task
     parent: understanding
@@ -224,7 +205,6 @@ tags:
       zh: 分类
       en: Classification
     description: 把输入分到预定义类别(单标签或多标签)。区别于 understanding/detection(找位置)与 understanding/segmentation(像素级)。
-    name: 分类
   - slug: understanding/detection
     dimension: task
     parent: understanding
@@ -232,7 +212,6 @@ tags:
       zh: 检测
       en: Detection
     description: 找出输入中目标的位置(bounding box)。区别于 understanding/classification(分类)和 understanding/tracking(时序跟踪)。
-    name: 检测
   - slug: understanding/segmentation
     dimension: task
     parent: understanding
@@ -240,7 +219,6 @@ tags:
       zh: 分割
       en: Segmentation
     description: 像素级语义/实例分割。区别于 understanding/detection(粗粒度 box)。
-    name: 分割
 
   - slug: ocr
     dimension: task
@@ -249,7 +227,6 @@ tags:
       zh: OCR
       en: OCR
     description: 从图像中提取文字(光学字符识别)。子级见 ocr/*。
-    name: OCR
   - slug: ocr/scene-text
     dimension: task
     parent: ocr
@@ -257,7 +234,6 @@ tags:
       zh: 场景文字识别
       en: Scene text recognition
     description: 自然场景中的文字识别(街景/招牌/手写)。区别于 ocr/document-ai(文档结构化)。
-    name: 场景文字识别
   - slug: ocr/document-ai
     dimension: task
     parent: ocr
@@ -265,7 +241,6 @@ tags:
       zh: 文档智能
       en: Document AI
     description: 文档结构化智能 —— PDF/DOCX 提取 + 表格识别 + 版面分析。区别于 ocr/scene-text(自然场景)。
-    name: 文档智能
 
   - slug: generation
     dimension: task
@@ -276,7 +251,6 @@ tags:
     description: |
       生成新内容。子级见 generation/*(图像/视频/代码/音频生成)。
       原则:打子级就不打 generation(避免冗余)。
-    name: 生成
   - slug: generation/image
     dimension: task
     parent: generation
@@ -284,7 +258,6 @@ tags:
       zh: 图像生成
       en: Image generation
     description: 文本/图像→图像生成(Stable Diffusion / MidJourney / DALL-E 等)。
-    name: 图像生成
   - slug: generation/video
     dimension: task
     parent: generation
@@ -292,7 +265,6 @@ tags:
       zh: 视频生成
       en: Video generation
     description: 文本/图像→视频生成(Sora / Runway / Pika 等)。
-    name: 视频生成
   - slug: generation/code
     dimension: task
     parent: generation
@@ -300,7 +272,6 @@ tags:
       zh: 代码生成
       en: Code generation
     description: 代码 LLM 的 generation 任务(Codex / Copilot)。区别于 text/code 模态(后者是"code 类型 LLM")。
-    name: 代码生成
   - slug: generation/audio
     dimension: task
     parent: generation
@@ -308,7 +279,6 @@ tags:
       zh: 音频生成
       en: Audio generation
     description: 文本→音频生成(非 TTS;含 music generation 等)。
-    name: 音频生成
 
   - slug: transformation
     dimension: task
@@ -319,7 +289,6 @@ tags:
     description: |
       跨模态/跨格式的转换任务(合并原 translation/transcription/tts/captioning/summarization)。
       子级见 transformation/*。
-    name: 转换
   - slug: transformation/translation
     dimension: task
     parent: transformation
@@ -327,7 +296,6 @@ tags:
       zh: 翻译
       en: Translation
     description: 跨语言文本翻译。
-    name: 翻译
   - slug: transformation/transcription
     dimension: task
     parent: transformation
@@ -335,7 +303,6 @@ tags:
       zh: 转录
       en: Transcription
     description: 音频→文本转录(ASR)。区别于 transformation/tts(文本→音频)。
-    name: 转录
   - slug: transformation/tts
     dimension: task
     parent: transformation
@@ -343,7 +310,6 @@ tags:
       zh: 语音合成
       en: Text-to-speech
     description: 文本→音频合成(TTS)。区别于 transformation/transcription(音频→文本)。
-    name: 语音合成
   - slug: transformation/captioning
     dimension: task
     parent: transformation
@@ -351,7 +317,6 @@ tags:
       zh: 字幕/描述
       en: Captioning
     description: 图像/视频→文本描述(image captioning / video captioning)。
-    name: 字幕/描述
   - slug: transformation/summarization
     dimension: task
     parent: transformation
@@ -359,7 +324,6 @@ tags:
       zh: 摘要
       en: Summarization
     description: 长文本→短摘要。区别于 transformation/captioning(图像→文本)。
-    name: 摘要
 
   - slug: retrieval
     dimension: task
@@ -368,7 +332,6 @@ tags:
       zh: 检索
       en: Retrieval
     description: 找/排序相关文档。子级见 retrieval/rag。
-    name: 检索
   - slug: retrieval/rag
     dimension: task
     parent: retrieval
@@ -376,7 +339,6 @@ tags:
       zh: RAG
       en: RAG
     description: Retrieval-Augmented Generation —— retrieval + generation 组合。区别于纯 retrieval (向量/关键词检索)。
-    name: RAG
 
   - slug: reasoning
     dimension: task
@@ -385,7 +347,6 @@ tags:
       zh: 推理
       en: Reasoning
     description: 逻辑推理能力(CoT / multi-step / planning 等)。区别于 inference(推理部署,工程任务)。
-    name: 推理
   - slug: embedding
     dimension: task
     parent: null
@@ -393,7 +354,6 @@ tags:
       zh: 嵌入
       en: Embedding
     description: 把数据转为向量表示。区别于 retrieval (向量是输出, 检索是查询)。
-    name: 嵌入
   - slug: finetuning
     dimension: task
     parent: null
@@ -401,7 +361,6 @@ tags:
       zh: 微调
       en: Finetuning
     description: 在已有模型上微调(LoRA / 全参 / SFT / DPO 等)。
-    name: 微调
   - slug: inference
     dimension: task
     parent: null
@@ -409,7 +368,6 @@ tags:
       zh: 推理部署
       en: Inference
     description: 模型部署/服务化(vLLM / Triton / TGI / BentoML 等)。区别于 reasoning(逻辑推理能力)。
-    name: 推理部署
   - slug: eval
     dimension: task
     parent: null
@@ -417,7 +375,6 @@ tags:
       zh: 评测
       en: Evaluation
     description: 模型/系统评估(benchmark / metric / human eval)。
-    name: 评测
 
   # ─── domain: 应用领域 (15 大类 + ~35 小类) ───
   - slug: finance
@@ -427,7 +384,6 @@ tags:
       zh: 金融
       en: Finance
     description: 金融领域 —— 银行/证券/保险/支付/区块链金融等。
-    name: 金融
   - slug: finance/trading
     dimension: domain
     parent: finance
@@ -435,7 +391,6 @@ tags:
       zh: 交易
       en: Trading
     description: 算法交易/量化/订单路由等。
-    name: 交易
   - slug: finance/banking
     dimension: domain
     parent: finance
@@ -443,7 +398,6 @@ tags:
       zh: 银行
       en: Banking
     description: 银行业务核心系统/合规/风控等。
-    name: 银行
   - slug: finance/insurance
     dimension: domain
     parent: finance
@@ -451,7 +405,6 @@ tags:
       zh: 保险
       en: Insurance
     description: 保险产品/精算/理赔等。
-    name: 保险
 
   - slug: healthcare
     dimension: domain
@@ -460,7 +413,6 @@ tags:
       zh: 医疗
       en: Healthcare
     description: 医疗领域 —— 临床/影像/基因组/药物/可穿戴等。
-    name: 医疗
   - slug: healthcare/medical-imaging
     dimension: domain
     parent: healthcare
@@ -468,7 +420,6 @@ tags:
       zh: 医学影像
       en: Medical imaging
     description: DICOM/CT/MRI 等医学影像处理。
-    name: 医学影像
   - slug: healthcare/clinical
     dimension: domain
     parent: healthcare
@@ -476,7 +427,6 @@ tags:
       zh: 临床
       en: Clinical
     description: 临床决策支持/电子病历/EHR 等。
-    name: 临床
   - slug: healthcare/genomics
     dimension: domain
     parent: healthcare
@@ -484,7 +434,6 @@ tags:
       zh: 基因组
       en: Genomics
     description: 基因组学/测序/变异分析等。
-    name: 基因组
 
   - slug: education
     dimension: domain
@@ -493,7 +442,6 @@ tags:
       zh: 教育
       en: Education
     description: 教育领域 —— K-12 / 高等教育 / 在线学习 / MOOC 等。
-    name: 教育
   - slug: education/k-12
     dimension: domain
     parent: education
@@ -501,7 +449,6 @@ tags:
       zh: K-12
       en: K-12
     description: 基础教育(幼儿园到高中)。
-    name: K-12
   - slug: education/mooc
     dimension: domain
     parent: education
@@ -509,7 +456,6 @@ tags:
       zh: 在线课程
       en: MOOC
     description: 大规模在线开放课程 / 在线培训平台。
-    name: 在线课程
   - slug: education/language-learning
     dimension: domain
     parent: education
@@ -517,7 +463,6 @@ tags:
       zh: 语言学习
       en: Language learning
     description: 语言学习辅助(词汇/口语/写作)。
-    name: 语言学习
 
   - slug: legal
     dimension: domain
@@ -526,7 +471,6 @@ tags:
       zh: 法律
       en: Legal
     description: 法律科技 —— 合同/合规/判例/知识产权等。
-    name: 法律
   - slug: legal/contract-analysis
     dimension: domain
     parent: legal
@@ -534,7 +478,6 @@ tags:
       zh: 合同分析
       en: Contract analysis
     description: 合同抽取/审阅/风险标注。
-    name: 合同分析
   - slug: legal/compliance
     dimension: domain
     parent: legal
@@ -542,7 +485,6 @@ tags:
       zh: 合规
       en: Compliance
     description: 法规遵从/GDPR/HIPAA 等。
-    name: 合规
   - slug: legal/ip
     dimension: domain
     parent: legal
@@ -550,7 +492,6 @@ tags:
       zh: 知识产权
       en: IP management
     description: 专利/商标/版权管理。
-    name: 知识产权
 
   - slug: retail
     dimension: domain
@@ -559,7 +500,6 @@ tags:
       zh: 零售
       en: Retail
     description: 零售/电商 —— POS/库存/电商平台/Customer 等。
-    name: 零售
   - slug: retail/ecommerce
     dimension: domain
     parent: retail
@@ -567,7 +507,6 @@ tags:
       zh: 电商
       en: E-commerce
     description: 在线电商平台(Shopify / WooCommerce 等)。
-    name: 电商
   - slug: retail/pos
     dimension: domain
     parent: retail
@@ -575,7 +514,6 @@ tags:
       zh: POS
       en: POS
     description: 线下零售收银系统。
-    name: POS
   - slug: retail/inventory
     dimension: domain
     parent: retail
@@ -583,7 +521,6 @@ tags:
       zh: 库存
       en: Inventory
     description: 库存管理/WMS 系统。
-    name: 库存
 
   - slug: devtools
     dimension: domain
@@ -592,7 +529,6 @@ tags:
       zh: 开发工具
       en: Dev tools
     description: 开发者工具 —— IDE/CI/测试/版本控制/调试等。
-    name: 开发工具
   - slug: devtools/ide
     dimension: domain
     parent: devtools
@@ -600,7 +536,6 @@ tags:
       zh: IDE
       en: IDE
     description: 编辑器/IDE(VS Code / JetBrains 等扩展或独立)。
-    name: IDE
   - slug: devtools/ci-cd
     dimension: domain
     parent: devtools
@@ -608,7 +543,6 @@ tags:
       zh: CI/CD
       en: CI/CD
     description: 持续集成/部署(GitHub Actions / Jenkins 等)。
-    name: CI/CD
   - slug: devtools/testing
     dimension: domain
     parent: devtools
@@ -616,7 +550,6 @@ tags:
       zh: 测试
       en: Testing
     description: 测试框架/工具(单元/集成/E2E)。
-    name: 测试
 
   - slug: security
     dimension: domain
@@ -625,7 +558,6 @@ tags:
       zh: 安全
       en: Security
     description: 网络安全 —— 密码学/漏洞扫描/渗透/防火墙等。
-    name: 安全
   - slug: security/cryptography
     dimension: domain
     parent: security
@@ -633,7 +565,6 @@ tags:
       zh: 密码学
       en: Cryptography
     description: 加密算法/库(对称/非对称/hash)。
-    name: 密码学
   - slug: security/vulnerability-scanner
     dimension: domain
     parent: security
@@ -641,7 +572,6 @@ tags:
       zh: 漏洞扫描
       en: Vulnerability scanner
     description: 自动化漏洞扫描器(SAST/DAST/SCA)。
-    name: 漏洞扫描
   - slug: security/pentest
     dimension: domain
     parent: security
@@ -649,7 +579,6 @@ tags:
       zh: 渗透测试
       en: Pentest
     description: 渗透测试工具/框架。
-    name: 渗透测试
 
   - slug: data
     dimension: domain
@@ -658,7 +587,6 @@ tags:
       zh: 数据
       en: Data
     description: 数据基础设施 —— ETL/数仓/数据治理。
-    name: 数据
   - slug: data/etl
     dimension: domain
     parent: data
@@ -666,7 +594,6 @@ tags:
       zh: ETL
       en: ETL
     description: 数据抽取-转换-加载工具(Airflow / dbt / Spark 等)。
-    name: ETL
   - slug: data/warehouse
     dimension: domain
     parent: data
@@ -674,7 +601,6 @@ tags:
       zh: 数仓
       en: Data warehouse
     description: 数据仓库(Snowflake / BigQuery / ClickHouse 等)。
-    name: 数仓
   - slug: data/quality
     dimension: domain
     parent: data
@@ -682,7 +608,6 @@ tags:
       zh: 数据质量
       en: Data quality
     description: 数据质量监控/校验(Great Expectations / Soda 等)。
-    name: 数据质量
 
   - slug: cloud
     dimension: domain
@@ -691,7 +616,6 @@ tags:
       zh: 云基础设施
       en: Cloud infrastructure
     description: 云原生基础设施 —— K8s/Docker/IaC/Serverless。
-    name: 云基础设施
   - slug: cloud/kubernetes
     dimension: domain
     parent: cloud
@@ -699,7 +623,6 @@ tags:
       zh: Kubernetes
       en: Kubernetes
     description: K8s 生态(operator/Helm chart/CRD 等)。
-    name: Kubernetes
   - slug: cloud/docker
     dimension: domain
     parent: cloud
@@ -707,7 +630,6 @@ tags:
       zh: Docker
       en: Docker
     description: Docker 镜像/容器运行时工具。
-    name: Docker
   - slug: cloud/terraform
     dimension: domain
     parent: cloud
@@ -715,7 +637,6 @@ tags:
       zh: IaC
       en: IaC
     description: 基础设施即代码(Terraform / Pulumi 等)。
-    name: IaC
 
   - slug: media
     dimension: domain
@@ -724,7 +645,6 @@ tags:
       zh: 媒体
       en: Media
     description: 媒体内容 —— 视频编辑/音频处理/直播/图像处理。
-    name: 媒体
   - slug: media/video-editing
     dimension: domain
     parent: media
@@ -732,7 +652,6 @@ tags:
       zh: 视频编辑
       en: Video editing
     description: 视频剪辑/后期工具(FFmpeg 类)。
-    name: 视频编辑
   - slug: media/audio-processing
     dimension: domain
     parent: media
@@ -740,7 +659,6 @@ tags:
       zh: 音频处理
       en: Audio processing
     description: 音频降噪/分离/分析。
-    name: 音频处理
   - slug: media/streaming
     dimension: domain
     parent: media
@@ -748,7 +666,6 @@ tags:
       zh: 直播
       en: Streaming
     description: 直播推流/视频流协议。
-    name: 直播
 
   - slug: gaming
     dimension: domain
@@ -757,7 +674,6 @@ tags:
       zh: 游戏
       en: Gaming
     description: 游戏开发 —— 引擎/资源/服务器/MOD。
-    name: 游戏
   - slug: gaming/engine
     dimension: domain
     parent: gaming
@@ -765,7 +681,6 @@ tags:
       zh: 游戏引擎
       en: Game engine
     description: 游戏引擎(Unity / Godot / Bevy 等)。
-    name: 游戏引擎
   - slug: gaming/asset
     dimension: domain
     parent: gaming
@@ -773,7 +688,6 @@ tags:
       zh: 资源
       en: Asset creation
     description: 游戏资源生成/管理(模型/材质/音效)。
-    name: 资源
   - slug: gaming/modding
     dimension: domain
     parent: gaming
@@ -781,7 +695,6 @@ tags:
       zh: MOD
       en: Modding
     description: 游戏 MOD 工具/框架。
-    name: MOD
 
   - slug: design
     dimension: domain
@@ -790,7 +703,6 @@ tags:
       zh: 设计
       en: Design
     description: 设计 —— UI/UX/品牌/视觉。
-    name: 设计
   - slug: design/ui
     dimension: domain
     parent: design
@@ -798,7 +710,6 @@ tags:
       zh: UI 设计
       en: UI design
     description: UI 设计(Figma/设计系统/组件库)。
-    name: UI 设计
   - slug: design/prototyping
     dimension: domain
     parent: design
@@ -806,7 +717,6 @@ tags:
       zh: 原型设计
       en: Prototyping
     description: 原型/线框图工具。
-    name: 原型设计
   - slug: design/system
     dimension: domain
     parent: design
@@ -814,7 +724,6 @@ tags:
       zh: 设计系统
       en: Design system
     description: 设计系统/Token 管理/规范文档。
-    name: 设计系统
 
   - slug: robotics
     dimension: domain
@@ -823,7 +732,6 @@ tags:
       zh: 机器人
       en: Robotics
     description: 机器人 —— 自动驾驶/无人机/操控/感知。
-    name: 机器人
   - slug: robotics/autonomous-driving
     dimension: domain
     parent: robotics
@@ -831,7 +739,6 @@ tags:
       zh: 自动驾驶
       en: Autonomous driving
     description: 自动驾驶/ADAS。
-    name: 自动驾驶
   - slug: robotics/drone
     dimension: domain
     parent: robotics
@@ -839,7 +746,6 @@ tags:
       zh: 无人机
       en: Drone
     description: 无人机/UAV 软硬件。
-    name: 无人机
   - slug: robotics/manipulation
     dimension: domain
     parent: robotics
@@ -847,7 +753,6 @@ tags:
       zh: 操控
       en: Manipulation
     description: 机器人操控/抓取/机械臂。
-    name: 操控
 
   - slug: scientific
     dimension: domain
@@ -856,7 +761,6 @@ tags:
       zh: 科学研究
       en: Scientific research
     description: 科学研究 —— 物理/化学/生物/天文/材料。
-    name: 科学研究
   - slug: scientific/physics
     dimension: domain
     parent: scientific
@@ -864,7 +768,6 @@ tags:
       zh: 物理
       en: Physics
     description: 计算物理/粒子物理模拟。
-    name: 物理
   - slug: scientific/biology
     dimension: domain
     parent: scientific
@@ -872,7 +775,6 @@ tags:
       zh: 生物
       en: Biology
     description: 计算生物学/基因组学之外的生物研究。
-    name: 生物
   - slug: scientific/chemistry
     dimension: domain
     parent: scientific
@@ -880,7 +782,6 @@ tags:
       zh: 化学
       en: Chemistry
     description: 计算化学/分子模拟。
-    name: 化学
 
   - slug: blockchain
     dimension: domain
@@ -889,7 +790,6 @@ tags:
       zh: 区块链
       en: Blockchain
     description: 区块链/Web3 —— DeFi/NFT/Smart Contract/DAO。
-    name: 区块链
   - slug: blockchain/defi
     dimension: domain
     parent: blockchain
@@ -897,7 +797,6 @@ tags:
       zh: DeFi
       en: DeFi
     description: 去中心化金融协议。
-    name: DeFi
   - slug: blockchain/smart-contract
     dimension: domain
     parent: blockchain
@@ -905,7 +804,6 @@ tags:
       zh: 智能合约
       en: Smart contract
     description: Solidity/Move 智能合约开发框架。
-    name: 智能合约
   - slug: blockchain/nft
     dimension: domain
     parent: blockchain
@@ -913,7 +811,6 @@ tags:
       zh: NFT
       en: NFT
     description: NFT 协议/市场。
-    name: NFT
 
 dependencies:
   - when:

@@ -370,7 +370,7 @@ describe('addTagAction ⇄ canAddTag', () => {
     const created = await addTagAction({
       slug: 'agent',
       dimension: 'shape',
-      name: 'Agent',
+      name_i18n: { zh: 'Agent' },
     });
     expect(created.slug).toBe('agent');
     expect(tagStore.createTag).toHaveBeenCalledOnce();
@@ -379,7 +379,7 @@ describe('addTagAction ⇄ canAddTag', () => {
   it('throws PermissionDeniedError and skips createTag when canAddTag=false', async () => {
     setVisibility({ canAddTag: false });
     await expect(
-      addTagAction({ slug: 'agent', dimension: 'shape', name: 'Agent' }),
+      addTagAction({ slug: 'agent', dimension: 'shape', name_i18n: { zh: 'Agent' } }),
     ).rejects.toBeInstanceOf(PermissionDeniedError);
     expect(tagStore.createTag).not.toHaveBeenCalled();
   });
@@ -455,7 +455,7 @@ describe('PermissionDeniedError contract', () => {
       },
       {
         label: 'addTagAction',
-        run: () => addTagAction({ slug: 'new-tag', dimension: 'shape', name: 'New' }),
+        run: () => addTagAction({ slug: 'new-tag', dimension: 'shape', name_i18n: { zh: 'New' } }),
         permission: 'canAddTag',
       },
       {

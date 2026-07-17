@@ -6,6 +6,7 @@ import { RepoCard } from '@/components/repo-card';
 import { DeleteTagButton } from './delete-tag-button';
 import { getTag } from '@/lib/taxonomy';
 import { isDimension } from '@/lib/tag-types';
+import { displayName as displayTagName } from '@/lib/taxonomy-schema';
 import { getTagNoteAction, updateTagNoteAction } from '@/server/actions/tags';
 import { listReposAction } from '@/server/actions/repos';
 import { StatCard, Stat } from '@/components/stat-card';
@@ -53,7 +54,7 @@ export async function TagDetailBody({ dim, slug }: { dim: string; slug: string }
             >
               {dimension}
             </span>
-            <h1 className="text-2xl font-bold">{tag.name}</h1>
+            <h1 className="text-2xl font-bold">{displayTagName(tag, 'zh')}</h1>
             <code className="font-mono text-sm text-muted-foreground">{tag.slug}</code>
           </div>
           {tag.description && (
@@ -70,7 +71,7 @@ export async function TagDetailBody({ dim, slug }: { dim: string; slug: string }
           `deleteTagAction` ALSO rejects the call server-side.
         */}
         {ui.canDeleteTag && (
-          <DeleteTagButton dimension={dimension} slug={slug} name={tag.name} />
+          <DeleteTagButton dimension={dimension} slug={slug} name={displayTagName(tag, 'zh')} />
         )}
       </header>
 

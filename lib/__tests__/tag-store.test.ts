@@ -98,9 +98,9 @@ describe("writeTagNote + getTagNote", () => {
 
 describe("createTag", () => {
   it("adds to taxonomy and creates an empty MD file", async () => {
-    await createTag({ slug: "agent", dimension: "shape", name: "Agent" });
+    await createTag({ slug: "agent", dimension: "shape", name_i18n: { zh: "Agent" } });
     const note = await getTagNote("shape", "agent");
-    expect(note?.meta.name).toBe("Agent");
+    expect(note?.meta.name_i18n.zh).toBe("Agent");
     // Body may be empty or a single newline (gray-matter formatting).
     expect(note?.body.trim()).toBe("");
   });
@@ -108,7 +108,7 @@ describe("createTag", () => {
 
 describe("deleteTag", () => {
   it("removes from taxonomy and deletes the MD file", async () => {
-    await createTag({ slug: "todelete", dimension: "shape", name: "TD" });
+    await createTag({ slug: "todelete", dimension: "shape", name_i18n: { zh: "TD" } });
     await writeTagNote("shape", "todelete", "temp content");
     await deleteTag("shape", "todelete");
     expect(await getTagNote("shape", "todelete")).toBeNull();

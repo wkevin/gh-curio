@@ -33,7 +33,7 @@ vi.mock('next/navigation', () => ({
 import { TagEditor } from '../tag-editor';
 
 function makeTag(slug: string, dimension: Tag['dimension'], name = slug): Tag {
-  return { slug, dimension, parent: null, name, name_i18n: { zh: name, en: name } };
+  return { slug, dimension, parent: null, name_i18n: { zh: name, en: name } };
 }
 
 const EMPTY: TagBuckets = { shape: [], modality: [], task: [], 'domain': [] };

@@ -58,7 +58,6 @@ export interface TagNote {
 export interface TagListEntry {
   dimension: Dimension;
   slug: string;
-  name: string;
   /** Multi-locale display names. `zh` is the primary / fallback locale. */
   name_i18n: Tag["name_i18n"];
   hasNote: boolean;
@@ -77,7 +76,6 @@ export async function listTagNotes(dimension?: Dimension): Promise<TagListEntry[
     entries.push({
       dimension: tag.dimension,
       slug: tag.slug,
-      name: tag.name,
       name_i18n: tag.name_i18n,
       hasNote: raw != null && raw.trim().length > 0,
     });
@@ -161,7 +159,6 @@ export async function writeTagNote(
     const fm: TagFrontmatter = {
       slug: tag.slug,
       dimension: tag.dimension,
-      name: tag.name,
       name_i18n: tag.name_i18n,
       parent: tag.parent ?? null,
       description: tag.description,
@@ -187,7 +184,6 @@ export async function createTag(input: NewTagInput): Promise<Tag> {
     const fm: TagFrontmatter = {
       slug: tag.slug,
       dimension: tag.dimension,
-      name: tag.name,
       name_i18n: tag.name_i18n,
       parent: tag.parent ?? null,
       description: tag.description,
@@ -266,7 +262,6 @@ export async function updateTag(
       parent: newParent,
       name_i18n: newNameI18n,
       description: newDescription,
-      name: newNameI18n.zh ?? newNameI18n.en ?? existing.name,
     };
 
     // 3. Update taxonomy.yml FIRST so a partial write (file moved but YAML
@@ -324,7 +319,6 @@ export async function updateTag(
         const fm: TagFrontmatter = {
           slug: updated.slug,
           dimension: updated.dimension,
-          name: updated.name,
           name_i18n: updated.name_i18n,
           parent: updated.parent ?? null,
           description: updated.description,

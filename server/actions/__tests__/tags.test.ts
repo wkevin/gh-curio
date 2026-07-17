@@ -216,7 +216,7 @@ describe("addTagAction", () => {
     const created = {
       slug: "agent",
       dimension: "shape" as const,
-      name: "Agent",
+      name_i18n: { zh: "Agent" },
       parent: null,
       description: undefined,
     };
@@ -225,13 +225,13 @@ describe("addTagAction", () => {
     const result = await addTagAction({
       slug: "agent",
       dimension: "shape",
-      name: "Agent",
+      name_i18n: { zh: "Agent" },
     });
     expect(result).toEqual(created);
     expect(tagStore.createTag).toHaveBeenCalledWith({
       slug: "agent",
       dimension: "shape",
-      name: "Agent",
+      name_i18n: { zh: "Agent" },
       parent: null,
       description: undefined,
     });
@@ -241,7 +241,7 @@ describe("addTagAction", () => {
     vi.mocked(tagStore.createTag).mockResolvedValue({
       slug: "claude",
       dimension: "modality",
-      name: "Claude",
+      name_i18n: { zh: "Claude" },
       parent: "llm",
       description: "Anthropic models",
     } as any);
@@ -249,14 +249,14 @@ describe("addTagAction", () => {
     await addTagAction({
       slug: "claude",
       dimension: "modality",
-      name: "Claude",
+      name_i18n: { zh: "Claude" },
       parent: "llm",
       description: "Anthropic models",
     });
     expect(tagStore.createTag).toHaveBeenCalledWith({
       slug: "claude",
       dimension: "modality",
-      name: "Claude",
+      name_i18n: { zh: "Claude" },
       parent: "llm",
       description: "Anthropic models",
     });
@@ -267,7 +267,7 @@ describe("addTagAction", () => {
       addTagAction({
         slug: "Not Kebab",
         dimension: "shape",
-        name: "X",
+        name_i18n: { zh: "X" },
       }),
     ).rejects.toThrow();
     expect(tagStore.createTag).not.toHaveBeenCalled();
@@ -278,7 +278,7 @@ describe("addTagAction", () => {
       addTagAction({
         slug: "-bad",
         dimension: "shape",
-        name: "X",
+        name_i18n: { zh: "X" },
       }),
     ).rejects.toThrow();
   });
@@ -289,13 +289,15 @@ describe("addTagAction", () => {
         slug: "ok-slug",
         // @ts-expect-error — intentionally bad dimension.
         dimension: "whatever",
-        name: "X",
+        name_i18n: { zh: "X" },
       }),
     ).rejects.toThrow();
   });
 
-  it("rejects an empty name", async () => {
-    await expect(addTagAction({ slug: "ok-slug", dimension: "shape", name: "" })).rejects.toThrow();
+  it("rejects a missing name_i18n.zh", async () => {
+    await expect(
+      addTagAction({ slug: "ok-slug", dimension: "shape", name_i18n: {} }),
+    ).rejects.toThrow();
   });
 });
 

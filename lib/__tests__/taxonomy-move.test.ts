@@ -21,7 +21,6 @@ function makeTag(
     slug,
     dimension,
     parent,
-    name,
     name_i18n: { zh: name, en: name },
   };
 }

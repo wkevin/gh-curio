@@ -97,7 +97,6 @@ tags:
     const t = await loadTaxonomy();
     const lib = t.tags.find((tag) => tag.slug === 'lib');
     expect(lib?.name_i18n.zh).toBe('库');
-    expect(lib?.name).toBe('库');
   });
 });
 
@@ -115,7 +114,6 @@ describe('listTags / getTag / validateTagExists', () => {
 
   it('finds a tag by dimension+slug', async () => {
     const tag = await getTag('task', 'image-generation');
-    expect(tag?.name).toBe('图像生成'); // legacy shim → name_i18n.zh
     expect(tag?.name_i18n.zh).toBe('图像生成');
     expect(tag?.name_i18n.en).toBe('Image Generation');
     expect(tag?.parent).toBe('generation');
@@ -154,7 +152,7 @@ describe('addTag / removeTag', () => {
     const tag = await addTag({
       slug: 'new-tag',
       dimension: 'shape',
-      name: 'New Tag',
+      name_i18n: { zh: 'New Tag' },
     });
     expect(tag.slug).toBe('new-tag');
     clearTaxonomyCache();
@@ -164,13 +162,13 @@ describe('addTag / removeTag', () => {
 
   it('rejects duplicate (dimension, slug)', async () => {
     await expect(
-      addTag({ slug: 'lib', dimension: 'shape', name: 'Duplicate' }),
+      addTag({ slug: 'lib', dimension: 'shape', name_i18n: { zh: 'Duplicate' } }),
     ).rejects.toThrow(/already exists/);
   });
 
   it('rejects a parent that does not exist', async () => {
     await expect(
-      addTag({ slug: 'child', dimension: 'shape', name: 'C', parent: 'nonexistent' }),
+      addTag({ slug: 'child', dimension: 'shape', name_i18n: { zh: 'C' }, parent: 'nonexistent' }),
     ).rejects.toThrow(/Parent tag not found/);
   });
 

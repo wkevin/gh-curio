@@ -53,26 +53,20 @@ export type { Locale } from './taxonomy-schema';
 
 /**
  * In-memory `Tag` shape. Identical to the Zod-inferred type from
- * `lib/taxonomy-schema.ts` PLUS a legacy `name: string` shim that
- * mirrors `name_i18n.zh` — kept so the rest of the codebase can keep
- * reading `tag.name` without a sweeping refactor. New code should
- * use `displayTagName(tag, locale)` or `tag.name_i18n[locale]`
- * directly.
+ * `lib/taxonomy-schema.ts`. Use `displayTagName(tag, locale)` for UI
+ * rendering; access `tag.name_i18n[locale]` directly for programmatic use.
+ *
+ * The legacy `name: string` shim (mirror of `name_i18n.zh`) was removed
+ * in 2026-07 — see IF-15-01 polish step 3 in docs/tasks.md. All
+ * consumers should use `displayTagName()` or `name_i18n` directly.
  */
-export interface Tag extends SchemaTag {
-  /** @deprecated Use `name_i18n.zh` (or `displayTagName(tag, locale)`) instead.
-   *  Always present in the in-memory view; set to `name_i18n.zh` by the loader. */
-  name: string;
-}
+export type Tag = SchemaTag;
 
 /**
  * Full taxonomy as exposed by `loadTaxonomy()` — same shape as the
- * schema, just typed with the legacy `name` shim so the rest of the
- * codebase can read `tag.name` without a sweeping refactor.
+ * schema. Use `Tag[]` (no `name` shim).
  */
-export interface Taxonomy extends Omit<SchemaTaxonomy, 'tags'> {
-  tags: Tag[];
-}
+export type Taxonomy = SchemaTaxonomy;
 
 /** Tree node for UI rendering. Re-exported from `./tag-tree` so existing
  *  server-side callers (`app/tags/page.tsx`) don't need to change. The
@@ -123,7 +117,7 @@ let cache: {
  * @example
  *   const t = await loadTaxonomy();
  *   for (const tag of t.tags) {
- *     if (tag.dimension === 'shape') console.log(tag.slug, '→', tag.name);
+ *     if (tag.dimension === 'shape') console.log(tag.slug, '→', tag.name_i18n.zh);
  *   }
  *
  *   // In tests:
@@ -188,7 +182,7 @@ export async function loadTaxonomy(): Promise<Taxonomy> {
     );
   }
   validateParentReferences(mergedResult.data);
-  const data = withLegacyNameShim(mergedResult.data);
+  const data: Taxonomy = mergedResult.data;
   cache = {
     systemMtimeMs: systemMtime,
     userMtimeMs: userMtime,
@@ -279,23 +273,6 @@ function migrateLegacyTaxonomy(raw: unknown): unknown {
   return { ...obj, tags: migratedTags };
 }
 
-/** Decorate the validated taxonomy with the legacy `tag.name` shim so
- *  existing call sites that read `tag.name` keep compiling. The shim
- *  resolves to `name_i18n.zh` (or `name_i18n.en` as a last resort). */
-function withLegacyNameShim(t: SchemaTaxonomy): Taxonomy {
-  const shim: Tag[] = t.tags.map((tag) => {
-    const name =
-      tag.name_i18n.zh ??
-      tag.name_i18n.en ??
-      (Object.values(tag.name_i18n).find((v) => typeof v === 'string' && v.length > 0) as
-        | string
-        | undefined) ??
-      tag.slug;
-    return { ...tag, name };
-  });
-  return { ...t, tags: shim };
-}
-
 /** Drop the in-process cache (useful for tests). */
 export function clearTaxonomyCache(): void {
   cache = null;
@@ -332,10 +309,8 @@ export type NewTagInput = {
   slug: string;
   dimension: Dimension;
   /** Multi-locale display names. `zh` is required; `en` and other locales
-   *  are optional. Legacy `name` callers pass it through as `name_i18n.zh`. */
+   *  are optional. */
   name_i18n?: Partial<Record<Locale, string>>;
-  /** @deprecated use `name_i18n.zh` instead. Lifted to `name_i18n.zh` at write time. */
-  name?: string;
   parent?: string | null;
   description?: string;
 };
@@ -364,7 +339,6 @@ export async function addTag(input: NewTagInput): Promise<Tag> {
       parent: input.parent ?? null,
       name_i18n: nameI18n,
       description: input.description,
-      name: nameI18n.zh,
     };
     if (newTag.parent) {
       const parent = t.tags.find(
@@ -392,9 +366,6 @@ function normalizeNameI18nInput(input: NewTagInput): Tag['name_i18n'] {
     for (const [k, v] of Object.entries(input.name_i18n)) {
       if (typeof v === 'string' && v.trim().length > 0) out[k] = v.trim();
     }
-  }
-  if (input.name && input.name.trim().length > 0 && out.zh == null) {
-    out.zh = input.name.trim();
   }
   return out as Tag['name_i18n'];
 }

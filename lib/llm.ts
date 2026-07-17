@@ -512,7 +512,7 @@ function renderTaxonomySections(byDim: Record<Dimension, Tag[]>): string {
     if (list.length === 0) return null;
     const lines = list.map((t) => {
       const indent = t.parent ? '    ' : '  - ';
-      let line = `${indent}${t.slug} — ${t.name}`;
+      let line = `${indent}${t.slug} — ${t.name_i18n.zh ?? t.name_i18n.en ?? t.slug}`;
       if (t.parent) line += ` (under ${t.parent})`;
       const linesOut = [line];
       if (t.description) {
@@ -914,7 +914,9 @@ export async function enrichSuggestions(
     if (!meta) continue;
     out.push({
       ...r,
-      name: meta.name,
+      // IF-15-01 polish 步 3: tag.name shim gone; surface `name_i18n.zh`
+      // for LLM prompts (the prompt is zh-locale anyway).
+      name: meta.name_i18n.zh ?? meta.name_i18n.en ?? meta.slug,
       description: meta.description ?? '',
     });
   }

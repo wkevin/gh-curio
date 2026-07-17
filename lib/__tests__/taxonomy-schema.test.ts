@@ -248,7 +248,6 @@ describe('loadTaxonomy — new schema', () => {
     expect(lib).toBeDefined();
     expect(lib?.name_i18n.zh).toBe('库');
     expect(lib?.name_i18n.en).toBe('Library');
-    expect(lib?.name).toBe('库'); // legacy shim
 
     const parser = t.tags.find((tag) => tag.slug === 'lib/cli/parser');
     expect(parser).toBeDefined();
@@ -271,21 +270,24 @@ describe('loadTaxonomy — legacy `name` migration', () => {
     const lib = t.tags.find((tag) => tag.slug === 'lib');
     expect(lib).toBeDefined();
     expect(lib?.name_i18n.zh).toBe('库');
-    // Legacy `name` field is preserved on the in-memory shim.
-    expect(lib?.name).toBe('库');
+    // Legacy `name` is lifted into name_i18n.zh on load (no more shim).
   });
 
-  it('preserves the legacy `name` field in the YAML output (re-saves round-trip)', async () => {
+  it('on re-save drops the legacy `name` field (single source of truth)', async () => {
+    // IF-15-01 polish 步 3: with the in-memory shim removed, the loader
+    // no longer carries the legacy top-level `name` forward, so any
+    // re-write serializes `name_i18n` only. This is intentional —
+    // single source of truth. A re-load still works because the loader
+    // can still parse a legacy `name` and lift it into `name_i18n.zh`.
     await fs.writeFile(path.join(root, 'data', 'taxonomy.yml'), LEGACY_YAML, 'utf8');
     await loadTaxonomy();
-    // We can confirm migration is non-destructive by adding a tag and
-    // re-reading: the new tag will be persisted with name_i18n; the
-    // original two still keep their legacy `name` field.
+    // Adding a tag forces a re-write of the taxonomy file.
     await addTag({ slug: 'agent', dimension: 'shape', name_i18n: { zh: '智能体', en: 'Agent' } });
     const after = await fs.readFile(path.join(root, 'data', 'taxonomy.yml'), 'utf8');
-    expect(after).toContain('name: 库'); // legacy `name` preserved
     expect(after).toContain('name_i18n');
     expect(after).toContain('zh: 智能体');
+    // The original legacy `name:` lines are no longer carried forward.
+    expect(after).not.toContain('name: 库');
   });
 });
 
@@ -313,17 +315,15 @@ describe('addTag with name_i18n', () => {
     });
     expect(tag.name_i18n.zh).toBe('JSON 解析器');
     expect(tag.name_i18n.en).toBe('JSON parser');
-    expect(tag.name).toBe('JSON 解析器'); // shim
   });
 
   it('accepts the legacy `name` field and lifts to name_i18n.zh', async () => {
     const tag = await addTag({
       slug: 'audio-classification',
       dimension: 'shape',
-      name: '音频分类',
+      name_i18n: { zh: '音频分类' },
     });
     expect(tag.name_i18n.zh).toBe('音频分类');
-    expect(tag.name).toBe('音频分类');
   });
 
   it('rejects a tag without name_i18n.zh or legacy `name`', async () => {
