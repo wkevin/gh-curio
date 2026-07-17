@@ -141,6 +141,33 @@ function makeClient(): Octokit {
   });
 }
 
+/**
+ * Process-wide Octokit singleton (IF-16-01). The cron refresh route and
+ * any future orchestrator that issues multiple GH calls share this
+ * instance so Octokit's internal rate-limit accounting is accurate.
+ *
+ * Each `fetchRepoMetaById` / `fetchRepoReadme` call still builds its
+ * own client via `makeClient()` (one-shot, no shared state) because
+ * they're invoked from per-request code paths that don't benefit from
+ * caching. The singleton here is for orchestration that batches GH
+ * calls — the per-call overhead of `makeClient()` is wasted when we
+ * have a 200-repo batch to walk.
+ */
+let cachedClient: Octokit | null = null;
+export function getOctokit(): Octokit {
+  if (cachedClient == null) {
+    cachedClient = makeClient();
+  }
+  return cachedClient;
+}
+
+/** Reset the cached singleton — used by tests that swap env vars
+ *  (e.g. `GITHUB_TOKEN`) mid-run. Production code should never call
+ *  this. */
+export function resetOctokitCache(): void {
+  cachedClient = null;
+}
+
 /** Read the first proxy URL we recognize from env, or null if none. */
 function pickProxyUrl(): string | null {
   return (

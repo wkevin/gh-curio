@@ -23,7 +23,16 @@ import { listTags, type Tag } from '@/lib/taxonomy';
 import { loadDependencies } from '@/lib/tag-dependencies';
 import { getUiVisibility } from '@/lib/ui-visibility';
 import { cn } from '@/lib/utils';
-import { formatLocalDate, formatLocalDateTime } from '@/lib/date-format';
+import {
+  formatLocalDate,
+  formatLocalDateTime,
+  formatRelativeTime,
+} from '@/lib/date-format';
+import {
+  shouldRefresh,
+  readmeMetaFromContent,
+} from '@/lib/refresh-scheduler';
+import { readRepoReadme } from '@/lib/repo-store';
 import { StatCard, Stat } from '@/components/stat-card';
 
 /**
@@ -37,13 +46,26 @@ import { StatCard, Stat } from '@/components/stat-card';
  * child throws, so 404 UX is unchanged.
  */
 export async function RepoDetailBody({ slug }: { slug: string }) {
-  const [doc, tagMeta, ui, dependencies] = await Promise.all([
+  const [doc, tagMeta, ui, dependencies, readmeContent] = await Promise.all([
     getRepoAction(slug),
     listTags(),
     getUiVisibility(),
     loadDependencies(),
+    readRepoReadme(slug),
   ]);
   if (!doc) notFound();
+
+  // IF-16-01: surface a refresh-needed banner when the readme is
+  // truncated or the cache is stale. We don't compute Rule 1 here
+  // (would need a GitHub round-trip); the route does that on tick.
+  const readmeMeta = readmeMetaFromContent(readmeContent);
+  const refreshDecision = shouldRefresh(
+    { fetchedAt: doc.fetchedAt, pushedAt: doc.pushedAt },
+    readmeMeta,
+    null, // Rule 1 deferred to the cron tick — banner covers Rule 2 only
+  );
+  const showRefreshBanner = refreshDecision.refresh;
+  const relativeFetchedAt = formatRelativeTime(doc.fetchedAt);
 
   const metaByKey = new Map<string, Tag>(tagMeta.map((t) => [`${t.dimension}:${t.slug}`, t]));
   // UC-13-01 (upgrade 2026-07-16) — flat `(dim,slug) → { slug, name_i18n,
@@ -101,6 +123,12 @@ export async function RepoDetailBody({ slug }: { slug: string }) {
           {doc.description && (
             <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{doc.description}</p>
           )}
+          {/* IF-16-01: low-key "上次刷新: 2 天前" hint under the description */}
+          {relativeFetchedAt && (
+            <p className="mt-1 text-xs text-muted-foreground/80">
+              上次刷新：{relativeFetchedAt}
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -124,6 +152,28 @@ export async function RepoDetailBody({ slug }: { slug: string }) {
           {ui.canDeleteRepo && <DeleteRepoButton slug={doc.slug} title={doc.title} />}
         </div>
       </header>
+
+      {/* IF-16-01: readme-quality banner — Rule 2 only (truncated or
+          too-small). The cron route handles Rule 1 (stale + GH new commit)
+          on its own tick; we surface Rule 2 here so the user sees the
+          problem immediately and can hit Refresh. */}
+      {showRefreshBanner && (
+        <div
+          role="status"
+          className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-100"
+        >
+          <div className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4" />
+            <span>
+              {refreshDecision.reasons.includes('readme_truncated')
+                ? 'readme 不完整（已被截断）'
+                : 'readme 内容偏少（可能是 M11-T2 之前的旧数据）'}
+              ，点击右侧刷新按钮重新抓取。
+            </span>
+          </div>
+          <RefreshButton slug={doc.slug} />
+        </div>
+      )}
 
       {/* Two-column: main + stats sidebar */}
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_280px]">

@@ -83,3 +83,33 @@ export function formatLocalTime(input: DateInput): string {
   if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleTimeString(LOCALE, TIME_OPTIONS);
 }
+
+/**
+ * IF-16-01 — relative-time hint for "上次刷新: <相对时间>".
+ *
+ * Buckets a timestamp into one of: just-now (under a minute),
+ * N 分钟前, N 小时前, N 天前, N 个月前 (>= 30 days), or N 年前
+ * (>= 365 days). Falls back to a full local date for timestamps
+ * more than 5 years old (avoids "10 年前" lies for ancient repos).
+ *
+ * Returns `''` for empty / invalid input so the caller can decide
+ * whether to render a placeholder.
+ */
+export function formatRelativeTime(input: DateInput, now: Date = new Date()): string {
+  if (input == null || input === '') return '';
+  const d = new Date(input);
+  const ms = now.getTime() - d.getTime();
+  if (Number.isNaN(d.getTime()) || ms < 0) return '';
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return '刚刚';
+  if (minutes < 60) return `${minutes} 分钟前`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} 小时前`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days} 天前`;
+  if (days < 365) return `${Math.floor(days / 30)} 个月前`;
+  if (days < 365 * 5) return `${Math.floor(days / 365)} 年前`;
+  // For ancient timestamps fall back to the absolute date — keeps the
+  // label honest rather than guessing years-old granularity.
+  return formatLocalDate(d);
+}
