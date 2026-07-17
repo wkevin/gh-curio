@@ -85,7 +85,6 @@ function makeTag(overrides: Partial<Tag> = {}): Tag {
   return {
     slug: 'cli',
     dimension: 'shape',
-    parent: null,
     name_i18n: { zh: 'Command-line interface', en: 'Command-line interface' },
     description: 'Tools that run in a terminal.',
     ...overrides,
@@ -242,9 +241,8 @@ describe('TagDetailBody (M6-T3)', () => {
   it('renders the sidebar "Tag metadata" StatCard with slug, dimension, parent, and color', async () => {
     getTagMock.mockResolvedValue(
       makeTag({
-        slug: 'image-generation',
+        slug: 'generation/image-generation',
         dimension: 'task',
-        parent: 'generation',
         name_i18n: { zh: 'Image Generation', en: 'Image Generation' },
         description: 'Models that produce images.',
       }),
@@ -271,7 +269,7 @@ describe('TagDetailBody (M6-T3)', () => {
   });
 
   it('renders the parent stat as an em-dash when the tag has no parent', async () => {
-    getTagMock.mockResolvedValue(makeTag({ parent: null }));
+    getTagMock.mockResolvedValue(makeTag({ slug: 'cli' }));
 
     await renderBody();
 

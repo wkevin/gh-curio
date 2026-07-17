@@ -98,10 +98,16 @@ export const NameI18nSchema = z
 export const TagSchema = z.object({
   slug: z.string().regex(PATH_STYLE_SLUG_RE, 'slug must be path-style kebab-case (e.g. lib/cli)'),
   dimension: z.enum(['shape', 'modality', 'task', 'domain']),
-  parent: z.string().nullable().default(null),
   name_i18n: NameI18nSchema,
   description: z.string().optional(),
-});
+})
+/**
+ * IF-15-01 polish 步 4 (2026-07): `.strict()` rejects unknown keys —
+ * including the legacy `parent:` field. The schema is the single source
+ * of truth; tag hierarchy is encoded in `slug` itself (path-style),
+ * so `parent` would only ever be redundant.
+ */
+.strict();
 
 /**
  * Parsed-on-disk shape (before the legacy `name` shim is filled in by the
@@ -234,19 +240,18 @@ export function displayDimensionName(
 
 /**
  * Sort two `Tag`s so that, in the resulting order, each parent is
- * immediately followed by its children. The grouping key is
- * `parent-slug/child-slug` (with `parent-slug = ''` for top-level tags),
- * sorted lexicographically — slug values are ASCII so locale doesn't
- * matter.
+ * immediately followed by its children. The grouping key is the
+ * path-style `slug` itself — IF-15-01 步 4 made `slug` the single
+ * source of truth for hierarchy, so lexicographic order on
+ * path-style slugs already groups children after their parent:
+ * `ocr` < `ocr/document-ai` < `ocr/scene-text` < `generation`.
  *
  * Why not just sort by `slug`?
  *   Because `generation` and `image-generation` would land next to each
  *   other alphabetically, but neither is the parent of the other.
- *   The compare key `parent/slug` keeps the parent row immediately
- *   before (or after) its children even when they don't share a prefix.
- *
- * Multi-level parents (parent is itself a child) work transparently —
- * the recursive path key still groups correctly.
+ *   The path-style encoding solves this — the actual child slug is
+ *   `generation/image-generation`, which sorts after `generation` and
+ *   before any sibling under a different parent.
  *
  * Pure function. Lives in `taxonomy-schema.ts` (no `node:fs` import) so
  * client components can pull it in directly without dragging the
@@ -258,15 +263,10 @@ export function displayDimensionName(
  *
  * @example
  *   tags.sort(compareByParentPath);
- *   // [ocr, ocr/document-ai, ocr/scene-text, generation, generation/code-generation, ...]
+ *   // [ocr, ocr/document-ai, ocr/scene-text, generation, generation/image-generation, ...]
  */
-export function compareByParentPath(
-  a: Pick<Tag, 'parent' | 'slug'>,
-  b: Pick<Tag, 'parent' | 'slug'>,
-): number {
-  const ka = a.parent ? `${a.parent}/${a.slug}` : a.slug;
-  const kb = b.parent ? `${b.parent}/${b.slug}` : b.slug;
-  return ka < kb ? -1 : ka > kb ? 1 : 0;
+export function compareByParentPath(a: Pick<Tag, 'slug'>, b: Pick<Tag, 'slug'>): number {
+  return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0;
 }
 
 /**
@@ -274,7 +274,7 @@ export function compareByParentPath(
  * `compareByParentPath`. Doesn't mutate the input. Generic over `T`
  * so callers can sort narrower shapes without a wide `Tag` allocation.
  */
-export function sortByParentPath<T extends Pick<Tag, 'parent' | 'slug'>>(
+export function sortByParentPath<T extends Pick<Tag, 'slug'>>(
   tags: readonly T[],
 ): T[] {
   return [...tags].sort((a, b) =>

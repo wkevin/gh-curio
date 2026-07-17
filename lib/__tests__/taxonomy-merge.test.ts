@@ -22,19 +22,16 @@ const SYSTEM_YAML = `dimensions:
 tags:
   - slug: lib
     dimension: shape
-    parent: null
     name_i18n:
       zh: 库
       en: Library
   - slug: ocr
     dimension: task
-    parent: null
     name_i18n:
       zh: OCR
       en: OCR
-  - slug: scene-text
+  - slug: ocr/scene-text
     dimension: task
-    parent: ocr
     name_i18n:
       zh: Scene Text
       en: Scene Text
@@ -98,13 +95,11 @@ describe('mergeTaxonomy', () => {
         {
           slug: 'lib',
           dimension: 'shape',
-          parent: null,
           name_i18n: { zh: '库', en: 'Library' },
         },
         {
           slug: 'ocr',
           dimension: 'task',
-          parent: null,
           name_i18n: { zh: 'OCR', en: 'OCR' },
         },
       ],
@@ -128,7 +123,6 @@ describe('mergeTaxonomy', () => {
         {
           slug: 'lib',
           dimension: 'shape',
-          parent: null,
           name_i18n: { zh: '类库' }, // user-override zh
         },
       ],
@@ -143,7 +137,6 @@ describe('mergeTaxonomy', () => {
         {
           slug: 'workflow',
           dimension: 'shape',
-          parent: null,
           name_i18n: { zh: '工作流' },
         },
       ],
@@ -244,7 +237,6 @@ describe('loadTaxonomy (dual-source: system + user)', () => {
     await writeUser(`tags:
   - slug: workflow
     dimension: shape
-    parent: null
     name_i18n:
       zh: 工作流
       en: Workflow
@@ -258,7 +250,6 @@ describe('loadTaxonomy (dual-source: system + user)', () => {
     await writeUser(`tags:
   - slug: lib
     dimension: shape
-    parent: null
     name_i18n:
       zh: 类库
 `);
@@ -278,7 +269,6 @@ describe('loadTaxonomy (dual-source: system + user)', () => {
     await writeUser(`tags:
   - slug: workflow
     dimension: shape
-    parent: null
     name_i18n:
       zh: 工作流
 `);
@@ -292,7 +282,6 @@ describe('loadTaxonomy (dual-source: system + user)', () => {
     await writeUser(`tags:
   - slug: workflow
     dimension: shape
-    parent: null
     name_i18n:
       zh: 工作流
 `);
@@ -310,9 +299,9 @@ describe('loadTaxonomy (dual-source: system + user)', () => {
 /* ─────────────────────────── getParentPath ───────────────────────────────── */
 
 describe('getParentPath', () => {
-  it('returns `parent/child` for a 1-level child', async () => {
+  it('returns the path-style slug for a child', async () => {
     const t = await loadTaxonomy();
-    expect(getParentPath(t, 'task', 'scene-text')).toBe('ocr/scene-text');
+    expect(getParentPath(t, 'task', 'ocr/scene-text')).toBe('ocr/scene-text');
   });
 
   it('returns bare slug for a top-level tag', async () => {

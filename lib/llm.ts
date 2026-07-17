@@ -511,12 +511,13 @@ function renderTaxonomySections(byDim: Record<Dimension, Tag[]>): string {
   const sections = Object.entries(byDim).map(([dim, list]) => {
     if (list.length === 0) return null;
     const lines = list.map((t) => {
-      const indent = t.parent ? '    ' : '  - ';
+      // IF-15-01 步 4: depth derived from path-style slug's `/` count.
+      const depth = (t.slug.match(/\//g) ?? []).length;
+      const indent = depth > 0 ? '    '.repeat(depth) + '- ' : '  - ';
       let line = `${indent}${t.slug} — ${t.name_i18n.zh ?? t.name_i18n.en ?? t.slug}`;
-      if (t.parent) line += ` (under ${t.parent})`;
       const linesOut = [line];
       if (t.description) {
-        linesOut.push(`      desc: ${t.description}`);
+        linesOut.push(`${' '.repeat(indent.length)}desc: ${t.description}`);
       }
       return linesOut.join('\n');
     });

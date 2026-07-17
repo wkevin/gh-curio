@@ -32,13 +32,11 @@ const TAXONOMY_YAML = `dimensions:
 tags:
   - slug: lib
     dimension: shape
-    parent: null
     name_i18n:
       zh: 库
       en: Library
   - slug: app
     dimension: shape
-    parent: null
     name_i18n:
       zh: 应用
       en: Application
@@ -188,20 +186,17 @@ const PATH_STYLE_TAXONOMY = `dimensions:
 tags:
   - slug: lib
     dimension: shape
-    parent: null
     name_i18n:
       zh: 库
       en: Library
   - slug: lib/cli
     dimension: shape
-    parent: lib
     name_i18n:
       zh: CLI
       en: CLI
     description: 命令行工具
   - slug: lib/cli/parser
     dimension: shape
-    parent: lib/cli
     name_i18n:
       zh: Parser
 `;
@@ -232,7 +227,6 @@ describe("M11-T4: path-style slug writes", () => {
     await createTag({
       slug: "lib/cli/parser/json",
       dimension: "shape",
-      parent: "lib/cli/parser",
       name_i18n: { zh: "JSON 解析器" },
     });
     await writeTagNote("shape", "lib/cli/parser/json", "json body");
@@ -241,10 +235,10 @@ describe("M11-T4: path-style slug writes", () => {
     expect(raw).toContain("json body");
   });
 
-  it("the frontmatter includes parent and description (double-write consistency)", async () => {
+  it("the frontmatter includes description without a legacy parent field", async () => {
     await writeTagNote("shape", "lib/cli", "body");
     const raw = await fs.readFile(tagAbsolutePath("shape", "lib/cli"), "utf8");
-    expect(raw).toContain("parent: lib");
+    expect(raw).not.toContain("parent:");
     expect(raw).toContain("description: 命令行工具");
     expect(raw).toContain("name_i18n");
   });
@@ -314,7 +308,7 @@ describe("M11-T4: lazy migration from legacy flat path", () => {
   });
 });
 
-describe("M11-T4: updateTag (rename / reparent / edit fields)", () => {
+describe("M11-T4: updateTag (rename / move / edit fields)", () => {
   beforeEach(setupPathStyleTaxonomy);
 
   it("renames a flat tag and moves its note file to the new slug", async () => {
@@ -348,14 +342,15 @@ describe("M11-T4: updateTag (rename / reparent / edit fields)", () => {
     await expect(fs.access(oldAbs)).rejects.toThrow();
   });
 
-  it("changes the parent and writes the new parent into the note frontmatter", async () => {
+  it("moves a tag to the root by changing its path-style slug", async () => {
     await writeTagNote("shape", "lib/cli", "cli body");
-    await updateTag("shape", "lib/cli", { parent: null });
-    const raw = await fs.readFile(tagAbsolutePath("shape", "lib/cli"), "utf8");
-    // After reparenting, the frontmatter should still be valid; the new
-    // parent (null) is the source of truth in the taxonomy.
+    await updateTag("shape", "lib/cli", { slug: "cli" });
+    const raw = await fs.readFile(tagAbsolutePath("shape", "cli"), "utf8");
+    expect(raw).toContain("slug: cli");
+    expect(raw).not.toContain("parent:");
     const yaml = await fs.readFile(path.join(root, "data", "taxonomy.yml"), "utf8");
-    expect(yaml).toMatch(/slug: lib\/cli[\s\S]+?parent: null/);
+    expect(yaml).toMatch(/slug: cli/);
+    expect(yaml).not.toMatch(/slug: lib\/cli/);
   });
 
   it("updates name_i18n / description in the note frontmatter (double-write)", async () => {

@@ -117,25 +117,28 @@ export function TagEditor({
   // name_i18n, parent }`) for the TagChips in both the "current tags"
   // row and (via pathLabelFor) the candidate list. Built once; closes
   // over `tagByKey` so it's cheap to recompute when the upstream
-  // taxonomy changes.
+  // taxonomy changes. IF-15-01 polish 步 4: `parent` removed from Tag
+  // and tagMap shape — derived from path-style slug first segment.
   const tagMap = useMemo<
-    Record<string, Pick<Tag, 'slug' | 'name_i18n' | 'parent'>>
+    Record<string, Pick<Tag, 'slug' | 'name_i18n'>>
   >(() => {
-    const out: Record<string, Pick<Tag, 'slug' | 'name_i18n' | 'parent'>> = {};
+    const out: Record<string, Pick<Tag, 'slug' | 'name_i18n'>> = {};
     for (const t of taxonomy) {
       out[`${t.dimension}:${t.slug}`] = {
         slug: t.slug,
         name_i18n: t.name_i18n,
-        parent: t.parent,
       };
     }
     return out;
   }, [taxonomy]);
   const pathLabelFor = useCallback(
     (t: Tag): string => {
-      if (!t.parent) return displayTagName(t, 'zh');
-      const parentTag = tagByKey.get(`${t.dimension}:${t.parent}`);
-      const parentName = parentTag ? displayTagName(parentTag, 'zh') : t.parent;
+      // IF-15-01 polish 步 4: parent derived from slug first segment.
+      const idx = t.slug.indexOf('/');
+      if (idx === -1) return displayTagName(t, 'zh');
+      const parentSlug = t.slug.slice(0, idx);
+      const parentTag = tagByKey.get(`${t.dimension}:${parentSlug}`);
+      const parentName = parentTag ? displayTagName(parentTag, 'zh') : parentSlug;
       return `${parentName}/${displayTagName(t, 'zh')}`;
     },
     [tagByKey],

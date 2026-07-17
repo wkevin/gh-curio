@@ -173,20 +173,26 @@ export function collectDescendants(
   const exists = taxonomy.tags.some((t) => t.dimension === dim && t.slug === slug);
   if (!exists) return [];
 
-  const childrenByParent = new Map<string, string[]>();
-  for (const tag of taxonomy.tags) {
-    if (tag.dimension !== dim || !tag.parent) continue;
-    const list = childrenByParent.get(tag.parent) ?? [];
-    list.push(tag.slug);
-    childrenByParent.set(tag.parent, list);
-  }
-  const out: string[] = [];
-  const seen = new Set<string>();
+  // IF-15-01 polish 步 4: descendants are tags whose slug starts with
+  // `${slug}/`. Replace the old `tag.parent === slug` parent-map scan.
+  const prefix = slug + '/';
+  const childSlugs = taxonomy.tags
+    .filter((t) => t.dimension === dim && t.slug.startsWith(prefix))
+    .map((t) => t.slug);
+  // Return [self, ...children (transitive)] — callers want the matched
+  // slug included so a filter on `ocr` also matches repos tagged with
+  // `ocr/scene-text`. We dedupe and walk in path order for stability.
+  const out = [slug];
+  const seen = new Set([slug]);
   const walk = (s: string) => {
-    if (seen.has(s)) return;
-    seen.add(s);
-    out.push(s);
-    for (const c of childrenByParent.get(s) ?? []) walk(c);
+    for (const c of childSlugs) {
+      if (seen.has(c)) continue;
+      if (c.startsWith(s + '/')) {
+        seen.add(c);
+        out.push(c);
+        walk(c);
+      }
+    }
   };
   walk(slug);
   return out;

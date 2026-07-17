@@ -10,11 +10,12 @@ interface TagChipProps {
   slug: string;
   /** Optional: pass the full Tag object so the chip can show its
    *  locale-aware display name (zh by default, falling back to en /
-   *  slug). When omitted, only the slug is rendered. UC-13-01: when
-   *  the Tag carries a `parent`, the chip renders the parent/child
-   *  path-style slug. Top-level tags (`parent === null`) show the
-   *  bare slug. */
-  tag?: Pick<Tag, 'slug' | 'name_i18n' | 'parent'>;
+   *  slug). When omitted, only the slug is rendered.
+   *
+   *  IF-15-01 polish 步 4 (2026-07): `tag.parent` was removed — the
+   *  parent is now derived from the slug's path-style first segment.
+   *  Chip rendering reads only `slug` + `name_i18n` from this prop. */
+  tag?: Pick<Tag, 'slug' | 'name_i18n'>;
   /** Locale for picking the display name. Defaults to 'zh'. */
   locale?: string;
   /** When set, the chip body becomes a navigable link to this href. The ×
@@ -55,18 +56,23 @@ interface TagChipProps {
    *  mono font if needed. */
   showSlug?: boolean;
   /** UC-13-01 — explicit parent override. The chip's parent-resolution
-   *  chain is, in order: `tag.parent` (full Tag) > this `parent` prop >
-   *  `tagMap[childKey].parent`. Slug or `null` for top-level. */
+   *  chain is, in order: this `parent` prop > derived from `slug.split('/')`
+   *  first segment > `null`. Slug or `null` for top-level.
+   *
+   *  IF-15-01 polish 步 4: the previous `tag.parent` / `tagMap.parent`
+   *  fallbacks are gone — hierarchy is encoded in slug itself. */
   parent?: string | null;
   /** UC-13-01 (upgrade 2026-07-16) — per-tag metadata lookup used as a
    *  fallback when the caller has only `(dim, slug)` and no `tag` object.
    *  Keys are `${dim}:${slug}` (the *tag's* own key, applies equally to
    *  the rendered chip and to its parent lookup); values carry the tag's
-   *  `slug`, `parent`, and the locale-aware `name_i18n` map. Built once
-   *  on the server (e.g. in `app/page.tsx`, `repo-detail-body.tsx`,
+   *  `slug` and the locale-aware `name_i18n` map. Built once on the
+   *  server (e.g. in `app/page.tsx`, `repo-detail-body.tsx`,
    *  `TagEditor`) so client components can render displayName chips
-   *  without shipping the full taxonomy array. */
-  tagMap?: Record<string, Pick<Tag, 'slug' | 'name_i18n' | 'parent'>>;
+   *  without shipping the full taxonomy array.
+   *
+   *  IF-15-01 polish 步 4: removed `parent` from the value shape. */
+  tagMap?: Record<string, Pick<Tag, 'slug' | 'name_i18n'>>;
 }
 
 /**
@@ -105,6 +111,13 @@ export function TagChip({
   parent: parentProp,
   tagMap,
 }: TagChipProps) {
+  // Local helper — IF-15-01 polish 步 4. Path-style slug already
+  // encodes the parent (first segment before `/`). Returns null for
+  // top-level tags so callers can branch on truthiness.
+  function extractParentSlug(s: string): string | null {
+    const idx = s.indexOf('/');
+    return idx === -1 ? null : s.slice(0, idx);
+  }
   const sizeClass = size === 'sm' ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-sm';
   const style = {
     background: `hsl(var(--tag-${dimension}) / 0.15)`,
@@ -121,29 +134,25 @@ export function TagChip({
   const displayLabel = childMeta ? displayTagName(childMeta, locale) : null;
   // M14-T1: dashed border + Sparkles icon when rendered as an AI suggestion.
   const suggestedClass = suggested ? 'border border-dashed' : '';
-  // UC-13-01 — resolution priority for the parent:
-  //   1. `tag.parent` (full Tag object via the `tag` prop)
-  //   2. explicit `parent` prop
-  //   3. `tagMap[childKey].parent` (server-built)
-  // Top-level tags (`parent === null`) and unknown slugs render as bare
-  // child so chips never break on a stale taxonomy.
+  // UC-13-01 — parent resolution (IF-15-01 polish 步 4):
+  //   1. explicit `parent` prop (legacy API; caller may still pass it)
+  //   2. derived from `slug.split('/')` first segment (path-style slug)
+  // Top-level tags (no `/` in slug) render bare; chips never break on
+  // a stale taxonomy because we never read `parent` from the Tag itself.
   const resolvedParentSlug =
-    tag?.parent !== undefined
-      ? tag.parent
-      : parentProp !== undefined
-        ? parentProp
-        : (childMeta?.parent ?? null);
+    parentProp !== undefined && parentProp !== null
+      ? parentProp
+      : extractParentSlug(slug);
   // Visible parent text: prefer the parent's DISPLAYNAME (per the
   // 2026-07-16 re-scope), fall back to the parent slug. The parent
   // lookup uses `tagMap[parentKey]` to get its `name_i18n`.
-  const parentKey = resolvedParentSlug && resolvedParentSlug.length > 0
+  const parentKey = resolvedParentSlug
     ? `${dimension}:${resolvedParentSlug}`
     : null;
   const parentMeta = parentKey ? tagMap?.[parentKey] : undefined;
-  const resolvedParentLabel =
-    resolvedParentSlug && resolvedParentSlug.length > 0
-      ? (parentMeta ? displayTagName(parentMeta, locale) : resolvedParentSlug)
-      : null;
+  const resolvedParentLabel = resolvedParentSlug
+    ? (parentMeta ? displayTagName(parentMeta, locale) : resolvedParentSlug)
+    : null;
   const hasParentPrefix = resolvedParentLabel != null && resolvedParentLabel.length > 0;
   // Path-style string used inside the chip body — **always** in
   // displayName (zh by default; falls through to slug only when the

@@ -160,7 +160,6 @@ export async function writeTagNote(
       slug: tag.slug,
       dimension: tag.dimension,
       name_i18n: tag.name_i18n,
-      parent: tag.parent ?? null,
       description: tag.description,
     };
     // mkdir -p for path-style slugs (`foo/bar` → `tags/<dim>/foo/`).
@@ -185,7 +184,6 @@ export async function createTag(input: NewTagInput): Promise<Tag> {
       slug: tag.slug,
       dimension: tag.dimension,
       name_i18n: tag.name_i18n,
-      parent: tag.parent ?? null,
       description: tag.description,
     };
     await fs.mkdir(path.dirname(abs), { recursive: true });
@@ -201,13 +199,12 @@ export async function createTag(input: NewTagInput): Promise<Tag> {
 
 export interface UpdateTagInput {
   /** New slug (path-style). If different from the existing slug, the tag
-   *  note file is renamed; if a parent slug change makes children
-   *  inconsistent they are NOT auto-rewritten (caller's responsibility). */
+   *  note file is renamed; descendant slugs that start with `oldSlug/`
+   *  are auto-rewritten (slug prefix scan — the only mechanism left now
+   *  that `parent` is no longer a separate field, IF-15-01 polish 步 4). */
   slug?: string;
   /** New display name(s). Mirrored into the tag note frontmatter. */
   name_i18n?: Tag["name_i18n"];
-  /** New parent (path-style slug, or `null` to detach). */
-  parent?: string | null;
   /** New description. */
   description?: string;
 }
@@ -253,13 +250,11 @@ export async function updateTag(
 
     // 2. Build the new tag entry
     const newNameI18n = patch.name_i18n ?? existing.name_i18n;
-    const newParent = patch.parent !== undefined ? patch.parent : existing.parent;
     const newDescription =
       patch.description !== undefined ? patch.description : existing.description;
     const updated: Tag = {
       ...existing,
       slug: newSlug,
-      parent: newParent,
       name_i18n: newNameI18n,
       description: newDescription,
     };
@@ -267,16 +262,17 @@ export async function updateTag(
     // 3. Update taxonomy.yml FIRST so a partial write (file moved but YAML
     //    not updated) can't leave the orphan file as the source of truth.
     //    When the slug is being renamed, also rewrite every descendant
-    //    tag (and the `parent` of each) so the next `loadTaxonomy` call
-    //    doesn't reject the file as orphan.
+    //    tag (those with `slug.startsWith(oldSlug + '/')`) so the next
+    //    `loadTaxonomy` call doesn't reject the file as orphan. Hierarchy
+    //    is encoded in slug itself, so rewriting the slug preserves the
+    //    parent relationship automatically.
     //
     // We key the override map by the ORIGINAL (in-memory) slug so
     // `writeTaxonomyAfterReplace` can look up each entry as it walks
-    // `t.tags`. The override value carries the new slug + new parent.
+    // `t.tags`. The override value carries the new slug.
     interface DescendantOverride {
       originalSlug: string;
       newSlug: string;
-      newParent: string | null;
     }
     const descendantOverrides: DescendantOverride[] = [];
     if (newSlug !== oldSlug) {
@@ -284,22 +280,12 @@ export async function updateTag(
         (tag) =>
           tag.dimension === dimension &&
           tag.slug !== oldSlug &&
-          (tag.slug.startsWith(oldSlug + "/") ||
-            tag.parent === oldSlug ||
-            (tag.parent != null && tag.parent.startsWith(oldSlug + "/"))),
+          tag.slug.startsWith(oldSlug + "/"),
       );
       for (const tag of descendants) {
-        const newTagSlug = tag.slug.replace(oldSlug, newSlug);
-        const newTagParent =
-          tag.parent == null
-            ? null
-            : tag.parent === oldSlug
-              ? newSlug
-              : tag.parent.replace(oldSlug, newSlug);
         descendantOverrides.push({
           originalSlug: tag.slug,
-          newSlug: newTagSlug,
-          newParent: newTagParent,
+          newSlug: tag.slug.replace(oldSlug, newSlug),
         });
       }
     }
@@ -315,12 +301,11 @@ export async function updateTag(
           await fs.rename(oldAbs, newAbs);
         }
         // Re-write with the new frontmatter so the on-disk file mirrors
-        // the new taxonomy state (parent / description / etc.).
+        // the new taxonomy state (slug / name_i18n / description).
         const fm: TagFrontmatter = {
           slug: updated.slug,
           dimension: updated.dimension,
           name_i18n: updated.name_i18n,
-          parent: updated.parent ?? null,
           description: updated.description,
         };
         await atomicWrite(newAbs, serializeTagMd(fm, extractBodyFromRaw(oldRaw)));
@@ -331,7 +316,6 @@ export async function updateTag(
         const rollbackOverrides = descendantOverrides.map((d) => ({
           originalSlug: d.newSlug,
           newSlug: d.originalSlug,
-          newParent: d.newParent == null ? null : d.newParent.replace(newSlug, oldSlug),
         }));
         try {
           await writeTaxonomyAfterReplace(
@@ -557,7 +541,6 @@ async function writeTaxonomyAfterReplace(
   descendantOverrides: Array<{
     originalSlug: string;
     newSlug: string;
-    newParent: string | null;
   }> = [],
 ): Promise<void> {
   const overrideByKey = new Map(
@@ -569,7 +552,10 @@ async function writeTaxonomyAfterReplace(
       if (tag.dimension === dimension && tag.slug === oldSlug) return replacement;
       const override = overrideByKey.get(`${tag.dimension}:${tag.slug}`);
       if (override) {
-        return { ...tag, slug: override.newSlug, parent: override.newParent };
+        // IF-15-01 polish 步 4: parent removed — slug rewrite preserves
+        // hierarchy because each descendant's slug already starts with
+        // the oldSlug prefix.
+        return { ...tag, slug: override.newSlug };
       }
       return tag;
     }),

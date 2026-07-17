@@ -5,7 +5,7 @@
  *
  * Coverage:
  *  - drag a tag onto another tag → state updates, server action
- *    `updateTagParentAction` is called with the right payload, the
+ *    `moveTagAction` is called with the right payload, the
  *    local optimistic state mirrors the server response.
  *  - drag a tag onto the dimension's root zone → parent becomes null.
  *  - depth-violating drop → action is NOT called, an error message
@@ -36,14 +36,15 @@ vi.mock("next/navigation", () => ({
 }));
 
 // Mock the server action module so we can observe / control calls.
-const updateTagParentAction = vi.fn();
+const moveTagAction = vi.fn();
 const addTagAction = vi.fn();
 const deleteTagAction = vi.fn();
 
 vi.mock("@/server/actions/tags", () => ({
   addTagAction: (...args: unknown[]) => addTagAction(...args),
   deleteTagAction: (...args: unknown[]) => deleteTagAction(...args),
-  updateTagParentAction: (...args: unknown[]) => updateTagParentAction(...args),
+  moveTagAction: (...args: unknown[]) => moveTagAction(...args),
+  updateTagParentAction: (...args: unknown[]) => moveTagAction(...args),
 }));
 
 // Imported after the mocks so the component sees the stubs.
@@ -52,23 +53,21 @@ import { TaxonomyManager } from "../taxonomy-manager";
 function makeTag(
   slug: string,
   dimension: Tag["dimension"],
-  parent: string | null = null,
   name = slug,
 ): Tag {
   return {
     slug,
     dimension,
-    parent,
     name_i18n: { zh: name, en: name },
   };
 }
 
 const BASE_TAXONOMY: Tag[] = [
-  makeTag("lib", "shape", null, "Library"),
-  makeTag("app", "shape", null, "Application"),
-  makeTag("lib/cli", "shape", "lib", "CLI"),
-  makeTag("lib/cli/parser", "shape", "lib/cli", "Parser"),
-  makeTag("text", "modality", null, "Text"),
+  makeTag("lib", "shape", "Library"),
+  makeTag("app", "shape", "Application"),
+  makeTag("lib/cli", "shape", "CLI"),
+  makeTag("lib/cli/parser", "shape", "Parser"),
+  makeTag("text", "modality", "Text"),
 ];
 
 const DIMENSION_NAMES = {
@@ -128,14 +127,16 @@ function findRootZone(container: HTMLElement, dimension: string) {
 
 describe("TaxonomyManager — drag-and-drop reparenting (M11-T6)", () => {
   beforeEach(() => {
-    updateTagParentAction.mockReset();
+    moveTagAction.mockReset();
     addTagAction.mockReset();
     deleteTagAction.mockReset();
-    updateTagParentAction.mockImplementation(
-      async (input: { slug: string; parent: string | null; dimension: Tag["dimension"] }) => ({
-        slug: input.slug,
+    moveTagAction.mockImplementation(
+      async (input: { slug: string; newParent: string | null; dimension: Tag["dimension"] }) => ({
+        slug:
+          input.newParent == null
+            ? input.slug.split("/").pop() ?? input.slug
+            : `${input.newParent}/${input.slug.split("/").pop() ?? input.slug}`,
         dimension: input.dimension,
-        parent: input.parent,
         name_i18n: { zh: input.slug, en: input.slug },
       }),
     );
@@ -157,7 +158,7 @@ describe("TaxonomyManager — drag-and-drop reparenting (M11-T6)", () => {
     expect(container.querySelector('[data-tag-row="shape:lib/cli/parser"]')).toBeTruthy();
   });
 
-  it("drag a tag onto another tag: state updates and updateTagParentAction is called", async () => {
+  it("drag a tag onto another tag: state updates and moveTagAction is called", async () => {
     const { getByText } = render(
       <TaxonomyManager taxonomy={BASE_TAXONOMY} dimensionNames={DIMENSION_NAMES} />,
     );
@@ -184,16 +185,14 @@ describe("TaxonomyManager — drag-and-drop reparenting (M11-T6)", () => {
       fireEvent(target, session.makeEvent("drop"));
     });
 
-    expect(updateTagParentAction).toHaveBeenCalledWith({
+    expect(moveTagAction).toHaveBeenCalledWith({
       dimension: "shape",
       slug: "app",
-      parent: "lib",
+      newParent: "lib",
     });
     // Local state should reflect the new parent after the server returns.
-    const updated = findRow(drawer, "shape:app")!;
+    const updated = findRow(drawer, "shape:lib/app")!;
     expect(updated).toBeTruthy();
-    // The parent line is rendered as "↳ lib"
-    expect(updated.textContent).toContain("↳ lib");
   });
 
   it("drag a tag onto the root zone detaches its parent", async () => {
@@ -214,10 +213,10 @@ describe("TaxonomyManager — drag-and-drop reparenting (M11-T6)", () => {
       fireEvent(root, session.makeEvent("drop"));
     });
 
-    expect(updateTagParentAction).toHaveBeenCalledWith({
+    expect(moveTagAction).toHaveBeenCalledWith({
       dimension: "shape",
       slug: "lib/cli",
-      parent: null,
+      newParent: null,
     });
   });
 
@@ -225,11 +224,11 @@ describe("TaxonomyManager — drag-and-drop reparenting (M11-T6)", () => {
     // Build a chain: a → a/b → a/b/c → a/b/c/d, then try to drop a
     // new "x" tag onto the leaf — would exceed MAX_SLUG_DEPTH.
     const tax: Tag[] = [
-      makeTag("a", "shape", null, "A"),
-      makeTag("a/b", "shape", "a", "AB"),
-      makeTag("a/b/c", "shape", "a/b", "ABC"),
-      makeTag("a/b/c/d", "shape", "a/b/c", "ABCD"),
-      makeTag("x", "shape", null, "X"),
+      makeTag("a", "shape", "A"),
+      makeTag("a/b", "shape", "AB"),
+      makeTag("a/b/c", "shape", "ABC"),
+      makeTag("a/b/c/d", "shape", "ABCD"),
+      makeTag("x", "shape", "X"),
     ];
     const { getByText } = render(
       <TaxonomyManager taxonomy={tax} dimensionNames={DIMENSION_NAMES} />,
@@ -249,7 +248,7 @@ describe("TaxonomyManager — drag-and-drop reparenting (M11-T6)", () => {
     });
 
     // Server action must NOT be called for a client-rejected drop.
-    expect(updateTagParentAction).not.toHaveBeenCalled();
+    expect(moveTagAction).not.toHaveBeenCalled();
     // An error message about depth should be visible.
     const alert = drawer.querySelector('[role="alert"]');
     expect(alert?.textContent ?? "").toMatch(/深度/);
@@ -258,9 +257,9 @@ describe("TaxonomyManager — drag-and-drop reparenting (M11-T6)", () => {
   it("rejects a cycle-creating drop client-side (no action call, error shown)", async () => {
     // a → a/b → a/b/c. Moving `a` (root) under `a/b/c` would form a cycle.
     const tax: Tag[] = [
-      makeTag("a", "shape", null, "A"),
-      makeTag("a/b", "shape", "a", "AB"),
-      makeTag("a/b/c", "shape", "a/b", "ABC"),
+      makeTag("a", "shape", "A"),
+      makeTag("a/b", "shape", "AB"),
+      makeTag("a/b/c", "shape", "ABC"),
     ];
     const { getByText } = render(
       <TaxonomyManager taxonomy={tax} dimensionNames={DIMENSION_NAMES} />,
@@ -279,7 +278,7 @@ describe("TaxonomyManager — drag-and-drop reparenting (M11-T6)", () => {
       fireEvent(target, session.makeEvent("drop"));
     });
 
-    expect(updateTagParentAction).not.toHaveBeenCalled();
+    expect(moveTagAction).not.toHaveBeenCalled();
     const alert = drawer.querySelector('[role="alert"]');
     expect(alert?.textContent ?? "").toMatch(/循环/);
   });
@@ -296,11 +295,11 @@ describe("TaxonomyManager — drag-and-drop reparenting (M11-T6)", () => {
     await act(async () => {
       fireEvent(source, session.makeEvent("drop"));
     });
-    expect(updateTagParentAction).not.toHaveBeenCalled();
+    expect(moveTagAction).not.toHaveBeenCalled();
   });
 
   it("propagates server errors via the alert region when the action throws", async () => {
-    updateTagParentAction.mockImplementationOnce(async () => {
+    moveTagAction.mockImplementationOnce(async () => {
       throw new Error("模拟服务端错误：磁盘已满");
     });
     const { getByText } = render(
@@ -319,7 +318,7 @@ describe("TaxonomyManager — drag-and-drop reparenting (M11-T6)", () => {
       fireEvent(target, session.makeEvent("drop"));
     });
 
-    expect(updateTagParentAction).toHaveBeenCalled();
+    expect(moveTagAction).toHaveBeenCalled();
     const alert = drawer.querySelector('[role="alert"]');
     expect(alert?.textContent ?? "").toMatch(/磁盘已满|错误/);
   });

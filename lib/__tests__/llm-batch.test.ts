@@ -71,15 +71,12 @@ const TAXONOMY_YAML = `dimensions:
 tags:
   - slug: lib
     dimension: shape
-    parent: null
     name: Library
   - slug: generation
     dimension: task
-    parent: null
     name: Generation
   - slug: retrieval
     dimension: task
-    parent: null
     name: Retrieval
 `;
 

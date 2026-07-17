@@ -49,7 +49,7 @@ interface RepoListTableProps {
    *  name_i18n, parent }` lookup, built server-side from
    *  `taxonomy.tags`. Carries the displayName + parent metadata each
    *  TagChip needs to render the path-style chip. */
-  tagMap?: Record<string, Pick<Tag, 'slug' | 'name_i18n' | 'parent'>>;
+  tagMap?: Record<string, Pick<Tag, 'slug' | 'name_i18n'>>;
 }
 
 /** Columns exposed to the WAI-ARIA grid. Tags is NOT a column (multi-value

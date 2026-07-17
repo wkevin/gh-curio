@@ -10,13 +10,12 @@ afterEach(cleanup);
 
 /** Build a `tagMap` keyed by `${dim}:${slug}` carrying the fields each
  *  TagChip needs to render its displayName path. */
-function tagMap(entries: Taxonomy[]): Record<string, Pick<Taxonomy, 'slug' | 'name_i18n' | 'parent'>> {
-  const out: Record<string, Pick<Taxonomy, 'slug' | 'name_i18n' | 'parent'>> = {};
+function tagMap(entries: Taxonomy[]): Record<string, Pick<Taxonomy, 'slug' | 'name_i18n'>> {
+  const out: Record<string, Pick<Taxonomy, 'slug' | 'name_i18n'>> = {};
   for (const t of entries) {
     out[`${t.dimension}:${t.slug}`] = {
       slug: t.slug,
       name_i18n: t.name_i18n,
-      parent: t.parent,
     };
   }
   return out;
@@ -26,19 +25,16 @@ function tagMap(entries: Taxonomy[]): Record<string, Pick<Taxonomy, 'slug' | 'na
 const ocr: Taxonomy = {
   slug: 'ocr',
   dimension: 'task',
-  parent: null,
   name_i18n: { zh: 'OCR', en: 'OCR' },
 };
 const sceneText: Taxonomy = {
-  slug: 'scene-text',
+  slug: 'ocr/scene-text',
   dimension: 'task',
-  parent: 'ocr',
   name_i18n: { zh: '场景文字识别', en: 'Scene text recognition' },
 };
 const lib: Taxonomy = {
   slug: 'lib',
   dimension: 'shape',
-  parent: null,
   name_i18n: { zh: '库', en: 'Library' },
 };
 
@@ -50,13 +46,10 @@ const lib: Taxonomy = {
  *   slug-only path reads poorly on a zh list / detail page that is
  *   already displayName-first everywhere else.
  *
- * - Resolution priority for the parent:
- *   1. `tag.parent` (full Tag object passed via the `tag` prop)
- *   2. explicit `parent` prop
- *   3. `tagMap[childKey].parent` (server-built in `app/page.tsx`)
- *
- *   The parent's displayName is then resolved from `tagMap[parentKey]`
- *   falling back to its slug.
+ * - Parent resolution uses an explicit `parent` prop when supplied, then
+ *   derives the parent from the path-style slug's first segment. The
+ *   parent's displayName is resolved from `tagMap[parentKey]`, falling back
+ *   to its slug.
  *
  * - Both showSlug=true (filter bar / list) AND showSlug=false (TagEditor
  *   current-tags row) render the same displayName-path text. The visible
@@ -75,7 +68,7 @@ describe('TagChip (UC-13-01 — displayName parent path)', () => {
     const { container } = render(
       <TagChip
         dimension="task"
-        slug="scene-text"
+        slug="ocr/scene-text"
         tagMap={tagMap([ocr, sceneText])}
       />,
     );
@@ -88,7 +81,7 @@ describe('TagChip (UC-13-01 — displayName parent path)', () => {
     const { container } = render(
       <TagChip
         dimension="task"
-        slug="scene-text"
+        slug="ocr/scene-text"
         tagMap={tagMap([ocr, sceneText])}
         showSlug={false}
         tag={sceneText as ClientTag}
@@ -112,7 +105,7 @@ describe('TagChip (UC-13-01 — displayName parent path)', () => {
     const { container } = render(
       <TagChip
         dimension="task"
-        slug="scene-text"
+        slug="ocr/scene-text"
         tagMap={tagMap([sceneText])}
       />,
     );
@@ -123,7 +116,7 @@ describe('TagChip (UC-13-01 — displayName parent path)', () => {
     const { container } = render(
       <TagChip
         dimension="task"
-        slug="scene-text"
+        slug="ocr/scene-text"
         tag={sceneText as ClientTag}
         tagMap={tagMap([ocr])}
       />,
@@ -131,22 +124,17 @@ describe('TagChip (UC-13-01 — displayName parent path)', () => {
     expect(container.textContent).toContain('OCR/场景文字识别');
   });
 
-  it('priority: tag.parent > explicit parent prop > tagMap lookup', () => {
-    const wrongTag = { ...sceneText, parent: 'should-not-win' } as ClientTag;
+  it('derives the parent from the rendered path-style slug, not tag metadata', () => {
+    const mismatchedTag = { ...sceneText, slug: 'should-not-win/scene-text' } as ClientTag;
     const { container } = render(
       <TagChip
         dimension="task"
-        slug="scene-text"
-        tag={wrongTag}
-        parent="also-should-not-win"
+        slug="ocr/scene-text"
+        tag={mismatchedTag}
         tagMap={tagMap([ocr, sceneText])}
       />,
     );
-    // tag.parent = 'should-not-win' is the parent's slug, so when the
-    // tag wins, the chip looks up `should-not-win` in tagMap, doesn't
-    // find it, and falls back to the slug as the parent label.
-    // The point: tag.parent wins; tagMap value for `task:scene-text`
-    // (which has parent=ocr) is ignored.
-    expect(container.textContent).toContain('should-not-win/场景文字识别');
+    expect(container.textContent).toContain('OCR/场景文字识别');
+    expect(container.textContent).not.toContain('should-not-win');
   });
 });

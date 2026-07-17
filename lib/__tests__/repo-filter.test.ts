@@ -34,9 +34,9 @@ function makeRepo(over: Partial<RepoSummary> = {}): RepoSummary {
 /**
  * Tiny taxonomy fixture with a 3-level tree under `task/generation`:
  *   task/generation
- *   ├─ task/image-generation
- *   ├─ task/video-generation
- *   └─ task/code-generation
+ *   ├─ task/generation/image-generation
+ *   ├─ task/generation/video-generation
+ *   └─ task/generation/code-generation
  * Plus a flat tag `task/ocr` (no children) so we can exercise the
  * "leaf" path. `shape` is empty so default-state and non-hierarchical
  * tests stay unambiguous.
@@ -47,13 +47,13 @@ const SAMPLE_TAXONOMY: Taxonomy = {
     { id: 'task', name: 'Task' },
   ],
   tags: [
-    { slug: 'lib', dimension: 'shape', parent: null, name_i18n: { zh: 'Library', en: 'Library' } },
-    { slug: 'agent', dimension: 'shape', parent: null, name_i18n: { zh: 'Agent', en: 'Agent' } },
-    { slug: 'generation', dimension: 'task', parent: null, name_i18n: { zh: 'Generation', en: 'Generation' } },
-    { slug: 'ocr', dimension: 'task', parent: null, name_i18n: { zh: 'OCR', en: 'OCR' } },
-    { slug: 'image-generation', dimension: 'task', parent: 'generation', name_i18n: { zh: 'Image Gen', en: 'Image Gen' } },
-    { slug: 'video-generation', dimension: 'task', parent: 'generation', name_i18n: { zh: 'Video Gen', en: 'Video Gen' } },
-    { slug: 'code-generation', dimension: 'task', parent: 'generation', name_i18n: { zh: 'Code Gen', en: 'Code Gen' } },
+    { slug: 'lib', dimension: 'shape', name_i18n: { zh: 'Library', en: 'Library' } },
+    { slug: 'agent', dimension: 'shape', name_i18n: { zh: 'Agent', en: 'Agent' } },
+    { slug: 'generation', dimension: 'task', name_i18n: { zh: 'Generation', en: 'Generation' } },
+    { slug: 'ocr', dimension: 'task', name_i18n: { zh: 'OCR', en: 'OCR' } },
+    { slug: 'generation/image-generation', dimension: 'task', name_i18n: { zh: 'Image Gen', en: 'Image Gen' } },
+    { slug: 'generation/video-generation', dimension: 'task', name_i18n: { zh: 'Video Gen', en: 'Video Gen' } },
+    { slug: 'generation/code-generation', dimension: 'task', name_i18n: { zh: 'Code Gen', en: 'Code Gen' } },
   ],
 };
 
@@ -109,8 +109,8 @@ describe('parseSelection (basic — no taxonomy)', () => {
   });
 
   it('decodes URL encoding', () => {
-    expect(parseSelection('task/image-generation').tags).toEqual([
-      { dim: 'task', slug: 'image-generation', mode: 'include' },
+    expect(parseSelection('task/generation/image-generation').tags).toEqual([
+      { dim: 'task', slug: 'generation/image-generation', mode: 'include' },
     ]);
   });
 
@@ -124,7 +124,7 @@ describe('parseSelection (with taxonomy → children expansion)', () => {
   it('expands include mode with descendants of the tag', () => {
     const out = parseSelection('+task/generation', SAMPLE_TAXONOMY);
     expect(out.state.include.task).toEqual(
-      expect.arrayContaining(['generation', 'image-generation', 'video-generation', 'code-generation']),
+      expect.arrayContaining(['generation', 'generation/image-generation', 'generation/video-generation', 'generation/code-generation']),
     );
     expect(out.state.include.task).toHaveLength(4);
   });
@@ -132,7 +132,7 @@ describe('parseSelection (with taxonomy → children expansion)', () => {
   it('expands exclude mode with descendants of the tag', () => {
     const out = parseSelection('-task/generation', SAMPLE_TAXONOMY);
     expect(out.state.exclude.task).toEqual(
-      expect.arrayContaining(['generation', 'image-generation', 'video-generation', 'code-generation']),
+      expect.arrayContaining(['generation', 'generation/image-generation', 'generation/video-generation', 'generation/code-generation']),
     );
   });
 
@@ -150,7 +150,7 @@ describe('parseSelection (with taxonomy → children expansion)', () => {
     const out = parseSelection(['+task/generation', '=task/ocr'], SAMPLE_TAXONOMY);
     // include.task should contain generation + its 3 children + ocr.
     expect(out.state.include.task).toEqual(
-      expect.arrayContaining(['generation', 'image-generation', 'video-generation', 'code-generation', 'ocr']),
+      expect.arrayContaining(['generation', 'generation/image-generation', 'generation/video-generation', 'generation/code-generation', 'ocr']),
     );
     expect(out.state.include.task).toHaveLength(5);
   });
@@ -164,7 +164,7 @@ describe('parseSelection (with taxonomy → children expansion)', () => {
 describe('collectDescendants', () => {
   it('returns self + transitive children', () => {
     expect(collectDescendants(SAMPLE_TAXONOMY, 'task', 'generation').sort()).toEqual(
-      ['code-generation', 'generation', 'image-generation', 'video-generation'].sort(),
+      ['generation/code-generation', 'generation', 'generation/image-generation', 'generation/video-generation'].sort(),
     );
   });
 
@@ -219,12 +219,12 @@ describe('matchesSelection (children expansion via pre-expanded state)', () => {
     // Pre-expanded form of "+task/generation" with taxonomy.
     const state: FilterState = {
       include: {
-        task: ['generation', 'image-generation', 'video-generation', 'code-generation'],
+        task: ['generation', 'generation/image-generation', 'generation/video-generation', 'generation/code-generation'],
       },
       exclude: {},
     };
     const repo = makeRepo({
-      tags: { shape: [], modality: [], task: ['image-generation'], 'domain': [] },
+      tags: { shape: [], modality: [], task: ['generation/image-generation'], 'domain': [] },
     });
     expect(matchesSelection(repo, state)).toBe(true);
   });
@@ -232,7 +232,7 @@ describe('matchesSelection (children expansion via pre-expanded state)', () => {
   it('only-this: does NOT match a child of the selected parent', () => {
     // '=task/generation' is just ['generation'] in the include set.
     const repo = makeRepo({
-      tags: { shape: [], modality: [], task: ['image-generation'], 'domain': [] },
+      tags: { shape: [], modality: [], task: ['generation/image-generation'], 'domain': [] },
     });
     expect(
       matchesSelection(repo, { include: { task: ['generation'] }, exclude: {} }),
@@ -260,15 +260,15 @@ describe('matchesSelection (exclude)', () => {
   });
 
   it('exclude with descendants: a child of an excluded parent disqualifies', () => {
-    // -task/generation expanded to [generation, image-generation, video-generation, code-generation].
+    // -task/generation expanded to the generation parent and its path-style descendants.
     const state: FilterState = {
       include: {},
       exclude: {
-        task: ['generation', 'image-generation', 'video-generation', 'code-generation'],
+        task: ['generation', 'generation/image-generation', 'generation/video-generation', 'generation/code-generation'],
       },
     };
     const childRepo = makeRepo({
-      tags: { shape: [], modality: [], task: ['image-generation'], 'domain': [] },
+      tags: { shape: [], modality: [], task: ['generation/image-generation'], 'domain': [] },
     });
     const parentRepo = makeRepo({
       tags: { shape: [], modality: [], task: ['generation'], 'domain': [] },
@@ -405,7 +405,7 @@ describe('parseSelection / serialize round-trip', () => {
     const params = serializeTagSelection([{ dim: 'task', slug: 'generation', mode: 'include' }]);
     const { state } = parseSelection(params, SAMPLE_TAXONOMY);
     expect(state.include.task).toEqual(
-      expect.arrayContaining(['generation', 'image-generation', 'video-generation', 'code-generation']),
+      expect.arrayContaining(['generation', 'generation/image-generation', 'generation/video-generation', 'generation/code-generation']),
     );
   });
 });
@@ -625,11 +625,11 @@ const PATH_STYLE_TAXONOMY: Taxonomy = {
     { id: 'task', name: 'Task' },
   ],
   tags: [
-    { slug: 'foo', dimension: 'shape', parent: null, name_i18n: { zh: 'Foo', en: 'Foo' } },
-    { slug: 'foo/bar', dimension: 'shape', parent: 'foo', name_i18n: { zh: 'Bar', en: 'Bar' } },
-    { slug: 'foo/bar/baz', dimension: 'shape', parent: 'foo/bar', name_i18n: { zh: 'Baz', en: 'Baz' } },
-    { slug: 'leaf', dimension: 'shape', parent: null, name_i18n: { zh: 'Leaf', en: 'Leaf' } },
-    { slug: 'standalone', dimension: 'task', parent: null, name_i18n: { zh: 'Standalone', en: 'Standalone' } },
+    { slug: 'foo', dimension: 'shape', name_i18n: { zh: 'Foo', en: 'Foo' } },
+    { slug: 'foo/bar', dimension: 'shape', name_i18n: { zh: 'Bar', en: 'Bar' } },
+    { slug: 'foo/bar/baz', dimension: 'shape', name_i18n: { zh: 'Baz', en: 'Baz' } },
+    { slug: 'leaf', dimension: 'shape', name_i18n: { zh: 'Leaf', en: 'Leaf' } },
+    { slug: 'standalone', dimension: 'task', name_i18n: { zh: 'Standalone', en: 'Standalone' } },
   ],
 };
 

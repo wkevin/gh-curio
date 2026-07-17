@@ -68,7 +68,10 @@ export async function taxonomyForPrompt(
     sampledCount += list.length;
     const lines: string[] = [`### ${dim}`];
     for (const t of list) {
-      lines.push(`  - ${t.slug} — ${t.name_i18n?.zh ?? t.slug}${t.parent ? ` (under ${t.parent})` : ''}`);
+      // IF-15-01 步 4: hierarchy is encoded in slug — the `under parent`
+      // clause is redundant. Path-style slugs (`ocr/scene-text`) already
+      // convey the parent via the first segment.
+      lines.push(`  - ${t.slug} — ${t.name_i18n?.zh ?? t.slug}`);
       if (t.description) {
         lines.push(`      desc: ${t.description}`);
       }

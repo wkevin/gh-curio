@@ -109,15 +109,17 @@ export async function TagDetailBody({ dim, slug }: { dim: string; slug: string }
           <StatCard title="Tag 元数据">
             <Stat label="Slug" value={<code className="rounded bg-muted px-1 text-xs">{tag.slug}</code>} />
             <Stat label="维度" value={<span className="capitalize">{tag.dimension}</span>} />
-            {tag.parent ? (
+            {/* IF-15-01 polish 步 4 — parent is now derived from the slug's
+                first segment. Top-level tags (no `/` in slug) skip the row. */}
+            {tag.slug.includes('/') ? (
               <Stat
                 label="父 tag"
                 value={
                   <Link
-                    href={`/tags/${dimension}/${tag.parent}`}
+                    href={`/tags/${dimension}/${tag.slug.split('/')[0]}`}
                     className="rounded-sm font-mono text-xs text-foreground hover:underline focus:outline-none"
                   >
-                    {tag.parent}
+                    {tag.slug.split('/')[0]}
                   </Link>
                 }
               />

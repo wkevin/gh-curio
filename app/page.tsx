@@ -92,13 +92,12 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
   // O(n) over the closed vocab (~50 entries).
   const tagMap: Record<
     string,
-    { slug: string; name_i18n: { zh?: string; en?: string } & Record<string, string>; parent: string | null }
+    { slug: string; name_i18n: { zh?: string; en?: string } & Record<string, string> }
   > = {};
   for (const t of taxonomy.tags) {
     tagMap[`${t.dimension}:${t.slug}`] = {
       slug: t.slug,
       name_i18n: t.name_i18n,
-      parent: t.parent,
     };
   }
 

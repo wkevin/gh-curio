@@ -217,7 +217,6 @@ describe("addTagAction", () => {
       slug: "agent",
       dimension: "shape" as const,
       name_i18n: { zh: "Agent" },
-      parent: null,
       description: undefined,
     };
     vi.mocked(tagStore.createTag).mockResolvedValue(created as any);
@@ -232,32 +231,28 @@ describe("addTagAction", () => {
       slug: "agent",
       dimension: "shape",
       name_i18n: { zh: "Agent" },
-      parent: null,
       description: undefined,
     });
   });
 
-  it("passes parent + description through when provided", async () => {
+  it("passes a path-style slug + description through when provided", async () => {
     vi.mocked(tagStore.createTag).mockResolvedValue({
-      slug: "claude",
+      slug: "llm/claude",
       dimension: "modality",
       name_i18n: { zh: "Claude" },
-      parent: "llm",
       description: "Anthropic models",
     } as any);
 
     await addTagAction({
-      slug: "claude",
+      slug: "llm/claude",
       dimension: "modality",
       name_i18n: { zh: "Claude" },
-      parent: "llm",
       description: "Anthropic models",
     });
     expect(tagStore.createTag).toHaveBeenCalledWith({
-      slug: "claude",
+      slug: "llm/claude",
       dimension: "modality",
       name_i18n: { zh: "Claude" },
-      parent: "llm",
       description: "Anthropic models",
     });
   });
@@ -379,7 +374,6 @@ describe("listTagNotesAction / getTagNoteAction", () => {
         dimension: "shape" as const,
         name: "Library",
         name_i18n: { zh: "Library", en: "Library" },
-        parent: null,
         description: "",
       },
       body: "",
@@ -488,25 +482,23 @@ describe("updateTagParentAction (M11-T6 drag-and-drop server side)", () => {
     return {
       dimensions: [{ id: "shape" as const, name: "Shape", color: "blue" }],
       tags: [
-        { slug: "lib", dimension: "shape" as const, parent: null, name_i18n: { zh: "库" } },
-        { slug: "app", dimension: "shape" as const, parent: null, name_i18n: { zh: "应用" } },
-        { slug: "lib/cli", dimension: "shape" as const, parent: "lib", name_i18n: { zh: "CLI" } },
+        { slug: "lib", dimension: "shape" as const, name_i18n: { zh: "库" } },
+        { slug: "app", dimension: "shape" as const, name_i18n: { zh: "应用" } },
+        { slug: "lib/cli", dimension: "shape" as const, name_i18n: { zh: "CLI" } },
         {
           slug: "lib/cli/parser",
           dimension: "shape" as const,
-          parent: "lib/cli",
           name_i18n: { zh: "Parser" },
         },
       ],
     };
   }
 
-  it("forwards a valid reparent to updateTag and revalidates paths", async () => {
+  it("forwards a valid move as a path-style slug rename and revalidates paths", async () => {
     vi.mocked(loadTaxonomy).mockResolvedValue(buildTaxonomySnapshot() as any);
     vi.mocked(tagStore.updateTag).mockResolvedValue({
-      slug: "app",
+      slug: "lib/app",
       dimension: "shape",
-      parent: "lib",
       name_i18n: { zh: "应用" },
     } as any);
     const { revalidatePath } = await import("next/cache");
@@ -514,13 +506,13 @@ describe("updateTagParentAction (M11-T6 drag-and-drop server side)", () => {
     const updated = await updateTagParentAction({
       dimension: "shape",
       slug: "app",
-      parent: "lib",
+      newParent: "lib",
     });
 
-    expect(tagStore.updateTag).toHaveBeenCalledWith("shape", "app", { parent: "lib" });
+    expect(tagStore.updateTag).toHaveBeenCalledWith("shape", "app", { slug: "lib/app" });
     expect(revalidatePath).toHaveBeenCalledWith("/tags");
-    expect(revalidatePath).toHaveBeenCalledWith("/tags/shape/app");
-    expect(updated.parent).toBe("lib");
+    expect(revalidatePath).toHaveBeenCalledWith("/tags/shape/lib/app");
+    expect(updated.slug).toBe("lib/app");
   });
 
   it("detaches the tag (parent=null) and does NOT call updateTag when it is a no-op", async () => {
@@ -530,7 +522,7 @@ describe("updateTagParentAction (M11-T6 drag-and-drop server side)", () => {
     const updated = await updateTagParentAction({
       dimension: "shape",
       slug: "app",
-      parent: null,
+      newParent: null,
     });
     expect(tagStore.updateTag).not.toHaveBeenCalled();
     expect(updated.slug).toBe("app");
@@ -544,7 +536,7 @@ describe("updateTagParentAction (M11-T6 drag-and-drop server side)", () => {
       updateTagParentAction({
         dimension: "shape",
         slug: "lib",
-        parent: "lib/cli",
+        newParent: "lib/cli",
       }),
     ).rejects.toThrow(/循环/);
     expect(tagStore.updateTag).not.toHaveBeenCalled();
@@ -556,28 +548,26 @@ describe("updateTagParentAction (M11-T6 drag-and-drop server side)", () => {
     vi.mocked(loadTaxonomy).mockResolvedValue({
       dimensions: [{ id: "shape", name: "Shape", color: "blue" }],
       tags: [
-        { slug: "a", dimension: "shape", parent: null, name_i18n: { zh: "A" } },
-        { slug: "a/b", dimension: "shape", parent: "a", name_i18n: { zh: "AB" } },
+        { slug: "a", dimension: "shape", name_i18n: { zh: "A" } },
+        { slug: "a/b", dimension: "shape", name_i18n: { zh: "AB" } },
         {
           slug: "a/b/c",
           dimension: "shape",
-          parent: "a/b",
           name_i18n: { zh: "ABC" },
         },
         {
           slug: "a/b/c/d",
           dimension: "shape",
-          parent: "a/b/c",
           name_i18n: { zh: "ABCD" },
         },
-        { slug: "x", dimension: "shape", parent: null, name_i18n: { zh: "X" } },
+        { slug: "x", dimension: "shape", name_i18n: { zh: "X" } },
       ],
     } as any);
     await expect(
       updateTagParentAction({
         dimension: "shape",
         slug: "x",
-        parent: "a/b/c/d",
+        newParent: "a/b/c/d",
       }),
     ).rejects.toThrow(/深度/);
     expect(tagStore.updateTag).not.toHaveBeenCalled();
@@ -589,7 +579,7 @@ describe("updateTagParentAction (M11-T6 drag-and-drop server side)", () => {
       updateTagParentAction({
         dimension: "shape",
         slug: "app",
-        parent: "app",
+        newParent: "app",
       }),
     ).rejects.toThrow(/自己/);
     expect(tagStore.updateTag).not.toHaveBeenCalled();
@@ -604,7 +594,7 @@ describe("updateTagParentAction (M11-T6 drag-and-drop server side)", () => {
       updateTagParentAction({
         dimension: "shape",
         slug: "app",
-        parent: "ghost",
+        newParent: "ghost",
       }),
     ).rejects.toThrow(/父 tag 不存在/);
     expect(tagStore.updateTag).not.toHaveBeenCalled();

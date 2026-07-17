@@ -39,7 +39,7 @@ export function RepoCard({
    *  `tag` prop, so this map is the chip's only source of
    *  displayName + parent metadata. Built once on the server from
    *  `taxonomy.tags` (see `app/page.tsx`). */
-  tagMap?: Record<string, Pick<Tag, 'slug' | 'name_i18n' | 'parent'>>;
+  tagMap?: Record<string, Pick<Tag, 'slug' | 'name_i18n'>>;
 }) {
   const allTags: { dim: Dimension; slug: string }[] = [];
   for (const dim of ALL_DIMS) {

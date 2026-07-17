@@ -145,7 +145,8 @@ export async function loadTaxonomy(): Promise<Taxonomy> {
     userStat ? fs.readFile(userAbs, 'utf8').catch(() => null) : Promise.resolve(null),
   ]);
   const systemParsed = yaml.load(systemRaw);
-  const systemMigrated = migrateLegacyTaxonomy(systemParsed);
+  // System file is checked-in + CI-clean; `parent:` throws (see migrate).
+  const systemMigrated = migrateLegacyTaxonomy(systemParsed, 'system');
   const systemResult = TaxonomySchema.safeParse(systemMigrated);
   if (!systemResult.success) {
     throw new Error(
@@ -165,7 +166,12 @@ export async function loadTaxonomy(): Promise<Taxonomy> {
       if (userParsed == null || typeof userParsed !== 'object') {
         throw new Error('top-level value must be a mapping');
       }
-      userPartial = userParsed as Partial<SchemaTaxonomy>;
+      // User file is hand-edited and may still carry legacy `name:` or
+      // `parent:` from before IF-15-01 — strip them with a one-line
+      // warn each (don't throw; the user already sees this as a
+      // configuration file they manage).
+      const userMigrated = migrateLegacyTaxonomy(userParsed, 'user');
+      userPartial = userMigrated as Partial<SchemaTaxonomy>;
     } catch (err) {
       throw new Error(
         `Invalid user taxonomy.yml at ${userAbs}: ${(err as Error).message}`,
@@ -222,15 +228,26 @@ async function statOrNull(abs: string): Promise<Awaited<ReturnType<typeof fs.sta
 }
 
 /**
- * Lift the legacy top-level `name: string` field into `name_i18n.zh`,
- * leaving the new structure in place. The function also stamps
- * `name_i18n.en` only if the legacy file had a `name_en` style key,
- * which it doesn't today; the loader's `warn` log covers that case.
+ * Lift legacy fields out of the raw taxonomy YAML before Zod validation.
+ * Two migrations are still active (2026-07):
  *
- * The migration is non-destructive — we don't touch the on-disk file
- * (a separate manual step can rewrite it later if desired).
+ *  1. `name: string` → `name_i18n.zh` (preserves single-locale entries
+ *     that pre-date the multi-locale upgrade; warns so the user is
+ *     nudged toward populating `name_i18n.en` too).
+ *  2. `parent: <slug>` → strip (IF-15-01 polish 步 4). The parent is
+ *     now derived from the path-style slug's first segment, so the
+ *     `parent` field is redundant. We strip it from the user-override
+ *     file with a one-line warn — strict mode is reserved for the
+ *     system file (where presence indicates the user forgot to
+ *     migrate after pulling new code). The non-destructive behavior
+ *     here means users can still load old `$USER_ROOT/taxonomy.yml`
+ *     files without manual editing.
+ *
+ * The migration is in-memory only — we never rewrite the on-disk
+ * file. A separate step (or the next write) will save it in the new
+ * shape.
  */
-function migrateLegacyTaxonomy(raw: unknown): unknown {
+function migrateLegacyTaxonomy(raw: unknown, source: 'system' | 'user'): unknown {
   if (raw == null || typeof raw !== 'object') return raw;
   const obj = raw as Record<string, unknown>;
   if (!Array.isArray(obj.tags)) return raw;
@@ -241,6 +258,25 @@ function migrateLegacyTaxonomy(raw: unknown): unknown {
       continue;
     }
     const tag = { ...(t as Record<string, unknown>) };
+    // IF-15-01 polish 步 4: system file is checked-out + CI-clean —
+    // `parent:` would mean a stale committed file; fail loudly.
+    // User file is hand-edited; gracefully strip with a warn so old
+    // configurations still load.
+    if ('parent' in tag) {
+      if (source === 'system') {
+        throw new Error(
+          `System taxonomy.yml contains a legacy \`parent:\` field on tag ` +
+            `${tag.slug ?? '(unknown)'}. Hierarchy is now encoded in the path-style ` +
+            `slug (e.g. \`ocr/scene-text\`); please edit data/taxonomy.yml to remove ` +
+            `all \`parent:\` lines.`,
+        );
+      }
+      taxonomyLog.warn(
+        { slug: tag.slug, dimension: tag.dimension },
+        'user taxonomy tag uses legacy `parent` field; stripping. Hierarchy is derived from the path-style slug now.',
+      );
+      delete (tag as Record<string, unknown>).parent;
+    }
     if (typeof tag.name === 'string' && tag.name.length > 0) {
       if (tag.name_i18n == null || typeof tag.name_i18n !== 'object') {
         tag.name_i18n = { zh: tag.name };
@@ -253,6 +289,11 @@ function migrateLegacyTaxonomy(raw: unknown): unknown {
         if (ni.zh == null) ni.zh = tag.name;
         tag.name_i18n = ni;
       }
+      // Drop the legacy top-level `name` so the strict Zod schema
+      // doesn't reject it as an unknown key. The lift happens above;
+      // the delete is what keeps the in-memory view in sync with the
+      // single-source-of-truth `name_i18n.zh` shape.
+      delete (tag as Record<string, unknown>).name;
     }
     // If the file already has name_i18n but no `zh`, that's a config
     // error — the schema will reject it and the user will see a clear
@@ -311,7 +352,6 @@ export type NewTagInput = {
   /** Multi-locale display names. `zh` is required; `en` and other locales
    *  are optional. */
   name_i18n?: Partial<Record<Locale, string>>;
-  parent?: string | null;
   description?: string;
 };
 
@@ -333,19 +373,24 @@ export async function addTag(input: NewTagInput): Promise<Tag> {
     if (nameI18n.zh == null) {
       throw new Error('Tag name is required (name_i18n.zh or legacy `name`)');
     }
+    // IF-15-01 polish 步 4: parent is derived from the slug's first
+    // segment (`ocr/scene-text` → parent `ocr`). Top-level tags (no
+    // `/` in slug) have no parent. If a parent segment exists we still
+    // validate it's a real tag in the same dimension — same integrity
+    // guarantee as before, just derived not stored.
+    const derivedParent = derivedParentFromSlug(input.slug);
     const newTag: Tag = {
       slug: input.slug,
       dimension: input.dimension,
-      parent: input.parent ?? null,
       name_i18n: nameI18n,
       description: input.description,
     };
-    if (newTag.parent) {
+    if (derivedParent) {
       const parent = t.tags.find(
-        (tag) => tag.dimension === input.dimension && tag.slug === newTag.parent,
+        (tag) => tag.dimension === input.dimension && tag.slug === derivedParent,
       );
       if (!parent) {
-        throw new Error(`Parent tag not found in ${input.dimension}: ${newTag.parent}`);
+        throw new Error(`Parent tag not found in ${input.dimension}: ${derivedParent}`);
       }
     }
     const updated: SchemaTaxonomy = { ...t, tags: [...t.tags, newTag] };
@@ -355,6 +400,15 @@ export async function addTag(input: NewTagInput): Promise<Tag> {
     cache = null; // force re-read on next load
     return newTag;
   });
+}
+
+/** IF-15-01 polish 步 4: extract the IMMEDIATE parent slug from a
+ *  path-style slug. `ocr/scene-text` → `ocr`; `a/b/c/d` → `a/b/c`;
+ *  `lib` → `null`. Uses the LAST `/` so a depth-N chain can be walked
+ *  upward one segment at a time. */
+export function derivedParentFromSlug(slug: string): string | null {
+  const idx = slug.lastIndexOf('/');
+  return idx === -1 ? null : slug.slice(0, idx);
 }
 
 /** Convert a `NewTagInput` (which may use the legacy `name` field) into a
@@ -380,9 +434,11 @@ export async function removeTag(dimension: Dimension, slug: string): Promise<voi
     if (filtered.length === t.tags.length) {
       throw new Error(`Tag not found: ${dimension}:${slug}`);
     }
-    // Reject if any other tag references this one as parent
+    // Reject if any other tag references this one as parent. With
+    // IF-15-01 步 4 the relationship is encoded in slug prefix — a
+    // dependent is any tag whose slug starts with `slug + '/'`.
     const hasDependents = filtered.some(
-      (tag) => tag.dimension === dimension && tag.parent === slug,
+      (tag) => tag.dimension === dimension && tag.slug !== slug && tag.slug.startsWith(slug + '/'),
     );
     if (hasDependents) {
       throw new Error(
@@ -402,14 +458,19 @@ export async function removeTag(dimension: Dimension, slug: string): Promise<voi
 function validateParentReferences(t: SchemaTaxonomy): void {
   const known = new Set(t.tags.map((tag) => `${tag.dimension}:${tag.slug}`));
   for (const tag of t.tags) {
-    if (tag.parent) {
-      const key = `${tag.dimension}:${tag.parent}`;
+    // IF-15-01 步 4: parent is derived from slug's first segment.
+    const derived = derivedParentFromSlug(tag.slug);
+    if (derived) {
+      const key = `${tag.dimension}:${derived}`;
       if (!known.has(key)) {
         throw new Error(
-          `Tag "${tag.dimension}:${tag.slug}" references missing parent "${tag.parent}"`,
+          `Tag "${tag.dimension}:${tag.slug}" references missing parent "${derived}" (derived from path-style slug first segment)`,
         );
       }
-      if (tag.parent === tag.slug) {
+      if (derived === tag.slug) {
+        // `tag.slug.startsWith(tag.slug + '/')` can never be true, so
+        // this branch is unreachable for path-style slugs — but kept
+        // as a defense-in-depth check.
         throw new Error(`Tag "${tag.dimension}:${tag.slug}" cannot be its own parent`);
       }
     }
@@ -606,14 +667,8 @@ export function hashDependencyWhen(when: DependencyWhen): string {
  *   getParentPath(t, 'task', 'nonexistent');    // → 'nonexistent'
  */
 export function getParentPath(t: Taxonomy, dimension: Dimension, slug: string): string {
-  const self = t.tags.find((tag) => tag.dimension === dimension && tag.slug === slug);
-  if (!self || !self.parent) return slug;
-  const parent = t.tags.find(
-    (tag) => tag.dimension === dimension && tag.slug === self.parent,
-  );
-  // Orphan edge case: schema validation catches self-references and
-  // missing parents at load time, but the helper tolerates either by
-  // returning the bare slug — chips must never throw on a stale disk.
-  if (!parent) return slug;
-  return `${parent.slug}/${slug}`;
+  // IF-15-01 步 4: parent is encoded in the slug itself, so the
+  // "parent path" is just the slug. Kept as a function for backward
+  // compatibility with IF-13-01 callers (TagChip, etc.).
+  return slug;
 }

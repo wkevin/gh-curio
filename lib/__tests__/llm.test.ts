@@ -41,19 +41,15 @@ dependencies:
 tags:
   - slug: lib
     dimension: shape
-    parent: null
     name: Library
   - slug: app
     dimension: shape
-    parent: null
     name: Application
   - slug: text
     dimension: modality
-    parent: null
     name: Text
   - slug: generation
     dimension: task
-    parent: null
     name: Generation
 `;
 
@@ -584,7 +580,6 @@ describe('suggestTags', () => {
         tags.push({
           slug: `${dim}-tag-${i.toString().padStart(2, '0')}`,
           dimension: dim,
-          parent: null,
           name: `${dim} tag ${i}`,
           description: `auto-generated ${dim} #${i}`,
         });
@@ -607,7 +602,7 @@ tags:
 ${tags
   .map(
     (t) =>
-      `  - slug: ${t.slug}\n    dimension: ${t.dimension}\n    parent: null\n    name: ${t.name}\n    description: ${t.description}`,
+      `  - slug: ${t.slug}\n    dimension: ${t.dimension}\n    name: ${t.name}\n    description: ${t.description}`,
   )
   .join('\n')}
 `;
@@ -723,7 +718,7 @@ ${tags
     for (const dim of dims) {
       for (let i = 0; i < counts[dim]; i++) {
         tagLines.push(
-          `  - slug: ${dim}-${i}\n    dimension: ${dim}\n    parent: null\n    name: ${dim} ${i}`,
+          `  - slug: ${dim}-${i}\n    dimension: ${dim}\n    name: ${dim} ${i}`,
         );
       }
     }

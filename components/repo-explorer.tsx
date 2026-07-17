@@ -35,7 +35,7 @@ interface RepoExplorerProps {
    *  `taxonomy.tags` in `app/page.tsx`. The card / table have no
    *  per-chip `tag` prop, so this map is what each TagChip needs
    *  to resolve its displayName path. */
-  tagMap?: Record<string, Pick<Tag, 'slug' | 'name_i18n' | 'parent'>>;
+  tagMap?: Record<string, Pick<Tag, 'slug' | 'name_i18n'>>;
 }
 
 /**
@@ -203,7 +203,7 @@ function CardGrid({
 }: {
   repos: RepoSummary[];
   highlightTermsBySlug: Map<string, string[]>;
-  tagMap?: Record<string, Pick<Tag, 'slug' | 'name_i18n' | 'parent'>>;
+  tagMap?: Record<string, Pick<Tag, 'slug' | 'name_i18n'>>;
 }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">

@@ -95,7 +95,6 @@ const AddTagInput = z.object({
     })
     .catchall(z.string())
     .optional(),
-  parent: z.string().nullable().optional(),
   description: z.string().optional(),
 });
 
@@ -113,11 +112,12 @@ export async function addTagAction(input: z.infer<typeof AddTagInput>) {
   if (slugError) {
     throw new Error(slugError);
   }
+  // IF-15-01 polish 步 4: no `parent` to forward — the slug's first
+  // segment IS the parent (path-style). `createTag` derives it.
   const tag = await createTag({
     slug: parsed.slug,
     dimension: parsed.dimension,
     name_i18n: parsed.name_i18n as Record<string, string> | undefined,
-    parent: parsed.parent ?? null,
     description: parsed.description,
   });
   revalidatePath("/tags");
@@ -143,15 +143,19 @@ export async function updateTagNoteAction(input: z.infer<typeof UpdateNoteInput>
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
-/*  Update tag parent (M11-T6 drag-and-drop)                                  */
+/*  Move tag (M11-T6 drag-and-drop → IF-15-01 步 4: rename-to-move)           */
 /* ────────────────────────────────────────────────────────────────────────── */
 
-const UpdateTagParentInput = z.object({
+const MoveTagInput = z.object({
   dimension: DimensionSchema,
-  /** Slug of the tag being moved. */
+  /** Slug of the tag being moved. The client computes the destination
+   *  slug (`${targetParentSlug}/${leafSegment}` for attach, or just
+   *  the leaf segment for detach) so the server can do a single slug
+   *  rename + descendant cascade. */
   slug: z.string().min(1),
-  /** New parent slug, or `null` to detach (move to root). */
-  parent: z.string().min(1).nullable(),
+  /** New parent slug, or `null` to detach (move to root). The client
+   *  must construct `newSlug = newParent ? \`${newParent}/${leaf}\` : leaf`. */
+  newParent: z.string().min(1).nullable(),
 });
 
 /**
@@ -160,35 +164,53 @@ const UpdateTagParentInput = z.object({
  * via `validateTagMove` for snappy feedback, but we re-run the same
  * validation here as defense in depth — a tampered client must not
  * be able to create cycles or violate the depth limit.
+ *
+ * IF-15-01 步 4 semantic change: instead of mutating a `parent` field,
+ * we rewrite the moving tag's slug (`a` dropped onto `b` becomes
+ * `b/a`) and let `updateTag` cascade child slugs. The descendant
+ * cascade (`a/x/y` → `b/x/y`) is automatic via the slug prefix scan.
  */
-export async function updateTagParentAction(input: z.infer<typeof UpdateTagParentInput>) {
-  const { dimension, slug, parent } = UpdateTagParentInput.parse(input);
+export async function moveTagAction(input: z.infer<typeof MoveTagInput>) {
+  const { dimension, slug, newParent } = MoveTagInput.parse(input);
   const taxonomy = await loadTaxonomy();
   const result = validateTagMove(
     { dimension, slug },
-    parent == null ? null : { dimension, slug: parent },
+    newParent == null ? null : { dimension, slug: newParent },
     taxonomy.tags,
   );
   if (!result.ok) {
     throw new Error(result.error);
   }
   // Short-circuit on no-op: avoid touching taxonomy.yml and the tag
-  // note when the user drops a tag onto the slot it already occupies
-  // (e.g. dropping `app` onto the root of the same dimension).
+  // note when the user drops a tag onto the slot it already occupies.
   const moving = taxonomy.tags.find((t) => t.dimension === dimension && t.slug === slug);
   if (!moving) {
     throw new Error(`Tag 不存在：${dimension}:${slug}`);
   }
-  if ((moving.parent ?? null) === (parent ?? null)) {
+  const leaf = slug.includes("/") ? slug.slice(slug.lastIndexOf("/") + 1) : slug;
+  const newSlug = newParent == null ? leaf : `${newParent}/${leaf}`;
+  // IF-15-01 步 4: same-parent case is a no-op; without a stored
+  // `parent` field, comparing derived-from-slug to newParent is the
+  // canonical check.
+  const currentParent = slug.includes("/") ? slug.slice(0, slug.indexOf("/")) : null;
+  if (currentParent === (newParent ?? null)) {
     return moving;
   }
-  const updated = await updateTagStore(dimension, slug, { parent });
+  const updated = await updateTagStore(dimension, slug, { slug: newSlug });
   revalidatePath("/tags");
   revalidatePath(`/tags/${dimension}/${updated.slug}`);
   revalidatePath("/");
   revalidatePath("/repos");
   return updated;
 }
+
+/**
+ * @deprecated Use `moveTagAction` instead. Kept as an alias for the
+ *  drag-and-drop consumer so the rename can be a single atomic change.
+ *  Will be removed after `taxonomy-manager.tsx` is migrated to
+ *  `moveTagAction` directly.
+ */
+export const updateTagParentAction = moveTagAction;
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Delete tag                                                                */

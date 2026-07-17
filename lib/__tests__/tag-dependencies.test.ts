@@ -214,7 +214,7 @@ describe('loadDependencies (yaml integration)', () => {
     { id: 'domain', name: 'D', color: 'orange' },
   ];
   const baseTags = [
-    { slug: 'lib', dimension: 'shape', parent: null, name_i18n: { zh: '库' } },
+    { slug: 'lib', dimension: 'shape', name_i18n: { zh: '库' } },
   ];
 
   it('parses the dependencies section', async () => {

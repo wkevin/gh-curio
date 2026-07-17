@@ -364,7 +364,6 @@ describe('addTagAction ⇄ canAddTag', () => {
       slug: 'agent',
       dimension: 'shape',
       name: 'Agent',
-      parent: null,
       description: undefined,
     } as any);
     const created = await addTagAction({

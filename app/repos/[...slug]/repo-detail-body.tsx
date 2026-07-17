@@ -53,13 +53,12 @@ export async function RepoDetailBody({ slug }: { slug: string }) {
   // client-side.
   const tagMap: Record<
     string,
-    { slug: string; name_i18n: { zh?: string; en?: string } & Record<string, string>; parent: string | null }
+    { slug: string; name_i18n: { zh?: string; en?: string } & Record<string, string> }
   > = {};
   for (const t of tagMeta) {
     tagMap[`${t.dimension}:${t.slug}`] = {
       slug: t.slug,
       name_i18n: t.name_i18n,
-      parent: t.parent,
     };
   }
 

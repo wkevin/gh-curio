@@ -35,6 +35,7 @@
  */
 import { MAX_SLUG_DEPTH, type ClientTag as Tag } from "./taxonomy-schema";
 import type { Dimension } from "./tag-types";
+import { derivedParentFromSlug } from "./taxonomy";
 
 /** Compact identifier for a tag within a single dimension. */
 export interface TagId {
@@ -48,6 +49,12 @@ export type ValidateResult = { ok: true } | { ok: false; error: string };
  * Validate that moving the tag identified by `movingId` to live
  * under `newParentId` (or to the root when `newParentId` is `null`)
  * would leave the taxonomy in a valid state.
+ *
+ * IF-15-01 polish 步 4: `parent` was removed from the Tag shape; the
+ * hierarchy is encoded in the path-style slug itself. So this function
+ * now validates a slug-rename intent (drop the moving tag on a target
+ * parent → its slug becomes `${target.slug}/${leaf}`) rather than a
+ * parent-field update. Depth checks work on slug-segment count.
  *
  * @param movingId     The tag being moved.
  * @param newParentId  The tag that should become the new parent, or
@@ -71,8 +78,9 @@ export function validateTagMove(
     };
   }
 
-  // A no-op move (same parent, same dimension) is always valid.
-  const currentParent = moving.parent ?? null;
+  // A no-op move (already under that parent, same dimension) is always valid.
+  // IF-15-01 步 4: derive current parent from slug first segment.
+  const currentParent = derivedParentFromSlug(moving.slug);
   const targetParent = newParentId?.slug ?? null;
   const sameDimension = newParentId == null || newParentId.dimension === moving.dimension;
   if (currentParent === targetParent && sameDimension) {
@@ -109,8 +117,9 @@ export function validateTagMove(
     }
   }
 
-  // 5. Cycle detection — walk up from the new parent. If we hit the
-  //    moving tag (or an existing cycle) the move is rejected.
+  // 5. Cycle detection — walk up from the new parent using the slug-
+  //    derived chain. If we hit the moving tag (or an existing cycle)
+  //    the move is rejected.
   if (newParentId) {
     const visited = new Set<string>();
     let cursor: string | null = newParentId.slug;
@@ -132,11 +141,7 @@ export function validateTagMove(
         };
       }
       visited.add(key);
-      const cursorTag = taxonomy.find(
-        (t) => t.dimension === moving.dimension && t.slug === cursor!,
-      );
-      if (!cursorTag || !cursorTag.parent) break;
-      cursor = cursorTag.parent;
+      cursor = derivedParentFromSlug(cursor);
     }
   }
 
@@ -163,6 +168,9 @@ export function validateTagMove(
  * root, and so on. If a cycle is encountered the walk bails out and
  * returns the depth reached up to that point — callers should run
  * cycle detection first.
+ *
+ * IF-15-01 步 4: depth walks the slug's `/`-segment chain rather than
+ * reading the (removed) `parent` field.
  */
 function computeDepth(taxonomy: readonly Tag[], dimension: Dimension, slug: string): number {
   const visited = new Set<string>();
@@ -172,10 +180,10 @@ function computeDepth(taxonomy: readonly Tag[], dimension: Dimension, slug: stri
     const key = `${dimension}:${cursor}`;
     if (visited.has(key)) break;
     visited.add(key);
-    const tag = taxonomy.find((t) => t.dimension === dimension && t.slug === cursor!);
-    if (!tag || !tag.parent) break;
+    const parent = derivedParentFromSlug(cursor);
+    if (!parent) break;
     depth++;
-    cursor = tag.parent;
+    cursor = parent;
   }
   return depth;
 }
@@ -183,13 +191,18 @@ function computeDepth(taxonomy: readonly Tag[], dimension: Dimension, slug: stri
 /**
  * Compute the depth of the deepest descendant of `slug` in `dimension`,
  * counting only descendants (not `slug` itself). `0` for a leaf tag.
+ *
+ * IF-15-01 步 4: descendants are tags whose slug starts with
+ * `${slug}/` — replaces the old `tag.parent === slug` filter.
  */
 function computeSubtreeDepthBelow(
   taxonomy: readonly Tag[],
   dimension: Dimension,
   slug: string,
 ): number {
-  const children = taxonomy.filter((t) => t.dimension === dimension && t.parent === slug);
+  const children = taxonomy.filter(
+    (t) => t.dimension === dimension && t.slug !== slug && t.slug.startsWith(slug + '/'),
+  );
   if (children.length === 0) return 0;
   let maxChild = 0;
   for (const c of children) {

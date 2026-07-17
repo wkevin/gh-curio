@@ -12,6 +12,8 @@ import {
   MAX_SLUG_DEPTH,
   isLocale,
   LOCALES,
+  compareByParentPath,
+  sortByParentPath,
 } from '../taxonomy-schema';
 
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -119,7 +121,7 @@ describe('TaxonomySchema', () => {
   it('rejects tag with `..` slug', () => {
     const parsed = TaxonomySchema.safeParse({
       dimensions: [{ id: 'shape', name: 'Shape', color: 'blue' }],
-      tags: [{ slug: '..', dimension: 'shape', parent: null, name_i18n: { zh: 'X' } }],
+      tags: [{ slug: '..', dimension: 'shape', name_i18n: { zh: 'X' } }],
     });
     expect(parsed.success).toBe(false);
   });
@@ -127,7 +129,7 @@ describe('TaxonomySchema', () => {
   it('rejects tag with consecutive slashes', () => {
     const parsed = TaxonomySchema.safeParse({
       dimensions: [{ id: 'shape', name: 'Shape', color: 'blue' }],
-      tags: [{ slug: 'lib//cli', dimension: 'shape', parent: null, name_i18n: { zh: 'X' } }],
+      tags: [{ slug: 'lib//cli', dimension: 'shape', name_i18n: { zh: 'X' } }],
     });
     expect(parsed.success).toBe(false);
   });
@@ -135,7 +137,7 @@ describe('TaxonomySchema', () => {
   it('rejects tag with Chinese slug', () => {
     const parsed = TaxonomySchema.safeParse({
       dimensions: [{ id: 'shape', name: 'Shape', color: 'blue' }],
-      tags: [{ slug: '库', dimension: 'shape', parent: null, name_i18n: { zh: 'X' } }],
+      tags: [{ slug: '库', dimension: 'shape', name_i18n: { zh: 'X' } }],
     });
     expect(parsed.success).toBe(false);
   });
@@ -143,7 +145,7 @@ describe('TaxonomySchema', () => {
   it('rejects tag without name_i18n.zh', () => {
     const parsed = TaxonomySchema.safeParse({
       dimensions: [{ id: 'shape', name: 'Shape', color: 'blue' }],
-      tags: [{ slug: 'lib', dimension: 'shape', parent: null, name_i18n: { en: 'Library' } }],
+      tags: [{ slug: 'lib', dimension: 'shape', name_i18n: { en: 'Library' } }],
     });
     expect(parsed.success).toBe(false);
   });
@@ -152,7 +154,7 @@ describe('TaxonomySchema', () => {
     const segments = Array.from({ length: MAX_SLUG_DEPTH + 1 }, (_, i) => `s${i}`).join('/');
     const parsed = TaxonomySchema.safeParse({
       dimensions: [{ id: 'shape', name: 'Shape', color: 'blue' }],
-      tags: [{ slug: segments, dimension: 'shape', parent: null, name_i18n: { zh: 'X' } }],
+      tags: [{ slug: segments, dimension: 'shape', name_i18n: { zh: 'X' } }],
     });
     expect(parsed.success).toBe(true);
   });
@@ -186,24 +188,20 @@ const NEW_YAML = `dimensions:
 tags:
   - slug: lib
     dimension: shape
-    parent: null
     name_i18n:
       zh: 库
       en: Library
   - slug: lib/cli
     dimension: shape
-    parent: lib
     name_i18n:
       zh: 命令行工具
       en: CLI
   - slug: lib/cli/parser
     dimension: shape
-    parent: lib/cli
     name_i18n:
       zh: 参数解析器
   - slug: generation
     dimension: task
-    parent: null
     name_i18n:
       zh: 生成
       en: Generation
@@ -216,11 +214,9 @@ const LEGACY_YAML = `dimensions:
 tags:
   - slug: lib
     dimension: shape
-    parent: null
     name: 库
   - slug: app
     dimension: shape
-    parent: null
     name: Application
 `;
 
@@ -251,7 +247,7 @@ describe('loadTaxonomy — new schema', () => {
 
     const parser = t.tags.find((tag) => tag.slug === 'lib/cli/parser');
     expect(parser).toBeDefined();
-    expect(parser?.parent).toBe('lib/cli');
+    expect(parser?.slug.split('/').slice(0, -1).join('/')).toBe('lib/cli');
   });
 
   it('rejects when name_i18n.zh is missing on a new-schema tag', async () => {
@@ -310,7 +306,6 @@ describe('addTag with name_i18n', () => {
     const tag = await addTag({
       slug: 'lib/cli/parser/json',
       dimension: 'shape',
-      parent: 'lib/cli/parser',
       name_i18n: { zh: 'JSON 解析器', en: 'JSON parser' },
     });
     expect(tag.name_i18n.zh).toBe('JSON 解析器');
@@ -338,27 +333,23 @@ describe('addTag with name_i18n', () => {
 });
 
 /* ────────────────────────────────────────────────────────────────────────── */
-/*  UC-13-01 — sort by parent path (parent + children adjacent)               */
+/*  UC-13-01 — sort by path-style slug (parent + children adjacent)           */
 /* ────────────────────────────────────────────────────────────────────────── */
 
 describe('compareByParentPath / sortByParentPath', () => {
-  const lib = { slug: 'lib', parent: null };
-  const ocr = { slug: 'ocr', parent: null };
-  const generation = { slug: 'generation', parent: null };
-  const sceneText = { slug: 'scene-text', parent: 'ocr' };
-  const documentAi = { slug: 'document-ai', parent: 'ocr' };
-  const codeGen = { slug: 'code-generation', parent: 'generation' };
-  const tts = { slug: 'tts', parent: 'generation' };
+  const lib = { slug: 'lib' };
+  const ocr = { slug: 'ocr' };
+  const generation = { slug: 'generation' };
+  const sceneText = { slug: 'ocr/scene-text' };
+  const documentAi = { slug: 'ocr/document-ai' };
+  const codeGen = { slug: 'generation/code-generation' };
+  const tts = { slug: 'generation/tts' };
 
   it('orders each parent immediately followed by its children (lex path key)', () => {
     const out = [generation, sceneText, lib, codeGen, ocr, tts, documentAi]
       .slice() // copy to avoid mutating the test fixtures
-      .sort((a, b) => {
-        const ka = a.parent ? `${a.parent}/${a.slug}` : a.slug;
-        const kb = b.parent ? `${b.parent}/${b.slug}` : b.slug;
-        return ka < kb ? -1 : ka > kb ? 1 : 0;
-      });
-    expect(out.map((t) => t.parent ? `${t.parent}/${t.slug}` : t.slug)).toEqual([
+      .sort(compareByParentPath);
+    expect(out.map((t) => t.slug)).toEqual([
       'generation',
       'generation/code-generation',
       'generation/tts',
@@ -371,33 +362,23 @@ describe('compareByParentPath / sortByParentPath', () => {
 
   it('does NOT mutate the input array', () => {
     const input = [sceneText, ocr, codeGen];
-    const before = input.map((t) => `${t.parent}/${t.slug}`);
-    const copy = [...input];
-    // sortByParentPath equivalent:
-    const sorted = copy.sort((a, b) => {
-      const ka = a.parent ? `${a.parent}/${a.slug}` : a.slug;
-      const kb = b.parent ? `${b.parent}/${b.slug}` : b.slug;
-      return ka < kb ? -1 : ka > kb ? 1 : 0;
-    });
+    const before = input.map((t) => t.slug);
+    const sorted = sortByParentPath(input);
     expect(sorted).not.toBe(input);
-    expect(input.map((t) => `${t.parent}/${t.slug}`)).toEqual(before);
+    expect(input.map((t) => t.slug)).toEqual(before);
   });
 
   it('groups by parent regardless of declaration order', () => {
     const arr = [sceneText, generation, tts, ocr, documentAi, codeGen];
-    const sorted = [...arr].sort((a, b) => {
-      const ka = a.parent ? `${a.parent}/${a.slug}` : a.slug;
-      const kb = b.parent ? `${b.parent}/${b.slug}` : b.slug;
-      return ka < kb ? -1 : ka > kb ? 1 : 0;
-    });
+    const sorted = sortByParentPath(arr);
     // children of ocr stay adjacent regardless of starting position
     const ocrChildren = sorted
-      .filter((t) => t.parent === 'ocr')
+      .filter((t) => t.slug.startsWith('ocr/'))
       .map((t) => t.slug);
-    expect(ocrChildren).toEqual(['document-ai', 'scene-text']);
+    expect(ocrChildren).toEqual(['ocr/document-ai', 'ocr/scene-text']);
     // also: the parent itself is immediately before (in sort, "ocr" < "ocr/...")
     const ocrIdx = sorted.findIndex((t) => t.slug === 'ocr');
-    const firstChildIdx = sorted.findIndex((t) => t.parent === 'ocr');
+    const firstChildIdx = sorted.findIndex((t) => t.slug.startsWith('ocr/'));
     expect(ocrIdx).toBe(firstChildIdx - 1);
   });
 });

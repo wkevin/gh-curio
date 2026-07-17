@@ -24,25 +24,21 @@ const SAMPLE_YAML = `dimensions:
 tags:
   - slug: lib
     dimension: shape
-    parent: null
     name_i18n:
       zh: 库
       en: Library
   - slug: agent
     dimension: shape
-    parent: null
     name_i18n:
       zh: 智能体
       en: Agent
   - slug: generation
     dimension: task
-    parent: null
     name_i18n:
       zh: 生成
       en: Generation
-  - slug: image-generation
+  - slug: generation/image-generation
     dimension: task
-    parent: generation
     name_i18n:
       zh: 图像生成
       en: Image Generation
@@ -69,10 +65,10 @@ describe('loadTaxonomy', () => {
     expect(t.tags).toHaveLength(4);
   });
 
-  it('rejects parent references that point to missing slugs', async () => {
+  it('rejects path-style slugs whose derived parent is missing', async () => {
     const bad = SAMPLE_YAML.replace(
-      'parent: generation',
-      'parent: nonexistent',
+      'slug: generation/image-generation',
+      'slug: nonexistent/image-generation',
     );
     await fs.writeFile(path.join(root, 'data', 'taxonomy.yml'), bad, 'utf8');
     clearTaxonomyCache();
@@ -89,7 +85,6 @@ describe('loadTaxonomy — legacy `name` migration', () => {
 tags:
   - slug: lib
     dimension: shape
-    parent: null
     name: 库
 `;
     await fs.writeFile(path.join(root, 'data', 'taxonomy.yml'), legacy, 'utf8');
@@ -113,10 +108,10 @@ describe('listTags / getTag / validateTagExists', () => {
   });
 
   it('finds a tag by dimension+slug', async () => {
-    const tag = await getTag('task', 'image-generation');
+    const tag = await getTag('task', 'generation/image-generation');
     expect(tag?.name_i18n.zh).toBe('图像生成');
     expect(tag?.name_i18n.en).toBe('Image Generation');
-    expect(tag?.parent).toBe('generation');
+    expect(tag?.slug.split('/')[0]).toBe('generation');
   });
 
   it('returns undefined for unknown tag', async () => {
@@ -136,7 +131,7 @@ describe('buildTagTree', () => {
     expect(tree).toHaveLength(1);
     expect(tree[0].tag.slug).toBe('generation');
     expect(tree[0].children).toHaveLength(1);
-    expect(tree[0].children[0].tag.slug).toBe('image-generation');
+    expect(tree[0].children[0].tag.slug).toBe('generation/image-generation');
   });
 
   it('returns roots for a dimension with no hierarchy', async () => {
@@ -166,9 +161,9 @@ describe('addTag / removeTag', () => {
     ).rejects.toThrow(/already exists/);
   });
 
-  it('rejects a parent that does not exist', async () => {
+  it('rejects a path-style slug whose derived parent does not exist', async () => {
     await expect(
-      addTag({ slug: 'child', dimension: 'shape', name_i18n: { zh: 'C' }, parent: 'nonexistent' }),
+      addTag({ slug: 'nonexistent/child', dimension: 'shape', name_i18n: { zh: 'C' } }),
     ).rejects.toThrow(/Parent tag not found/);
   });
 

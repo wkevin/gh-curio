@@ -334,7 +334,6 @@ export const TagFrontmatterSchema = z.object({
     })
     .catchall(z.string())
     .optional(),
-  parent: z.string().nullable().optional(),
   description: z.string().optional(),
 });
 

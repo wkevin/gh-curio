@@ -36,11 +36,11 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus, Trash2, X } from "lucide-react";
-import { addTagAction, deleteTagAction, updateTagParentAction } from "@/server/actions/tags";
+import { addTagAction, deleteTagAction, moveTagAction } from "@/server/actions/tags";
 import { ALL_DIMS, type Dimension } from "@/lib/tag-types";
 import { cn } from "@/lib/utils";
 import { friendlyActionError } from "@/lib/friendly-error";
-import type { ClientTag as Tag } from "@/lib/taxonomy-schema";
+import type { Tag } from "@/lib/taxonomy-schema";
 import { displayName as displayTagName, validatePathStyleSlug } from "@/lib/taxonomy-schema";
 import { MAX_SLUG_DEPTH } from "@/lib/taxonomy-schema";
 import { validateTagMove, type TagId } from "@/lib/taxonomy-move";
@@ -298,7 +298,9 @@ function AddTagForm({ tags, setTags, dimensionNames, onAfterChange }: AddFormPro
         dimension: form.dimension,
         name_i18n,
         description: form.description.trim() || undefined,
-        parent: form.parent || null,
+        // IF-15-01 步 4: parent no longer a separate input — the slug's
+        // first segment encodes it. `form.parent` is kept in local state
+        // only as a UX hint for the slug builder; it's not forwarded.
       });
       // Optimistic insert — placed after existing tags of the same dimension
       // so the list ordering is stable.
@@ -532,17 +534,29 @@ function TagList({ tags, setTags, dimensionNames, onAfterChange }: ListProps) {
     setMovePendingKey(moveKey);
     setError(null);
     try {
-      const updated = await updateTagParentAction({
+      // IF-15-01 步 4: drop-on-tag becomes a slug rename. The server
+      // cascades child slugs via the path-style prefix scan.
+      const updated = await moveTagAction({
         dimension: payload.dimension,
         slug: payload.slug,
-        parent: target.slug,
+        newParent: target.slug,
       });
-      // Server is the source of truth; sync local state from it.
-      setTags(
-        tags.map((t) =>
-          t.dimension === updated.dimension && t.slug === updated.slug ? updated : t,
+      // IF-15-01 步 4: drag-reparent renames the slug, so the optimistic
+      // state must remove the old slug AND insert the new one — a plain
+      // `.map()` keyed on `t.slug === updated.slug` would miss the
+      // old tag (its slug changed) and leave it duplicated.
+      // IF-15-01 步 4: drag-reparent renames the slug, so the optimistic
+      // state must remove the old slug AND insert the new one — a plain
+      // `.map()` keyed on `t.slug === updated.slug` would miss the
+      // old tag (its slug changed) and leave it duplicated. We split
+      // the update into two setTags calls so the SetStateAction
+      // inference doesn't have to widen Tag → ClientTag.
+      setTags([
+        ...tags.filter(
+          (t) => !(t.dimension === payload.dimension && t.slug === payload.slug),
         ),
-      );
+        updated,
+      ]);
       setDropFlash("ok");
       window.setTimeout(() => setDropFlash(null), 400);
       onAfterChange();
@@ -577,16 +591,19 @@ function TagList({ tags, setTags, dimensionNames, onAfterChange }: ListProps) {
     setMovePendingKey(moveKey);
     setError(null);
     try {
-      const updated = await updateTagParentAction({
+      // IF-15-01 步 4: drop-on-root detaches by setting newParent: null.
+      // Server renames the slug to its leaf segment.
+      const updated = await moveTagAction({
         dimension: payload.dimension,
         slug: payload.slug,
-        parent: null,
+        newParent: null,
       });
-      setTags(
-        tags.map((t) =>
-          t.dimension === updated.dimension && t.slug === updated.slug ? updated : t,
+      setTags([
+        ...tags.filter(
+          (t) => !(t.dimension === payload.dimension && t.slug === payload.slug),
         ),
-      );
+        updated,
+      ]);
       setDropFlash("ok");
       window.setTimeout(() => setDropFlash(null), 400);
       onAfterChange();
@@ -751,8 +768,11 @@ function TagList({ tags, setTags, dimensionNames, onAfterChange }: ListProps) {
                         {t.name_i18n.en && t.name_i18n.en !== t.name_i18n.zh && (
                           <span className="text-xs text-muted-foreground">· {t.name_i18n.en}</span>
                         )}
-                        {t.parent && (
-                          <span className="text-xs text-muted-foreground">↳ {t.parent}</span>
+                        {/* IF-15-01 polish 步 4: derive parent from slug first segment */}
+                        {t.slug.includes("/") && (
+                          <span className="text-xs text-muted-foreground">
+                            ↳ {t.slug.split("/")[0]}
+                          </span>
                         )}
                       </div>
                       {t.description && (
