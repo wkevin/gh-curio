@@ -28,11 +28,57 @@ import type { Dimension } from './tag-types';
  * can decide their own trimming rules.
  */
 
-const TagBucketsSchema = z.object({
-  shape: z.array(z.string()).default([]),
-  modality: z.array(z.string()).default([]),
-  task: z.array(z.string()).default([]),
-  domain: z.array(z.string()).default([]),
+/**
+ * Normalize legacy frontmatter keys for forward-compat.
+ * Maps the old `domain-app` bucket → new `domain` bucket (UC-15-04 rename).
+ * Empty arrays are preserved as-is; unknown extra keys are dropped silently.
+ *
+ * Pre-IF-15-01 user data still has `"domain-app": [...]` in their notes.md —
+ * this preprocess shim makes the Zod schema accept it without throwing.
+ */
+function normalizeLegacyBuckets(input: unknown): unknown {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return input;
+  const obj = input as Record<string, unknown>;
+  if (Array.isArray(obj['domain-app'])) {
+    const legacy = obj['domain-app'];
+    if (!Array.isArray(obj.domain) || (obj.domain as unknown[]).length === 0) {
+      obj.domain = legacy;
+    }
+    delete obj['domain-app'];
+  }
+  return obj
+}
+
+/**
+ * Normalize legacy `dimension: 'domain-app'` inside llmSuggestedTags entries.
+ * Each LLM-suggested tag carries a `dimension` enum field; pre-IF-15-01 data
+ * has `'domain-app'`. This shim maps each entry's dimension inline.
+ */
+function normalizeLegacySuggestionDims(arr: unknown): unknown {
+  if (!Array.isArray(arr)) return arr;
+  return arr.map((entry) => {
+    if (!entry || typeof entry !== 'object') return entry;
+    const obj = entry as Record<string, unknown>;
+    if (obj.dimension === 'domain-app') obj.dimension = 'domain';
+    return obj;
+  });
+}
+
+const TagBucketsSchema = z.preprocess(
+  normalizeLegacyBuckets,
+  z.object({
+    shape: z.array(z.string()).default([]),
+    modality: z.array(z.string()).default([]),
+    task: z.array(z.string()).default([]),
+    domain: z.array(z.string()).default([]),
+  }),
+);
+
+const LlmSuggestedTagSchema = z.object({
+  slug: z.string(),
+  dimension: z.enum(['shape', 'modality', 'task', 'domain']) satisfies z.ZodType<Dimension>,
+  confidence: z.number(),
+  rationale: z.string(),
 });
 
 export type TagBuckets = z.infer<typeof TagBucketsSchema>;
@@ -52,15 +98,7 @@ export const NotesSchema = z.object({
   // LLM-suggested tags — kept separately so the user can see Claude's full
   // pick even after cherry-picking a subset into `tags`.
   llmSuggestedTags: z
-    .array(
-      z.object({
-        slug: z.string(),
-        dimension: z.enum(['shape', 'modality', 'task', 'domain']) satisfies z.ZodType<Dimension>,
-        confidence: z.number(),
-        rationale: z.string(),
-      }),
-    )
-    .optional(),
+    .preprocess(normalizeLegacySuggestionDims, z.array(LlmSuggestedTagSchema).optional()),
   llmNeedsReview: z.boolean().optional(),
 
   // User-set lifecycle fields.
