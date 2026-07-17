@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { Check, Circle, CircleDot, X, XCircle } from 'lucide-react';
 import { TagChip } from './tag-chip';
 import {
@@ -370,18 +370,7 @@ function TagPill({ tag, depth, mode, onCycle }: TagPillProps) {
         aria-pressed={active}
         aria-label={`${tag.slug}（${mode ?? '未选'}）`}
       >
-        <span className="truncate">
-          {tag.slug.split('/').map((part, i) => (
-            <Fragment key={i}>
-              {i > 0 && (
-                <span className="mx-0.5 opacity-50" aria-hidden="true">
-                  /
-                </span>
-              )}
-              {part}
-            </Fragment>
-          ))}
-        </span>
+        <span className="truncate">{displayTagName(tag, 'zh')}</span>
         <ModeIcon mode={mode} />
       </button>
     </div>

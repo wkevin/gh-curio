@@ -200,7 +200,7 @@
 - [x] UC-15-03 [P1] — task 维度"AI/ML 能力类型"父子粒度可预测性 + 可理解性(详见 tasks.md UC-15-03)
 - [x] UC-15-04 [P1] — domain 维度"应用领域"语义自洽 + 2 级层次(单维度涵盖业务+场景;详见 tasks.md UC-15-04)
 - [x] UC-14-01 [P2] — Re-suggest button 直接覆写 doc.tags(替代手动从候选 list 一个个 apply;复用 IF-04-12)
-- [ ] UC-14-02 [P2] — TagFilterBar sidebar chip 用 displayName(zh)替代 slug
+- [x] UC-14-02 [P2] — TagFilterBar sidebar chip 用 displayName(zh)替代 slug
 
 ## MileStone 02 — 跨设备同步 + 大库性能 + 扩展生态
 
