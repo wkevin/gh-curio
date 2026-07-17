@@ -12,16 +12,21 @@
 > - `P2` — 稍后再做
 > - `P3` — 远期 / nice-to-have
 >
-> **状态**(写在每条 UC/IF 标题行 + 子任务列表,与 `## Version` 段共用):
+> **状态**(写在每条 UC/IF 标题行 + 子任务列表):
 >
-> - 父 bullet **状态在前**:`- [x] **UC-XX-YY** [P?]`(markdown checkbox 风格)— 5 形态:`[—]` 未开始 / `[N/M]` 进行中(子任务计数) / `[x]` 完成 / `[~]` in-progress / `[!]` 阻塞
-> - 子任务在父 bullet 尾部 2 空格缩进的 `**子任务**:` 子节,使用 markdown native checkbox `- [ ]` / `- [x]`(状态在每条子任务前)
+> - 父 bullet **状态在前**:`- [x] **UC-XX-YY** [P?]`(markdown checkbox 风格)— **4 形态**:`[ ]` 待办 / 未开始 / `[~]` in-progress / `[!]` 阻塞(有 reason)/ `[x]` 完成
+> - 子任务在父 bullet 尾部 2 空格缩进的 `**子任务**:` 子节,使用 markdown native checkbox `- [ ]` / `- [x]`
 >
 > **状态语义**(整仓库 `[x]/[ ]/[~]/[!]` 共用):
 >
-> - `[x]` 完成 · `[~]` in-progress · `[ ]` 待办 · `[!]` 阻塞 · `[—]` 未开始 · `[N/M]` 进行中计数
-> - 父 bullet **状态在前**(markdown checkbox 风格):`[—]` / `[N/M]` / `[x]` / `[~]` / `[!]`,如 `- [x] **UC-XX-YY** [P?]`
-> - 子任务在父 bullet 尾部 2 空格缩进的 `**子任务**:` 子节,使用 markdown native checkbox `- [ ]` / `- [x]`
+> - `[ ]` 待办 / 未开始(checkbox 未勾选,markdown 标准)
+> - `[~]` in-progress(中断 / 待续)
+> - `[!]` 阻塞(需附 reason 注释)
+> - `[x]` 完成
+> - 父 bullet **状态在前**(markdown checkbox 风格):`- [ ]/- [~]/- [!]/- [x] **UC-XX-YY** [P?]`
+> - 子任务在父 bullet 尾部 2 空格缩进的 `**子任务**:` 子节,使用 markdown native checkbox `- [ ]` / `- [x]`(子任务进度反映父级进度,不需 inline `[N/M]` 计数)
+>
+> 跨 UC/IF 的关键依赖决策。Decision View 详见 `add.md` §7。
 >
 > 跨 UC/IF 的关键依赖决策。Decision View 详见 `add.md` §7。
 
@@ -96,7 +101,7 @@
     - `mv repos/<slug> → .trash/<slug>.<ts>/`
     - 跳转 `/trash`（UC-08）
 
-- [—] **UC-01-06** [P3]
+- [ ] **UC-01-06** [P3]
   - **作为** 在 2-4 个相似 repo 间做"选哪个深入"决策的开发者
   - **我希望** 列表勾选后跳转并排对比页,一次看清 stars / forks / languages / topics / pushed date / personalRating / 笔记摘要 等核心字段
   - **以便** 不用来回切 4 个 tab 用脑补 diff,10 秒决定深入哪个
@@ -245,7 +250,7 @@
     - `lib/friendly-error.ts` 服务端 action throw → UI 友好映射
     - 错误信息走 `lib/log-sanitizer.ts` 脱敏后写 stderr JSON
 
-- [—] **UC-04-06** [P3]
+- [ ] **UC-04-06** [P3]
   - **作为** 工作流独特、闭集 taxonomy 不够用的开发者
   - **我希望** 在 admin 入口选不同 taxonomy 变体(默认 / 个人 / 团队 / 自定义子集),整体应用立即生效
   - **以便** 不同场景用不同分类维度(如个人项目看 shape+task,团队项目看 domain-app),不强迫单一 taxonomy
@@ -391,7 +396,7 @@
     - 当前选中态高亮；保存即生效，不需"应用"按钮
     - 走 `setLocaleAction` server action → 写 `$USER_ROOT/config.json`
 
-- [—] **UC-07-06** [P2]
+- [ ] **UC-07-06** [P2]
   - **作为** 切换了语言的开发者
   - **我希望** 当前页所有 UI 文案 / 错误消息 / TagChip 显示名立即重渲染成新语言
   - **以便** 不需要刷新页面或重新登录
@@ -427,7 +432,7 @@
   - **实现细节**:
     - 受 `uiVisibility.canEmptyTrash` 守卫（IF-07-04）
 
-- [—] **UC-08-04** [P3]
+- [ ] **UC-08-04** [P3]
   - **作为** 长期使用(> 半年)后回收站累积了一堆几月前的旧删除项的开发者
   - **我希望** 超过 N 天的回收站项自动清理
   - **以便** 不必手动定期清空,也不必担心磁盘空间被永久占用
@@ -475,7 +480,7 @@
     - `lib/admin-token.ts:checkBruteForce`
     - 失败 / 成功 attempt 走 pino
 
-- [—] **UC-09-05** [P3]
+- [ ] **UC-09-05** [P3]
   - **作为** 误改 / 误删后想定位"刚才发生了什么"的项目所有者
   - **我希望** 在 /admin 看 audit log 时间线(谁、何时、改了什么字段)
   - **以便** 5 秒定位误操作并 restore,而不是翻 git log + frontmatter diff
@@ -720,7 +725,7 @@
     - `ANTHROPIC_AUTH_TOKEN` 作为 `ANTHROPIC_API_KEY` alias
     - `BUB_MODEL` legacy alias（保留 chat-agent 分支）
 
-- [—] **IF-03-08** [P3]
+- [ ] **IF-03-08** [P3]
   - **特性描述**: 当月 LLM 累计花费(input + output + cache read/write token × 单价)超过预算阈值时,触发告警通知,防止意外大额账单。
   - **实现细节**:
     - 数据源:复用 `lib/llm-stats.ts:loadMonthlyStats()`(IF-03-04 写入的 `$USER_ROOT/.llm-stats.json`)
@@ -861,7 +866,7 @@
     - `CURIO_LLM_LOG=silent` 关掉 per-call JSON 日志
     - 替换 `lib/cache.ts` / `lib/repo-store.ts` / `lib/tag-store.ts` / `lib/scraper.ts` / `lib/taxonomy.ts` 的裸 `console.warn` 走 pino（child logger 带 module 名）
 
-- [—] **IF-06-05** [P3]
+- [ ] **IF-06-05** [P3]
   - **特性描述**: 接入 Sentry 做错误聚合(服务端 runtime + 浏览器 Error Boundary),所有未捕获错误自动上报到 Sentry dashboard,不再依赖人工翻日志。
   - **实现细节**:
     - 依赖:`@sentry/nextjs ^8`(官方 SDK,自动处理 client/server/edge 三端)
@@ -907,7 +912,7 @@
     - 即使 client 直接 fetch 也无法 bypass
     - `addRepoAction` → `canAddRepo` / `deleteRepoAction` → `canDeleteRepo` / `updateRepoTagsAction` → `canEditRepoTags` / `updateRepoNotesAction` → `canEditRepoNotes` / `addTagAction` → `canAddTag` / `deleteTagAction` → `canDeleteTag`
 
-- [—] **IF-07-05** [P3]
+- [ ] **IF-07-05** [P3]
   - **特性描述**: 通用令牌桶 Rate limit 中间件,保护 `/admin*` 与 `/api/*` 写端点不被高频请求刷爆(区别于 IF-07-02 仅 admin 登录限速)。
   - **实现细节**:
     - `lib/rate-limit.ts` 手写令牌桶(LRU Map,key = IP + endpoint,value = { tokens, lastRefill });无第三方依赖
@@ -950,7 +955,7 @@
     - `package.json` `packageManager: "pnpm@9.15.0"`
     - CI `pnpm install --frozen-lockfile`
 
-- [—] **IF-08-05** [P3]
+- [ ] **IF-08-05** [P3]
   - **特性描述**: 提供官方 Dockerfile + docker-compose.yml,实现一条命令启动 gh-curio,降低部署门槛(免去 Node ≥ 20 / pnpm 9.x / 端口 / $USER_ROOT 挂载等手动配置)。
   - **实现细节**:
     - 多阶段构建:`deps` 阶段(pnpm install --frozen-lockfile)→ `builder` 阶段(pnpm build)→ `runner` 阶段(只复制 `.next/standalone` + `public/` + `static/`),最终镜像 < 200MB
@@ -998,7 +1003,7 @@
     - 每个 server action 配 uiVisibility=true/false 两种 case
     - 越权时抛 `PermissionDeniedError` 且不调用底层 store
 
-- [—] **IF-09-05** [P3]
+- [ ] **IF-09-05** [P3]
   - **特性描述**: 用 Playwright screenshot diff 做视觉回归测试,关键页面(列表卡片 / 列表表格 / 详情页 / admin / settings / compare)UI 改动时自动发现像素级回归。
   - **实现细节**:
     - `playwright.config.ts` 启用 `expect.toHaveScreenshot()` 自动截图 + 像素 diff
@@ -1010,7 +1015,7 @@
     - 字体锁定:CSS `font-family` + 浏览器 `--font-stack` 走 Noto Sans CJK + system-ui,避免 CI/本地字体不一致导致假阳性
     - 不引入 Percy / Chromatic 等 SaaS(都是收费 + 上传截图;Playwright 自带够用)
 
-- [—] **IF-09-06** [P3]
+- [ ] **IF-09-06** [P3]
   - **特性描述**: 用 Playwright + lighthouse-ci 自动跑性能基准测试,跟踪 PRD §成功指标(列表页 < 500ms / AddRepo < 30s 等),回归时自动告警。
   - **实现细节**:
     - `tests/perf/` 目录,Playwright 测脚本:`page.goto('/')` → `page.evaluate(() => performance.timing.loadEventEnd - performance.timing.navigationStart)`
@@ -1042,7 +1047,7 @@
     - `lucide-react ^0.469`
     - tree-shakable；包体积小
 
-- [—] **IF-10-04** [P3]
+- [ ] **IF-10-04** [P3]
   - **特性描述**: 用 Tiptap(或 Lexical)替换 react-markdown 作为笔记编辑器,提供富文本(WYSIWYG)体验,同时保持存储仍是 Markdown 文本。
   - **实现细节**:
     - 候选:`@tiptap/react ^2`(生态最完整,ProseMirror 内核)/ Lexical(meta 出品,bundle 更小)。倾向 Tiptap(扩展多、社区活跃)
@@ -1216,7 +1221,7 @@
 > 支撑 UC-01-04 升级(手动 + 定时刷新 + readme 截断自动修复)。
 > 详见 add.md DA-22 决策记录。
 
-- [—] **IF-16-01** [P1]
+- [ ] **IF-16-01** [P1]
   - **特性描述**: `lib/refresh-scheduler.ts` 纯函数 + Next.js API route handler — 扫描所有 repo,按阈值过滤,批量刷新 info + readme,per-run 限流。
   - **实现细节**:
     - `lib/refresh-scheduler.ts`(纯函数,client/server 都可 import):
@@ -1286,7 +1291,7 @@
     - [ ] dim label i18n(`lib/i18n/dictionaries.ts` ZH/EN 加 4 键 + `tag-filter-bar.tsx` / `taxonomy-manager.tsx` / `tag-editor.tsx` 迁到 `useLocale()` + `t(\`dim.${dim}\`)`)
   - **关联 IF**: 无(纯展示改动)
 
-- [—] **UC-14-03** [P2]
+- [ ] **UC-14-03** [P2]
   - **作为** 浏览首页 `/` 用 sidebar 筛选 tag 的个人用户
   - **我希望** 点击 tag 的状态从 4 态降到 3 态:`off → include → exclude → off`,不再有「only」中间态
   - **以便** 不再需要记忆 4 步 cycle(尤其「only」与「include + 子级」在视觉上难区分);点击状态机清晰,鼠标负担降低
