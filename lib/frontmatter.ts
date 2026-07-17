@@ -102,6 +102,43 @@ export function validateTaskParentChild(
   return errors
 }
 
+/**
+ * UC-15-04 — domain 2 级层次校验(大类 + 小类,path-style slug)
+ *
+ * 规则:
+ * 1. **小类必须有有效大类**: 小类 slug `finance/trading` 的父 `finance` 必须在
+ *    同 dim 的已知 slug 列表里。
+ * 2. **大类不能有路径前缀**: 大类 (`parent: null`) 不应包含 `/`。
+ *    path-style 大类(如 `finance/banking`)违反 2 级层次语义。
+ * 3. **父子互斥**: 打小类 `finance/trading` 时不应同时打大类 `finance`。
+ *    用户描述 "business is finance trading" → 打 `finance/trading` 即可。
+ *
+ * @param slugs  domain 维度下的所有 slug
+ * @param knownSlugs  全部 domain 维度已知 slug(用于校验父级存在)
+ */
+export function validateDomainHierarchy(
+  slugs: readonly string[],
+  knownSlugs: ReadonlySet<string>,
+): string[] {
+  const errors: string[] = [];
+  const slugSet = new Set(slugs);
+  for (const slug of slugs) {
+    if (!slug.includes('/')) continue; // 大类 slug,跳过小类校验
+    const parent = slug.split('/').slice(0, -1).join('/');
+    // 规则 3: 父子互斥
+    if (slugSet.has(parent)) {
+      errors.push(
+        `domain "${slug}" and its parent "${parent}" are mutually exclusive; pick ONE level only (UC-15-04 打小类不打大类)`,
+      );
+    }
+    // 规则 1: 父级必须存在
+    if (!knownSlugs.has(parent)) {
+      errors.push(`domain "${slug}" has unknown parent "${parent}" in known taxonomy`);
+    }
+  }
+  return errors
+}
+
 export const ReviewStatus = z.enum(["new", "reading", "digested", "archived", "to-try"]);
 export type ReviewStatus = z.infer<typeof ReviewStatus>;
 
