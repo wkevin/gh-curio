@@ -792,7 +792,19 @@ export async function reSuggestTagsAction(slug: string): Promise<ReSuggestResult
   }
 
   if (!llmError) {
+    // UC-14-01: re-suggest 直接覆写 doc.tags(不再需要从候选 list 一个个 apply)
+    // 行为策略:overwrite 老 tags (清晰激进,失败比悄悄保留好)
+    // 同时仍写 llmSuggestedTags (保持 sparkle tracking 在候选 list 的可见性)
+    const newBuckets: TagBuckets = { shape: [], modality: [], task: [], domain: [] };
+    for (const t of suggestions.tags) {
+      if (t.confidence <= 0) continue;
+      const dimArr = newBuckets[t.dimension];
+      if (dimArr && !dimArr.includes(t.slug)) {
+        dimArr.push(t.slug);
+      }
+    }
     await patchRepo(slug, {
+      tags: newBuckets,
       llmSuggestedTags: suggestions.tags,
       llmNeedsReview: suggestions.needsReview,
     });
