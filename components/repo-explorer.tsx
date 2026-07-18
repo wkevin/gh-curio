@@ -1,9 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Search, X } from 'lucide-react';
 import { RepoCard } from './repo-card';
 import { RepoListTable } from './repo-list-table';
+import { CompareBar } from './compare-bar';
+import { cn } from '@/lib/utils';
 import type { RepoSummary, RepoSearchDoc } from '@/lib/repo-store';
 import type { ClientTag as Tag } from '@/lib/taxonomy-schema';
 import { sortRepos, type SortBy, type SortOrder } from '@/lib/repo-filter';
@@ -90,6 +92,48 @@ export function RepoExplorer({
     return () => window.removeEventListener(SHORTCUT_EVENT, onShortcut);
   }, []);
 
+  // UC-01-06 — compare selection. A transient set of slugs the user ticks to
+  // line up side-by-side. Backed by sessionStorage so it survives navigation
+  // to a detail page and back, but is cleared when the browser tab closes
+  // (it's a throwaway decision aid, not a saved view). Capped at MAX_COMPARE.
+  const [compareSlugs, setCompareSlugs] = useState<string[]>([]);
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(COMPARE_KEY);
+      if (raw) setCompareSlugs(JSON.parse(raw) as string[]);
+    } catch {
+      /* private mode / corrupt → empty selection */
+    }
+  }, []);
+  const persistCompare = useCallback((next: string[]) => {
+    setCompareSlugs(next);
+    try {
+      sessionStorage.setItem(COMPARE_KEY, JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
+  }, []);
+  const toggleCompare = useCallback(
+    (slug: string) => {
+      setCompareSlugs((prev) => {
+        const next = prev.includes(slug)
+          ? prev.filter((s) => s !== slug)
+          : prev.length >= MAX_COMPARE
+            ? prev // at cap — ignore the add
+            : [...prev, slug];
+        try {
+          sessionStorage.setItem(COMPARE_KEY, JSON.stringify(next));
+        } catch {
+          /* ignore */
+        }
+        return next;
+      });
+    },
+    [],
+  );
+  const clearCompare = useCallback(() => persistCompare([]), [persistCompare]);
+  const compareSet = useMemo(() => new Set(compareSlugs), [compareSlugs]);
+
   return (
     <div>
       <SearchBar
@@ -115,11 +159,20 @@ export function RepoExplorer({
           repos={visible}
           highlightTermsBySlug={termsBySlug}
           tagMap={tagMap}
+          selected={compareSet}
+          atCap={compareSlugs.length >= MAX_COMPARE}
+          onToggleCompare={toggleCompare}
         />
       )}
+
+      <CompareBar slugs={compareSlugs} max={MAX_COMPARE} onClear={clearCompare} />
     </div>
   );
 }
+
+/** sessionStorage key + cap for the compare selection (UC-01-06). */
+const COMPARE_KEY = 'curio.compare';
+const MAX_COMPARE = 4;
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Sub-components                                                             */
@@ -200,26 +253,62 @@ function CardGrid({
   repos,
   highlightTermsBySlug,
   tagMap,
+  selected,
+  atCap,
+  onToggleCompare,
 }: {
   repos: RepoSummary[];
   highlightTermsBySlug: Map<string, string[]>;
   tagMap?: Record<string, Pick<Tag, 'slug' | 'name_i18n'>>;
+  selected: Set<string>;
+  atCap: boolean;
+  onToggleCompare: (slug: string) => void;
 }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
       {repos.map((repo) => {
         const terms = highlightTermsBySlug.get(repo.slug);
+        const isSelected = selected.has(repo.slug);
+        // Only disable the ADD affordance at cap; a selected card can always
+        // be unticked.
+        const disabled = atCap && !isSelected;
         return (
-          <RepoCard
-            key={repo.slug}
-            repo={repo}
-            variant="card"
-            highlightTerms={terms}
-            tagMap={tagMap}
-            className={
-              terms ? 'ring-1 ring-yellow-300/60 dark:ring-yellow-500/30' : undefined
-            }
-          />
+          <div key={repo.slug} className="relative">
+            <RepoCard
+              repo={repo}
+              variant="card"
+              highlightTerms={terms}
+              tagMap={tagMap}
+              className={cn(
+                terms ? 'ring-1 ring-yellow-300/60 dark:ring-yellow-500/30' : undefined,
+                isSelected && 'ring-2 ring-foreground/40',
+              )}
+            />
+            {/* UC-01-06 — compare checkbox overlay. Sits on top of the card's
+                full-surface <Link>; stopPropagation + preventDefault keep a
+                tick from navigating to the detail page. */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!disabled) onToggleCompare(repo.slug);
+              }}
+              disabled={disabled}
+              aria-pressed={isSelected}
+              aria-label={isSelected ? `取消对比 ${repo.slug}` : `加入对比 ${repo.slug}`}
+              title={disabled ? '最多对比 4 个' : isSelected ? '取消对比' : '加入对比'}
+              className={cn(
+                'absolute right-3 top-3 z-10 flex h-5 w-5 items-center justify-center rounded border transition-colors focus:outline-none',
+                isSelected
+                  ? 'border-foreground bg-foreground text-background'
+                  : 'border-muted-foreground/40 bg-background/80 hover:border-foreground',
+                disabled && 'cursor-not-allowed opacity-40',
+              )}
+            >
+              {isSelected && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+            </button>
+          </div>
         );
       })}
     </div>
