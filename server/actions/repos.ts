@@ -43,6 +43,7 @@ import {
 import { childLogger } from '@/lib/logger';
 import { getUiVisibility } from '@/lib/ui-visibility';
 import { requirePermission } from '@/lib/permissions';
+import { recordAudit } from '@/lib/audit-log';
 
 /** Module-scoped pino child logger for Server Action events. Tagged
  *  `module: actions.repos` so a log filter can isolate action chatter
@@ -856,6 +857,7 @@ export async function updateRepoTagsAction(input: z.infer<typeof UpdateTagsInput
   revalidatePath('/');
   revalidatePath('/repos');
   revalidatePath(`/repos/${slug}`);
+  recordAudit('updateRepoTags', { slug, fields: ['tags'] });
 }
 
 const UpdateNotesInput = z.object({
@@ -869,6 +871,7 @@ export async function updateRepoNotesAction(input: z.infer<typeof UpdateNotesInp
   const { slug, body } = UpdateNotesInput.parse(input);
   await patchRepo(slug, { body });
   revalidatePath(`/repos/${slug}`);
+  recordAudit('updateRepoNotes', { slug, fields: ['body'] });
 }
 
 const UpdateStatusInput = z.object({
@@ -887,6 +890,7 @@ export async function updateRepoStatusAction(
   revalidatePath('/');
   revalidatePath('/repos');
   revalidatePath(`/repos/${slug}`);
+  recordAudit('updateRepoStatus', { slug, fields: Object.keys(patch) });
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -909,6 +913,7 @@ export async function deleteRepoAction(input: z.infer<typeof DeleteInput>): Prom
   revalidatePath('/repos');
   revalidatePath(`/repos/${slug}`);
   revalidatePath('/trash');
+  recordAudit('deleteRepo', { slug, fields: hard ? ['hard'] : ['soft'] });
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -934,6 +939,7 @@ export async function restoreRepoAction(input: z.infer<typeof SlugInput>): Promi
   revalidatePath('/repos');
   revalidatePath(`/repos/${slug}`);
   revalidatePath('/trash');
+  recordAudit('restoreRepo', { slug });
 }
 
 /** Hard-delete a trashed file (irreversible). Idempotent. */
@@ -941,6 +947,7 @@ export async function purgeTrashedRepoAction(input: z.infer<typeof SlugInput>): 
   const { slug } = SlugInput.parse(input);
   await purgeTrashedRepo(slug);
   revalidatePath('/trash');
+  recordAudit('purgeRepo', { slug });
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */

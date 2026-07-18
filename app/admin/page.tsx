@@ -12,7 +12,8 @@
  * whole point of separating "user-level UI gating" from
  * "admin-protected".
  */
-import { Shield, LogOut } from 'lucide-react';
+import { Shield, LogOut, ScrollText } from 'lucide-react';
+import Link from 'next/link';
 import { getUiVisibility, DEFAULT_UI_VISIBILITY } from '@/lib/ui-visibility';
 import { loadUserConfig } from '@/lib/user-config';
 import { AdminControls } from './admin-controls';
@@ -54,6 +55,16 @@ export default async function AdminPage() {
       <div className="mt-4 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
         管理页面始终可用所有操作，与 <code>uiVisibility</code> 矩阵无关。
         本页面只能通过 <code>CURIO_ADMIN_TOKEN</code> 鉴权访问。
+      </div>
+
+      <div className="mt-4">
+        <Link
+          href="/admin/audit"
+          className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm hover:bg-accent focus:outline-none"
+        >
+          <ScrollText className="h-3.5 w-3.5" />
+          查看审计日志
+        </Link>
       </div>
 
       <section className="mt-8 space-y-4">

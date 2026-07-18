@@ -18,6 +18,7 @@ import { loadTaxonomy } from "@/lib/taxonomy";
 import { validateTagMove } from "@/lib/taxonomy-move";
 import type { Dimension } from "@/lib/path";
 import { validatePathStyleSlug } from "@/lib/taxonomy";
+import { recordAudit } from "@/lib/audit-log";
 import { getUiVisibility } from "@/lib/ui-visibility";
 import { requirePermission } from "@/lib/permissions";
 
@@ -122,6 +123,7 @@ export async function addTagAction(input: z.infer<typeof AddTagInput>) {
   });
   revalidatePath("/tags");
   revalidatePath(`/tags/${tag.dimension}/${tag.slug}`);
+  recordAudit('addTag', { slug: `${tag.dimension}:${tag.slug}` });
   return tag;
 }
 
@@ -140,6 +142,7 @@ export async function updateTagNoteAction(input: z.infer<typeof UpdateNoteInput>
   await writeTagNote(dimension, slug, body);
   revalidatePath("/tags");
   revalidatePath(`/tags/${dimension}/${slug}`);
+  recordAudit('updateTagNote', { slug: `${dimension}:${slug}`, fields: ['body'] });
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -201,6 +204,7 @@ export async function moveTagAction(input: z.infer<typeof MoveTagInput>) {
   revalidatePath(`/tags/${dimension}/${updated.slug}`);
   revalidatePath("/");
   revalidatePath("/repos");
+  recordAudit('moveTag', { slug: `${dimension}:${slug}`, fields: [`→ ${updated.slug}`] });
   return updated;
 }
 
@@ -236,4 +240,5 @@ export async function deleteTagAction(input: z.infer<typeof DeleteTagInput>) {
   revalidatePath("/repos");
   revalidatePath("/tags");
   revalidatePath(`/tags/${dimension}/${slug}`);
+  recordAudit('deleteTag', { slug: `${dimension}:${slug}`, fields: cascade ? ['cascade'] : undefined });
 }

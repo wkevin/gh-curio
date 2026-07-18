@@ -306,6 +306,11 @@ export function llmStatsPath(): string {
   return path.join(USER_ROOT, ".llm-stats.json");
 }
 
+/** Absolute path to the append-only audit log (under USER_ROOT). UC-09-05. */
+export function auditLogPath(): string {
+  return path.join(USER_ROOT, ".audit-log.jsonl");
+}
+
 /** Absolute path to a lock file for `targetAbsPath` (under USER_ROOT). */
 export function lockPath(targetAbsPath: string): string {
   // Hash the absolute path to produce a short, filesystem-safe filename
