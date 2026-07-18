@@ -26,6 +26,15 @@ interface LlmStatsPanelProps {
   current: MonthStatLike;
   previous: MonthStatLike | null;
   recent: MonthStatLike[];
+  /** IF-03-08 — estimated cost + budget status for the current month.
+   *  `budgetUsd === null` means no budget is configured (no banner shown). */
+  budget?: {
+    costUsd: number;
+    budgetUsd: number | null;
+    ratio: number | null;
+    exceeded: boolean;
+    nearLimit: boolean;
+  };
   /** ISO timestamp from the API for the "last refreshed" hint. */
   serverTime?: string;
 }
@@ -74,12 +83,58 @@ function Delta({ curr, prev, invert = false }: { curr: number; prev: number; inv
   return <span className={cn('text-xs tabular-nums', color)}>{arrow} {formatPercent(Math.abs(pct))}</span>;
 }
 
-export function LlmStatsPanel({ current, previous, recent, serverTime }: LlmStatsPanelProps) {
+/** IF-03-08 — estimated monthly cost + budget status banner. */
+function BudgetBanner({
+  budget,
+}: {
+  budget: NonNullable<LlmStatsPanelProps['budget']>;
+}) {
+  const cost = `$${budget.costUsd.toFixed(2)}`;
+  // No budget configured → show the cost estimate as a neutral hint.
+  if (budget.budgetUsd == null) {
+    return (
+      <div className="rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground">
+        本月估算花费 <span className="font-semibold text-foreground tabular-nums">{cost}</span>
+        <span className="ml-2 text-xs">未设置预算（设 CURIO_LLM_MONTHLY_BUDGET_USD 开启告警）</span>
+      </div>
+    );
+  }
+  const pct = Math.round((budget.ratio ?? 0) * 100);
+  const tone = budget.exceeded
+    ? 'border-rose-500/50 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+    : budget.nearLimit
+      ? 'border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+      : 'border-emerald-500/40 bg-emerald-500/5 text-emerald-700 dark:text-emerald-300';
+  const label = budget.exceeded ? '已超预算' : budget.nearLimit ? '接近预算' : '预算内';
+  return (
+    <div className={cn('rounded-xl border px-4 py-3 text-sm', tone)}>
+      <div className="flex items-center justify-between gap-3">
+        <span className="font-medium">
+          本月估算花费 <span className="tabular-nums">{cost}</span> / ${budget.budgetUsd}
+        </span>
+        <span className="text-xs font-semibold tabular-nums">{label} · {pct}%</span>
+      </div>
+      {/* Progress bar clamped to 100% width. */}
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-current/15">
+        <div
+          className="h-full rounded-full bg-current"
+          style={{ width: `${Math.min(100, pct)}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+export function LlmStatsPanel({ current, previous, recent, budget, serverTime }: LlmStatsPanelProps) {
   const totalTokens = current.inputTokens + current.outputTokens;
   const maxRecent = recent.reduce((m, r) => Math.max(m, r.inputTokens + r.outputTokens), 0);
 
   return (
     <div className="space-y-6">
+      {/* IF-03-08 — estimated monthly cost + budget banner. Only rendered
+          when a budget is configured (CURIO_LLM_MONTHLY_BUDGET_USD). */}
+      {budget && <BudgetBanner budget={budget} />}
+
       {/* Headline metrics — five cards, four-up on md+, single column on sm */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <HeadlineCard

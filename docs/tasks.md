@@ -903,7 +903,7 @@
   - **关联 UC**: UC-01-01
     - `BUB_MODEL` legacy alias（保留 chat-agent 分支）
 
-- [ ] **IF-03-08** [P3]
+- [x] **IF-03-08** [P3]
   - **特性描述**: 当月 LLM 累计花费(input + output + cache read/write token × 单价)超过预算阈值时,触发告警通知,防止意外大额账单。
 
 ### IF-04: 性能与缓存

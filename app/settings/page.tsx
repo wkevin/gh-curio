@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { LlmStatsPanel } from '@/components/llm-stats-panel';
 import { currentMonth, getMonthlySummary, getRecentMonthlySummaries } from '@/lib/llm-stats';
+import { evaluateBudget } from '@/lib/llm-cost';
 import { listTrashedRepos } from '@/lib/repo-store';
 import { isAdminRequest, getUiVisibility } from '@/lib/ui-visibility';
 
@@ -140,6 +141,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Se
             current={current}
             previous={previous}
             recent={recent}
+            budget={evaluateBudget(current)}
             serverTime={new Date().toISOString()}
           />
         </div>

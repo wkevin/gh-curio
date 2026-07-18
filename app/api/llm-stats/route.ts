@@ -1,4 +1,5 @@
 import { currentMonth, getMonthlySummary, getRecentMonthlySummaries } from '@/lib/llm-stats';
+import { evaluateBudget } from '@/lib/llm-cost';
 
 /**
  * `GET /api/llm-stats` — returns LLM token usage + cache-hit-rate.
@@ -58,6 +59,9 @@ export async function GET(req: Request): Promise<Response> {
     current,
     previous,
     recent,
+    // IF-03-08 — estimated USD cost of the current month + budget status.
+    // `budget.budgetUsd` is null when CURIO_LLM_MONTHLY_BUDGET_USD is unset.
+    budget: evaluateBudget(current),
     serverTime: new Date().toISOString(),
     // Echo the requested month so a client passing `?month=2026-08` can
     // confirm what it actually got back (and avoid timezone confusion).

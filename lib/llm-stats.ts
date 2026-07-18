@@ -2,6 +2,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { llmStatsPath } from './path';
 import type { LlmUsage } from './llm-provider';
+import { evaluateBudget } from './llm-cost';
+import { childLogger } from './logger';
 
 /**
  * On-disk LLM usage accounting.
@@ -201,14 +203,20 @@ export async function recordUsage(model: string, usage: LlmUsage): Promise<void>
     await enqueueWork(async () => {
       const stats = await readStats();
       const prev = stats.months[month] ?? emptyBucket();
-      stats.months[month] = {
+      const updated: MonthBucket = {
         inputTokens: prev.inputTokens + (usage.inputTokens ?? 0),
         outputTokens: prev.outputTokens + (usage.outputTokens ?? 0),
         cacheReadTokens: prev.cacheReadTokens + (usage.cacheReadTokens ?? 0),
         cacheWriteTokens: prev.cacheWriteTokens + (usage.cacheWriteTokens ?? 0),
         callCount: prev.callCount + 1,
       };
+      stats.months[month] = updated;
       await writeStatsAtomic(stats);
+      // IF-03-08 — after the write, check the month's estimated cost against
+      // the configured budget and emit a warning the FIRST time the month
+      // crosses the near-limit / exceeded thresholds (tracked in-process so
+      // we don't log on every subsequent call).
+      maybeAlertBudget(month, updated);
     });
   } catch {
     // Telemetry is best-effort. We log nothing here because the LLM call
@@ -216,6 +224,40 @@ export async function recordUsage(model: string, usage: LlmUsage): Promise<void>
     // line for every dropped telemetry point would be noisy.
     void model;
   }
+}
+
+/**
+ * In-process guard so a budget warning fires at most once per (month, level)
+ * per Node.js process — otherwise every LLM call after crossing the budget
+ * would spam an identical warn line. Lives on `globalThis` so HMR reloads in
+ * `next dev` don't reset it mid-session.
+ */
+interface BudgetAlertState {
+  __curioBudgetAlerted?: Set<string>;
+}
+const alertG = globalThis as unknown as BudgetAlertState;
+
+function maybeAlertBudget(month: string, bucket: MonthBucket): void {
+  const status = evaluateBudget(bucket);
+  if (status.budgetUsd == null) return; // no budget configured → no alerting
+  const level = status.exceeded ? 'exceeded' : status.nearLimit ? 'near' : null;
+  if (!level) return;
+  const seen = (alertG.__curioBudgetAlerted ??= new Set<string>());
+  const key = `${month}:${level}`;
+  if (seen.has(key)) return;
+  seen.add(key);
+  childLogger('llm-cost').warn(
+    {
+      month,
+      costUsd: Number(status.costUsd.toFixed(4)),
+      budgetUsd: status.budgetUsd,
+      ratio: status.ratio == null ? null : Number(status.ratio.toFixed(3)),
+      level,
+    },
+    level === 'exceeded'
+      ? `LLM 当月估算花费已超预算 ($${status.costUsd.toFixed(2)} / $${status.budgetUsd})`
+      : `LLM 当月估算花费已达预算 ${Math.round((status.ratio ?? 0) * 100)}% ($${status.costUsd.toFixed(2)} / $${status.budgetUsd})`,
+  );
 }
 
 /**
