@@ -204,6 +204,21 @@
   - **优化升级**:
   - **关联 IF**: IF-13-01 / IF-07-04
 
+- [~] **UC-02-06** [P2]
+  - **作为** 收藏 50+ repo 后看到子分类 tag(例如 scene-text 是 ocr 的子分类)的个人用户
+  - **我希望** tag chip 在显示时自动带父路径(`生成/代码生成` 等 displayName 形式),子分类的归属一眼能看出来
+  - **以便** 不需点进详情页或查 `data/taxonomy.yml`,在 list / detail / TagEditor 中就理解"scene-text 是 ocr 下的场景文字识别"
+  - **方案参考**(必选):
+    - [add.md §7 / §DA-20~21 taxonomy 4 维锚定 (path-style slug)](./add.md) — 子级 vs 父级 数据模型
+    - [add.md §6.1 列表 / §6.4 TagEditor](./add.md) — chip 渲染位置
+    - [prd.md §4 用户场景 — 子分类归属](./prd.md) — 动机
+  - **实现建议**(可选): 仅 1 级子展示父路径(与现 taxonomy `parent` 字段匹配);前缀用 displayName(`生成/代码生成` 而非 `generation/code-generation`),与 chip body displayName-first 视觉一致;slug 仍保留在 `aria-label` 给 screen reader / E2E;**不加 config 开关**(简单 UX);父 tag(parent=null)不显示前缀
+  - **DOD**(可选): 子级 chip 自动带父路径前缀,父级不显;详情页 / 列表页 / TagEditor 三处一致;`parent` slug 缺失时回退无报错
+  - **子任务**(部分已合):
+    - [x] `getParentPath` helper 实现(IF-13-01)
+    - [x] chip body 加 `parent-display-name/` 前缀(优化升级组件)
+  - **关联 IF**: IF-13-01
+
 ### UC-03: 笔记系统
 
 - [x] **UC-03-01** [P1]
@@ -663,20 +678,115 @@
   - **优化升级**:
   - **关联 IF**: IF-12-01 / IF-12-02 / IF-12-03
 
-- [~] **UC-13-01** [P2]
-  - **作为** 收藏 50+ repo 后看到子分类 tag(例如 scene-text 是 ocr 的子分类)的个人用户
-  - **我希望** tag chip 在显示时自动带父路径(`生成/代码生成` 等 displayName 形式),子分类的归属一眼能看出来
-  - **以便** 不需点进详情页或查 `data/taxonomy.yml`,在 list / detail / TagEditor 中就理解"scene-text 是 ocr 下的场景文字识别"
+### UC-13: AI 智能打标 + sidebar 抛光 (2026-07-16 flesh)
+
+> Sprint 5 (v0.5) 后的反馈整理:re-suggest 行为升级 + sidebar chip 文本从 slug 切到 displayName。
+
+- [x] **UC-13-01** [P2]
+  - **作为** 频繁用 AI 自动打标的单用户
+  - **我希望** 点「重新建议」按钮后,LLM 输出直接写入当前 repo 的 `tags` 字段,顶部 chip bar 立刻刷新
+  - **以便** 不需要再从「添加 tag」候选 list 里一个个 apply
   - **方案参考**(必选):
-    - [add.md §7 / §DA-20~21 taxonomy 4 维锚定 (path-style slug)](./add.md) — 子级 vs 父级 数据模型
-    - [add.md §6.1 列表 / §6.4 TagEditor](./add.md) — chip 渲染位置
-    - [prd.md §4 用户场景 — 子分类归属](./prd.md) — 动机
-  - **实现建议**(可选): 仅 1 级子展示父路径(与现 taxonomy `parent` 字段匹配);前缀用 displayName(`生成/代码生成` 而非 `generation/code-generation`),与 chip body displayName-first 视觉一致;slug 仍保留在 `aria-label` 给 screen reader / E2E;**不加 config 开关**(简单 UX);父 tag(parent=null)不显示前缀
-  - **DOD**(可选): 子级 chip 自动带父路径前缀,父级不显;详情页 / 列表页 / TagEditor 三处一致;`parent` slug 缺失时回退无报错
-  - **子任务**(部分已合):
-    - [x] `getParentPath` helper 实现(IF-13-01)
-    - [x] chip body 加 `parent-display-name/` 前缀(优化升级组件)
-  - **关联 IF**: IF-13-01
+    - [add.md §8.1 LLM 决策触发链](./add.md) — re-suggest 触发位置
+    - [prd.md §4 用户场景 — AI 自动打标效率](./prd.md) — 动机
+  - **实现建议**(可选): `reSuggestRepoAction` 跑完 `suggestTags()` 后调 `applyLlmTop1(suggestions, currentTags)` 写 `patchRepo({ tags })`;同时**仍写 `llmSuggestedTags`**(sparkle tracking 在候选 list 可见);overwrite 老 tags(清晰激进,失败比悄悄保留好)
+  - **DOD**(可选): re-suggest 后顶部 chip bar 立刻刷新为新 tags;老 tags 被覆盖且无回滚路径;detail 页 LLM sparkle 候选列表仍可见
+  - **优化升级**:
+  - **关联 IF**: IF-04-12
+
+- [x] **UC-13-02** [P2]
+  - **作为** 浏览首页 `/` 过滤 sidebar 的个人用户
+  - **我希望** ① chip 显示 displayName 而非 slug;② Active chips 段固定显示在 sidebar 顶部(搜框 / 计数之下、4 dim 段之上),一眼看到「我筛了什么」;③ 4 个 dim 各有折叠控件,默认全部折叠,open 状态 localStorage 记忆;④ dim 标题随语言切换
+  - **以便** sidebar 不被 4 dim 全部铺平的长度淹没;切语言后 dim 名跟着翻
+  - **方案参考**(必选):
+    - [add.md §6.1 列表 / 筛选 / 交互](./add.md) — sidebar 主布局
+    - [add.md §IF-10-06/07 i18n locale](./add.md) — locale 切换上下文
+    - [prd.md §4 用户场景 — 浏览时 sidebar 交互](./prd.md) — 动机
+  - **实现建议**(可选): chip 文本切到 `displayName(t, locale)`(slug 留在 aria-label);Active chips cut 到搜框下 / 4 dim 段之上;4 dim 加 ChevronDown/Right 切换,open 状态走 `localStorage.curio.sidebar.dim-open` 字典(避免水合不一致);dim label 走 `useLocale()` + `t(\`dim.${dim}\`)` 渲染
+  - **实现细节**:
+    - 改 `components/tag-filter-bar.tsx`:
+      - chip 文本从 `t.slug` 改为 `displayName(t, locale)`(`lib/taxonomy-schema.ts:displayName` 已有,zh 默认)
+      - slug 仍保留在 `aria-label` 给屏幕阅读器 / E2E selector
+      - Active chips 段(原 line 282-300)从 dim 段底部 cut,挪到搜框 + 计数之下、4 dim 段之上;计数 (3 / 当前命中) 不变
+      - 每个 dim 段加 `<ChevronDown>` / `<ChevronRight>` 切换按钮,open 状态读 / 写 `localStorage.curio.sidebar.dim-open`(结构: `{ shape: bool, modality: bool, task: bool, domain: bool }`);首次访问 4 dim 全折叠(false);SSR 时不读 localStorage,client 端 `useEffect` 读后 setState(避免水合不一致)
+      - dim 标题 `<div>{dim}</div>` 改为 `useLocale()` + `t(\`dim.${dim}\`)`
+    - 改 `lib/i18n/dictionaries.ts`: ZH / EN 各加 4 键 `dim.shape` / `dim.modality` / `dim.task` / `dim.domain`(形态 / 模态 / 任务 / 应用域;Shape / Modality / Task / Domain)
+    - 同步: `components/taxonomy-manager.tsx` + `components/tag-editor.tsx` 中类似的 dim 硬编码文本(若有)一并迁到 `useLocale()` + `t()`,避免侧栏 i18n 后两处不一致
+    - **本次仅扩写段文,实际实现拆 3 commit**(按项目 polish-commit 惯例: 步 1 active 挪顶部 / 步 2 dim 折叠手风琴 / 步 3 dim label i18n)
+  - **优化升级**:
+  - **关联 IF**: 无(纯展示改动)
+
+- [ ] **UC-13-03** [P2]
+  - **作为** 浏览首页 `/` 用 sidebar 筛选 tag 的个人用户
+  - **我希望** 点击 tag 的状态从 4 态降到 3 态:`off → include → exclude → off`,不再有「only」中间态
+  - **以便** 不再需要记忆 4 步 cycle;点击状态机清晰,鼠标负担降低
+  - **实现细节**:
+    - `lib/repo-filter.ts:34` `TagMode = 'include' | 'exclude'`(删除 `'only'`)
+    - `lib/repo-filter.ts:97-117` `modeToPrefix` / `prefixToMode`: 删 `only` ↔ `'='` 映射
+    - `lib/view-store.ts:31` + `server/actions/views.ts:30` `TAG_MODES` 常量同步去掉 `'only'`
+    - `components/saved-views-bar.tsx:72-75` 解析: 未知 prefix fall-through 到 `'include'`(不再产出 `'only'`)
+    - `components/tag-chip.tsx:127` mode → icon 映射删 `CircleDot` 分支
+    - `components/tag-filter-bar.tsx:392-397` `advanceMode` 改 3 态;`<ModeIcon>` 移除 `only` 分支
+    - **迁移策略**: 旧 saved view URL 或 stored selection 含 `mode: 'only'` 或 prefix `=…` 时,渲染时主动迁移为 `include`(等价 include,行为更宽,但不丢用户 filter 上下文 —— 同一 slug 仍被筛进来);迁移在 `serializeTagSelection` 输出阶段做(向后写安全)
+    - 数据契约: `lib/repo-filter.ts` 顶部头注释从「4 状态」改为「3 状态」,其余 doc 引用同步
+  - **优化升级**:
+  - **关联 IF**: 无(直接改 lib + 组件,无新抽象)
+
+### UC-14: Taxonomy 可扩展性 + 可理解性 + 真实有效性 (2026-07-16 flesh)
+
+> 当前 4 维 taxonomy 在实际使用中暴露三类系统性问题:**① 可扩展性不足** —— 新形态(如 CLI)无合适 tag 可挂,被勉强归类到 `app` / `lib`;**② 可理解性不一致** —— task 维度父子粒度不齐(`generation` 详细、其余粗糙),用户和 LLM 都无法预测"细化到哪一层";**③ 真实有效性偏差** —— 部分 tag 表达的不是该维度真正该表达的概念(`tabular` / `graph` 是数据建模概念而非 LLM 模态;`domain-app` 承担"业务领域 + 应用场景"两种语义,扁平列表无法分层)。本次以三类原则为价值锚点重塑四维结构,详见 add.md DA-20。
+>
+> **本节不枚举具体 tag list** —— 具体 tag 是 IF-15-01 实现细节的产物,因 LLM 时代 / GitHub Topics 头部会持续演化;UC 关注**原则**,IF 关注**当前快照**。
+
+- [x] **UC-14-01** [P1]
+  - **作为** 在 gh-curio 收藏 GitHub repo 的单用户
+  - **我希望** shape 维度的"软件发布/运行形态"语义可扩展 —— 新出现的形态(CLI / TUI / VS Code extension / Jupyter notebook 等)能在该维度下找到独立 tag,不被勉强归类到 `app` / `lib`
+  - **以便** LLM 打标时不再"勉强匹配",每种形态都有清晰的边界和可观察证据,降低手动纠正成本
+  - **方案参考**(必选):
+    - [add.md §7 / §DA-20~21 taxonomy 4 维锚定](./add.md) — shape 维度语义锚
+    - [add.md §DA-19 用户 taxonomy 覆盖](./add.md) — 用户级扩展通道
+    - [prd.md §2 目标 — taxonomy 锚定清晰](./prd.md) — 动机
+  - **实现建议**(可选): shape 维度语义锚为"软件发布或运行的形态"(不是应用场景,不是业务领域);加 `cli`(独立于 `app`,shell invocation / man page / 单二进制);清理 dependencies 死引用(`prompt` 规则从未实施 + `infra` slug 实际不存在);dependency 规则补 `shape ∈ {app, agent, cli, tutorial}` → `require: [domain]`
+  - **DOD**(可选): 所有新形态(CLI / TUI 等)在 shape 下有独立 tag + description;LLM 不再把 CLI repo 归类到 `app` / `lib`;旧 `infra` 规则被清理
+  - **优化升级**:
+  - **关联 IF**: IF-15-01
+
+- [x] **UC-14-02** [P1]
+  - **作为** 主要收藏 LLM / 模型 / 数据集的单用户
+  - **我希望** modality 维度只表达 **LLM / Model / Dataset 真实处理的数据形态**,不混入数据建模概念或其他维度语义
+  - **以便** LLM 看 Codex / CLIP / Whisper 这种 repo 时,modality 能精确描述"处理什么数据",而不是被迫在"能力域"和"数据形态"两种语义间猜测
+  - **方案参考**(必选):
+    - [add.md §7 / §DA-20~21 taxonomy 4 维锚定](./add.md) — modality 维度语义锚
+    - [prd.md §4 用户场景 — LLM 收藏库管理](./prd.md) — 动机
+  - **实现建议**(可选): 删除 `tabular` / `graph` / `code`(数据建模概念);加 `image`(纯图像,区别 video);加 `text/code` + `text/chat`(斜杠独立 enum,`parent: null`,不是 path-style 父子);`multimodal` description 明确"≥ 2 种其他模态"
+  - **DOD**(可选): LLM Codex/CLIP/Whisper 等 repo 都能选到正确的 modality;`text/code` 与 `text/chat` 边界清晰;`multimodal` 与单模态区分明确
+  - **优化升级**:
+  - **关联 IF**: IF-15-01
+
+- [x] **UC-14-03** [P1]
+  - **作为** 收藏各种 AI 能力(repo / lib / app / cli / dataset)的单用户
+  - **我希望** task 维度的父子粒度可预测 —— 每个顶层 task 都有清晰的"是否下挂子级"语义,用户和 LLM 都能预测"细化到哪一层"
+  - **以便** 不再有"generation 详细、detection / reasoning 粗糙"的不一致;LLM 打标不再因粒度不齐而漏选或错选;用户描述能力时不再思考"该打顶层还是子级"
+  - **方案参考**(必选):
+    - [add.md §7 / §DA-20~21 taxonomy 4 维锚定](./add.md) — task 维度语义锚
+    - [prd.md §4 用户场景 — AI 能力分类](./prd.md) — 动机
+  - **实现建议**(可选): task 维度语义锚 = "AI / ML 能力类型"(顶层 = 通用类别,模态无关);10 个新顶层(understanding / ocr / generation / transformation / retrieval / reasoning / embedding / finetuning / inference / eval);子级挂对应顶层(description 说明"打子级就不打父级");dependency 规则 `task ∈ {understanding, ocr}` → `require: [modality]`
+  - **DOD**(可选): 10 个顶层语义清晰;父子关系无歧义(description 文档化);LLM 不会再因粒度不齐漏选;dependency 规则更新后 LLM 必填 modality
+  - **优化升级**:
+  - **关联 IF**: IF-15-01
+
+- [x] **UC-14-04** [P1]
+  - **作为** 收藏跨多个业务领域 / 应用场景 repo 的单用户
+  - **我希望** "应用领域"维度的语义自洽(只表达"在哪用 / 为谁用")且支持 2 级层次(大类 + 小类)
+  - **以便** 业务领域(finance / healthcare)和应用场景(devtools / cloud)在同一维度内统一表达;大类 → 小类的层次贴近 GitHub Topics 真实生态
+  - **方案参考**(必选):
+    - [add.md §7 / §DA-20~21 taxonomy 4 维锚定](./add.md) — domain 维度语义锚(从 domain-app 重命名)
+    - [prd.md §4 用户场景 — 业务/场景分类](./prd.md) — 动机
+    - [add.md §DA-18 用户 taxonomy 覆盖(冷门领域入口)](./add.md) — 用户级扩展
+  - **实现建议**(可选): 重命名 `domain-app` → `domain`(语义聚焦"应用领域"而非 shape);15 个大类 + 2-3 个小类 / 大类,path-style slug 机制(`<domain>/<sub>`);description 每个 tag 写;dependency 规则: `shape ∈ {app, agent, cli, tutorial}` → `require: [domain]`;**断骨重生** 迁移(不写脚本,旧 Zod 默认值 `[]` 覆盖)
+  - **DOD**(可选): domain 维度仅单一语义(应用领域);所有 shape 都能挂在 domain 下;旧 `domain-app` 数据被覆盖清空,用户按 README 升级段手动重打
+  - **优化升级**:
+  - **关联 IF**: IF-15-01
 
 ## Inner Feature
 
@@ -846,7 +956,7 @@
   - **关联 UC**: UC-01-01
     - `BUB_MODEL` legacy alias（保留 chat-agent 分支）
 
-- [ ] **IF-03-08** [P3]
+- [ ] **IF-03-08** [P3] / LLM 月度花费预算超限告警
   - **特性描述**: 当月 LLM 累计花费(input + output + cache read/write token × 单价)超过预算阈值时,触发告警通知,防止意外大额账单。
   - **实现细节**:
     - 数据源:复用 `lib/llm-stats.ts:loadMonthlyStats()`(IF-03-04 写入的 `$USER_ROOT/.llm-stats.json`)
@@ -1016,7 +1126,7 @@
   - **优化升级**:
   - **关联 UC**: (无,基础设施)
 
-- [ ] **IF-06-05** [P3]
+- [ ] **IF-06-05** [P3] / Sentry 错误聚合上报
   - **特性描述**: 接入 Sentry 做错误聚合(服务端 runtime + 浏览器 Error Boundary),所有未捕获错误自动上报到 Sentry dashboard,不再依赖人工翻日志。
   - **实现细节**:
     - 依赖:`@sentry/nextjs ^8`(官方 SDK,自动处理 client/server/edge 三端)
@@ -1068,7 +1178,7 @@
   - **优化升级**:
   - **关联 UC**: UC-09-02
 
-- [ ] **IF-07-05** [P3]
+- [ ] **IF-07-05** [P3] / 通用令牌桶 Rate limit 中间件
   - **特性描述**: 通用令牌桶 Rate limit 中间件,保护 `/admin*` 与 `/api/*` 写端点不被高频请求刷爆(区别于 IF-07-02 仅 admin 登录限速)
   - **方案参考**(必选):
     - [add.md §7.4 / §DA-12 通用 Rate limit 入口](./add.md) — 令牌桶 + 内存版决策
@@ -1115,7 +1225,7 @@
   - **优化升级**:
   - **关联 UC**: (无,工程基础)
 
-- [ ] **IF-08-05** [P3]
+- [ ] **IF-08-05** [P3] / 官方 Dockerfile + docker-compose 一键部署
   - **特性描述**: 提供官方 Dockerfile + docker-compose.yml,实现一条命令启动 gh-curio,降低部署门槛(免去 Node ≥ 20 / pnpm 9.x / 端口 / $USER_ROOT 挂载等手动配置)
   - **方案参考**(必选):
     - [add.md §5.1 部署拓扑 — Docker 单机自托管](./add.md) — 部署形态
@@ -1162,7 +1272,7 @@
   - **优化升级**:
   - **关联 UC**: UC-09-02
 
-- [ ] **IF-09-05** [P3]
+- [ ] **IF-09-05** [P3] / Playwright 视觉回归测试
   - **特性描述**: 用 Playwright screenshot diff 做视觉回归测试,关键页面(列表卡片 / 列表表格 / 详情页 / admin / settings / compare)UI 改动时自动发现像素级回归。
   - **实现细节**:
     - `playwright.config.ts` 启用 `expect.toHaveScreenshot()` 自动截图 + 像素 diff
@@ -1174,7 +1284,7 @@
     - 字体锁定:CSS `font-family` + 浏览器 `--font-stack` 走 Noto Sans CJK + system-ui,避免 CI/本地字体不一致导致假阳性
     - 不引入 Percy / Chromatic 等 SaaS(都是收费 + 上传截图;Playwright 自带够用)
 
-- [ ] **IF-09-06** [P3]
+- [ ] **IF-09-06** [P3] / lighthouse-ci 性能基准测试
   - **特性描述**: 用 Playwright + lighthouse-ci 自动跑性能基准测试,跟踪 PRD §成功指标(列表页 < 500ms / AddRepo < 30s 等),回归时自动告警。
   - **实现细节**:
     - `tests/perf/` 目录,Playwright 测脚本:`page.goto('/')` → `page.evaluate(() => performance.timing.loadEventEnd - performance.timing.navigationStart)`
@@ -1213,7 +1323,7 @@
   - **优化升级**:
   - **关联 UC**: (无,工程基础)
 
-- [ ] **IF-10-04** [P3]
+- [ ] **IF-10-04** [P3] / Tiptap 富文本笔记编辑器
   - **特性描述**: 用 Tiptap(或 Lexical)替换 react-markdown 作为笔记编辑器,提供富文本(WYSIWYG)体验,同时保持存储仍是 Markdown 文本
   - **方案参考**(必选):
     - [add.md §3.2 — Tiptap / Lexical 选型对比](./add.md) — 选型
@@ -1306,17 +1416,17 @@
 ### IF-13: 标签显示
 
 - [x] **IF-13-01** [P2]
-  - **特性描述**: `getParentPath()` 纯函数 helper —— 给定子分类 tag slug,从 taxonomy 中查到 1 级 parent slug,返回 `parent/child` 拼接字符串(parent 不存在时返回原 slug)。UC-13-01 后端支撑
+  - **特性描述**: `getParentPath()` 纯函数 helper —— 给定子分类 tag slug,从 taxonomy 中查到 1 级 parent slug,返回 `parent/child` 拼接字符串(parent 不存在时返回原 slug)。UC-02-06 后端支撑
   - **方案参考**(必选):
     - [add.md §7 / §DA-21 path-style slug — parent 解析](./add.md) — parent slug 来源
   - **实现建议**(可选): `lib/tag-types.ts:getParentPath(slug, tags)` 纯函数(无 Node imports,client-safe);O(n) 扫 tags;parent=null / 找不到 → 返回原 slug;不改 schema(沿用 `Tag.parent` 字段)
   - **DOD**(可选): 有 parent → `parent/slug`;无 parent → 原 slug;`a/b/c` 不递归(返回 `a/b/c`);`tag-chip.tsx` 三处场景自动生效
   - **优化升级**:
-  - **关联 UC**: UC-13-01
+  - **关联 UC**: UC-02-06
 
 ### IF-15: Taxonomy 4-dim 重构后端支撑 (2026-07-16 flesh)
 
-> 支撑 UC-15-01~04 跨文件落地:dimension enum 重命名 + taxonomy 数据结构升级 + UI/CSS 同步 + 测试 fixtures 同步。
+> 支撑 UC-14-01~04 跨文件落地:dimension enum 重命名 + taxonomy 数据结构升级 + UI/CSS 同步 + 测试 fixtures 同步。
 
 - [x] **IF-15-01** [P1]
   - **特性描述**: 跨 `lib/` / `server/actions/` / `components/` / `scripts/` / `app/` 联动 dimension rename(`domain-app` → `domain`)+ taxonomy 四维结构调整 + path-style slug 单源父子关系 + 测试 fixtures 全栈同步
@@ -1329,14 +1439,14 @@
   - **子任务**(polish 步序追踪):
     - [x] **步 1** — 删 `dimensions[].color`(commit e1ccea8,3 文件 + 1 test)
     - [x] **步 2** — `dim.name` → `dim.name_i18n: {zh, en}` + `displayDimensionName`(commit 5c优化升级f4)
-  - **关联 UC**: UC-15-01, UC-15-02, UC-15-03, UC-15-04
+  - **关联 UC**: UC-14-01, UC-14-02, UC-14-03, UC-14-04
 
 ### IF-16: Repo info + readme 刷新调度 (2026-07-17 flesh)
 
 > 支撑 UC-01-04 升级(手动 + 定时刷新 + readme 截断自动修复)。
 > 详见 add.md DA-22 决策记录。
 
-- [ ] **IF-16-01** [P1]
+- [x] **IF-16-01** [P1] / refresh-scheduler 调度与 API(已实现在 commit 78f7e88)
   - **特性描述**: `lib/refresh-scheduler.ts` 纯函数 + Next.js API route handler — 扫描所有 repo,按阈值过滤,批量刷新 info + readme,per-run 限流
   - **方案参考**(必选):
     - [add.md §DA-22 刷新调度决策记录](./add.md) — ADR
@@ -1347,123 +1457,14 @@
   - **优化升级**:
   - **关联 UC**: UC-01-04
 
-### UC-14: AI 智能打标 + sidebar 抛光 (2026-07-16 flesh)
-
-> Sprint 5 (v0.5) 后的反馈整理:re-suggest 行为升级 + sidebar chip 文本从 slug 切到 displayName。
-
-- [x] **UC-14-01** [P2]
-  - **作为** 频繁用 AI 自动打标的单用户
-  - **我希望** 点「重新建议」按钮后,LLM 输出直接写入当前 repo 的 `tags` 字段,顶部 chip bar 立刻刷新
-  - **以便** 不需要再从「添加 tag」候选 list 里一个个 apply
-  - **方案参考**(必选):
-    - [add.md §8.1 LLM 决策触发链](./add.md) — re-suggest 触发位置
-    - [prd.md §4 用户场景 — AI 自动打标效率](./prd.md) — 动机
-  - **实现建议**(可选): `reSuggestRepoAction` 跑完 `suggestTags()` 后调 `applyLlmTop1(suggestions, currentTags)` 写 `patchRepo({ tags })`;同时**仍写 `llmSuggestedTags`**(sparkle tracking 在候选 list 可见);overwrite 老 tags(清晰激进,失败比悄悄保留好)
-  - **DOD**(可选): re-suggest 后顶部 chip bar 立刻刷新为新 tags;老 tags 被覆盖且无回滚路径;detail 页 LLM sparkle 候选列表仍可见
-  - **优化升级**:
-  - **关联 IF**: IF-04-12
-
-- [x] **UC-14-02** [P2]
-  - **作为** 浏览首页 `/` 过滤 sidebar 的个人用户
-  - **我希望** ① chip 显示 displayName 而非 slug;② Active chips 段固定显示在 sidebar 顶部(搜框 / 计数之下、4 dim 段之上),一眼看到「我筛了什么」;③ 4 个 dim 各有折叠控件,默认全部折叠,open 状态 localStorage 记忆;④ dim 标题随语言切换
-  - **以便** sidebar 不被 4 dim 全部铺平的长度淹没;切语言后 dim 名跟着翻
-  - **方案参考**(必选):
-    - [add.md §6.1 列表 / 筛选 / 交互](./add.md) — sidebar 主布局
-    - [add.md §IF-10-06/07 i18n locale](./add.md) — locale 切换上下文
-    - [prd.md §4 用户场景 — 浏览时 sidebar 交互](./prd.md) — 动机
-  - **实现建议**(可选): chip 文本切到 `displayName(t, locale)`(slug 留在 aria-label);Active chips cut 到搜框下 / 4 dim 段之上;4 dim 加 ChevronDown/Right 切换,open 状态走 `localStorage.curio.sidebar.dim-open` 字典(避免水合不一致);dim label 走 `useLocale()` + `t(\`dim.${dim}\`)` 渲染
-  - **实现细节**:
-    - 改 `components/tag-filter-bar.tsx`:
-      - chip 文本从 `t.slug` 改为 `displayName(t, locale)`(`lib/taxonomy-schema.ts:displayName` 已有,zh 默认)
-      - slug 仍保留在 `aria-label` 给屏幕阅读器 / E2E selector
-      - Active chips 段(原 line 282-300)从 dim 段底部 cut,挪到搜框 + 计数之下、4 dim 段之上;计数 (3 / 当前命中) 不变
-      - 每个 dim 段加 `<ChevronDown>` / `<ChevronRight>` 切换按钮,open 状态读 / 写 `localStorage.curio.sidebar.dim-open`(结构: `{ shape: bool, modality: bool, task: bool, domain: bool }`);首次访问 4 dim 全折叠(false);SSR 时不读 localStorage,client 端 `useEffect` 读后 setState(避免水合不一致)
-      - dim 标题 `<div>{dim}</div>` 改为 `useLocale()` + `t(\`dim.${dim}\`)`
-    - 改 `lib/i18n/dictionaries.ts`: ZH / EN 各加 4 键 `dim.shape` / `dim.modality` / `dim.task` / `dim.domain`(形态 / 模态 / 任务 / 应用域;Shape / Modality / Task / Domain)
-    - 同步: `components/taxonomy-manager.tsx` + `components/tag-editor.tsx` 中类似的 dim 硬编码文本(若有)一并迁到 `useLocale()` + `t()`,避免侧栏 i18n 后两处不一致
-    - **本次仅扩写段文,实际实现拆 3 commit**(按项目 polish-commit 惯例: 步 1 active 挪顶部 / 步 2 dim 折叠手风琴 / 步 3 dim label i18n)
-  - **优化升级**:
-  - **关联 IF**: 无(纯展示改动)
-
-- [ ] **UC-14-03** [P2]
-  - **作为** 浏览首页 `/` 用 sidebar 筛选 tag 的个人用户
-  - **我希望** 点击 tag 的状态从 4 态降到 3 态:`off → include → exclude → off`,不再有「only」中间态
-  - **以便** 不再需要记忆 4 步 cycle;点击状态机清晰,鼠标负担降低
-  - **实现细节**:
-    - `lib/repo-filter.ts:34` `TagMode = 'include' | 'exclude'`(删除 `'only'`)
-    - `lib/repo-filter.ts:97-117` `modeToPrefix` / `prefixToMode`: 删 `only` ↔ `'='` 映射
-    - `lib/view-store.ts:31` + `server/actions/views.ts:30` `TAG_MODES` 常量同步去掉 `'only'`
-    - `components/saved-views-bar.tsx:72-75` 解析: 未知 prefix fall-through 到 `'include'`(不再产出 `'only'`)
-    - `components/tag-chip.tsx:127` mode → icon 映射删 `CircleDot` 分支
-    - `components/tag-filter-bar.tsx:392-397` `advanceMode` 改 3 态;`<ModeIcon>` 移除 `only` 分支
-    - **迁移策略**: 旧 saved view URL 或 stored selection 含 `mode: 'only'` 或 prefix `=…` 时,渲染时主动迁移为 `include`(等价 include,行为更宽,但不丢用户 filter 上下文 —— 同一 slug 仍被筛进来);迁移在 `serializeTagSelection` 输出阶段做(向后写安全)
-    - 数据契约: `lib/repo-filter.ts` 顶部头注释从「4 状态」改为「3 状态」,其余 doc 引用同步
-  - **优化升级**:
-  - **关联 IF**: 无(直接改 lib + 组件,无新抽象)
-
-### UC-15: Taxonomy 可扩展性 + 可理解性 + 真实有效性 (2026-07-16 flesh)
-
-> 当前 4 维 taxonomy 在实际使用中暴露三类系统性问题:**① 可扩展性不足** —— 新形态(如 CLI)无合适 tag 可挂,被勉强归类到 `app` / `lib`;**② 可理解性不一致** —— task 维度父子粒度不齐(`generation` 详细、其余粗糙),用户和 LLM 都无法预测"细化到哪一层";**③ 真实有效性偏差** —— 部分 tag 表达的不是该维度真正该表达的概念(`tabular` / `graph` 是数据建模概念而非 LLM 模态;`domain-app` 承担"业务领域 + 应用场景"两种语义,扁平列表无法分层)。本次以三类原则为价值锚点重塑四维结构,详见 add.md DA-20。
->
-> **本节不枚举具体 tag list** —— 具体 tag 是 IF-15-01 实现细节的产物,因 LLM 时代 / GitHub Topics 头部会持续演化;UC 关注**原则**,IF 关注**当前快照**。
-
-- [x] **UC-15-01** [P1]
-  - **作为** 在 gh-curio 收藏 GitHub repo 的单用户
-  - **我希望** shape 维度的"软件发布/运行形态"语义可扩展 —— 新出现的形态(CLI / TUI / VS Code extension / Jupyter notebook 等)能在该维度下找到独立 tag,不被勉强归类到 `app` / `lib`
-  - **以便** LLM 打标时不再"勉强匹配",每种形态都有清晰的边界和可观察证据,降低手动纠正成本
-  - **方案参考**(必选):
-    - [add.md §7 / §DA-20~21 taxonomy 4 维锚定](./add.md) — shape 维度语义锚
-    - [add.md §DA-19 用户 taxonomy 覆盖](./add.md) — 用户级扩展通道
-    - [prd.md §2 目标 — taxonomy 锚定清晰](./prd.md) — 动机
-  - **实现建议**(可选): shape 维度语义锚为"软件发布或运行的形态"(不是应用场景,不是业务领域);加 `cli`(独立于 `app`,shell invocation / man page / 单二进制);清理 dependencies 死引用(`prompt` 规则从未实施 + `infra` slug 实际不存在);dependency 规则补 `shape ∈ {app, agent, cli, tutorial}` → `require: [domain]`
-  - **DOD**(可选): 所有新形态(CLI / TUI 等)在 shape 下有独立 tag + description;LLM 不再把 CLI repo 归类到 `app` / `lib`;旧 `infra` 规则被清理
-  - **优化升级**:
-  - **关联 IF**: IF-15-01
-
-- [x] **UC-15-02** [P1]
-  - **作为** 主要收藏 LLM / 模型 / 数据集的单用户
-  - **我希望** modality 维度只表达 **LLM / Model / Dataset 真实处理的数据形态**,不混入数据建模概念或其他维度语义
-  - **以便** LLM 看 Codex / CLIP / Whisper 这种 repo 时,modality 能精确描述"处理什么数据",而不是被迫在"能力域"和"数据形态"两种语义间猜测
-  - **方案参考**(必选):
-    - [add.md §7 / §DA-20~21 taxonomy 4 维锚定](./add.md) — modality 维度语义锚
-    - [prd.md §4 用户场景 — LLM 收藏库管理](./prd.md) — 动机
-  - **实现建议**(可选): 删除 `tabular` / `graph` / `code`(数据建模概念);加 `image`(纯图像,区别 video);加 `text/code` + `text/chat`(斜杠独立 enum,`parent: null`,不是 path-style 父子);`multimodal` description 明确"≥ 2 种其他模态"
-  - **DOD**(可选): LLM Codex/CLIP/Whisper 等 repo 都能选到正确的 modality;`text/code` 与 `text/chat` 边界清晰;`multimodal` 与单模态区分明确
-  - **优化升级**:
-  - **关联 IF**: IF-15-01
-
-- [x] **UC-15-03** [P1]
-  - **作为** 收藏各种 AI 能力(repo / lib / app / cli / dataset)的单用户
-  - **我希望** task 维度的父子粒度可预测 —— 每个顶层 task 都有清晰的"是否下挂子级"语义,用户和 LLM 都能预测"细化到哪一层"
-  - **以便** 不再有"generation 详细、detection / reasoning 粗糙"的不一致;LLM 打标不再因粒度不齐而漏选或错选;用户描述能力时不再思考"该打顶层还是子级"
-  - **方案参考**(必选):
-    - [add.md §7 / §DA-20~21 taxonomy 4 维锚定](./add.md) — task 维度语义锚
-    - [prd.md §4 用户场景 — AI 能力分类](./prd.md) — 动机
-  - **实现建议**(可选): task 维度语义锚 = "AI / ML 能力类型"(顶层 = 通用类别,模态无关);10 个新顶层(understanding / ocr / generation / transformation / retrieval / reasoning / embedding / finetuning / inference / eval);子级挂对应顶层(description 说明"打子级就不打父级");dependency 规则 `task ∈ {understanding, ocr}` → `require: [modality]`
-  - **DOD**(可选): 10 个顶层语义清晰;父子关系无歧义(description 文档化);LLM 不会再因粒度不齐漏选;dependency 规则更新后 LLM 必填 modality
-  - **优化升级**:
-  - **关联 IF**: IF-15-01
-
-- [x] **UC-15-04** [P1]
-  - **作为** 收藏跨多个业务领域 / 应用场景 repo 的单用户
-  - **我希望** "应用领域"维度的语义自洽(只表达"在哪用 / 为谁用")且支持 2 级层次(大类 + 小类)
-  - **以便** 业务领域(finance / healthcare)和应用场景(devtools / cloud)在同一维度内统一表达;大类 → 小类的层次贴近 GitHub Topics 真实生态
-  - **方案参考**(必选):
-    - [add.md §7 / §DA-20~21 taxonomy 4 维锚定](./add.md) — domain 维度语义锚(从 domain-app 重命名)
-    - [prd.md §4 用户场景 — 业务/场景分类](./prd.md) — 动机
-    - [add.md §DA-18 用户 taxonomy 覆盖(冷门领域入口)](./add.md) — 用户级扩展
-  - **实现建议**(可选): 重命名 `domain-app` → `domain`(语义聚焦"应用领域"而非 shape);15 个大类 + 2-3 个小类 / 大类,path-style slug 机制(`<domain>/<sub>`);description 每个 tag 写;dependency 规则: `shape ∈ {app, agent, cli, tutorial}` → `require: [domain]`;**断骨重生** 迁移(不写脚本,旧 Zod 默认值 `[]` 覆盖)
-  - **DOD**(可选): domain 维度仅单一语义(应用领域);所有 shape 都能挂在 domain 下;旧 `domain-app` 数据被覆盖清空,用户按 README 升级段手动重打
-  - **优化升级**:
-  - **关联 IF**: IF-15-01
-
 ## Backlog
 
-> raw idea / 未塑形候选项 / flesh 入口。flesh 时从这里抠出 → 在 §1.1 / §1.2 写出完整 UC/IF 三段式定义 → 从本节删除对应 raw 行(闭环)。
+> Backlog 的来源：
 >
-> 本节条目**不强求 UC 范式**:可一句话、可带占位 ID(仅用于"已塑形 polish 待做"子类)、可纯文字。
-
-### 未方案设计，无 Task ID
+> 1. 可以手写，即： idea
+> 2. idea-flesh 中提取出暂时不想做设计的部分，列于此处。
+>
+> Backlog 后续的命运：`idea-flesh <one backlog>` 继续塑形到需求、方案、任务
 
 - 跨设备同步 — 用户调研显示 ≥ 30% 反馈"想要" → flesh 时拆 UC
 - 向量检索 — pgvector / Qdrant / MiniSearch 候选对比 → flesh 时拆 IF
@@ -1479,15 +1480,3 @@
 - 向量检索(IF-XX-01 占位,待 flesh 时开 ID)
 - GitHub GraphQL API(IF-02-07)
 - GitHub webhook 监听(IF-02-08)
-
-### 已方案设计，无 Task ID
-
-### 已方案设计，已 Task 设计（有 Task ID）
-
-- **UC-14-02 polish** — sidebar 三连 polish(详见 §1.1 UC-14-02 段扩)
-  - 子任务① Active chips 挪顶部(搜框下、dim 段上)
-  - 子任务② 4 dim 加折叠手风琴(localStorage 记忆,首次全折叠)
-  - 子任务③ dim label i18n(zh/en 字典 4 键 → `t('dim.${dim}')`)
-- **UC-14-03** — TagFilterBar 点击 cycle 从 4 态降到 3 态 + saved view URL `=` → `+` 迁移
-- **IF-15-01 polish** — schema polish 步 3 删 `tags[].name` shim(详见 §1.2 IF-15-01)
-- **IF-16-01** — Repo info + readme 刷新调度(详见 §1.2 IF-16-01)
