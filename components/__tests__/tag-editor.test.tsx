@@ -25,6 +25,19 @@ import { render, act, fireEvent, cleanup } from '@testing-library/react';
 import type { TagBuckets } from '@/lib/frontmatter';
 import type { Tag } from '@/lib/taxonomy';
 
+vi.mock('@/lib/i18n/locale-client', () => ({
+  // UC-07-06 — TagEditor's tests don't wrap in <LocaleProvider>; stub
+  // useLocale so the chip displayName prop resolves to zh and the rest
+  // of the form stays interactive.
+  useLocale: () => ({
+    locale: 'zh',
+    t: (k: string) => k,
+    setLocale: async () => {},
+    error: null,
+    clearError: () => {},
+  }),
+}));
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: vi.fn() }),
 }));

@@ -32,6 +32,7 @@ import { displayName as displayTagName } from '@/lib/taxonomy-schema';
 import type { DependencyRule } from '@/lib/tag-dependencies-core';
 import { useTagDependencies } from './hooks/use-tag-dependencies';
 import { friendlyActionError } from '@/lib/friendly-error';
+import { useLocale } from '@/lib/i18n/locale-client';
 
 /**
  * M14-T1 — the shape the detail page already uses for `doc.llmSuggestedTags`
@@ -90,6 +91,10 @@ export function TagEditor({
   dependencies = [],
 }: TagEditorProps) {
   const router = useRouter();
+  // UC-07-06 — read the live locale so TagChips re-render immediately on
+  // toggle. Server components still pass their own server-resolved locale
+  // for the first paint.
+  const { locale } = useLocale();
   const [tags, setTags] = useState<TagBuckets>(normalizeBuckets(initialTags));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -317,7 +322,7 @@ export function TagEditor({
                   tag={t}
                   tagMap={tagMap}
                   size="md"
-                  locale="zh"
+                  locale={locale}
                   showDim={false}
                   showSlug={false}
                   suggested={isLlmSuggested || undefined}

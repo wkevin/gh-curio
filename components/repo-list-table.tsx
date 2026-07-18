@@ -49,6 +49,8 @@ interface RepoListTableProps {
    *  `taxonomy.tags`. Carries the displayName + parent metadata each
    *  TagChip needs to render the path-style chip. */
   tagMap?: Record<string, Pick<Tag, 'slug' | 'name_i18n'>>;
+  /** UC-07-06 — forwarded to inner TagChips for instant locale re-render. */
+  locale?: string;
 }
 
 /** Columns exposed to the WAI-ARIA grid. Tags is NOT a column (multi-value
@@ -135,6 +137,7 @@ export function RepoListTable({
   sortOrder,
   highlightTermsBySlug,
   tagMap,
+  locale,
 }: RepoListTableProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -690,6 +693,9 @@ export function RepoListTable({
                         dimension={t.dim}
                         slug={t.slug}
                         tagMap={tagMap}
+                        // UC-07-06 — forwarded so the chip displayName
+                        // re-renders immediately on locale toggle.
+                        locale={locale}
                         // List view: drop the `dim:` prefix — chip color
                         // already conveys the dimension, and the prefix
                         // doubled each chip's text width in the 200px column.

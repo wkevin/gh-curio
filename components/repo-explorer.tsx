@@ -6,6 +6,7 @@ import { RepoCard } from './repo-card';
 import { RepoListTable } from './repo-list-table';
 import { CompareBar } from './compare-bar';
 import { cn } from '@/lib/utils';
+import { useLocale } from '@/lib/i18n/locale-client';
 import type { RepoSummary, RepoSearchDoc } from '@/lib/repo-store';
 import type { ClientTag as Tag } from '@/lib/taxonomy-schema';
 import { sortRepos, type SortBy, type SortOrder } from '@/lib/repo-filter';
@@ -134,6 +135,13 @@ export function RepoExplorer({
   const clearCompare = useCallback(() => persistCompare([]), [persistCompare]);
   const compareSet = useMemo(() => new Set(compareSlugs), [compareSlugs]);
 
+  // UC-07-06 — locale is read by THIS component so its inner CardGrid /
+  // RepoCard / TagChip chain re-renders on toggle without waiting for the
+  // server round-trip. The `t()` helper is available too but the search
+  // placeholder / empty-state copy stays as hardcoded zh for now (a future
+  // i18n sweep covers them — see the Backlog note).
+  const { locale } = useLocale();
+
   return (
     <div>
       <SearchBar
@@ -153,6 +161,7 @@ export function RepoExplorer({
           sortOrder={sortOrder}
           highlightTermsBySlug={termsBySlug}
           tagMap={tagMap}
+          locale={locale}
         />
       ) : (
         <CardGrid
@@ -162,6 +171,7 @@ export function RepoExplorer({
           selected={compareSet}
           atCap={compareSlugs.length >= MAX_COMPARE}
           onToggleCompare={toggleCompare}
+          locale={locale}
         />
       )}
 
@@ -256,6 +266,7 @@ function CardGrid({
   selected,
   atCap,
   onToggleCompare,
+  locale,
 }: {
   repos: RepoSummary[];
   highlightTermsBySlug: Map<string, string[]>;
@@ -263,6 +274,8 @@ function CardGrid({
   selected: Set<string>;
   atCap: boolean;
   onToggleCompare: (slug: string) => void;
+  /** UC-07-06 — forwarded to RepoCard → TagChip for instant locale re-render. */
+  locale: string;
 }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
@@ -279,6 +292,7 @@ function CardGrid({
               variant="card"
               highlightTerms={terms}
               tagMap={tagMap}
+              locale={locale}
               className={cn(
                 terms ? 'ring-1 ring-yellow-300/60 dark:ring-yellow-500/30' : undefined,
                 isSelected && 'ring-2 ring-foreground/40',

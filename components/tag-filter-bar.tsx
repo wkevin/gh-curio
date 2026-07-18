@@ -23,6 +23,7 @@ import {
   SHORTCUT_EVENT,
   type ShortcutEventDetail,
 } from '@/lib/shortcut-map';
+import { useLocale } from '@/lib/i18n/locale-client';
 
 interface TagFilterBarProps {
   /** The full taxonomy (all tags across all dims). Used to build the tree
@@ -75,6 +76,9 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount, depen
   const params = useSearchParams();
   const [isPending, startTransition] = useTransition();
   const [query, setQuery] = useState('');
+  // UC-07-06 — read the live locale so the TagChip displayName re-renders
+  // immediately on toggle without waiting for a server round-trip.
+  const { locale } = useLocale();
 
   // UC-02-01 (优化升级) — each dimension section collapses independently.
   // Default is FOLDED (all closed) so the sidebar stays short and the page
@@ -324,6 +328,7 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount, depen
                 slug={entry.slug}
                 tag={tag}
                 mode={entry.mode}
+                locale={locale}
                 onRemove={() => cycle(entry.dim, entry.slug)}
               />
             );

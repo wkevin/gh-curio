@@ -26,6 +26,7 @@ export function RepoCard({
   variant = 'card',
   highlightTerms,
   tagMap,
+  locale,
 }: {
   repo: RepoSummary;
   className?: string;
@@ -40,6 +41,10 @@ export function RepoCard({
    *  displayName + parent metadata. Built once on the server from
    *  `taxonomy.tags` (see `app/page.tsx`). */
   tagMap?: Record<string, Pick<Tag, 'slug' | 'name_i18n'>>;
+  /** UC-07-06 — locale forwarded to the inner TagChips so their displayName
+   *  re-renders immediately on locale toggle. Defaults to `'zh'` so
+   *  server-side renders stay correct. */
+  locale?: string;
 }) {
   const allTags: { dim: Dimension; slug: string }[] = [];
   for (const dim of ALL_DIMS) {
@@ -126,6 +131,7 @@ export function RepoCard({
               slug={t.slug}
               showDim={false}
               tagMap={tagMap}
+              locale={locale}
               className="shrink-0 whitespace-nowrap"
             />
           ))}
@@ -224,6 +230,7 @@ export function RepoCard({
               dimension={t.dim}
               slug={t.slug}
               tagMap={tagMap}
+              locale={locale}
             />
           ))}
           {hiddenCount > 0 && (
