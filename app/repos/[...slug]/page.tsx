@@ -5,6 +5,7 @@ import { RepoDetailBody } from './repo-detail-body';
 import { RepoDetailSkeleton } from './loading';
 
 type Params = { slug: string[] };
+type SearchParams = { editor?: string };
 
 /**
  * Detail page shell. Resolves the URL params synchronously, renders the
@@ -14,8 +15,20 @@ type Params = { slug: string[] };
  * and `listTags` resolve, so the user sees the page structure without
  * waiting for disk I/O.
  */
-export default async function RepoDetailPage({ params }: { params: Promise<Params> }) {
+export default async function RepoDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<Params>;
+  searchParams: Promise<SearchParams>;
+}) {
   const { slug: segments } = await params;
+  // IF-10-04 — `?editor=rich` selects the Tiptap-based note editor;
+  // anything else (incl. absent / `?editor=plain`) falls back to the
+  // existing textarea-based editor. Resolution lives in the server
+  // component so only one editor bundle ships to the client.
+  const sp = await searchParams;
+  const editorMode = sp.editor === 'rich' ? 'rich' : 'plain';
   // Catch-all `[...slug]` matches `owner/name` (and any deeper nesting, which
   // we treat as part of the name — unusual but keeps the URL human-readable).
   const slug = segments.join('/');
@@ -41,7 +54,7 @@ export default async function RepoDetailPage({ params }: { params: Promise<Param
       </header>
 
       <Suspense fallback={<RepoDetailSkeleton />}>
-        <RepoDetailBody slug={slug} />
+        <RepoDetailBody slug={slug} editorMode={editorMode} />
       </Suspense>
     </div>
   );

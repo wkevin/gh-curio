@@ -1237,7 +1237,7 @@
   - **优化升级**:
   - **关联 UC**: (无,工程基础)
 
-- [ ] **IF-10-04** [P3]
+- [x] **IF-10-04** [P3]
   - **特性描述**: 用 Tiptap(或 Lexical)替换 react-markdown 作为笔记编辑器,提供富文本(WYSIWYG)体验,同时保持存储仍是 Markdown 文本
   - **方案参考**(必选):
     - [add.md §3.2 — Tiptap / Lexical 选型对比](./add.md) — 选型

@@ -17,6 +17,8 @@ import { TagChip } from '@/components/tag-chip';
 import { RefreshButton } from '@/components/refresh-button';
 import { DeleteRepoButton } from '@/components/delete-repo-button';
 import { NoteEditor } from '@/components/note-editor';
+import { NoteEditorRich } from '@/components/note-editor-rich';
+import { NoteEditorSwitch } from '@/components/note-editor-switch';
 import { TagEditor } from '@/components/tag-editor';
 import type { Dimension } from '@/lib/path';
 import { listTags, type Tag } from '@/lib/taxonomy';
@@ -45,7 +47,14 @@ import { StatCard, Stat } from '@/components/stat-card';
  * renders the closest `not-found.tsx` (or its default) when a Suspense
  * child throws, so 404 UX is unchanged.
  */
-export async function RepoDetailBody({ slug }: { slug: string }) {
+export async function RepoDetailBody({
+  slug,
+  editorMode = 'plain',
+}: {
+  slug: string;
+  /** IF-10-04 — 'plain' (default, textarea) or 'rich' (Tiptap). */
+  editorMode?: 'plain' | 'rich';
+}) {
   const [doc, tagMeta, ui, dependencies, readmeContent] = await Promise.all([
     getRepoAction(slug),
     listTags(),
@@ -205,16 +214,38 @@ export async function RepoDetailBody({ slug }: { slug: string }) {
             driven by `canEditRepoNotes`. The server action check below
             is the actual security boundary; the readOnly prop just
             shapes the UI to match.
+
+            IF-10-04 — switch between the existing textarea-based
+            (NoteEditor) and the new Tiptap-based (NoteEditorRich) editor.
+            The choice is server-resolved from `?editor=plain|rich` so
+            only one editor bundle ships to the client. Both editors
+            read + write the same `body` field on disk via the same
+            `updateRepoNotesAction` — Markdown is the source of truth.
           */}
-          <NoteEditor
-            initialValue={doc.body}
-            heading="Notes"
-            readOnly={!ui.canEditRepoNotes}
-            save={async (body) => {
-              'use server';
-              await updateRepoNotesAction({ slug: doc.slug, body });
-            }}
-          />
+          <div className="flex justify-end">
+            <NoteEditorSwitch />
+          </div>
+          {editorMode === 'rich' ? (
+            <NoteEditorRich
+              initialValue={doc.body}
+              heading="Notes"
+              readOnly={!ui.canEditRepoNotes}
+              save={async (body) => {
+                'use server';
+                await updateRepoNotesAction({ slug: doc.slug, body });
+              }}
+            />
+          ) : (
+            <NoteEditor
+              initialValue={doc.body}
+              heading="Notes"
+              readOnly={!ui.canEditRepoNotes}
+              save={async (body) => {
+                'use server';
+                await updateRepoNotesAction({ slug: doc.slug, body });
+              }}
+            />
+          )}
         </main>
 
         {/* Sidebar stats */}
