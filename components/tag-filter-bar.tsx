@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
-import { Check, ChevronDown, ChevronRight, Circle, CircleDot, X, XCircle } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Circle, X, XCircle } from 'lucide-react';
 import { TagChip } from './tag-chip';
 import {
   type TagEntry,
@@ -45,14 +45,15 @@ interface TagFilterBarProps {
 }
 
 /**
- * URL-synced tag filter. Click a tag to cycle it through:
+ * URL-synced tag filter. Click a tag to cycle it through (UC-13-03):
  *
- *  off  →  include (self + descendants)  →  only this  →  exclude  →  off
+ *  off  →  include (self + descendants)  →  exclude  →  off
  *
  * Default for a fresh click is `include` (expand self + descendants) — this
  * matches the user's expectation that selecting a parent tag brings in all
- * its children. If they want to drill down to a single leaf, the second
- * click (`only`) drops the children.
+ * its children. A second click flips it to `exclude`; a third clears it.
+ * (The old 4-state cycle had an `only` precision state between include and
+ * exclude; it was dropped to lighten the click burden.)
  *
  * Multi-dimensional: within a dim the tags are OR, across dims they are AND.
  * Excludes also live in a per-dim OR bag and short-circuit matches.
@@ -66,7 +67,6 @@ interface TagFilterBarProps {
  * on the right of the chip:
  *
  *   - `Check`       include (self + descendants)
- *   - `CircleDot`   only this
  *   - `XCircle`     exclude
  *   - (nothing)     off
  */
@@ -225,7 +225,7 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount, depen
   const activeShape = useMemo(
     () =>
       selection
-        .filter((e) => e.dim === 'shape' && (e.mode === 'include' || e.mode === 'only'))
+        .filter((e) => e.dim === 'shape' && e.mode === 'include')
         .map((e) => e.slug),
     [selection],
   );
@@ -437,7 +437,6 @@ function TagPill({ tag, depth, mode, onCycle }: TagPillProps) {
 
 function ModeIcon({ mode }: { mode: TagMode | undefined }) {
   if (mode === 'include') return <Check className="h-3 w-3 shrink-0" aria-hidden="true" />;
-  if (mode === 'only') return <CircleDot className="h-3 w-3 shrink-0" aria-hidden="true" />;
   if (mode === 'exclude') return <XCircle className="h-3 w-3 shrink-0" aria-hidden="true" />;
   return <Circle className="h-3 w-3 shrink-0 opacity-40" aria-hidden="true" />;
 }
@@ -446,11 +445,11 @@ function ModeIcon({ mode }: { mode: TagMode | undefined }) {
 /*  Helpers                                                                   */
 /* ────────────────────────────────────────────────────────────────────────── */
 
-/** Cycle: off → include → only → exclude → off. */
+/** Cycle: off → include → exclude → off (UC-13-03; the old `only` middle
+ *  state was removed). */
 function advanceMode(current: TagMode | undefined): TagMode | null {
   if (current == null) return 'include';
-  if (current === 'include') return 'only';
-  if (current === 'only') return 'exclude';
+  if (current === 'include') return 'exclude';
   return null; // 'exclude' → off
 }
 

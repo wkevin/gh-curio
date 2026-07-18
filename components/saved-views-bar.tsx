@@ -69,10 +69,11 @@ export function SavedViewsBar({
     const [by, order] = sortRaw.split(':');
 
     const parsedTags = tags.map((raw) => {
-      let mode: 'include' | 'only' | 'exclude' = 'include';
+      let mode: 'include' | 'exclude' = 'include';
       let rest = raw;
       if (rest.startsWith('+') || rest.startsWith('=') || rest.startsWith('-')) {
-        mode = rest[0] === '=' ? 'only' : rest[0] === '-' ? 'exclude' : 'include';
+        // UC-13-03 — the legacy `=` (only) prefix migrates to `include`.
+        mode = rest[0] === '-' ? 'exclude' : 'include';
         rest = rest.slice(1);
       }
       const decoded = decodeURIComponent(rest);
@@ -280,7 +281,7 @@ function buildApplyUrl(
   const params = new URLSearchParams();
   // Drop existing tag / view / sort — the saved view is the new source of truth.
   for (const t of view.tags) {
-    const prefix = t.mode === 'only' ? '=' : t.mode === 'exclude' ? '-' : '+';
+    const prefix = t.mode === 'exclude' ? '-' : '+';
     params.append('tag', `${prefix}${t.dim}/${t.slug}`);
   }
   if (view.view !== 'card') params.set('view', view.view);

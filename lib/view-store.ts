@@ -28,6 +28,8 @@ import { withFileLock } from './lock';
 // ────────────────────────────────────────────────────────────────────────────
 
 const DIMENSIONS = ['shape', 'modality', 'task', 'domain'] as const;
+// UC-13-03 — the `only` mode was removed. We still ACCEPT it in persisted
+// views for backward compatibility, migrating it to `include` on read.
 const TAG_MODES = ['include', 'only', 'exclude'] as const;
 const VIEW_MODES = ['card', 'list'] as const;
 const SORT_FIELDS = [
@@ -45,7 +47,11 @@ const SORT_ORDERS = ['asc', 'desc'] as const;
 export const TagEntrySchema = z.object({
   dim: z.enum(DIMENSIONS),
   slug: z.string().min(1),
-  mode: z.enum(TAG_MODES),
+  // Migrate the legacy `only` mode to `include` (UC-13-03) so old persisted
+  // views load without a 3-state ↔ 4-state mismatch.
+  mode: z
+    .enum(TAG_MODES)
+    .transform((m): 'include' | 'exclude' => (m === 'only' ? 'include' : m)),
 });
 
 export const SavedViewSchema = z.object({

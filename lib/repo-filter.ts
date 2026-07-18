@@ -15,12 +15,15 @@ export type { Dimension };
  *
  *  - `'include'`   (default on first click)  match the repo's tag OR any of
  *                                              its descendants in the taxonomy tree.
- *  - `'only'`                             match only this exact tag slug, no
- *                                              children. Precision mode.
  *  - `'exclude'`                          disqualify repos that have this tag
  *                                              OR any descendant.
  *
- * Click cycles: off → include → only → exclude → off.
+ * Click cycles (UC-13-03): off → include → exclude → off. The old 4-state
+ * cycle had a middle `'only'` (precision, no descendants) state; it was
+ * dropped to lighten the click burden. For backward compatibility the `=`
+ * URL prefix (and any persisted `mode: 'only'`) is MIGRATED to `include`
+ * on read — the same slug is still filtered in, just with the (wider)
+ * descendant-expanding semantics.
  *
  * The `'include'` and `'exclude'` modes are EXPANDED at parse time into a flat
  * list of slugs (`FilterState` below). This keeps the runtime filter logic
@@ -28,10 +31,10 @@ export type { Dimension };
  *
  * URL encoding (per `?tag=...` param):
  *  - `+shape/lib` (or bare `shape/lib`) → include + children
- *  - `=shape/lib`                       → only this
+ *  - `=shape/lib`                       → legacy "only"; migrated to include
  *  - `-shape/lib`                       → exclude + descendants
  */
-export type TagMode = 'include' | 'only' | 'exclude';
+export type TagMode = 'include' | 'exclude';
 
 /** Per-tag UI state — a single tag the user has clicked on. */
 export interface TagEntry {
@@ -92,13 +95,15 @@ export interface FilterState {
 /** Prefix character that signals the tag's mode in the URL. */
 const MODE_PREFIX = {
   include: '+',
-  only: '=',
   exclude: '-',
 } as const satisfies Record<TagMode, string>;
 
-/** Map URL prefix → mode. Returns `'include'` (the default) when unprefixed. */
+/**
+ * Map URL prefix → mode. Returns `'include'` (the default) when unprefixed.
+ * The legacy `=` (old "only") prefix is MIGRATED to `include` (UC-13-03) so
+ * old bookmarks / saved views keep filtering the same slug in.
+ */
 function prefixToMode(prefix: string | undefined): TagMode {
-  if (prefix === '=') return 'only';
   if (prefix === '-') return 'exclude';
   return 'include';
 }
@@ -214,8 +219,8 @@ export interface ParseResult {
  * filter state. `taxonomy` is required so we can expand `'include'` /
  * `'exclude'` modes with their descendants at parse time. When `taxonomy` is
  * omitted, no expansion is performed (each `TagEntry` is added verbatim to
- * the `include` set, which is equivalent to a flat 'only' filter) — useful
- * for tests that don't need a real taxonomy.
+ * the `include` set, which is equivalent to a flat un-expanded filter) —
+ * useful for tests that don't need a real taxonomy.
  *
  * The default mode for any unprefixed tag is `include`, which auto-expands
  * to self + descendants when a taxonomy is provided (M11-T5). So the
@@ -249,18 +254,15 @@ export function parseSelection(
     for (const dim of targetDims) {
       tags.push({ dim, slug, mode });
 
-      // For 'only' the slug itself goes into include (no expansion).
-      // For 'include' / 'exclude' we expand with descendants.
-      if (mode === 'only') {
-        (include[dim] ??= []).push(slug);
-      } else {
-        const expanded =
-          taxonomy != null
-            ? collectDescendants(taxonomy, dim, slug)
-            : [slug];
-        const bag = mode === 'exclude' ? exclude : include;
-        for (const s of expanded) (bag[dim] ??= []).push(s);
-      }
+      // Both include and exclude expand with descendants (the legacy
+      // no-expansion `only` mode was removed in UC-13-03 and migrated to
+      // include).
+      const expanded =
+        taxonomy != null
+          ? collectDescendants(taxonomy, dim, slug)
+          : [slug];
+      const bag = mode === 'exclude' ? exclude : include;
+      for (const s of expanded) (bag[dim] ??= []).push(s);
     }
   }
 
@@ -290,10 +292,9 @@ export function serializeFilterState(state: FilterState): string[] {
  * pushed to the URL. Distinct from `serializeFilterState` in that:
  *
  *  - It preserves the original click order and exact mode (so a user
- *    selecting `lib` as `'only'` doesn't get rewritten to the `'include'`
- *    expanded form on every keystroke).
- *  - The 'only' mode is emitted as `=...` and 'exclude' as `-...`, instead
- *    of the expansion that `serializeFilterState` would do.
+ *    selecting `lib` as `'exclude'` doesn't get rewritten on every keystroke).
+ *  - 'exclude' is emitted as `-...`; 'include' as `+...`. (The legacy `=`
+ *    "only" prefix is never emitted — UC-13-03 removed that mode.)
  */
 export function serializeTagSelection(sel: TagSelection): string[] {
   return sel.map((t) => `${modeToPrefix(t.mode)}${t.dim}/${t.slug}`);

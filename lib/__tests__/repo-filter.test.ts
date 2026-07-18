@@ -76,11 +76,10 @@ describe('parseSelection (basic — no taxonomy)', () => {
     expect(out.tags).toEqual([{ dim: 'shape', slug: 'lib', mode: 'include' }]);
   });
 
-  it('parses a `=`-prefixed slug as only', () => {
+  it('migrates a legacy `=`-prefixed slug to include (UC-13-03)', () => {
     const out = parseSelection('=shape/lib');
-    expect(out.tags).toEqual([{ dim: 'shape', slug: 'lib', mode: 'only' }]);
-    // 'only' still lands in include (no expansion) — matchesSelection only
-    // cares about the bag, not the mode label.
+    expect(out.tags).toEqual([{ dim: 'shape', slug: 'lib', mode: 'include' }]);
+    // Migrated to include — lands in the include bag (no taxonomy → no expansion).
     expect(out.state.include).toEqual({ shape: ['lib'] });
   });
 
@@ -91,11 +90,11 @@ describe('parseSelection (basic — no taxonomy)', () => {
     expect(out.state.exclude).toEqual({ shape: ['lib'] });
   });
 
-  it('parses an array of mixed-prefix tags', () => {
+  it('parses an array of mixed-prefix tags (legacy `=` migrates to include)', () => {
     const out = parseSelection(['+shape/lib', '=shape/agent', '-task/ocr']);
     expect(out.tags).toEqual([
       { dim: 'shape', slug: 'lib', mode: 'include' },
-      { dim: 'shape', slug: 'agent', mode: 'only' },
+      { dim: 'shape', slug: 'agent', mode: 'include' },
       { dim: 'task', slug: 'ocr', mode: 'exclude' },
     ]);
     expect(out.state.include).toEqual({ shape: ['lib', 'agent'] });
@@ -136,9 +135,13 @@ describe('parseSelection (with taxonomy → children expansion)', () => {
     );
   });
 
-  it('does NOT expand only-this mode', () => {
+  it('migrates legacy `=` to include, which now DOES expand (UC-13-03)', () => {
     const out = parseSelection('=task/generation', SAMPLE_TAXONOMY);
-    expect(out.state.include.task).toEqual(['generation']);
+    expect(out.tags).toEqual([{ dim: 'task', slug: 'generation', mode: 'include' }]);
+    expect(out.state.include.task).toEqual(
+      expect.arrayContaining(['generation', 'generation/image-generation', 'generation/video-generation', 'generation/code-generation']),
+    );
+    expect(out.state.include.task).toHaveLength(4);
   });
 
   it('a leaf tag has no expansion (just itself)', () => {
@@ -366,10 +369,9 @@ describe('serializeTagSelection', () => {
   it('preserves the original mode per entry (no expansion)', () => {
     const out = serializeTagSelection([
       { dim: 'task', slug: 'generation', mode: 'include' },
-      { dim: 'task', slug: 'ocr', mode: 'only' },
       { dim: 'shape', slug: 'lib', mode: 'exclude' },
     ]);
-    expect(out).toEqual(['+task/generation', '=task/ocr', '-shape/lib']);
+    expect(out).toEqual(['+task/generation', '-shape/lib']);
   });
 });
 
@@ -377,7 +379,6 @@ describe('parseSelection / serialize round-trip', () => {
   it('preserves mode through serializeTagSelection → parseSelection (tags side)', () => {
     const original: import('../repo-filter').TagSelection = [
       { dim: 'task', slug: 'generation', mode: 'include' },
-      { dim: 'shape', slug: 'lib', mode: 'only' },
       { dim: 'shape', slug: 'agent', mode: 'exclude' },
     ];
     const params = serializeTagSelection(original);
@@ -681,16 +682,16 @@ describe('M11-T5: default-include with path-style slugs', () => {
     expect(matchesSelection(sibling, state)).toBe(false);
   });
 
-  it('explicit `=` (only) mode does NOT expand a path-style parent', () => {
-    // M11-T5 contract: `=shape/foo` means "only `foo`, no descendants".
+  it('migrates a legacy `=` path-style parent to include (now expands) — UC-13-03', () => {
     const out = parseSelection('=shape/foo', PATH_STYLE_TAXONOMY);
-    expect(out.tags).toEqual([{ dim: 'shape', slug: 'foo', mode: 'only' }]);
-    expect(out.state.include.shape).toEqual(['foo']);
-    expect(out.state.include.shape).not.toContain('foo/bar');
-    expect(out.state.include.shape).not.toContain('foo/bar/baz');
+    expect(out.tags).toEqual([{ dim: 'shape', slug: 'foo', mode: 'include' }]);
+    // Migrated to include → now expands with descendants.
+    expect(out.state.include.shape).toEqual(
+      expect.arrayContaining(['foo', 'foo/bar', 'foo/bar/baz']),
+    );
   });
 
-  it('explicit only mode matches a repo tagged `foo` but rejects `foo/bar`', () => {
+  it('migrated `=` include matches a repo tagged `foo` AND `foo/bar`', () => {
     const { state } = parseSelection('=shape/foo', PATH_STYLE_TAXONOMY);
     const parentRepo = makeRepo({
       tags: { shape: ['foo'], modality: [], task: [], 'domain': [] },
@@ -699,7 +700,8 @@ describe('M11-T5: default-include with path-style slugs', () => {
       tags: { shape: ['foo/bar'], modality: [], task: [], 'domain': [] },
     });
     expect(matchesSelection(parentRepo, state)).toBe(true);
-    expect(matchesSelection(childRepo, state)).toBe(false);
+    // Now the child matches too (include expands, unlike the old `only`).
+    expect(matchesSelection(childRepo, state)).toBe(true);
   });
 
   it('default include on a path-style slug round-trips through serializeTagSelection', () => {
@@ -718,15 +720,16 @@ describe('M11-T5: default-include with path-style slugs', () => {
     );
   });
 
-  it('explicit only on a path-style slug round-trips without expansion', () => {
-    const original: import('../repo-filter').TagSelection = [
-      { dim: 'shape', slug: 'foo', mode: 'only' },
-    ];
-    const params = serializeTagSelection(original);
-    expect(params).toEqual(['=shape/foo']);
-
+  it('a legacy `=` path-style URL migrates to include and round-trips as `+` (UC-13-03)', () => {
+    // Old bookmarks encoded "only" as `=shape/foo`. On parse it migrates to
+    // include; re-serializing emits `+shape/foo` (the `=` prefix is retired).
+    const params = ['=shape/foo'];
     const { tags, state } = parseSelection(params, PATH_STYLE_TAXONOMY);
-    expect(tags).toEqual(original);
-    expect(state.include.shape).toEqual(['foo']);
+    expect(tags).toEqual([{ dim: 'shape', slug: 'foo', mode: 'include' }]);
+    expect(serializeTagSelection(tags)).toEqual(['+shape/foo']);
+    // include now expands with descendants.
+    expect(state.include.shape).toEqual(
+      expect.arrayContaining(['foo', 'foo/bar', 'foo/bar/baz']),
+    );
   });
 });

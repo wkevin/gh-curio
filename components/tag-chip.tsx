@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Check, CircleDot, Sparkles, XCircle } from 'lucide-react';
+import { Check, Sparkles, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { TagMode } from '@/lib/repo-filter';
 import type { Dimension } from '@/lib/tag-types';
@@ -31,7 +31,7 @@ interface TagChipProps {
   className?: string;
   size?: 'sm' | 'md';
   /** Filter mode — when set, a small mode icon appears before the slug
-   *  (`Check` / `CircleDot` / `XCircle`). Used by `TagFilterBar` to surface
+   *  (`Check` / `XCircle`). Used by `TagFilterBar` to surface
    *  the three-state selection in the "Active:" pill row. */
   mode?: TagMode;
   /** M14-T1 — render the chip as an LLM suggestion. Adds a `Sparkles`
@@ -124,7 +124,7 @@ export function TagChip({
     color: `hsl(var(--tag-${dimension}-fg))`,
   };
   const ModeIcon =
-    mode === 'include' ? Check : mode === 'only' ? CircleDot : mode === 'exclude' ? XCircle : null;
+    mode === 'include' ? Check : mode === 'exclude' ? XCircle : null;
   // 2026-07-16 — displayLabel resolution chain:
   //   1. `tag` prop (full Tag object)
   //   2. `tagMap[childKey]` (built once server-side; carries name_i18n)

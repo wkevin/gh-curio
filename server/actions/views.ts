@@ -49,7 +49,9 @@ const AddViewSchema = z.object({
       z.object({
         dim: z.enum(DIMENSIONS),
         slug: z.string().min(1),
-        mode: z.enum(TAG_MODES),
+        mode: z
+          .enum(TAG_MODES)
+          .transform((m): 'include' | 'exclude' => (m === 'only' ? 'include' : m)),
       }),
     )
     .max(64),
