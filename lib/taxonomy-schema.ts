@@ -44,6 +44,18 @@ export const PATH_STYLE_SLUG_RE = /^[a-z0-9-]+(\/[a-z0-9-]+)*$/;
 export const MAX_SLUG_DEPTH = 3;
 
 /**
+ * Derive a tag's parent slug from its path-style slug: the substring before
+ * the last `/`, or `null` for a top-level slug. Pure — lives here (not in
+ * `lib/taxonomy.ts`, which imports `node:os` via `lib/path.ts`) so
+ * client-reachable modules like `lib/taxonomy-move.ts` can use it without
+ * dragging `node:*` into the browser bundle.
+ */
+export function derivedParentFromSlug(slug: string): string | null {
+  const idx = slug.lastIndexOf('/');
+  return idx === -1 ? null : slug.slice(0, idx);
+}
+
+/**
  * Validate a slug is path-style. Returns an error message if invalid,
  * `null` if OK. Used by the `addTag` server action and the front-end
  * form to surface a friendly message before the round-trip.

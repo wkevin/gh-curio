@@ -33,9 +33,8 @@
  * This module is pure (no fs, no react) so it can be unit-tested
  * without fixtures or jsdom.
  */
-import { MAX_SLUG_DEPTH, type ClientTag as Tag } from "./taxonomy-schema";
+import { MAX_SLUG_DEPTH, derivedParentFromSlug, type ClientTag as Tag } from "./taxonomy-schema";
 import type { Dimension } from "./tag-types";
-import { derivedParentFromSlug } from "./taxonomy";
 
 /** Compact identifier for a tag within a single dimension. */
 export interface TagId {

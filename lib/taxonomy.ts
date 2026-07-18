@@ -11,6 +11,7 @@ import {
   type DependencyRule,
   displayName as schemaDisplayName,
   validatePathStyleSlug as validatePathStyleSlugInternal,
+  derivedParentFromSlug as schemaDerivedParentFromSlug,
   type Tag as SchemaTag,
   type Taxonomy as SchemaTaxonomy,
   type Locale,
@@ -407,8 +408,7 @@ export async function addTag(input: NewTagInput): Promise<Tag> {
  *  `lib` → `null`. Uses the LAST `/` so a depth-N chain can be walked
  *  upward one segment at a time. */
 export function derivedParentFromSlug(slug: string): string | null {
-  const idx = slug.lastIndexOf('/');
-  return idx === -1 ? null : slug.slice(0, idx);
+  return schemaDerivedParentFromSlug(slug);
 }
 
 /** Convert a `NewTagInput` (which may use the legacy `name` field) into a
