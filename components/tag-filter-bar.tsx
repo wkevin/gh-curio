@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
-import { Check, Circle, CircleDot, X, XCircle } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Circle, CircleDot, X, XCircle } from 'lucide-react';
 import { TagChip } from './tag-chip';
 import {
   type TagEntry,
@@ -75,6 +75,34 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount, depen
   const params = useSearchParams();
   const [isPending, startTransition] = useTransition();
   const [query, setQuery] = useState('');
+
+  // UC-02-01 (优化升级) — each dimension section collapses independently.
+  // Default is FOLDED (all closed) so the sidebar stays short and the page
+  // keeps a single scrollbar (IF-01-07 / DA-23). Open state persists to
+  // localStorage so the user's expand choices survive navigation. We start
+  // from the folded default on both server and first client render, then
+  // hydrate from localStorage in an effect to avoid a hydration mismatch.
+  const DIM_OPEN_KEY = 'curio.sidebar.dim-open';
+  const [openDims, setOpenDims] = useState<Partial<Record<Dimension, boolean>>>({});
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(DIM_OPEN_KEY);
+      if (raw) setOpenDims(JSON.parse(raw) as Partial<Record<Dimension, boolean>>);
+    } catch {
+      /* private-mode / corrupt JSON → keep the folded default */
+    }
+  }, []);
+  const toggleDim = useCallback((dim: Dimension) => {
+    setOpenDims((prev) => {
+      const next = { ...prev, [dim]: !(prev[dim] ?? false) };
+      try {
+        localStorage.setItem(DIM_OPEN_KEY, JSON.stringify(next));
+      } catch {
+        /* ignore persistence failures (private mode) */
+      }
+      return next;
+    });
+  }, []);
 
   // Index selection by `dim/slug` for O(1) mode lookup. Order preserved in
   // `selection` so the URL round-trips click-order; we don't depend on it
@@ -260,20 +288,24 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount, depen
           }
           return (
             <div key={dim} className="space-y-1.5">
-              <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                {dim}
-              </div>
-              <div className="space-y-1">
-                {tree.map((node) => (
-                  <TagRow
-                    key={`${node.tag.dimension}:${node.tag.slug}`}
-                    node={node}
-                    depth={0}
-                    modeByKey={modeByKey}
-                    onCycle={cycle}
-                  />
-                ))}
-              </div>
+              <DimHeader
+                dim={dim}
+                open={query.trim() ? true : (openDims[dim] ?? false)}
+                onToggle={() => toggleDim(dim)}
+              />
+              {(query.trim() ? true : (openDims[dim] ?? false)) && (
+                <div className="space-y-1">
+                  {tree.map((node) => (
+                    <TagRow
+                      key={`${node.tag.dimension}:${node.tag.slug}`}
+                      node={node}
+                      depth={0}
+                      modeByKey={modeByKey}
+                      onCycle={cycle}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           );
         })}
@@ -305,6 +337,32 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount, depen
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Sub-components                                                             */
 /* ────────────────────────────────────────────────────────────────────────── */
+
+/** Collapsible dimension header. Clicking toggles the section open/closed.
+ *  UC-02-01 (优化升级) — folding keeps the sidebar short so the page holds a
+ *  single scrollbar (IF-01-07). */
+function DimHeader({
+  dim,
+  open,
+  onToggle,
+}: {
+  dim: Dimension;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const Icon = open ? ChevronDown : ChevronRight;
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className="flex w-full items-center gap-1 rounded-md text-xs font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground focus:outline-none"
+    >
+      <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
+      <span>{dim}</span>
+    </button>
+  );
+}
 
 interface TagRowProps {
   node: TagNode;

@@ -149,9 +149,9 @@
   - **实现建议**(可选): 筛选语义走 URL 序列化(`include=...&only=...&exclude=...`)以便分享 / 刷新;三态语义(include 默认带 children / only / exclude)的 UX 优先级是"默认 include + manual only + 偶发 exclude";维度切换保留为 URL params(避免 / 与多维组合冲突)
   - **DOD**(必选): 4 维度任意组合均能筛选;< 100ms 响应(K-1);URL 反映状态,可分享;筛选状态走 `lib/repo-filter.ts` 纯函数(可单测)
   - **优化升级**:
-    - [ ] 侧边栏 TagFilterBar 容器移除 `max-h-*` 限制 + 改 `sticky top-0` (派系 A)
-    - [ ] 展开/折叠 dim 区域(避免侧边栏 4 个 dim 全平铺造成双滚动)
-    - [ ] 侧边栏 dim 全展开双滚动时(目标:仍保持 1 滚动条;DOD:展开/折叠可切换,折叠时侧边栏不出滚动条;不约束 dev 选 collapsible / accordion / drawer 任一)
+    - [x] 侧边栏 TagFilterBar 容器移除 `max-h-*` 限制 + 改 `sticky top-0` (派系 A)
+    - [x] 展开/折叠 dim 区域(避免侧边栏 4 个 dim 全平铺造成双滚动)
+    - [x] 侧边栏 dim 全展开双滚动时(目标:仍保持 1 滚动条;DOD:展开/折叠可切换,折叠时侧边栏不出滚动条;不约束 dev 选 collapsible / accordion / drawer 任一)
   - **关联 IF**: IF-04-04 / IF-10-02 / IF-01-07
 
 - [x] **UC-02-02** [P1]
@@ -778,7 +778,7 @@
 - [x] **IF-01-06** [P2]
   - **特性描述**: 旧版扁平 `<owner>__<name>.md` 在读取时自动就地升级到新三文件目录布局，用户无感迁移。
 
-- [ ] **IF-01-07** [P2]
+- [x] **IF-01-07** [P2]
   - **特性描述**: 首页 list / 详情页 / 侧边栏统一按派系 A 整页 1 个滚动条(sticky aside + main 100dvh flex-1 min-h-0),避免双滚动条繁琐
   - **方案参考**(必选):
     - [add.md §7.1 / DA-23 派系 A 整页单滚动 layout 决策](./add.md) — 派系选择 + 关键 CSS 模式

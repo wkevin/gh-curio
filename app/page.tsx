@@ -172,8 +172,12 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
         </>
       ) : (
         <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
-          {/* Sidebar — sticky on lg+. Sticky depends on no ancestor having overflow: hidden. */}
-          <aside className="lg:sticky lg:top-16 lg:self-start">
+          {/* Sidebar — sticky on lg+. IF-01-07 / DA-23: it sticks below the
+              h-14 app header and, only when its (collapsed-by-default) dim
+              sections are expanded past the viewport, scrolls internally —
+              so the page keeps a single native scrollbar. Sticky depends on
+              no ancestor having overflow: hidden. */}
+          <aside className="lg:sticky lg:top-16 lg:self-start lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto">
             <TagFilterBar
               tags={taxonomy.tags}
               selection={tagSelection}

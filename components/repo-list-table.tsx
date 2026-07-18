@@ -6,7 +6,6 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -115,18 +114,9 @@ function tagsFor(repo: RepoSummary): { dim: Dimension; slug: string }[] {
   return out;
 }
 
-/** Fixed row height for virtualization. Matches the visual height the table
- *  already produces with `py-1.5` (6px top + 6px bottom) + 24px line content. */
+/** Fixed row height. Matches the visual height the table already produces
+ *  with `py-1.5` (6px top + 6px bottom) + 24px line content. */
 const ROW_HEIGHT_PX = 36;
-
-/** Buffer rows rendered above and below the visible window so scrolling has no
- *  gaps and click targets just outside the viewport still register. */
-const ROW_OVERSCAN = 6;
-
-/** Max height the virtualized grid is allowed to grow to before it scrolls
- *  internally — sized so the table list fits next to the tag sidebar without
- *  pushing the footer/page chrome off-screen on a typical laptop. */
-const GRID_MAX_HEIGHT = 'min(70vh, 640px)';
 
 /** TanStack Table column-pinning state for the Name column. We use the
  *  built-in pinning state (no `<ColumnPinning>` component needed) so we can
@@ -312,86 +302,27 @@ export function RepoListTable({
   const rowCount = rows.length + 1; // +1 for header
   const colCount = COLUMN_IDS.length + 1; // +1 for the Tags column
 
-  /* ── Virtualization (vertical) ────────────────────────────────────── */
+  /* ── Scroll container ref (single page scroll — IF-01-07 / DA-23) ─── */
+  // The grid no longer scrolls internally: the whole page owns the single
+  // native scrollbar (派系 A). We keep the ref only to resolve cell
+  // elements for the roving-tabindex keyboard nav. All rows are rendered
+  // — element-level virtualization was dropped along with the inner
+  // scroll container (DA-23 "不选 C 虚拟滚动"; the >1000-row perf path is
+  // the deferred IF-01-07 优化升级 item).
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [scrollTop, setScrollTop] = useState(0);
-  const [viewportHeight, setViewportHeight] = useState(0);
 
-  // Track scroll position with rAF batching so we don't re-render on every
-  // pixel of scroll. `scrollTop` is the only state that drives slicing.
-  const scrollTopRef = useRef(0);
-  const rafRef = useRef<number | null>(null);
+  // Every row is in the DOM, so the "visible window" is simply all rows.
+  const startIdx = 0;
+  const visibleRows = rows;
 
-  const onGridScroll = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const next = el.scrollTop;
-    if (next === scrollTopRef.current) return;
-    scrollTopRef.current = next;
-    if (rafRef.current != null) return;
-    rafRef.current = requestAnimationFrame(() => {
-      rafRef.current = null;
-      setScrollTop(scrollTopRef.current);
-    });
-  }, []);
-
-  // Measure the viewport height on mount + on resize so the row window is
-  // accurate even when the user resizes the window or the sidebar wraps.
-  useLayoutEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const measure = () => setViewportHeight(el.clientHeight);
-    measure();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  // IF-04-04 — preserve the user's scroll position across filter changes.
-  // The previous implementation clamped `scrollTop` to `max`, which (when
-  // the new data was much shorter than the old) jumped all the way back
-  // to row 0 — context lost. We instead preserve the **first visible row
-  // index** so the user stays anchored to roughly the same content; if
-  // the preserved index is past the new end, we clamp to the last
-  // visible row instead.
-  //
-  // On initial mount scrollTop is 0 so we no-op (no preservation needed
-  // and no risk of a stale ref).
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    if (el.scrollTop === 0) return;
-    const oldFirstVisible = Math.floor(el.scrollTop / ROW_HEIGHT_PX);
-    const targetIdx = Math.min(oldFirstVisible, Math.max(0, rows.length - 1));
-    const newMax = Math.max(0, rows.length * ROW_HEIGHT_PX - el.clientHeight);
-    el.scrollTop = Math.min(targetIdx * ROW_HEIGHT_PX, newMax);
-  }, [rows.length]);
-
-  const totalHeight = rows.length * ROW_HEIGHT_PX;
-  const startIdx = Math.max(
-    0,
-    Math.floor(scrollTop / ROW_HEIGHT_PX) - ROW_OVERSCAN,
-  );
-  const endIdx = Math.min(
-    rows.length,
-    Math.ceil((scrollTop + viewportHeight) / ROW_HEIGHT_PX) + ROW_OVERSCAN,
-  );
-  const visibleRows = rows.slice(startIdx, endIdx);
-  const topPad = startIdx * ROW_HEIGHT_PX;
-  const bottomPad = Math.max(0, totalHeight - topPad - visibleRows.length * ROW_HEIGHT_PX);
-
-  /** Scroll the row at `rowIdx` (1-based, 1 = first data row) into view. */
-  const scrollRowIntoView = useCallback((rowIdx: number) => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const rowTop = (rowIdx - 1) * ROW_HEIGHT_PX;
-    const rowBottom = rowTop + ROW_HEIGHT_PX;
-    if (rowTop < el.scrollTop) {
-      el.scrollTop = rowTop;
-    } else if (rowBottom > el.scrollTop + el.clientHeight) {
-      el.scrollTop = rowBottom - el.clientHeight;
-    }
+  /** Scroll the focused cell into view within the page. `block: 'nearest'`
+   *  keeps the sticky header from covering the row and avoids jumping when
+   *  the row is already visible. */
+  const scrollCellIntoView = useCallback((row: number, col: number) => {
+    const el = scrollRef.current?.querySelector<HTMLElement>(
+      `[data-cell-row="${row}"][data-cell-col="${col}"]`,
+    );
+    el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, []);
 
   /* ── Keyboard navigation (roving tabindex on cells) ───────────────── */
@@ -413,18 +344,16 @@ export function RepoListTable({
 
   const focusCell = useCallback(
     (row: number, col: number) => {
-      // First make sure the target row is rendered (it sits in the virtual
-      // window now since we scrolled it into view).
-      if (row >= 1) scrollRowIntoView(row);
-      // Wait one frame so the new DOM is in place before we search.
-      requestAnimationFrame(() => {
-        const el = getCellEl(row, col);
-        if (!el) return;
-        el.focus();
-        setFocus({ row, col });
-      });
+      // All rows are in the DOM now (no virtualization), so the target cell
+      // is always resolvable — focus it and nudge it into view via the page
+      // scroll.
+      const el = getCellEl(row, col);
+      if (!el) return;
+      el.focus();
+      scrollCellIntoView(row, col);
+      setFocus({ row, col });
     },
-    [getCellEl, scrollRowIntoView],
+    [getCellEl, scrollCellIntoView],
   );
 
   const onTableKeyDown = useCallback(
@@ -470,13 +399,13 @@ export function RepoListTable({
         }
         case 'PageDown': {
           e.preventDefault();
-          const jump = Math.max(1, Math.floor((tableRef.current?.clientHeight ?? 0) / ROW_HEIGHT_PX) - 1);
+          const jump = Math.max(1, Math.floor(pageJumpViewport() / ROW_HEIGHT_PX) - 1);
           focusCell(Math.min(cur.row + jump, lastRow), cur.col);
           return;
         }
         case 'PageUp': {
           e.preventDefault();
-          const jump = Math.max(1, Math.floor((tableRef.current?.clientHeight ?? 0) / ROW_HEIGHT_PX) - 1);
+          const jump = Math.max(1, Math.floor(pageJumpViewport() / ROW_HEIGHT_PX) - 1);
           focusCell(Math.max(cur.row - jump, 1), cur.col);
           return;
         }
@@ -572,22 +501,21 @@ export function RepoListTable({
         aria-rowcount={rowCount}
         aria-colcount={colCount}
         onKeyDown={onTableKeyDown}
-        onScroll={onGridScroll}
-        // Both axes scroll on the SAME element so `position: sticky` for the
-        // header (vertical) and the name column (horizontal) can both find
-        // their scrolling ancestor.
-        className="overflow-auto rounded-md border bg-card focus:outline-none"
-        style={{ maxHeight: GRID_MAX_HEIGHT }}
+        // IF-01-07 / DA-23 — no inner scroll: the page owns the single
+        // native scrollbar. Long-slug rows that exceed the grid width
+        // overflow the page horizontally (rare); the responsive tracks
+        // keep the common case within the viewport.
+        className="rounded-md border bg-card focus:outline-none"
       >
-        {/* Header row — sticky to the top of the vertical scroll so column
-            labels stay in view while the user scrolls through rows. */}
+        {/* Header row — sticky just below the app header (h-14) so column
+            labels stay in view while the user scrolls the page. */}
         <div
           role="row"
           aria-rowindex={1}
           className={cn(
             HEADER_GRID_CLASSES,
             RESPONSIVE_TRACKS,
-            'sticky top-0 z-20 bg-card px-3',
+            'sticky top-14 z-20 bg-card px-3',
           )}
         >
           {COLUMN_IDS.map((id, idx) => {
@@ -659,16 +587,13 @@ export function RepoListTable({
           </div>
         </div>
 
-        {/* Virtualized body. Top + bottom spacers preserve the natural
-            scrollbar height (rows * ROW_HEIGHT_PX) without rendering all of
-            them. */}
+        {/* Body — all rows rendered (no virtualization; single page scroll). */}
         {rows.length === 0 ? (
           <div className="px-4 py-8 text-center text-sm text-muted-foreground" role="row">
             <span role="gridcell">没有仓库匹配当前筛选条件。</span>
           </div>
         ) : (
           <>
-            {topPad > 0 && <div aria-hidden style={{ height: topPad }} />}
             {visibleRows.map((row, vIdx) => {
               const repo = row.original;
               const allTags = tagsFor(repo);
@@ -787,7 +712,6 @@ export function RepoListTable({
                 </div>
               );
             })}
-            {bottomPad > 0 && <div aria-hidden style={{ height: bottomPad }} />}
           </>
         )}
       </div>
@@ -802,6 +726,14 @@ const LABELS: Record<ColumnKey, string> = {
   license: 'License',
   createdAt: '创建时间',
 };
+
+/** Page-jump distance for PageUp/PageDown keyboard nav. With single page
+ *  scroll (IF-01-07) the grid no longer owns a viewport, so we jump by the
+ *  browser viewport height. Guards against SSR where `window` is absent. */
+function pageJumpViewport(): number {
+  return typeof window === 'undefined' ? 0 : window.innerHeight;
+}
+
 
 function formatCount(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
