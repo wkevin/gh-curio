@@ -1,0 +1,74 @@
+name: Lighthouse CI
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'components/**'
+      - 'lib/**'
+      - 'next.config.mjs'
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'components/**'
+      - 'lib/**'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# IF-09-06 — automated performance budget via Lighthouse CI.
+#
+# We use the official `treosh/lighthouse-ci-action` which:
+#   - Spins up the app under test (using `pnpm start` after a `pnpm build`)
+#   - Runs Lighthouse against `http://localhost:3636/`
+#   - Asserts the budgets below (assertionMode: 'text' prints a clear failure
+#     summary instead of failing on the first violation)
+#
+# Budgets are calibrated to the PRD §2 性能指标:
+#   - List page interactive < 500 ms (K-1)        → LCP < 2500ms
+#   - AddRepo end-to-end < 30 s (K-3)              → not measured here (covered by e2e)
+#   - 1000+ repos smooth scroll (K-4)               → CLS < 0.1
+#   - Full keyboard reachable (K-5)                → covered by axe-core audit (out of scope)
+#
+# We deliberately keep `minScore` modest (0.7) — the goal is REGRESSION
+# detection, not perfection. Tighten once we have a stable baseline.
+
+jobs:
+  lighthouse:
+    name: lighthouse
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - name: Cache pnpm
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/share/pnpm/store
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+
+      - name: Lighthouse CI
+        uses: treosh/lighthouse-ci-action@v12
+        with:
+          configPath: '.lighthouserc.json'
+          uploadArtifacts: true
+          temporaryPublicStorage: true

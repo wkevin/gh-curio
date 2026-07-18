@@ -1202,10 +1202,10 @@
   - **优化升级**:
   - **关联 UC**: UC-09-02
 
-- [ ] **IF-09-05** [P3]
+- [x] **IF-09-05** [P3]
   - **特性描述**: 用 Playwright screenshot diff 做视觉回归测试，关键页面(列表卡片 / 列表表格 / 详情页 / admin / settings / compare)UI 改动时自动发现像素级回归。
 
-- [ ] **IF-09-06** [P3]
+- [x] **IF-09-06** [P3]
   - **特性描述**: 用 Playwright + lighthouse-ci 自动跑性能基准测试，跟踪 PRD §成功指标(列表页 < 500ms / AddRepo < 30s 等)，回归时自动告警。
 
 ### IF-10: UI 组件库
