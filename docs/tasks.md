@@ -83,9 +83,7 @@
   - **实现建议**(可选): 视图状态用 URL `?view=card|table` 持久化(可分享 / 刷新恢复);卡片与表格不必字段 1:1 对齐,卡片重展示 / 表格重对比;切换不引新 IF
   - **DOD**(必选): 点击切换后立即生效,刷新页面状态保持,拷贝 URL 到新窗口同样生效;`?view=invalid` fallback 到 `card`
   - **优化升级**:
-    - [ ] list 超过 1000 行时引入 react-virtuoso 虚拟滚动(性能,本次不做)
-  - **优化升级**:
-    - [ ] list 超过 1000 行性能瓶颈时(目标:整页仍保持 1 滚动条,浏览器不卡顿;不约束 dev 选 react-virtuoso / react-virtual / 自写 / 分页 任一实现路径)
+    - [ ] list 超过 1000 行时引入 react-virtuoso 虚拟滚动(性能) -- Backlog
   - **关联 IF**: IF-10-01 / IF-01-02 / IF-01-07
 
 - [x] **UC-01-03** [P1]
@@ -99,7 +97,7 @@
   - **DOD**(必选): 进入 `/repos/<slug>` 后 10s 内元数据 + tag + 笔记摘要可见,README 流式渲染;无 slug → 404;权限不可见时跳 `/`(关联 UC-09 uiVisibility)
   - **关联 IF**: IF-01-02 / IF-04-05
 
-- [x] **UC-01-04** [P1] _(2026-07-17 flesh 升级: 手动刷新 + 定时刷新)_
+- [x] **UC-01-04** [P1]
   - **作为** 收藏的仓库在上游被更新的开发者
   - **我希望** (1) 点击"Refresh"拉取最新的 stars/forks/pushed-date + **info.json + readme.md 完整内容**; (2) 系统**定时**(每日)自动刷新超过 14 天且 GitHub 有新 commit 的 repo; (3) **readme 截断自动修复**(原 2K readme stale 缺陷)
   - **以便** 视图保持新鲜 + 不再需要逐个手动点刷新 + 解决 readme 短导致 LLM 误判 ⚠️"需要复核"
@@ -153,7 +151,6 @@
   - **优化升级**:
     - [ ] 侧边栏 TagFilterBar 容器移除 `max-h-*` 限制 + 改 `sticky top-0` (派系 A)
     - [ ] 展开/折叠 dim 区域(避免侧边栏 4 个 dim 全平铺造成双滚动)
-  - **优化升级**:
     - [ ] 侧边栏 dim 全展开双滚动时(目标:仍保持 1 滚动条;DOD:展开/折叠可切换,折叠时侧边栏不出滚动条;不约束 dev 选 collapsible / accordion / drawer 任一)
   - **关联 IF**: IF-04-04 / IF-10-02 / IF-01-07
 
@@ -781,7 +778,7 @@
 - [x] **IF-01-06** [P2]
   - **特性描述**: 旧版扁平 `<owner>__<name>.md` 在读取时自动就地升级到新三文件目录布局，用户无感迁移。
 
-- [ ] **IF-01-07** [P2] / 派系 A 页面根级 flex layout(整页一个滚动条)
+- [ ] **IF-01-07** [P2]
   - **特性描述**: 首页 list / 详情页 / 侧边栏统一按派系 A 整页 1 个滚动条(sticky aside + main 100dvh flex-1 min-h-0),避免双滚动条繁琐
   - **方案参考**(必选):
     - [add.md §7.1 / DA-23 派系 A 整页单滚动 layout 决策](./add.md) — 派系选择 + 关键 CSS 模式
@@ -906,7 +903,7 @@
   - **关联 UC**: UC-01-01
     - `BUB_MODEL` legacy alias（保留 chat-agent 分支）
 
-- [ ] **IF-03-08** [P3] / LLM 月度花费预算超限告警
+- [ ] **IF-03-08** [P3]
   - **特性描述**: 当月 LLM 累计花费(input + output + cache read/write token × 单价)超过预算阈值时,触发告警通知,防止意外大额账单。
 
 ### IF-04: 性能与缓存
@@ -1068,7 +1065,7 @@
   - **优化升级**:
   - **关联 UC**: (无,基础设施)
 
-- [ ] **IF-06-05** [P3] / Sentry 错误聚合上报
+- [ ] **IF-06-05** [P3]
   - **特性描述**: 接入 Sentry 做错误聚合(服务端 runtime + 浏览器 Error Boundary),所有未捕获错误自动上报到 Sentry dashboard,不再依赖人工翻日志。
 
 ### IF-07: 安全与脱敏
@@ -1111,7 +1108,7 @@
   - **优化升级**:
   - **关联 UC**: UC-09-02
 
-- [ ] **IF-07-05** [P3] / 通用令牌桶 Rate limit 中间件
+- [ ] **IF-07-05** [P3]
   - **特性描述**: 通用令牌桶 Rate limit 中间件,保护 `/admin*` 与 `/api/*` 写端点不被高频请求刷爆(区别于 IF-07-02 仅 admin 登录限速)
   - **方案参考**(必选):
     - [add.md §7.4 / §DA-12 通用 Rate limit 入口](./add.md) — 令牌桶 + 内存版决策
@@ -1158,7 +1155,7 @@
   - **优化升级**:
   - **关联 UC**: (无,工程基础)
 
-- [ ] **IF-08-05** [P3] / 官方 Dockerfile + docker-compose 一键部署
+- [ ] **IF-08-05** [P3]
   - **特性描述**: 提供官方 Dockerfile + docker-compose.yml,实现一条命令启动 gh-curio,降低部署门槛(免去 Node ≥ 20 / pnpm 9.x / 端口 / $USER_ROOT 挂载等手动配置)
   - **方案参考**(必选):
     - [add.md §5.1 部署拓扑 — Docker 单机自托管](./add.md) — 部署形态
@@ -1205,11 +1202,11 @@
   - **优化升级**:
   - **关联 UC**: UC-09-02
 
-- [ ] **IF-09-05** [P3] / Playwright 视觉回归测试
-  - **特性描述**: 用 Playwright screenshot diff 做视觉回归测试,关键页面(列表卡片 / 列表表格 / 详情页 / admin / settings / compare)UI 改动时自动发现像素级回归。
+- [ ] **IF-09-05** [P3]
+  - **特性描述**: 用 Playwright screenshot diff 做视觉回归测试，关键页面(列表卡片 / 列表表格 / 详情页 / admin / settings / compare)UI 改动时自动发现像素级回归。
 
-- [ ] **IF-09-06** [P3] / lighthouse-ci 性能基准测试
-  - **特性描述**: 用 Playwright + lighthouse-ci 自动跑性能基准测试,跟踪 PRD §成功指标(列表页 < 500ms / AddRepo < 30s 等),回归时自动告警。
+- [ ] **IF-09-06** [P3]
+  - **特性描述**: 用 Playwright + lighthouse-ci 自动跑性能基准测试，跟踪 PRD §成功指标(列表页 < 500ms / AddRepo < 30s 等)，回归时自动告警。
 
 ### IF-10: UI 组件库
 
@@ -1240,7 +1237,7 @@
   - **优化升级**:
   - **关联 UC**: (无,工程基础)
 
-- [ ] **IF-10-04** [P3] / Tiptap 富文本笔记编辑器
+- [ ] **IF-10-04** [P3]
   - **特性描述**: 用 Tiptap(或 Lexical)替换 react-markdown 作为笔记编辑器,提供富文本(WYSIWYG)体验,同时保持存储仍是 Markdown 文本
   - **方案参考**(必选):
     - [add.md §3.2 — Tiptap / Lexical 选型对比](./add.md) — 选型
@@ -1362,7 +1359,7 @@
 > 支撑 UC-01-04 升级(手动 + 定时刷新 + readme 截断自动修复)。
 > 详见 add.md DA-22 决策记录。
 
-- [x] **IF-16-01** [P1] / refresh-scheduler 调度与 API(已实现在 commit 78f7e88)
+- [x] **IF-16-01** [P1]
   - **特性描述**: `lib/refresh-scheduler.ts` 纯函数 + Next.js API route handler — 扫描所有 repo,按阈值过滤,批量刷新 info + readme,per-run 限流
   - **方案参考**(必选):
     - [add.md §DA-22 刷新调度决策记录](./add.md) — ADR
