@@ -16,9 +16,38 @@ import {
   ADMIN_COOKIE_NAME,
   decideAdminAuth,
 } from '@/lib/admin-auth';
+import { checkRateLimit, pickTier } from '@/lib/rate-limit';
+
+/** Best-effort client IP from proxy headers (Edge runtime has no socket). */
+function clientIp(req: NextRequest): string {
+  const fwd = req.headers.get('x-forwarded-for');
+  if (fwd) return fwd.split(',')[0]!.trim();
+  return req.headers.get('x-real-ip') ?? 'unknown';
+}
 
 export async function middleware(req: NextRequest) {
   const pathname = req.nextUrl.pathname;
+
+  // IF-07-05 — generic token-bucket rate limit on write endpoints (+ the
+  // login POST). Runs before auth so a flood can't even reach the HMAC
+  // verify. Reads (GET) are never limited (pickTier returns null).
+  const tier = pickTier(pathname, req.method);
+  if (tier) {
+    const { allowed, retryAfterSeconds } = checkRateLimit(
+      `${clientIp(req)}|${tier.name}`,
+      tier.config,
+    );
+    if (!allowed) {
+      return NextResponse.json(
+        { error: '请求过于频繁，请稍后再试。', retryAfterSeconds },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(retryAfterSeconds) },
+        },
+      );
+    }
+  }
+
   const cookieValue = req.cookies.get(ADMIN_COOKIE_NAME)?.value ?? null;
 
   const decision = await decideAdminAuth({ pathname, cookieValue });
@@ -63,10 +92,10 @@ export async function _verifyInEdge(
 }
 
 /**
- * Matcher: limit middleware execution to admin routes. Without this
- * every request through the app would pay the HMAC-compute cost; the
- * matcher cuts the cost to admin traffic only.
+ * Matcher: admin routes (auth + rate limit) plus the repo write API
+ * (`/api/repos/*`, rate limit only — auth passes through). Keeping the
+ * matcher tight means non-matched traffic pays zero middleware cost.
  */
 export const config = {
-  matcher: ['/admin/:path*', '/api/admin/:path*'],
+  matcher: ['/admin/:path*', '/api/admin/:path*', '/api/repos/:path*'],
 };
