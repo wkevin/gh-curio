@@ -1,5 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // IF-08-05 — emit a self-contained server bundle (`.next/standalone`) so the
+  // Docker `runner` stage can ship just that + static assets in a < 200MB
+  // image (no full node_modules copy). Harmless for `next start` too.
+  output: 'standalone',
   // Server Actions are enabled by default in Next 15; reserved block for future tuning.
   experimental: {},
   // Trace .md content + taxonomy.yml + versioned system prompts into the

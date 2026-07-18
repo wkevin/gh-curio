@@ -1,0 +1,67 @@
+name: Docker
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'Dockerfile'
+      - 'docker-compose.yml'
+      - '.dockerignore'
+      - 'next.config.mjs'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+  push:
+    branches: [main]
+    paths:
+      - 'Dockerfile'
+      - 'docker-compose.yml'
+      - '.dockerignore'
+      - 'next.config.mjs'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-smoke:
+    name: docker build + smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: gh-curio:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test — start container and hit the homepage
+        run: |
+          docker run -d --name gh-curio-ci \
+            -e CURIO_ADMIN_TOKEN=ci-smoke-token \
+            -p 3636:3636 gh-curio:ci
+          # Poll the healthcheck / homepage for up to 60s.
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3636/ >/dev/null 2>&1; then
+              echo "gh-curio responded after ${i} tries"
+              docker rm -f gh-curio-ci
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::gh-curio did not become healthy within 60s"
+          docker logs gh-curio-ci || true
+          docker rm -f gh-curio-ci
+          exit 1
+
+      - name: Report image size
+        if: always()
+        run: docker image inspect gh-curio:ci --format 'image size: {{.Size}} bytes' || true

@@ -1,0 +1,30 @@
+# IF-08-05 — one-command self-hosting for gh-curio.
+#
+#   CURIO_ADMIN_TOKEN=$(openssl rand -hex 32) docker compose up -d
+#
+# Data persists in ./gh-curio-data (bind-mounted to $USER_ROOT inside the
+# container). Set ANTHROPIC_API_KEY to enable the LLM tagger; leave it unset
+# to run metadata-only.
+
+services:
+  gh-curio:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: gh-curio:latest
+    container_name: gh-curio
+    ports:
+      - "3636:3636"
+    environment:
+      # Single shared admin password. Generate with: openssl rand -hex 32
+      CURIO_ADMIN_TOKEN: ${CURIO_ADMIN_TOKEN:-}
+      # Optional — enables the LLM tag suggester when set.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Optional — monthly LLM budget alert threshold (USD). See IF-03-08.
+      CURIO_LLM_MONTHLY_BUDGET_USD: ${CURIO_LLM_MONTHLY_BUDGET_USD:-}
+      # Where the knowledge base lives inside the container (matches the volume).
+      CURIO_USER_DIR: /home/node/.gh-curio
+    volumes:
+      # Host dir ↔ $USER_ROOT. Survives `docker compose down` + image rebuilds.
+      - ./gh-curio-data:/home/node/.gh-curio
+    restart: unless-stopped
