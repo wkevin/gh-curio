@@ -71,6 +71,7 @@
 | G-6 | **P0** | **批量添加不被 AI 阻塞** — 在 `/repos/new` 一次性粘贴多 URL(`,\` `;` `\` 空格 换行 多分隔符),submit 后 ≤ 2s 返回,LLM 推荐在后台跑完通过 SSE 推到详情页(详见 UC-12) |
 | G-7 | **P1** | **个人 taxonomy 持久化与可迁移** — 用户在 `$USER_ROOT/taxonomy.yml` 添加自己独有的 tag(如 shape=workflow/plugin/research)或禁用某些默认 dependency 规则,gh-curio 升级 / 多设备 clone 后自动加载;提交到自己的 git 仓库即可随身携带 |
 | G-8 | **P2** | **AI top-1 自动入库(admin 模式)** — admin 模式下,`addRepo` 后 LLM 返回的每个 dim 最高置信度 tag 自动写入 `tags`,跳过"应用 tag"点击;90% 选对,少数在详情页调整;老 repo 不被覆盖 |
+| G-9 | **P2** | **整页单滚动 + 派系 A layout** — 首页 list / 详情页 / 侧边栏统一按派系 A:整页 1 个浏览器原生滚动条,无内嵌 max-h + overflow-y-auto 双滚繁琐;侧边栏 sticky 不动,主区自然滚;1000+ repo 仓库 0 性能问题;不引虚拟滚动(优化升级项预留) |
 
 > **非目标(明确不做)**:多用户协作 / 云端 SaaS / 关系数据库 / Tauri 桌面打包 / LLM 自动定时重打标 / 真正的鉴权系统 / GitHub Issues 管理。详见 [§3 非目标](#3-非目标) + [§6 范围外](#6-范围外-v1-不做)。
 
@@ -107,6 +108,8 @@
 - **作为** 每天打开 gh-curio 看收藏列表的开发者
 - **我希望** 用 j/k 键上下选 + Enter 进入详情,无需鼠标
 - **以便** 浏览 1000+ repo 时仍流畅,不被低效操作打断
+
+**UC-A 扩展(派系 A 整页单滚动)** — 首页 list / 详情页 / 侧边栏 tag 筛选区域统一按派系 A layout:整页 1 个浏览器原生滚动条,无内嵌 `max-h-*` + `overflow-y-auto` 各自滚繁琐;侧边栏 dim 全部 sticky 不动,主列表区自然滚;缩窗到 mobile 时 aside 自动隐藏(G-9 + DA-23 + IF-01-07)。
 
 ### UC-B:添加新 repo
 

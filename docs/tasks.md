@@ -88,7 +88,12 @@
   - **实现建议**(可选): 视图状态用 URL `?view=card|table` 持久化(可分享 / 刷新恢复);卡片与表格不必字段 1:1 对齐,卡片重展示 / 表格重对比;切换不引新 IF
   - **DOD**(可选): 点击切换后立即生效,刷新页面状态保持,拷贝 URL 到新窗口同样生效;`?view=invalid` fallback 到 `card`
   - **子任务**:
-  - **关联 IF**: IF-10-01 / IF-01-02
+    - [ ] 移除首页 list 容器 `max-h-*` + `overflow-y-auto` 限制(避免双滚动条)
+    - [ ] 列表容器改 `flex-1 min-h-0 overflow-y-auto`,主区 `100dvh` 撑满
+    - [ ] 派系 A 整体页面 1 个滚动条(浏览器原生),无内嵌滚动容器
+  - **优化升级**:
+    - [ ] list 超过 1000 行时引入 react-virtuoso 虚拟滚动(性能,本次不做)
+  - **关联 IF**: IF-10-01 / IF-01-02 / IF-01-07
 
 - [x] **UC-01-03** [P1]
   - **作为** 几周后回头看某个仓库的开发者
@@ -154,7 +159,10 @@
   - **实现建议**(可选): 筛选语义走 URL 序列化(`include=...&only=...&exclude=...`)以便分享 / 刷新;三态语义(include 默认带 children / only / exclude)的 UX 优先级是"默认 include + manual only + 偶发 exclude";维度切换保留为 URL params(避免 / 与多维组合冲突)
   - **DOD**(可选): 4 维度任意组合均能筛选;< 100ms 响应(K-1);URL 反映状态,可分享;筛选状态走 `lib/repo-filter.ts` 纯函数(可单测)
   - **优化升级**:
-  - **关联 IF**: IF-04-04 / IF-10-02
+    - [ ] 侧边栏 TagFilterBar 容器移除 `max-h-*` 限制 + 改 `sticky top-0` (派系 A)
+    - [ ] 展开/折叠 dim 区域(避免侧边栏 4 个 dim 全平铺造成双滚动)
+    - [ ] 与 UC-01-02 共享同一 `100dvh` 整页滚动;tag 展开后超 100dvh 才 sticky 侧边栏内部自滚
+  - **关联 IF**: IF-04-04 / IF-10-02 / IF-01-07
 
 - [x] **UC-02-02** [P1]
   - **作为** 对某个 tag 感到好奇的开发者
@@ -837,6 +845,19 @@
     - `getRepo()` 检测到旧布局时**就地升级**到新布局
     - `data/taxonomy.yml` 同时升级到 path-style slug + `name_i18n`
     - 笔记路径 `tags/<dim>/<slug-path>.md`（`/` 映射为子目录）
+
+- [ ] **IF-01-07** [P2] / 派系 A 页面根级 flex layout(整页一个滚动条)
+  - **特性描述**: 首页 list / 详情页 / 侧边栏统一按派系 A 整页 1 个滚动条(sticky aside + main 100dvh flex-1 min-h-0),避免双滚动条繁琐
+  - **方案参考**(必选):
+    - [add.md §7.1 / DA-23 派系 A 整页单滚动 layout 决策](./add.md) — 派系选择 + 关键 CSS 模式
+    - [prd.md §4 用户场景 — 浏览列表](./prd.md) — "不用滚来滚去"动机
+  - **实现建议**(可选): `app/page.tsx` 等根级 layout 用 `display: flex; min-height: 100dvh`;主区 `flex: 1; min-height: 0; overflow-y: auto`;侧边栏 `position: sticky; top: 0; height: 100dvh; overflow-y: auto`(只在 4 dim 全展开时启用,默认折叠不滚);**避免 `max-h-*` + `overflow-y-auto` 在 flex 容器里**(flex item 默认 min-height: auto 会撑破)
+  - **DOD**(可选): 1000+ repo 时无内嵌滚动条;整页 1 个浏览器原生滚动条;侧边栏 sticky 不影响主区滚动
+  - **子任务**:
+    - [ ] `app/page.tsx` 根 layout 改 flex + 100dvh + min-h-0
+    - [ ] `components/repo-list-table.tsx` / `components/repo-card.tsx` 容器去掉 `max-h-*` 限制
+    - [ ] `components/tag-filter-bar.tsx` 侧边栏改 sticky + dim 折叠优化
+  - **关联 UC**: UC-01-02 / UC-02-01 / UC-14-02
 
 ### IF-02: GitHub 集成
 

@@ -556,6 +556,8 @@ graph TB
 | DA-20 | Taxonomy 4-dim 重构(UC-15) | 4 维结构调整(加 cli / 精简 modality / task 10+12 父子一致 / domain 2 级层次 + 改名) + 复合 slug `text/code` 独立 enum + 断骨重生(无迁移脚本) | 一次性结构清晰 + LLM 打标边界更明确 + 2 级层次贴近 GitHub Topics vs 跨 ~15 文件 rename + 旧 `domain-app` 数据需用户手动重打 | 🟡 Backlog 待实施 |
 | DA-22 | Repo info + readme 刷新调度(UC-01-04 升级) | 手动刷新(info+readme 完整重写) + 外部 cron 定时调度(`/api/cron/refresh-stale-repos`) + 阈值规则(`fetchedAt > 14d` AND GH 有新 commit)+ readme 截断检测(`<!-- truncated -->` 结尾 OR size < 5KB)+ per-run limit 10 + 详情页 UI 提示 + 单用户本地应用无内置 daemon | 解决 IF-16-01 关联的 stale 2K readme bug + 自动化避免逐个手动刷新 vs 外部 cron 依赖 + GH API 配额风险(per-run limit 兜底) | 🟡 v0.7 待实施 |
 | DA-21 | Path-style slug 单源父子关系(IF-15-01 扩展) | slug 自带 parent(eg `ocr/scene-text` 替代 `parent: ocr, slug: scene-text`),`parent` 字段降级为可选 schema 字段;父子关系从 slug 第一段 derive | 数据单源 / 避免命名重复(`code-generation` 缩短为 `generation/code`) / 加载器/store O(1) 取 parent vs 现 O(n) 扫表 vs 加载器需额外一致性校验 | ✅ v0.6 已实施 |
+| DA-22 | Repo info + readme 刷新调度(UC-01-04 升级) | 手动刷新(info+readme 完整重写) + 外部 cron 定时调度(`/api/cron/refresh-stale-repos`) + 阈值规则(`fetchedAt > 14d` AND GH 有新 commit)+ readme 截断检测(`<!-- truncated -->` 结尾 OR size < 5KB)+ per-run limit 10 + 详情页 UI 提示 + 单用户本地应用无内置 daemon | 解决 IF-16-01 关联的 stale 2K readme bug + 自动化避免逐个手动刷新 vs 外部 cron 依赖 + GH API 配额风险(per-run limit 兜底) | 🟡 v0.7 待实施 |
+| DA-23 | 派系 A 整页单滚动 layout(IF-01-07 / UC-01-02 + UC-02-01) | 根级 `display: flex; min-height: 100dvh` + 主区 `flex: 1; min-height: 0; overflow-y-auto` + 侧边栏 `position: sticky; top: 0; height: 100dvh`(默认折叠,展开超 100dvh 才滚)| 整页 1 个浏览器原生滚动条 vs 当前 `max-h-* + overflow-y-auto` 双滚 | 跟 Linear / Vercel Dashboard 模式一致;**避免 `max-h-*` in flex item**(默认 min-height: auto 撑破 flex) | 🟡 v0.8 待实施 |
 
 ### 7.2 关键 ADR 详解
 
@@ -1031,6 +1033,32 @@ dependencies:
 > **不选** GH webhook 触发 (DA-XX 候选) — 理由:需要公网 endpoint 接收 GH POST + 用户配 webhook,setup 比 cron 复杂;且不是所有 repo 都是 GH 关注的(关注成本高)
 >
 > **关联条目**:lib/refresh-scheduler.ts 纯函数 (`shouldRefresh` / `pickRefreshTargets` / `runBatchRefresh`);app/api/cron/refresh-stale-repos/route.ts (Next.js API route);lib/repo-store.ts:refreshMeta() 扩展 (写 readme);components/refresh-button.tsx UI 更新 (toast + 失败列表);app/repos/[slug]/page.tsx 加 "上次刷新" + ⚠️ 横幅;README.md 加 cron 配置 onboarding 段。具体 UC/IF 见 tasks.md UC-01-04 升级 + IF-16-01。
+
+#### DA-23: 派系 A 整页单滚动 layout(IF-01-07,2026-07-18 flesh)
+
+📋 **Context**:v0.6 之前首页 list 容器 + 侧边栏 tag 区域各自用 `max-h-*` + `overflow-y-auto` 形成内嵌滚动条 — repo 一多(>20)就出现两个独立滚动条,既不直观也不符合现代审美(Linear / Vercel Dashboard / Notion 都是整页 1 个滚动条)。问题根因:flex item 默认 `min-height: auto`,父容器用 `max-h` 截断 + `overflow-y-auto` 会让 flex item 撑破父 flex,产生内嵌滚动条,无法根治。
+
+💭 **Decision**:**派系 A — 整页单滚动 + sticky aside**。具体三条:
+1. **根 layout 改 flex** — `app/page.tsx` 根容器 `display: flex; min-height: 100dvh`(全屏高度);主内容区 `flex: 1; min-height: 0; overflow-y: auto`(撑满剩余空间,内部可滚);侧边栏 `position: sticky; top: 0; height: 100dvh; max-height: 100dvh; overflow-y: auto`(默认折叠不滚,4 dim 全展开超 100dvh 才侧边栏内部滚)。
+2. **删除 `max-h-*` 限制** — `components/repo-list-table.tsx` / `components/repo-card.tsx` / `components/tag-filter-bar.tsx` 容器去 `max-h-screen` / `max-h-[600px]` 等限制,改用 `min-h-0` 让 flex 自然撑高。
+3. **避免 flex item 撑破** — 关键 CSS:`min-height: 0` 给 flex item 允许其父 flex 容器正确计算剩余空间,无 `min-height: 0` 时 flex item 默认 min-content 撑破父。
+
+**WHY 派系 A 不 B / C**:
+- **不选 B(Sticky 头 + 主区滚动)** — 单文件模式用不到 dashboard 那种多区层级;B 适合"顶部 + 主体 + 底部" 3 段式
+- **不选 C(虚拟滚动 react-virtuoso)** — 当前 1000+ repo 用户少,虚拟滚动引入 ~10KB 包 + 测试复杂度,过早优化;**优化升级 项预留**未来真正到性能瓶颈再加
+
+**具体改造**(IF-01-07 子任务):
+1. `app/page.tsx` 根 layout → flex + 100dvh + min-h-0
+2. `components/repo-list-table.tsx` 容器去 `max-h-*` → `flex-1 min-h-0 overflow-y-auto`
+3. `components/repo-card.tsx` 卡片网格容器同上
+4. `components/tag-filter-bar.tsx` 侧边栏 sticky + 默认折叠(避免 4 dim 全平铺 100dvh 不够用)
+5. `app/repos/[slug]/page.tsx` 详情页主区同 1-3(README 渲染 + 笔记区独立 Suspense 包装)
+
+> **不选** window-level `document.body.style.overflow = 'hidden'` 这种 dirty hack — 锁定 body 滚动会同时锁住 sticky 元素,破坏 UX。
+>
+> **不选** `position: fixed` 全屏 aside — 占用 layout 流,屏幕宽度被永久切分,无响应式断点。
+
+✅ 通过 30 秒测试:打开 50+ repo 的首页,侧边栏 dim 全部展开,主列表区滚动条上下移动,侧边栏同时 sticky 不动;缩窗到 mobile 时 aside 自动隐藏(后续 IF-05-02 mobile 适配接续)。
 
 ### 7.4 未走的路（Roads Not Taken）⭐
 
