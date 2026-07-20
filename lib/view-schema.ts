@@ -1,0 +1,68 @@
+import { z } from 'zod';
+
+/**
+ * Saved-view schema — shared by the two view stores (IF-04-05 / IF-04-13).
+ *
+ * This module is intentionally pure (only imports `zod`, no `node:fs` / no
+ * `next` server APIs) so it can be imported from BOTH:
+ *   - `lib/view-store.ts` — server-stored admin views ($USER_ROOT/views.json)
+ *   - `lib/local-views.ts` — browser-local user views (localStorage)
+ *
+ * Keeping one source of truth for the shape guarantees a `SavedView`
+ * serialized by one store round-trips through the other (UC-05-04 renders
+ * both in the same `<ViewsPanel>` and dedups by id).
+ */
+
+// ────────────────────────────────────────────────────────────────────────────
+// Enums
+// ────────────────────────────────────────────────────────────────────────────
+
+const DIMENSIONS = ['shape', 'modality', 'task', 'domain'] as const;
+// UC-13-03 — the `only` mode was removed. We still ACCEPT it in persisted
+// views for backward compatibility, migrating it to `include` on read.
+const TAG_MODES = ['include', 'only', 'exclude'] as const;
+const VIEW_MODES = ['card', 'list'] as const;
+const SORT_FIELDS = [
+  'fetchedAt',
+  'createdAt',
+  'stars',
+  'forks',
+  'size',
+  'name',
+  'language',
+  'license',
+] as const;
+const SORT_ORDERS = ['asc', 'desc'] as const;
+
+// ────────────────────────────────────────────────────────────────────────────
+// Schema
+// ────────────────────────────────────────────────────────────────────────────
+
+export const TagEntrySchema = z.object({
+  dim: z.enum(DIMENSIONS),
+  slug: z.string().min(1),
+  // Migrate the legacy `only` mode to `include` (UC-13-03) so old persisted
+  // views load without a 3-state ↔ 4-state mismatch.
+  mode: z
+    .enum(TAG_MODES)
+    .transform((m): 'include' | 'exclude' => (m === 'only' ? 'include' : m)),
+});
+
+export const SavedViewSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1).max(64),
+  tags: z.array(TagEntrySchema),
+  view: z.enum(VIEW_MODES),
+  sort: z.object({
+    by: z.enum(SORT_FIELDS),
+    order: z.enum(SORT_ORDERS),
+  }),
+  createdAt: z.number().int(),
+});
+
+export const ViewsFileSchema = z.object({
+  views: z.array(SavedViewSchema),
+});
+
+export type SavedView = z.infer<typeof SavedViewSchema>;
+export type TagEntry = z.infer<typeof TagEntrySchema>;

@@ -1,16 +1,22 @@
-import { z } from 'zod';
 import fs from 'node:fs/promises';
 import { viewsAbsolutePath } from './path';
 import { atomicWrite } from './frontmatter';
 import { withFileLock } from './lock';
+import { ViewsFileSchema, type SavedView } from './view-schema';
 
 /**
- * UC-05-04 — saved views.
+ * UC-05-04 / IF-04-05 — server-stored saved views (admin, shared).
  *
  * A "view" is a named snapshot of (tag selection + view mode + sort order).
  * The user can save the current filter as a view, recall it later, and
  * share it via URL (`?saved=<id>`). Stored in `$USER_ROOT/views.json`,
  * gitignored — these are personal filter preferences, not data.
+ *
+ * The Zod schema now lives in `lib/view-schema.ts` (pure, zod-only) so the
+ * client-side twin `lib/local-views.ts` (IF-04-13) can share the exact same
+ * shape without pulling this module's `node:fs` imports into the browser
+ * bundle. The schema + types are re-exported here so existing
+ * `from '@/lib/view-store'` consumers keep working.
  *
  * Why a separate file (not in `user-config.json`):
  *   - views churn independently from config (each filter session may add /
@@ -23,55 +29,13 @@ import { withFileLock } from './lock';
  * per-view) because reads/writes always touch the whole file.
  */
 
-// ────────────────────────────────────────────────────────────────────────────
-// Schema
-// ────────────────────────────────────────────────────────────────────────────
-
-const DIMENSIONS = ['shape', 'modality', 'task', 'domain'] as const;
-// UC-13-03 — the `only` mode was removed. We still ACCEPT it in persisted
-// views for backward compatibility, migrating it to `include` on read.
-const TAG_MODES = ['include', 'only', 'exclude'] as const;
-const VIEW_MODES = ['card', 'list'] as const;
-const SORT_FIELDS = [
-  'fetchedAt',
-  'createdAt',
-  'stars',
-  'forks',
-  'size',
-  'name',
-  'language',
-  'license',
-] as const;
-const SORT_ORDERS = ['asc', 'desc'] as const;
-
-export const TagEntrySchema = z.object({
-  dim: z.enum(DIMENSIONS),
-  slug: z.string().min(1),
-  // Migrate the legacy `only` mode to `include` (UC-13-03) so old persisted
-  // views load without a 3-state ↔ 4-state mismatch.
-  mode: z
-    .enum(TAG_MODES)
-    .transform((m): 'include' | 'exclude' => (m === 'only' ? 'include' : m)),
-});
-
-export const SavedViewSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1).max(64),
-  tags: z.array(TagEntrySchema),
-  view: z.enum(VIEW_MODES),
-  sort: z.object({
-    by: z.enum(SORT_FIELDS),
-    order: z.enum(SORT_ORDERS),
-  }),
-  createdAt: z.number().int(),
-});
-
-export const ViewsFileSchema = z.object({
-  views: z.array(SavedViewSchema),
-});
-
-export type SavedView = z.infer<typeof SavedViewSchema>;
-export type TagEntry = z.infer<typeof TagEntrySchema>;
+export {
+  TagEntrySchema,
+  SavedViewSchema,
+  ViewsFileSchema,
+  type SavedView,
+  type TagEntry,
+} from './view-schema';
 
 // ────────────────────────────────────────────────────────────────────────────
 // Loader (with mtime cache)

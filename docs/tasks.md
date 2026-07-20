@@ -1035,7 +1035,7 @@
   - **优化升级**:
   - **关联 UC**: UC-04-08
 
-- [ ] **IF-04-13** [P1]
+- [x] **IF-04-13** [P1]
   - **特性描述**: `lib/local-views.ts` — 浏览器本地的视图存储(纯 client-side),与 `IF-04-05 view-store`(server-stored)并列;CRUD 增删改查 + hydration 安全 + 与 server 视图合并去重
   - **方案参考**(必选):
     - [add.md §DA-XX 视图存储双源 ADR](./add.md) — admin server / user localStorage 分源(2026-07-18 flesh)
