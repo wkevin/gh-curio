@@ -1422,7 +1422,7 @@
 > 支撑 UC-04-08 升级路径(新增的批处理路径,与现有「新 repo 首次 apply」并列)。
 > 复用 `IF-04-12 applyLlmTop1` 纯函数,admin gated,串行处理 N 个无 tag repo。
 
-- [ ] **IF-17-01** [P2]
+- [x] **IF-17-01** [P2]
   - **特性描述**: `batchAutoTagAction()` server action — admin 登录后从列表页一键调用,扫描所有 4 dim 全空的 repo,逐个走「re-suggest LLM → apply top-1」循环,返回 `{ processed, failed, errors[] }` 让前端做进度反馈
   - **方案参考**(必选):
     - [add.md §DA-19 AI top-1 自动入库 ADR — 批处理路径](./add.md) — ADR 扩展段(同源决策)

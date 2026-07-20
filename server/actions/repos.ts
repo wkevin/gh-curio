@@ -41,8 +41,8 @@ import {
   GitHubServerError,
 } from '@/lib/github';
 import { childLogger } from '@/lib/logger';
-import { getUiVisibility } from '@/lib/ui-visibility';
-import { requirePermission } from '@/lib/permissions';
+import { getUiVisibility, isAdminRequest } from '@/lib/ui-visibility';
+import { requirePermission, PermissionDeniedError } from '@/lib/permissions';
 import { recordAudit } from '@/lib/audit-log';
 
 /** Module-scoped pino child logger for Server Action events. Tagged
@@ -825,6 +825,79 @@ function expectSlug(s: string): void {
     throw new Error(`invalid slug "${s}" (expected "owner/name")`);
   }
 }
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  IF-17-01 — admin batch auto-tag backfill                                  */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+export interface BatchAutoTagResult {
+  /** Repos that were re-suggested + tagged successfully. */
+  processed: number;
+  /** Repos whose LLM call soft-failed (left untagged). */
+  failed: number;
+  /** Per-repo failure detail so the UI can render a report without aborting. */
+  errors: { slug: string; message: string }[];
+}
+
+/**
+ * IF-17-01 — admin-gated batch backfill (supports UC-04-08's upgrade path).
+ *
+ * Scans every repo whose 4 tag dimensions are ALL empty and runs each one
+ * serially through `reSuggestTagsAction` (which re-invokes the LLM and
+ * overwrites the empty buckets — see UC-14-01). Serial (not parallel) on
+ * purpose: it respects LLM rate limits and avoids file-lock contention.
+ *
+ * Contract:
+ *   - **admin only** — throws `PermissionDeniedError` for non-admins (does
+ *     NOT silently return an empty result, so the UI can't mistake "denied"
+ *     for "nothing to do").
+ *   - **人优先** — only 4-dim-empty repos are selected, so repos the user has
+ *     already tagged are never overwritten.
+ *   - **non-fatal per repo** — an LLM soft-failure on one repo is recorded in
+ *     `errors[]` and the loop continues with the rest.
+ *   - N=0 → returns `{ processed: 0, failed: 0, errors: [] }` (ok).
+ *
+ * Not gated on `isAutoApplyTop1Tags` — that flag governs the implicit
+ * new-repo apply in `addRepoAction`; this batch is an EXPLICIT admin action
+ * and is decoupled from it.
+ */
+export async function batchAutoTagAction(): Promise<BatchAutoTagResult> {
+  // Explicit admin gate. Batch backfill is not tied to a single uiVisibility
+  // flag — it's an admin-only maintenance action.
+  if (!(await isAdminRequest())) {
+    throw new PermissionDeniedError('canEditRepoTags', 'batchAutoTag 仅管理员可用');
+  }
+
+  const repos = await listReposStore();
+  const isEmpty = (t: TagBuckets): boolean =>
+    t.shape.length === 0 &&
+    t.modality.length === 0 &&
+    t.task.length === 0 &&
+    t.domain.length === 0;
+  const empty = repos.filter((r) => isEmpty(r.tags));
+
+  const errors: { slug: string; message: string }[] = [];
+  let processed = 0;
+
+  for (const repo of empty) {
+    try {
+      const res = await reSuggestTagsAction(repo.slug);
+      if (res.llmError) {
+        errors.push({ slug: repo.slug, message: res.llmError.message });
+      } else {
+        processed += 1;
+      }
+    } catch (e) {
+      // Hard failure (repo vanished mid-run, etc.) — record + keep going.
+      errors.push({ slug: repo.slug, message: e instanceof Error ? e.message : String(e) });
+    }
+  }
+
+  revalidatePath('/');
+  revalidatePath('/repos');
+  return { processed, failed: errors.length, errors };
+}
+
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Edit                                                                      */
