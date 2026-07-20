@@ -53,6 +53,10 @@ export const ZH: Dict = {
   'view.delete.aria': '删除视图',
   'view.rename.aria': '重命名视图',
   'view.empty': '还没有保存的视图。点击 ★ 把当前筛选存为视图。',
+  'view.badge.admin': '共享',
+  'view.badge.user': '本地',
+  'view.save.local': '存为本地视图',
+  'view.save.shared': '存为共享视图',
 
   // chrome — theme presets (UC-07-05)
   'theme.preset.label': '主题色',
@@ -92,6 +96,10 @@ export const EN: Dict = {
   'view.delete.aria': 'Delete view',
   'view.rename.aria': 'Rename view',
   'view.empty': 'No saved views yet. Click ★ to save the current filter as a view.',
+  'view.badge.admin': 'Shared',
+  'view.badge.user': 'Local',
+  'view.save.local': 'Save as local view',
+  'view.save.shared': 'Save as shared view',
 
   // chrome — theme presets (UC-07-05)
   'theme.preset.label': 'Accent',

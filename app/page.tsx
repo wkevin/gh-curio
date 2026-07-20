@@ -17,8 +17,8 @@ import { RepoExplorer } from '@/components/repo-explorer';
 import { TagFilterBar } from '@/components/tag-filter-bar';
 import { OnboardingBanner } from '@/components/onboarding-banner';
 import { ViewToggle } from '@/components/view-toggle';
-import { SavedViewsBar } from '@/components/saved-views-bar';
-import { getUiVisibility } from '@/lib/ui-visibility';
+import { ViewsPanel } from '@/components/views-panel';
+import { getUiVisibility, isAdminRequest } from '@/lib/ui-visibility';
 import { loadViews, getView } from '@/lib/view-store';
 import { serializeTagSelection } from '@/lib/repo-filter';
 
@@ -56,6 +56,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
   // active view").
   const allViews = await loadViews();
   const activeView = sp.saved ? await getView(sp.saved) ?? null : null;
+  const isAdmin = await isAdminRequest();
 
   const effectiveTags = activeView?.tags ?? null;
   const effectiveViewMode = activeView?.view ?? null;
@@ -132,7 +133,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <SavedViewsBar views={allViews} activeId={sp.saved ?? null} />
+          <ViewsPanel serverViews={allViews} activeId={sp.saved ?? null} isAdmin={isAdmin} />
           <ViewToggle current={view} cardHref={linkWith({ view: 'card' })} listHref={linkWith({ view: 'list' })} />
           {/*
             M13-T1: toolbar "添加 repo" CTA hidden when
