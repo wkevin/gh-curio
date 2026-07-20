@@ -166,6 +166,14 @@ LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher
 - **我希望** 列表勾选后跳 `/compare?a=&b=&c=&d=` 并排对比页,一眼看清 stars / languages / topics / pushed date / 笔记摘要
 - **以便** 不用来回切 4 个 tab 用脑补 diff,10 秒决定深入哪个
 
+### UC-I:用户级配置覆盖 — 升级不打翻(UC-15-01,2026-07-20 flesh)
+
+- **作为** 部署 gh-curio 后在 UI 改过 uiVisibility / defaultSort / columnsVisible 的用户
+- **我希望** 我的改动写在 `~/.gh-curio/config.json`(USER_ROOT,gitignored),源码仓库 `data/config.json` 仅作 shipped default;`git pull` 升级 gh-curio 时不打翻我的改动
+- **以便** 升级 App 与保留个性化设置两件事互不干扰,不需要「升级前手动备份 `data/config.json`」
+
+**WHY 现有痛点** — 当前 `lib/admin-config.ts` 写路径打到 `configAbsolutePath()` = `$ROOT/data/config.json`(git 入库):用户改一次 admin 设置就污染工作树;升级时源码版本可能改默认值,`git pull` 把用户改动打翻。对比 IF-04-07(taxonomy 覆盖)已走 USER_ROOT 覆盖本路径,本段把同类机制平移到 AppConfig。
+
 > **更多场景**:详见 tasks.md(完整 UC catalog)。
 
 ---

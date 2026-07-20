@@ -147,11 +147,12 @@
     - [add.md §6 Scenarios 6.1 浏览主流程](./add.md) — 筛选作为浏览入口的体验设计
     - [prd.md §2 目标 K-1 列表 < 100ms 响应](./prd.md) — 性能预算(筛选不能掉帧)
   - **实现建议**(可选): 筛选语义走 URL 序列化(`include=...&only=...&exclude=...`)以便分享 / 刷新;三态语义(include 默认带 children / only / exclude)的 UX 优先级是"默认 include + manual only + 偶发 exclude";维度切换保留为 URL params(避免 / 与多维组合冲突)
-  - **DOD**(必选): 4 维度任意组合均能筛选;< 100ms 响应(K-1);URL 反映状态,可分享;筛选状态走 `lib/repo-filter.ts` 纯函数(可单测)
+  - **DOD**(必选): 4 维度任意组合均能筛选;< 100ms 响应(K-1);URL 反映状态,可分享;筛选状态走 `lib/repo-filter.ts` 纯函数(可单测);侧边栏只承担「tag 状态」视角(共 X 个 tag · 已选 Y 个),repo 计数(`filtered/total`)只在主区域 SearchBar 显示,**两处不重复同一信息**
   - **优化升级**:
     - [x] 侧边栏 TagFilterBar 容器移除 `max-h-*` 限制 + 改 `sticky top-0` (派系 A)
     - [x] 展开/折叠 dim 区域(避免侧边栏 4 个 dim 全平铺造成双滚动)
     - [x] 侧边栏 dim 全展开双滚动时(目标:仍保持 1 滚动条;DOD:展开/折叠可切换,折叠时侧边栏不出滚动条;不约束 dev 选 collapsible / accordion / drawer 任一)
+    - [ ] 侧边栏不再显示「共 X 个仓库」,改为「共 X 个 tag · 已选 Y 个」,repo 计数(`filtered/total`)只在主区域 SearchBar 显示(目标:sidebar 文案对题,反映「投入多少决策」而非「剩多少结果」,repo 计数 = 主区域关注点;不约束 dev 改 `tag-filter-bar.tsx` props 命名 / 文案措辞 / 信息密度)
   - **关联 IF**: IF-04-04 / IF-10-02 / IF-01-07
 
 - [x] **UC-02-02** [P1]
@@ -775,6 +776,24 @@
   - **DOD**(必选): domain 维度仅单一语义(应用领域);所有 shape 都能挂在 domain 下;旧 `domain-app` 数据被覆盖清空,用户按 README 升级段手动重打
   - **优化升级**:
   - **关联 IF**: IF-15-01
+
+### UC-15: 用户级配置覆盖(2026-07-20 flesh)
+
+> 解决「admin 写 uiVisibility 等配置直接打到 `$ROOT/data/config.json`(源码仓库 git 文件)`git pull` 打翻用户改动」的隐患。沿用 IF-10-07 的 `USER_ROOT/config.json` 已有模式,扩展到 AppConfig(uiVisibility / defaultSort / columnsVisible / theme)整块。
+> 详见 add.md §DA-25 配置覆盖机制 ADR。
+
+- [ ] **UC-15-01** [P1]
+  - **作为** 部署 gh-curio 后在 UI 改过任何 admin 设置(uiVisibility / defaultSort / columnsVisible)的用户
+  - **我希望** 我的改动写在 `~/.gh-curio/config.json`(USER_ROOT),源码仓库 `data/config.json` 仅作 shipped default;`git pull` 升级 gh-curio 时不打翻我的改动
+  - **以便** 升级 App 与保留个性化设置两件事互不干扰,不需要「升级前手动备份 data/config.json」
+  - **方案参考**(必选):
+    - [add.md §7 / §DA-25 配置覆盖机制 ADR](./add.md) — 决策记录(ROOT default + USER_ROOT override + admin 写切到 USER_ROOT)
+    - [lib/path.ts:userConfigAbsolutePath() — 现成 USER_ROOT 路径函数](./add.md) — 复用代码位置
+    - [lib/user-config.ts:loadUserConfig() + saveUserConfig() — 现有 USER_ROOT 覆盖模式参考](./add.md) — atomicWrite + mtime 缓存 + 文件锁的成熟实现可镜像
+  - **实现建议**(可选): `lib/config.ts:loadConfig()` 升级为 `loadEffectiveConfig()`(读链 `USER_ROOT/config.json` 优先 → `ROOT/data/config.json` fallback → `DEFAULT_CONFIG`,多缺失 key 逐 key 回退,不抛错);`lib/admin-config.ts:setUiVisibilityField()` + `restoreUiVisibilityDefaults()` 切用 `userConfigAbsolutePath()` 写(原子写 + 文件锁不变);首次启动若 USER_ROOT 文件不存在,以 ROOT 默认初始化;现有 `lib/__tests__/config.test.ts` 改造为「USER_ROOT + ROOT 双文件测试」场景
+  - **DOD**(必选): 用户在 UI 改任一 uiVisibility 字段 → 落 `$USER_ROOT/config.json` 永不改源码 `data/config.json`;重启 App 后 UI 仍反映用户改动;`git pull` 后 `data/config.json` 默认值更新时,不回写到 USER_ROOT(USER_ROOT 缺 key 才回退 ROOT);`/admin/login` 流程不受影响;若 `data/config.json` 不存在则仍能正常起动(回退 DEFAULT_CONFIG)
+  - **优化升级**:
+  - **关联 IF**: IF-18-01 / IF-10-07(同一「USER_ROOT 覆盖」模式的现有实现参考)
 
 ## Inner Feature
 
@@ -1413,6 +1432,21 @@
   - **DOD**(必选): N=0 (空集直接返 ok) / 部分已打 (跳过 / 不覆盖) / 全空 (N 个串行 apply) / 权限拒绝 (非 admin 抛错不返空集) 4 case 单测覆盖;单次调用 < 60s(N ≤ 20);失败 repo 列表返回到 UI 不中断其他 repo
   - **优化升级**:
   - **关联 UC**: UC-04-08
+
+### IF-18: 配置覆盖合并读取(2026-07-20 flesh)
+
+> 支撑 UC-15-01 实现路径。沿用 IF-10-07(`USER_ROOT/config.json` 承载 `UserConfig` = locale / theme)的成熟模式,把它从仅承载 `UserConfig` 扩展到同时承载 `AppConfig`(uiVisibility / defaultSort / columnsVisible)。复用 `lib/path.ts:userConfigAbsolutePath()` + `lib/user-config.ts:saveUserConfig()` 的 atomicWrite + mtime 缓存 + 文件锁完整链路,**不重写一套新机制**。
+
+- [ ] **IF-18-01** [P1]
+  - **特性描述**: 抽通用「USER_ROOT 优先 → ROOT fallback → DEFAULT」读合并纯函数;`lib/admin-config.ts` 写路径切到 `userConfigAbsolutePath()`;atomicWrite + 文件锁 + mtime 缓存一并复用现有模式
+  - **方案参考**(必选):
+    - [add.md §7 / §DA-25 配置覆盖机制 ADR](./add.md) — 决策记录(读链 + 写路径 + 锁不变 + 不重写新机制)
+    - [lib/path.ts:userConfigAbsolutePath() — 现成 USER_ROOT 路径函数](./add.md) — 复用代码位置
+    - [lib/user-config.ts:saveUserConfig() — 现有 USER_ROOT 写路径参考](./add.md) — atomicWrite + 锁 + 缓存的成熟实现可镜像
+  - **实现建议**(可选): 新增 `lib/load-effective-config.ts`(或类似)纯函数 `loadEffectiveConfig()`,Zod schema 逐 key 安全 merge(用户 USER_ROOT 部分严格校验,缺失 key 走 ROOT/DEFAULT fallback,不抛错);`lib/admin-config.ts:setUiVisibilityField()` + `restoreUiVisibilityDefaults()` 改用 `userConfigAbsolutePath()` 写(原子写 + `withFileLock` 不变);`lib/config.ts:loadConfig()` 内部调合并读函数保持向后兼容(`app/layout.tsx` / `lib/ui-visibility.ts` / 各 Server Action 不动)
+  - **DOD**(必选): admin UI 改任一 uiVisibility 字段 → `$USER_ROOT/config.json` 落盘 + `$ROOT/data/config.json` 不被改(grep `git diff data/config.json` 输出为空);重启 App 后 UI 仍反映用户改动;`data/config.json` 默认值变更(模拟升级)不会回写到 USER_ROOT(USER_ROOT 缺 key 才回退 ROOT);`/admin/login` 流程不受影响;若 USER_ROOT 与 ROOT 都无 `data/config.json` 则回退 `DEFAULT_CONFIG`;现有 `lib/__tests__/config.test.ts` + `lib/__tests__/admin-config.test.ts` 改造为「USER_ROOT + ROOT 双文件」测试场景
+  - **优化升级**:
+  - **关联 UC**: UC-15-01
 
 ## Backlog
 

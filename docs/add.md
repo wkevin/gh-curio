@@ -559,6 +559,7 @@ graph TB
 | DA-22 | Repo info + readme 刷新调度(UC-01-04 升级) | 手动刷新(info+readme 完整重写) + 外部 cron 定时调度(`/api/cron/refresh-stale-repos`) + 阈值规则(`fetchedAt > 14d` AND GH 有新 commit)+ readme 截断检测(`<!-- truncated -->` 结尾 OR size < 5KB)+ per-run limit 10 + 详情页 UI 提示 + 单用户本地应用无内置 daemon | 解决 IF-16-01 关联的 stale 2K readme bug + 自动化避免逐个手动刷新 vs 外部 cron 依赖 + GH API 配额风险(per-run limit 兜底) | 🟡 v0.7 待实施 |
 | DA-23 | 派系 A 整页单滚动 layout(IF-01-07 / UC-01-02 + UC-02-01) | 根级 `display: flex; min-height: 100dvh` + 主区 `flex: 1; min-height: 0; overflow-y-auto` + 侧边栏 `position: sticky; top: 0; height: 100dvh`(默认折叠,展开超 100dvh 才滚)| 整页 1 个浏览器原生滚动条 vs 当前 `max-h-* + overflow-y-auto` 双滚 | 跟 Linear / Vercel Dashboard 模式一致;**避免 `max-h-*` in flex item**(默认 min-height: auto 撑破 flex) | 🟡 v0.8 待实施 |
 | DA-24 | 视图存储双源 admin server / user localStorage(UC-05-04,2026-07-18 flesh) | admin 视图保留 server-stored(`lib/view-store.ts`)+ user 视图 localStorage(`lib/local-views.ts`);UI 同级平铺 + 紫色 brand 高亮 admin;**不折叠**;CRUD 双源各自独立 | admin override 全开(共享视图) vs 完全私域(每浏览器独享)+ UI 默认全部平铺而非折叠区 | 单用户多账号 + 单浏览器多用户两种使用模式并存;UI 简洁优先于可折叠分组 | 🟢 已决(本 flesh) |
+| DA-25 | 用户级 config override(UC-15-01,2026-07-20 flesh) | `data/config.json` 作 shipped default + `$USER_ROOT/config.json` 作 override;admin 写切到 USER_ROOT;读链 USER_ROOT → ROOT → DEFAULT | 用户修改不被 `git pull` 打翻 vs `data/config.json` 单源(升级丢用户改动);复用 IF-10-07 现成 USER_ROOT 模式 vs 重写一套 | 已存在 `lib/user-config.ts` + `lib/path.ts:userConfigAbsolutePath()` 同款模式,本 ADR 等同于「AppConfig 走 UserConfig 同款 USER_ROOT 覆盖」 | 🟢 已决(本 flesh) |
 
 ### 7.2 关键 ADR 详解
 
@@ -1134,6 +1135,49 @@ dependencies:
 > **不选** 视图"外部/折叠区"分组 — 用户选全部平铺;折叠区是 polish 候选,不当 v1 必备
 >
 > **关联条目**:`lib/local-views.ts` 新增(纯 client);`components/saved-views-bar.tsx` → `components/views-panel.tsx` 重构;`app/page.tsx` 调用方读双源并去重;旧 dropdown 移除。具体 UC/IF 见 tasks.md UC-05-04 / IF-04-13。
+
+#### DA-25: 用户级 config override(UC-15-01 / IF-18-01,2026-07-20 flesh)
+
+📋 **Context**:当前 `lib/admin-config.ts:setUiVisibilityField()` + `restoreUiVisibilityDefaults()` 写 `configAbsolutePath()` = `$ROOT/data/config.json`(源码仓库 git 入库的文件),问题有二:
+1. **`git pull` 升级打翻用户改动** — 用户在 UI 改 uiVisibility / defaultSort / columnsVisible,落源码仓库文件;升级时 `data/config.json` 是 git-tracked,源码版本可能改默认值,用户改动被覆盖
+2. **admin 写污染源码仓库** — 写路径触达 git-tracked 文件,即便是单人项目也制造「工作树不干净」噪音,违反根目录「用户数据上 USER_ROOT / 静态资源在 ROOT」分隔原则
+
+`lib/user-config.ts:loadUserConfig()` + `saveUserConfig()` 已经为 `UserConfig`(locale / theme)实现 USER_ROOT 覆盖机制,但 `AppConfig`(uiVisibility / defaultSort / columnsVisible)还没走同款覆盖。
+
+💭 **Decision**:**四要素并列**:
+
+1. **路径分级**
+   - `$ROOT/data/config.json`(git) → **shipped default**,只读
+   - `$USER_ROOT/config.json`(gitignored) → **user override**,读写
+   - 二者 schema **一致**(`ConfigSchema` 同一份,Zod 严格校验)
+2. **写路径切到 USER_ROOT**
+   - `lib/admin-config.ts:setUiVisibilityField()` + `restoreUiVisibilityDefaults()` 改用 `userConfigAbsolutePath()`
+   - 原子写 + `withFileLock` 不变(`atomicWrite` + `withFileLock` 整套复用)
+3. **读链合并**
+   - 新增 `loadEffectiveConfig()` 纯函数,读链 `USER_ROOT/config.json` 优先 → `$ROOT/data/config.json` fallback → `DEFAULT_CONFIG`(若两者都无)
+   - 多缺失 key 逐 key 回退,不抛错(`UserConfig` 现成模式可镜像)
+4. **`lib/config.ts:loadConfig()` 保持向后兼容**
+   - 内部调 `loadEffectiveConfig()`,对外 API 不变
+   - `app/layout.tsx` / `lib/ui-visibility.ts` / 各 Server Action 不动
+
+**WHY 改造而不是另起一套**:
+
+- **不选 ENV var 单独指定 override path**(DA-25 候选 B) — 用户体验割裂(改配置要走环境变量,不是 UI 一键);失去 atomicWrite + 文件锁 + mtime 缓存的成熟链路
+- **不选完全移除 `$ROOT/data/config.json` 单 USER_ROOT**(DA-25 候选 C) — 失去 shipped default 单源;升版时 hot-load 复杂(用户已改的不被覆盖,但 ROOT 中新加的默认 key 怎么到 USER_ROOT?)
+- **不选「user 改也走 git」**(理论上单人项目可) — 仍是污染工作树噪音,且 `data/config.json` 是已 push 的种子文件不能任意改
+
+**Consequences**:
+
+- ✅ 升级 `git pull` 不丢用户改动 — USER_ROOT 文件以 user 优先,ROOT 默认更新只对缺 key 项生效
+- ✅ admin 写不污染源码仓库 — `git status` 干净
+- ✅ 复用 IF-10-07 成熟链路 — atomicWrite + mtime cache + 文件锁 + Zod 校验,**不重写**
+- ✅ `lib/config.ts` API 不变,所有现有调用方零改动
+- ⚠️ 现有 `lib/__tests__/config.test.ts` / `lib/__tests__/admin-config.test.ts` 需改造 — 从「单文件测试」改为「USER_ROOT + ROOT 双文件场景」(预期测试覆盖率提升,不是回归)
+- ⚠️ 首次升级迁移 — 老用户的 `data/config.json` 已有改动,「首次启动时若 USER_ROOT 文件不存在,以 ROOT 默认初始化」语义保持平滑(老用户什么也不发生,因为 USER_ROOT 文件原本也没人写;新行为对他们透明)
+
+> **不选** 拆 `config.json` 为 `app-config.json`(UI / sort 等)+ `user-config.json`(locale / theme)— schema 不同,代码两份;当前 `lib/user-config.ts` 的 `UserConfig` 与 `lib/config.ts` 的 `AppConfig` schema 分离是历史正确决策,**合并** 比 **拆分** 风险高
+>
+> **关联条目**:`lib/config.ts:loadConfig()` 改用 `loadEffectiveConfig()`(新增);`lib/admin-config.ts` 写路径切到 `userConfigAbsolutePath()`;`lib/__tests__/config.test.ts` + `lib/__tests__/admin-config.test.ts` 测试场景更新。具体 UC/IF 见 tasks.md UC-15-01 / IF-18-01。
 
 ✅ 通过 30 秒测试:打开 50+ repo 的首页,侧边栏 dim 全部展开,主列表区滚动条上下移动,侧边栏同时 sticky 不动;缩窗到 mobile 时 aside 自动隐藏(后续 IF-05-02 mobile 适配接续)。
 
