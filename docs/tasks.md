@@ -557,6 +557,7 @@
   - **实现建议**(可选): `.env` 单一 `CURIO_ADMIN_TOKEN`(生成 `openssl rand -hex 32`);Next.js middleware 拦截 `/admin*` + `/api/admin/*`;HMAC 签名 cookie(`httpOnly + Secure + SameSite=Lax + 24h`);server action 二次校验
   - **DOD**(可选): 无 cookie → 跳 `/admin/login`;cookie 24h 过期;登出立即失效;暴力破解有 UC-09-03 限速
   - **优化升级**:
+    - [ ] nav 头部盾牌 icon 在已登录态显示明显颜色变化(色深 / 激活色),登出后回默认;让用户一眼区分登录状态,不必 hover 看 aria-label
   - **关联 IF**: IF-07-04
 
 - [x] **UC-09-02** [P1]
@@ -592,6 +593,7 @@
   - **实现建议**(可选): append-only JSONL 文件 `$USER_ROOT/.audit-log.jsonl`;server actions 在 9 个写路径 hook(audit record):addRepo / deleteRepo / updateRepoTags 等;字段(ts / action / slug? / fields? / ip? / result);体积 > 10MB 自动 gzip 归档;~150 行自写(无第三方依赖)
   - **DOD**(必选): admin-only 页面 `app/admin/audit/page.tsx` 倒序时间线;slug / action 过滤;并发写不丢行(append-only + 原子追加)
   - **优化升级**:
+    - [ ] 审计记录多时分页:URL `?page=N&size=50` 上下页;首/上/下/末按钮 + 页码输入;不丢过滤(action/slug 透传到所有页码)
   - **关联 IF**: IF-07-04
 
 ### UC-10: Tag 维度依赖
