@@ -558,6 +558,7 @@ graph TB
 | DA-21 | Path-style slug 单源父子关系(IF-15-01 扩展) | slug 自带 parent(eg `ocr/scene-text` 替代 `parent: ocr, slug: scene-text`),`parent` 字段降级为可选 schema 字段;父子关系从 slug 第一段 derive | 数据单源 / 避免命名重复(`code-generation` 缩短为 `generation/code`) / 加载器/store O(1) 取 parent vs 现 O(n) 扫表 vs 加载器需额外一致性校验 | ✅ v0.6 已实施 |
 | DA-22 | Repo info + readme 刷新调度(UC-01-04 升级) | 手动刷新(info+readme 完整重写) + 外部 cron 定时调度(`/api/cron/refresh-stale-repos`) + 阈值规则(`fetchedAt > 14d` AND GH 有新 commit)+ readme 截断检测(`<!-- truncated -->` 结尾 OR size < 5KB)+ per-run limit 10 + 详情页 UI 提示 + 单用户本地应用无内置 daemon | 解决 IF-16-01 关联的 stale 2K readme bug + 自动化避免逐个手动刷新 vs 外部 cron 依赖 + GH API 配额风险(per-run limit 兜底) | 🟡 v0.7 待实施 |
 | DA-23 | 派系 A 整页单滚动 layout(IF-01-07 / UC-01-02 + UC-02-01) | 根级 `display: flex; min-height: 100dvh` + 主区 `flex: 1; min-height: 0; overflow-y-auto` + 侧边栏 `position: sticky; top: 0; height: 100dvh`(默认折叠,展开超 100dvh 才滚)| 整页 1 个浏览器原生滚动条 vs 当前 `max-h-* + overflow-y-auto` 双滚 | 跟 Linear / Vercel Dashboard 模式一致;**避免 `max-h-*` in flex item**(默认 min-height: auto 撑破 flex) | 🟡 v0.8 待实施 |
+| DA-24 | 视图存储双源 admin server / user localStorage(UC-05-04,2026-07-18 flesh) | admin 视图保留 server-stored(`lib/view-store.ts`)+ user 视图 localStorage(`lib/local-views.ts`);UI 同级平铺 + 紫色 brand 高亮 admin;**不折叠**;CRUD 双源各自独立 | admin override 全开(共享视图) vs 完全私域(每浏览器独享)+ UI 默认全部平铺而非折叠区 | 单用户多账号 + 单浏览器多用户两种使用模式并存;UI 简洁优先于可折叠分组 | 🟢 已决(本 flesh) |
 
 ### 7.2 关键 ADR 详解
 
@@ -1086,6 +1087,53 @@ dependencies:
 > **不选** window-level `document.body.style.overflow = 'hidden'` 这种 dirty hack — 锁定 body 滚动会同时锁住 sticky 元素,破坏 UX。
 >
 > **不选** `position: fixed` 全屏 aside — 占用 layout 流,屏幕宽度被永久切分,无响应式断点。
+
+#### DA-24: 视图存储双源 admin server / user localStorage(UC-05-04,2026-07-18 flesh)
+
+📋 **Context**:当前视图实现 (`lib/view-store.ts` + `components/saved-views-bar.tsx`) 全部走 server-stored,下拉菜单展示;问题有三:
+1. **使用频率高 + 隐藏式 UI** — 视图是高频切换,下拉菜单多 1 次点击,且默认看不到全部视图
+2. **admin / user 视图混在一起** — admin 共享视图(所有人可见)与个人视图(隐私)在同一列表无视觉区分
+3. **个人视图没必要上服务器** — localStorage 即可;admin 视图保留 server 共享;两者**双源存储**
+
+💭 **Decision**:四要素并列:
+
+1. **双源存储**
+   - admin 视图 = server-stored(`lib/view-store.ts` 保留原状,admin 账号共享)
+   - user 视图 = localStorage(`lib/local-views.ts` 新增,单浏览器私有)
+   - 两源 schema 一致(`SavedView` Zod),前端合并去重(按 id)
+2. **UI 同级平铺**(而非折叠区) — `components/views-panel.tsx` 取代下拉,所有视图默认可见;无需点开 dropdown,1 秒找到目标
+3. **颜色区分** — admin 视图紫色 brand 高亮(`bg-foreground/90 text-background`);user 视图 default neutral 边框 + 透明背景;视觉一眼区分,避免误用
+4. **CRUD 双源独立** — 增/删/改在两源各自工作;admin server action 走原 server path,user 走 localStorage 纯 client;互不污染
+
+**WHY 双源而不是单源**:
+
+- **不选 admin 视图也 localStorage(完全单源)** — 失去「admin 共享视图」语义(多 admin 账号看不到对方定义的视图);当前 `view-store.ts` server path 已经实现且工作,推翻成本高
+- **不选 user 视图也 server(完全单源)** — 失去「个人视图隐私」语义(任何有 admin cookie 的人能看到所有用户视图);违反"个人偏好不上服务器"的常识
+- **不选"默认 localStorage,可选同步服务器"** — 增加用户理解成本;"私有就是私有,共享就是共享"语义清晰
+
+**WHY 同级平铺而不是折叠区**:
+
+- 视图总数预期 < 30(分类 + 排序 + sort 组合后);平铺视觉负担可承受
+- 折叠区需要"拖拽到外部"或"右键 pin"等操作,UX 复杂
+- 用户明确选择"默认全部平铺"
+
+**Consequences**:
+
+- ✅ 高频切换 UX 提升 — 1 秒找到目标(展开式平铺)vs 多次点击(下拉)
+- ✅ 视觉一眼区分 — admin / user 不混淆
+- ✅ 隐私分层 — admin 共享 / user 私有互不污染
+- ✅ 旧 `view-store.ts` server path 不推翻 — admin 视图零成本迁移
+- ⚠️ localStorage 容量限制(~5MB,远超视图 schema 实际大小,可忽略)
+- ⚠️ 跨浏览器 / 跨设备 user 视图不同步 — 接受为代价(隐私换同步)
+- ⚠️ 旧 dropdown 完全替换 — 一次迁移成本(无 backward compat,单用户应用)
+
+> **不选** IndexedDB 替代 localStorage — 视图数据小(<1KB/条),localStorage 足够;IndexedDB 引入异步 API 复杂度,不值
+>
+> **不选** 拖拽排序(放优化升级段) — v1 先平铺固定顺序;后续按使用频率重排
+>
+> **不选** 视图"外部/折叠区"分组 — 用户选全部平铺;折叠区是 polish 候选,不当 v1 必备
+>
+> **关联条目**:`lib/local-views.ts` 新增(纯 client);`components/saved-views-bar.tsx` → `components/views-panel.tsx` 重构;`app/page.tsx` 调用方读双源并去重;旧 dropdown 移除。具体 UC/IF 见 tasks.md UC-05-04 / IF-04-13。
 
 ✅ 通过 30 秒测试:打开 50+ repo 的首页,侧边栏 dim 全部展开,主列表区滚动条上下移动,侧边栏同时 sticky 不动;缩窗到 mobile 时 aside 自动隐藏(后续 IF-05-02 mobile 适配接续)。
 

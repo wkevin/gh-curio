@@ -411,11 +411,25 @@
   - **以便** 大规模浏览仍流畅,免鼠标
   - **方案参考**(必选):
     - [add.md §6.1 列表 / 筛选 / 交互](./add.md) — 性能预算 K-1 (< 100ms)+ 1000+ repo 流畅
-    - [prd.md §2 目标 K-4 — 1000+ repo 流畅 + K-5 — 全键盘可达](./prd.md) — 性能 + 键盘可达双目标
+    [prd.md §2 目标 K-4 — 1000+ repo 流畅 + K-5 — 全键盘可达](./prd.md) — 性能 + 键盘可达双目标
   - **实现建议**(可选): TanStack Table virtualizer 渲染仅可视区行;j/k 改 index、o/n 跳详情、c 清空筛选、? 打开 cheat sheet;Cmd(macOS) / Ctrl(Win/Linux) 修饰键兼容;input / textarea / contenteditable 内不抢键位
   - **DOD**(必选): K-4 1000+ repo 滚动 < 16ms/frame;j/k 选 next/prev + Enter 打开;`?` 唤出快捷键面板;input 内 j/k 仍可输入
   - **优化升级**:
   - **关联 IF**: IF-04-04 / IF-08-02
+
+- [ ] **UC-05-04** [P1]
+  - **作为** 频繁切换 tag / sort / view 组合的单用户
+  - **我希望** 在列表页顶部看到所有视图(展开式面板),不是下拉菜单;admin 视图与用户自己的视图**同级平铺**,颜色区分;user 视图存浏览器本地、admin 视图保留服务器(管理员共享)
+  - **以便** 1 秒找到目标视图,不用每次点开下拉,且 admin 共享视图与个人视图视觉不混淆
+  - **方案参考**(必选):
+    - [add.md §6.1 列表 / 筛选 / 交互](./add.md) — 视图面板在列表页入口
+    - [add.md §DA-XX 视图存储双源 ADR](./add.md) — admin server / user localStorage 分源决策(2026-07-18 flesh)
+    - [prd.md §4 用户场景 — 视图管理(admin + user 分离)](./prd.md) — 动机
+  - **实现建议**(可选): 默认全部平铺(无折叠区);admin 视图走 server-stored(`lib/view-store.ts`)+ 紫色 brand 色背景高亮(`bg-foreground/90 text-background` 一类);user 视图走 localStorage(`lib/local-views.ts`)+ default neutral 边框;两者 share 同一 `<ViewsPanel>` 组件,合并去重(按 id 唯一);CRUD(增/删/改)对两类都可用,但 user 视图仅本浏览器可见(写 localStorage);admin 视图可被其他 admin 账号看到(server);旧 `components/saved-views-bar.tsx` 下拉完全替换
+  - **DOD**(必选): 展开式视图面板取代下拉,默认全部可见;admin 视图紫色高亮 + user 视图 default 边框,**颜色区分明显**;user 视图 100% 走 localStorage,关浏览器再开仍保留;admin 视图服务器存储,多 admin 账号共享;CRUD 增删改可用;active 状态走 URL `?saved=<id>` 与现有机制兼容;旧下拉 UI 完全去除无残留
+  - **优化升级**:
+    - [ ] 视图拖拽排序
+  - **关联 IF**: IF-04-05 / IF-04-13
 
 ### UC-06: 导入导出与同步
 
@@ -1001,6 +1015,17 @@
   - **DOD**(必选): 人已选 dim 不被覆盖;hidden dim 不 apply;纯函数可单测 4 dim × 各场景矩阵
   - **优化升级**:
   - **关联 UC**: UC-04-08
+
+- [ ] **IF-04-13** [P1]
+  - **特性描述**: `lib/local-views.ts` — 浏览器本地的视图存储(纯 client-side),与 `IF-04-05 view-store`(server-stored)并列;CRUD 增删改查 + hydration 安全 + 与 server 视图合并去重
+  - **方案参考**(必选):
+    - [add.md §DA-XX 视图存储双源 ADR](./add.md) — admin server / user localStorage 分源(2026-07-18 flesh)
+    - [add.md §6.1 列表 / 筛选 / 交互](./add.md) — 视图面板入口
+  - **实现建议**(可选): 纯函数 `readLocalViews()` / `writeLocalViews(views)` 操作 localStorage key(`curio.views.local`);`useLocalViews()` hook 提供 React 友好 API;SSR 安全(`typeof window === 'undefined'` 早 return);与 `IF-04-05 view-store` 同 schema(`SavedView` Zod),可序列化往返;**不**写 server,无 server action
+  - **DOD**(必选): 增删改查 + 跨页面导航持久化 + 关浏览器再开仍保留;hydration 不爆错;SSR 渲染时返回空集(client effect 后填充);单测覆盖 localStorage 损坏 / 不可用(try/catch)
+  - **优化升级**:
+    - [ ] 导出/导入(用户导出 JSON,跨设备迁移)
+  - **关联 UC**: UC-05-04
 
 ### IF-05: 错误处理
 

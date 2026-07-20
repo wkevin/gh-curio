@@ -72,6 +72,7 @@
 | G-7 | **P1** | **个人 taxonomy 持久化与可迁移** — 用户在 `$USER_ROOT/taxonomy.yml` 添加自己独有的 tag(如 shape=workflow/plugin/research)或禁用某些默认 dependency 规则,gh-curio 升级 / 多设备 clone 后自动加载;提交到自己的 git 仓库即可随身携带 |
 | G-8 | **P2** | **AI top-1 自动入库(admin 模式)** — admin 模式下,`addRepo` 后 LLM 返回的每个 dim 最高置信度 tag 自动写入 `tags`,跳过"应用 tag"点击;90% 选对,少数在详情页调整;老 repo 不被覆盖 |
 | G-9 | **P2** | **整页单滚动 + 派系 A layout** — 首页 list / 详情页 / 侧边栏统一按派系 A:整页 1 个浏览器原生滚动条,无内嵌 max-h + overflow-y-auto 双滚繁琐;侧边栏 sticky 不动,主区自然滚;1000+ repo 仓库 0 性能问题;不引虚拟滚动(优化升级项预留) |
+| G-10 | **P1** | **视图双源 + 展开式面板** — 视图频繁切换(预期 5-10 次/天),展开式面板(取代下拉)默认全部可见,1 秒找到目标;admin 视图与 user 视图**双源**(admin server-stored 共享 + user localStorage 私有),**颜色区分**(admin 紫色 brand 高亮 / user default neutral 边框)避免误用(详见 UC-05-04) |
 
 > **非目标(明确不做)**:多用户协作 / 云端 SaaS / 关系数据库 / Tauri 桌面打包 / LLM 自动定时重打标 / 真正的鉴权系统 / GitHub Issues 管理。详见 [§3 非目标](#3-非目标) + [§6 范围外](#6-范围外-v1-不做)。
 
@@ -147,6 +148,17 @@ LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher
 - **以便** submit 后直接跳详情页就能看到已选好 tag,少数在详情页 TagEditor 调整即可;90% AI 选对即可接受
 
 **UC-G 扩展(admin 一键回填历史空 tag,2026-07-18 flesh)** — DA-19 仅覆盖「新 repo 首次入库」,早期未打标的老 repo 无法借此回填。在 admin 模式下列表页加一个「一键回填无 tag」按钮,点击后串行调用 re-suggest 路径为所有 **4 dim 全空** 的 repo 自动打 tag,每个 repo 走 IF-04-12 applyLlmTop1(人优先 / hidden 跳过)且进度可观察(进度条 / toast);非 admin 看不到按钮 + server 端二次守门;审计日志天然记录每次 re-suggest
+
+### UC-H:视图管理(双源 + 展开式,UC-05-04,2026-07-18 flesh)
+
+- **作为** 频繁切换 tag / sort / view 组合的单用户(预期每天 5-10 次视图切换)
+- **我希望** 在列表页顶部看到一个**展开式视图面板**——所有视图默认全部平铺,1 秒定位目标视图;admin 视图与个人视图**颜色区分明显**(admin 紫色 brand 高亮 / user default neutral 边框),我一眼区分共享与私有
+- **以便** 不需要每次点击下拉才能看到全部视图;同时明确知道哪些是 admin 共享、哪些是我自己的隐私
+
+**UC-H 扩展(双源存储)** — 当前 `lib/view-store.ts` 全部走 server-stored,所有视图被任何 admin 账号共享。改为:
+- **admin 视图**:保留 server-stored(`lib/view-store.ts`),admin 账号共享;紫色高亮;server action 增删改
+- **user 视图**:新增 localStorage(`lib/local-views.ts`),单浏览器私有;default 边框;纯 client CRUD,不上服务器
+- 两源合并去重(按 `SavedView.id` 唯一),同级平铺,共享同一 `<ViewsPanel>` 组件;旧下拉 `SavedViewsBar` 完全替换;CRUD 双源各自独立(增删 user 视图不影响 admin 视图,反之亦然)
 
 ### UC-E:多 repo 对比
 
