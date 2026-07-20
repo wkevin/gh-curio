@@ -782,7 +782,7 @@
 > 解决「admin 写 uiVisibility 等配置直接打到 `$ROOT/data/config.json`(源码仓库 git 文件)`git pull` 打翻用户改动」的隐患。沿用 IF-10-07 的 `USER_ROOT/config.json` 已有模式,扩展到 AppConfig(uiVisibility / defaultSort / columnsVisible / theme)整块。
 > 详见 add.md §DA-25 配置覆盖机制 ADR。
 
-- [ ] **UC-15-01** [P1]
+- [x] **UC-15-01** [P1]
   - **作为** 部署 gh-curio 后在 UI 改过任何 admin 设置(uiVisibility / defaultSort / columnsVisible)的用户
   - **我希望** 我的改动写在 `~/.gh-curio/config.json`(USER_ROOT),源码仓库 `data/config.json` 仅作 shipped default;`git pull` 升级 gh-curio 时不打翻我的改动
   - **以便** 升级 App 与保留个性化设置两件事互不干扰,不需要「升级前手动备份 data/config.json」
