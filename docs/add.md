@@ -916,6 +916,35 @@ dependencies:
 >
 > **关联条目**:`addRepoAction` 内联(无新 server action) + admin toggle UI / `lib/ui-visibility.ts` 增 `isAutoApplyTop1Tags` 字段 / 与 IF-11-01 `useTagDependencies` 协同(灰显 dim 不被 apply)。具体 UC/IF 见下游 tasks.md UC-04-08 / IF-04-12。
 
+##### DA-19 扩展:批处理路径(UC-04-08 / IF-17-01,2026-07-18 flesh)
+
+📋 **Context**:DA-19 仅覆盖**新 repo 首次入库**的隐式 apply。但早期未打标的老 repo(4 dim 任何一个空)无法借此回填,只能逐个进详情页手动 re-suggest,admin 模式下仍是负担。
+
+💭 **Decision**:**新增显式批处理路径**,与 DA-19 隐式 apply **并列而非替换**:
+
+- **触发** —— 列表页 admin-only「一键回填」按钮,显式触发(不与 `isAutoApplyTop1Tags` 开关耦合);非 admin 完全看不到按钮,server 端 `await isAdminRequest()` 二次守门
+- **范围** —— 仅作用于**4 dim 全空**的 repo(部分 dim 已打的跳过,**人优先原则不变**)
+- **复用** —— 串行 `for (slug of emptySlugs) await reSuggestTagsAction(slug)` 复用现有 LLM 调用链,**不重写** suggestTags 路径;复用 `IF-04-12 applyLlmTop1` 纯函数(人优先 / hidden 跳过已就位)
+- **串行** —— 而非并行(避 LLM 限流 + 文件锁竞争);典型 N ≤ 20,单次 ≤ 60s
+- **进度可观察** —— 返回 `{ processed, failed, errors[] }` 让前端做进度条 / toast 反馈;失败 repo 不中断其他 repo
+- **审计** —— 走 `recordAudit('reSuggestTags', { slug })`(已存在 hook),admin 回填全程留痕
+
+**Consequences**:
+
+- ✅ 早期空 tag repo 一次性清洗;不污染已打标 repo(只挑 4 dim 全空)
+- ✅ 复用 IF-04-12 + reSuggestTagsAction = 无新核心逻辑,新 server action 仅是循环编排
+- ✅ 审计 log 天然支持(走 `reSuggestTags` action 名,与"详情页 re-suggest"在 timeline 同一类)
+- ⚠️ 单次 N 大时可能超时:N ≤ 20 预计 ≤ 60s;超大库需分批(可在 v2 加进度续跑)
+- ⚠️ LLM 调用次数 = N(每个 repo 一次 suggestTags),预算告警(IF-03-08)可能触发:admin 操作前应预估
+
+> **不选** 复用 `isAutoApplyTop1Tags` 开关 —— 隐式(每次 addRepo)与显式(一次回填 N 个)语义不同;混合会让用户难理解"何时生效"
+>
+> **不选** 并行处理 —— LLM 调用有 rate limit + 文件锁竞争,串行更安全
+>
+> **不选** 进度报告 page(放到 UC-04-08 优化升级段,先实现最小可用版本)
+>
+> **关联条目**:`server/actions/repos.ts:batchAutoTagAction()` + admin gated 客户端按钮。具体 UC/IF 见下游 tasks.md UC-04-08 / IF-17-01。
+
 #### DA-20: Taxonomy 4-dim 重构 + 2 级层次 + 复合 slug 决策(UC-15,2026-07-16 flesh)
 
 📋 **Context**:v0.1 至今的 4 维 taxonomy 在实际使用中暴露三类系统性问题:① **可扩展性不足** —— 新形态(如 CLI)无合适 tag 可挂,被勉强归类到 `app` / `lib`;② **可理解性不一致** —— task 维度父子粒度不齐,用户和 LLM 都无法预测"细化到哪一层";③ **真实有效性偏差** —— 部分 tag 表达的不是该维度真正该表达的概念(`tabular` / `graph` 是数据建模概念不是 LLM 模态;`domain-app` 名实不符且扁平无层次)。LLM 自动打标时,这三类问题直接体现为标签边界模糊、AI 打偏、用户手动纠正成本高。

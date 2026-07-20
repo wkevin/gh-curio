@@ -146,6 +146,8 @@ LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher
 - **我希望** LLM 打标返回后,每个 dim 的 top-1 置信度 tag 自动写入 `tags`,省去"应用 N 个 tag"点击
 - **以便** submit 后直接跳详情页就能看到已选好 tag,少数在详情页 TagEditor 调整即可;90% AI 选对即可接受
 
+**UC-G 扩展(admin 一键回填历史空 tag,2026-07-18 flesh)** — DA-19 仅覆盖「新 repo 首次入库」,早期未打标的老 repo 无法借此回填。在 admin 模式下列表页加一个「一键回填无 tag」按钮,点击后串行调用 re-suggest 路径为所有 **4 dim 全空** 的 repo 自动打 tag,每个 repo 走 IF-04-12 applyLlmTop1(人优先 / hidden 跳过)且进度可观察(进度条 / toast);非 admin 看不到按钮 + server 端二次守门;审计日志天然记录每次 re-suggest
+
 ### UC-E:多 repo 对比
 
 - **作为** 在 2-4 个相似 repo 间做"选哪个深入"决策的开发者

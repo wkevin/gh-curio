@@ -369,10 +369,14 @@
     - [add.md §DA-19 AI top-1 自动入库 ADR](./add.md) — 该功能 ADR
     - [add.md §7.4 admin 鉴权 + uiVisibility 矩阵](./add.md) — admin 守卫
     - [prd.md §2 目标 — 批量使用流畅度](./prd.md) — 动机
-  - **实现建议**(可选): 仅 admin 模式生效(`uiVisibility` 双向守卫);开关 `$USER_ROOT/config.json:isAutoApplyTop1Tags` 默认 false;触发点 `addRepoAction` 内 LLM 完成后,仅**新 repo 首次** apply(避开老 repo 覆盖);**人优先**:已 `tags` 不 apply;无置信度阈值(top1 即用);`revalidatePath` 已含 tags
-  - **DOD**(必选): admin 开关 = true 时,新 repo 跳详情页 `tags` 已就位;开关 = false 时走原手动 apply 流程;老 repo 不被覆盖;普通 UI 完全不暴露入口
+  - **实现建议**(可选): 仅 admin 模式生效(`uiVisibility` 双向守卫);开关 `$USER_ROOT/config.json:isAutoApplyTop1Tags` 默认 false;触发点:
+    (a) `addRepoAction` 内 LLM 完成后,仅**新 repo 首次** apply(避开老 repo 覆盖);
+    (b) 新 `batchAutoTagAction`(admin gated),串行 apply 到所有**4 dim 全空**的 repo(2026-07-18 flesh 扩展);
+    **人优先**:已 `tags` 不 apply;无置信度阈值(top1 即用);`revalidatePath` 已含 tags;批处理按钮入口仅 admin 登录后可见,普通 UI 完全不暴露
+  - **DOD**(必选): admin 开关 = true 时,新 repo 跳详情页 `tags` 已就位;开关 = false 时走原手动 apply 流程;老 repo 不被覆盖;普通 UI 完全不暴露入口;admin 在列表页一键回填 4 dim 全空的 N 个 repo,每个 repo 串行走 `IF-17-01 batchAutoTagAction` → `IF-04-12 applyLlmTop1`,进度可观察(进度条 / toast)
   - **优化升级**:
-  - **关联 IF**: IF-04-12
+    - [ ] 进度条/报告页 admin 可看历史回填记录(谁、几时、回填了 N 个、失败几个)
+  - **关联 IF**: IF-04-12 / IF-17-01
 
 ### UC-05: 搜索与筛选
 
@@ -1065,9 +1069,6 @@
   - **优化升级**:
   - **关联 UC**: (无,基础设施)
 
-- [ ] **IF-06-05** [P3]
-  - **特性描述**: 接入 Sentry 做错误聚合(服务端 runtime + 浏览器 Error Boundary),所有未捕获错误自动上报到 Sentry dashboard,不再依赖人工翻日志。
-
 ### IF-07: 安全与脱敏
 
 - [x] **IF-07-01** [P2]
@@ -1370,6 +1371,22 @@
   - **优化升级**:
   - **关联 UC**: UC-01-04
 
+### IF-17: 批量回填 admin (2026-07-18 flesh)
+
+> 支撑 UC-04-08 升级路径(新增的批处理路径,与现有「新 repo 首次 apply」并列)。
+> 复用 `IF-04-12 applyLlmTop1` 纯函数,admin gated,串行处理 N 个无 tag repo。
+
+- [ ] **IF-17-01** [P2]
+  - **特性描述**: `batchAutoTagAction()` server action — admin 登录后从列表页一键调用,扫描所有 4 dim 全空的 repo,逐个走「re-suggest LLM → apply top-1」循环,返回 `{ processed, failed, errors[] }` 让前端做进度反馈
+  - **方案参考**(必选):
+    - [add.md §DA-19 AI top-1 自动入库 ADR — 批处理路径](./add.md) — ADR 扩展段(同源决策)
+    - [add.md §8.1 LLM 决策触发链](./add.md) — 复用 `reSuggestTagsAction` 路径
+    - [add.md §7.4 admin 鉴权 + uiVisibility 矩阵](./add.md) — admin 守卫
+  - **实现建议**(可选): `server/actions/repos.ts:batchAutoTagAction()` 入口 `await isAdminRequest()` 守门(非 admin 直接抛 `PermissionDeniedError`);内部串行 `for (const repo of empty) await reSuggestTagsAction(repo.slug)` 复用 LLM 调用链(避 LLM 限流 + 文件锁竞争);`{ processed, failed, errors[] }` 详细返回让前端可分页 toast;**不**复用 `isAutoApplyTop1Tags` 开关(批量是显式触发,与 addRepo 隐式 apply 解耦);触发后 `revalidatePath('/')`
+  - **DOD**(必选): N=0 (空集直接返 ok) / 部分已打 (跳过 / 不覆盖) / 全空 (N 个串行 apply) / 权限拒绝 (非 admin 抛错不返空集) 4 case 单测覆盖;单次调用 < 60s(N ≤ 20);失败 repo 列表返回到 UI 不中断其他 repo
+  - **优化升级**:
+  - **关联 UC**: UC-04-08
+
 ## Backlog
 
 > Backlog 的来源：
@@ -1394,3 +1411,4 @@
 - 向量检索(IF-XX-01 占位,待 flesh 时开 ID)
 - GitHub GraphQL API(IF-02-07)
 - GitHub webhook 监听(IF-02-08)
+- 接入 Sentry 做错误聚合(服务端 runtime + 浏览器 Error Boundary),所有未捕获错误自动上报到 Sentry dashboard,不再依赖人工翻日志。
