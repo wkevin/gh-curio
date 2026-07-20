@@ -1437,7 +1437,7 @@
 
 > 支撑 UC-15-01 实现路径。沿用 IF-10-07(`USER_ROOT/config.json` 承载 `UserConfig` = locale / theme)的成熟模式,把它从仅承载 `UserConfig` 扩展到同时承载 `AppConfig`(uiVisibility / defaultSort / columnsVisible)。复用 `lib/path.ts:userConfigAbsolutePath()` + `lib/user-config.ts:saveUserConfig()` 的 atomicWrite + mtime 缓存 + 文件锁完整链路,**不重写一套新机制**。
 
-- [ ] **IF-18-01** [P1]
+- [x] **IF-18-01** [P1]
   - **特性描述**: 抽通用「USER_ROOT 优先 → ROOT fallback → DEFAULT」读合并纯函数;`lib/admin-config.ts` 写路径切到 `userConfigAbsolutePath()`;atomicWrite + 文件锁 + mtime 缓存一并复用现有模式
   - **方案参考**(必选):
     - [add.md §7 / §DA-25 配置覆盖机制 ADR](./add.md) — 决策记录(读链 + 写路径 + 锁不变 + 不重写新机制)

@@ -1,35 +1,31 @@
 /**
- * M13-T2 — smoke tests for the `lib/admin-config.ts` writer.
+ * M13-T2 / IF-18-01 — tests for the `lib/admin-config.ts` writer.
  *
- * The deep dive on lock atomicity is covered by `lock.test.ts`; here
- * we just exercise the highest-risk paths:
+ * IF-18-01 moved the write target from the shipped `$ROOT/data/config.json`
+ * to the gitignored per-user `$USER_ROOT/config.json` override. These tests
+ * pin the double-file contract:
  *
- *   - Round-trip: write → loadConfig reflects the new value.
- *   - Defaults restore: `restoreUiVisibilityDefaults` returns the
- *     matrix to the per-field defaults declared in
- *     `DEFAULT_UI_VISIBILITY`, leaving the rest of `config.json`
- *     intact (theme, defaultSort, columnsVisible).
- *   - Missing file: writes a fresh defaults-only config.
- *   - Lock serialisation: two simultaneous writes end up with one of
- *     the two values, never an interleaved/garbled record.
+ *   - a toggle lands in USER_ROOT and NEVER dirties ROOT `data/config.json`;
+ *   - loadConfig() reflects the merged (ROOT + override) result;
+ *   - an override survives a ROOT default change (upgrade simulation) —
+ *     untouched keys still follow ROOT;
+ *   - foreign UserConfig keys (locale / themePreset) in the same file are
+ *     preserved across a uiVisibility write;
+ *   - `restoreUiVisibilityDefaults` DROPS the override → effective falls back
+ *     to ROOT, keeping foreign keys;
+ *   - concurrent writes serialise through `withFileLock` (no torn file).
  *
- * These tests share the same temp-dir-per-test pattern as
- * `config.test.ts` and `ui-visibility.test.ts`.
+ * `setRoot(tmp)` points BOTH ROOT and USER_ROOT at the tmp dir, so
+ * `data/config.json` (ROOT) and `config.json` (USER_ROOT) are distinct files
+ * inside the same tmp root.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { setRoot } from '../path';
-import {
-  clearConfigCache,
-  loadConfig,
-  DEFAULT_UI_VISIBILITY,
-} from '../config';
-import {
-  restoreUiVisibilityDefaults,
-  setUiVisibilityField,
-} from '../admin-config';
+import { clearConfigCache, loadConfig, DEFAULT_UI_VISIBILITY } from '../config';
+import { restoreUiVisibilityDefaults, setUiVisibilityField } from '../admin-config';
 
 const BASE_CONFIG = {
   schemaVersion: 1 as const,
@@ -48,12 +44,11 @@ const BASE_CONFIG = {
 };
 
 let root: string;
+const rootConfigPath = () => path.join(root, 'data', 'config.json');
+const userConfigPath = () => path.join(root, 'config.json');
 
 beforeEach(async () => {
-  root = path.join(
-    tmpdir(),
-    `admin-cfg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-  );
+  root = path.join(tmpdir(), `admin-cfg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
   await fs.mkdir(path.join(root, 'data'), { recursive: true });
   setRoot(root);
   clearConfigCache();
@@ -65,89 +60,99 @@ afterEach(async () => {
   clearConfigCache();
 });
 
-async function writeConfig(content: object): Promise<void> {
-  await fs.writeFile(
-    path.join(root, 'data', 'config.json'),
-    JSON.stringify(content, null, 2),
-    'utf8',
-  );
+async function writeRootConfig(content: object): Promise<void> {
+  await fs.writeFile(rootConfigPath(), JSON.stringify(content, null, 2), 'utf8');
   clearConfigCache();
+}
+async function writeUserConfig(content: object): Promise<void> {
+  await fs.writeFile(userConfigPath(), JSON.stringify(content, null, 2), 'utf8');
+  clearConfigCache();
+}
+async function readJson(p: string): Promise<Record<string, unknown>> {
+  return JSON.parse(await fs.readFile(p, 'utf8'));
 }
 
 describe('setUiVisibilityField', () => {
-  it('writes the merged uiVisibility block and reflects on next loadConfig()', async () => {
-    await writeConfig({ ...BASE_CONFIG });
-    const result = await setUiVisibilityField({
-      key: 'canDeleteRepo',
-      value: true,
-    });
+  it('writes to USER_ROOT and never dirties ROOT data/config.json', async () => {
+    await writeRootConfig({ ...BASE_CONFIG });
+    const before = await fs.readFile(rootConfigPath(), 'utf8');
+
+    const result = await setUiVisibilityField({ key: 'canDeleteRepo', value: true });
     expect(result.canDeleteRepo).toBe(true);
 
-    // On-disk config also picks up the change.
+    // ROOT config byte-for-byte unchanged.
+    expect(await fs.readFile(rootConfigPath(), 'utf8')).toBe(before);
+    // USER_ROOT override now carries only the toggled key.
+    const override = await readJson(userConfigPath());
+    expect(override.uiVisibility).toEqual({ canDeleteRepo: true });
+
+    // Effective config reflects the override; untouched keys stay ROOT/default.
     clearConfigCache();
     const cfg = await loadConfig();
     expect(cfg.uiVisibility.canDeleteRepo).toBe(true);
-    // Other fields keep their defaults.
     expect(cfg.uiVisibility.canAddRepo).toBe(DEFAULT_UI_VISIBILITY.canAddRepo);
-    expect(cfg.uiVisibility.canViewTrash).toBe(DEFAULT_UI_VISIBILITY.canViewTrash);
-    // Other config blocks untouched.
     expect(cfg.theme).toBe('system');
-    expect(cfg.defaultSort).toEqual({ by: 'fetchedAt', order: 'desc' });
   });
 
-  it('creates a defaults-only config file when none exists', async () => {
-    // No writeConfig() call — the file should not exist.
-    const result = await setUiVisibilityField({
-      key: 'canAddTag',
-      value: true,
-    });
+  it('creates the USER_ROOT override when neither file exists', async () => {
+    const result = await setUiVisibilityField({ key: 'canAddTag', value: true });
     expect(result.canAddTag).toBe(true);
+    // ROOT still absent.
+    await expect(fs.stat(rootConfigPath())).rejects.toMatchObject({ code: 'ENOENT' });
 
     clearConfigCache();
     const cfg = await loadConfig();
     expect(cfg.uiVisibility.canAddTag).toBe(true);
-    // Schema-required fields get filled by the defaults.
-    expect(cfg.theme).toBe('system');
+    expect(cfg.theme).toBe('system'); // DEFAULT_CONFIG fills the base.
+  });
+
+  it('override survives a ROOT default change (git pull upgrade sim)', async () => {
+    await writeRootConfig({ ...BASE_CONFIG, uiVisibility: { canAddRepo: true } });
+    await setUiVisibilityField({ key: 'canDeleteRepo', value: true });
+
+    // Simulate an upgrade flipping a DIFFERENT default in ROOT.
+    await writeRootConfig({ ...BASE_CONFIG, uiVisibility: { canAddRepo: false } });
+
+    clearConfigCache();
+    const cfg = await loadConfig();
+    expect(cfg.uiVisibility.canDeleteRepo).toBe(true); // from override
+    expect(cfg.uiVisibility.canAddRepo).toBe(false); // untouched → new ROOT default
+  });
+
+  it('preserves foreign UserConfig keys (locale) in the same file', async () => {
+    await writeUserConfig({ locale: 'en', themePreset: 'ocean' });
+    await setUiVisibilityField({ key: 'canDeleteRepo', value: true });
+
+    const override = await readJson(userConfigPath());
+    expect(override.locale).toBe('en');
+    expect(override.themePreset).toBe('ocean');
+    expect(override.uiVisibility).toEqual({ canDeleteRepo: true });
   });
 });
 
 describe('restoreUiVisibilityDefaults', () => {
-  it('resets the matrix while preserving other config blocks', async () => {
-    await writeConfig({
-      ...BASE_CONFIG,
-      theme: 'dark',
-      defaultSort: { by: 'stars', order: 'asc' },
-      uiVisibility: {
-        canAddRepo: false,
-        canDeleteRepo: true,
-        canEditRepoTags: false,
-        canEditRepoNotes: false,
-        canAddTag: true,
-        canDeleteTag: true,
-        canManageTaxonomy: true,
-        canViewTrash: true,
-        canEmptyTrash: true,
-      },
-    });
+  it('drops the override so effective falls back to ROOT, keeping foreign keys', async () => {
+    // ROOT ships canDeleteRepo=true; user overrides to false; then restores.
+    await writeRootConfig({ ...BASE_CONFIG, uiVisibility: { canDeleteRepo: true } });
+    await writeUserConfig({ locale: 'en', uiVisibility: { canDeleteRepo: false } });
 
     const result = await restoreUiVisibilityDefaults();
-    expect(result).toEqual(DEFAULT_UI_VISIBILITY);
+    expect(result.canDeleteRepo).toBe(true); // back to ROOT shipped value
+
+    const override = await readJson(userConfigPath());
+    expect(override.uiVisibility).toBeUndefined(); // override removed
+    expect(override.locale).toBe('en'); // foreign key preserved
 
     clearConfigCache();
     const cfg = await loadConfig();
-    expect(cfg.uiVisibility).toEqual(DEFAULT_UI_VISIBILITY);
-    // Non-visibility blocks preserved.
-    expect(cfg.theme).toBe('dark');
-    expect(cfg.defaultSort).toEqual({ by: 'stars', order: 'asc' });
+    expect(cfg.uiVisibility.canDeleteRepo).toBe(true);
   });
 });
 
 describe('concurrent writes', () => {
   it('serialises overlapping updates through withFileLock — no garbled files', async () => {
-    await writeConfig({ ...BASE_CONFIG });
+    await writeRootConfig({ ...BASE_CONFIG });
 
-    // Two updates racing for the lock. Both should land; the final
-    // file content reflects ONE of the two writes (not a torn merge).
     const writes = await Promise.all([
       setUiVisibilityField({ key: 'canAddRepo', value: false }),
       setUiVisibilityField({ key: 'canDeleteRepo', value: true }),
@@ -156,24 +161,13 @@ describe('concurrent writes', () => {
     clearConfigCache();
     const cfg = await loadConfig();
 
-    // Both writes returned the matrix they wrote themselves (each
-    // helper returns the full block AFTER its write completes).
     expect(writes[0].canAddRepo).toBe(false);
     expect(writes[1].canDeleteRepo).toBe(true);
-
-    // The on-disk file is either:
-    //   - canAddRepo=false AND canDeleteRepo=true (writer B was last), OR
-    //   - canAddRepo=false AND canDeleteRepo=true (writer A didn't
-    //     touch canDeleteRepo, so its file carried the same value
-    //     writer B then read & preserved).
-    //
-    // Importantly, the file is NOT a torn merge where one field was
-    // half-written or the JSON truncated.
+    // Both keys survive because each writer preserves the other's key.
     expect(cfg.uiVisibility.canAddRepo).toBe(false);
     expect(cfg.uiVisibility.canDeleteRepo).toBe(true);
 
-    // Sanity: the file is valid JSON end-to-end.
-    const raw = await fs.readFile(path.join(root, 'data', 'config.json'), 'utf8');
+    const raw = await fs.readFile(userConfigPath(), 'utf8');
     expect(() => JSON.parse(raw)).not.toThrow();
   });
 });

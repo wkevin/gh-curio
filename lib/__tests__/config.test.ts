@@ -129,3 +129,48 @@ describe('configAbsolutePath integration', () => {
     expect(getRoot()).toBe(root);
   });
 });
+
+describe('loadConfig — USER_ROOT override merge (IF-18-01)', () => {
+  // setRoot(root) makes USER_ROOT === ROOT, so the override file is
+  // `root/config.json` (distinct from `root/data/config.json`).
+  async function writeUserOverride(content: string | object) {
+    const text = typeof content === 'string' ? content : JSON.stringify(content, null, 2);
+    await fs.writeFile(path.join(root, 'config.json'), text, 'utf8');
+    clearConfigCache();
+  }
+
+  it('merges a USER_ROOT uiVisibility override per key over ROOT', async () => {
+    await writeConfig({ ...VALID_CONFIG, uiVisibility: { canDeleteRepo: false, canAddRepo: true } });
+    await writeUserOverride({ uiVisibility: { canDeleteRepo: true } });
+    const cfg = await loadConfig();
+    expect(cfg.uiVisibility.canDeleteRepo).toBe(true); // override
+    expect(cfg.uiVisibility.canAddRepo).toBe(true); // ROOT
+  });
+
+  it('falls back to ROOT when USER_ROOT is absent', async () => {
+    await writeConfig({ ...VALID_CONFIG, theme: 'dark' });
+    const cfg = await loadConfig();
+    expect(cfg.theme).toBe('dark');
+  });
+
+  it('falls back to DEFAULT_CONFIG when BOTH files are absent', async () => {
+    // No ROOT config, no USER override written.
+    const cfg = await loadConfig();
+    expect(cfg).toEqual(DEFAULT_CONFIG);
+  });
+
+  it('ignores a malformed USER_ROOT override rather than crashing', async () => {
+    await writeConfig({ ...VALID_CONFIG, theme: 'light' });
+    await writeUserOverride('{ not valid json');
+    const cfg = await loadConfig();
+    expect(cfg.theme).toBe('light'); // ROOT value stands
+  });
+
+  it('ignores foreign UserConfig keys (locale) in the override file', async () => {
+    await writeConfig({ ...VALID_CONFIG });
+    await writeUserOverride({ locale: 'en', themePreset: 'ocean', uiVisibility: { canAddTag: true } });
+    const cfg = await loadConfig();
+    expect(cfg.uiVisibility.canAddTag).toBe(true);
+    expect(cfg).not.toHaveProperty('locale');
+  });
+});

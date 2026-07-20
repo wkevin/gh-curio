@@ -1,44 +1,37 @@
 /**
- * M13-T2 — admin-only write helper for `data/config.json`.
+ * M13-T2 / IF-18-01 — admin-only writer for the `uiVisibility` matrix.
  *
- * Tunnels the per-key `updateUiVisibilityAction` through a single
- * helper that:
+ * Writes go to `$USER_ROOT/config.json` (the gitignored per-user override
+ * file, IF-18-01) — NOT the shipped `$ROOT/data/config.json`. A `git pull`
+ * upgrade therefore never clobbers the admin's toggles, and the admin's
+ * toggles never dirty the checked-in defaults.
  *
- *   1. Reads the current config (via `loadConfig` + cache, so the
- *      mtime-keyed cache is honoured on read).
- *   2. Holds a `proper-lockfile` lock on `config.json` for the
- *      critical section so concurrent toggles serialize.
- *   3. Writes the merged config to disk via `atomicWrite` (tmp file +
- *      rename), so a process crash mid-write cannot leave a half-
- *      baked config on disk.
- *   4. Calls `clearConfigCache()` so the in-process mtime cache
- *      drops its stale entry — the next `loadConfig()` call sees the
- *      new file.
+ * The override file is a LOOSE JSON object that may also carry unrelated
+ * UserConfig keys (`locale` / `themePreset`, IF-10-07). Both this writer and
+ * `lib/user-config.ts:saveUserConfig` do read-modify-write under the SAME
+ * file lock, preserving each other's keys. We store only the `uiVisibility`
+ * fields the admin actually toggled (a partial block); `mergeEffectiveConfig`
+ * layers them over the ROOT defaults per key, so a later default change in
+ * ROOT still reaches the untouched keys.
  *
- * Why not just `loadConfig → patch → atomicWrite`?
- *
- *   Because the load happens BEFORE the lock is acquired, two
- *   concurrent writers can both observe the same "current" state and
- *   both write back, losing one update. Wrapping the load + patch +
- *   write in the lock closes that race.
+ * The returned `UiVisibility` is the EFFECTIVE full block (ROOT base + the
+ * partial override) so the admin UI reflects the live state.
  */
 import { z } from 'zod';
 import {
   clearConfigCache,
-  ConfigSchema,
-  DEFAULT_CONFIG,
+  loadRootConfig,
   DEFAULT_UI_VISIBILITY,
-  type AppConfig,
   type UiVisibility,
 } from './config';
 import { atomicWrite } from './frontmatter';
-import { configAbsolutePath } from './path';
+import { userConfigAbsolutePath } from './path';
 import { withFileLock } from './lock';
 
 /**
  * Per-field schema for partial updates — the action layer only ever
  * passes a single key + boolean. Keeping this separate means a typo
- * in `key` fails at parse time, not after a `data/config.json` write.
+ * in `key` fails at parse time, not after a write.
  */
 export const UiVisibilityFieldSchema = z.object({
   key: z.enum(
@@ -50,99 +43,83 @@ export const UiVisibilityFieldSchema = z.object({
 export type UiVisibilityField = z.infer<typeof UiVisibilityFieldSchema>;
 
 /**
- * Atomic, locked merge + write of the uiVisibility block. Other
- * blocks (`theme`, `defaultSort`, `columnsVisible`) are preserved
- * verbatim.
+ * Read the override file as a loose object under the lock. ENOENT → `{}`.
+ * A present-but-corrupt file THROWS (mirrors the old behaviour: a typo in
+ * the config should be visible, not silently overwritten — which would also
+ * wipe the user's locale).
+ */
+async function readOverrideObject(abs: string): Promise<Record<string, unknown>> {
+  const fs = await import('node:fs/promises');
+  const raw = await fs.readFile(abs, 'utf8').catch((err) => {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw err;
+  });
+  if (raw === null) return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(
+      `${abs} is not valid JSON: ${(err as Error).message}. Fix or delete the file.`,
+    );
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`${abs} must contain a JSON object.`);
+  }
+  return parsed as Record<string, unknown>;
+}
+
+async function writeOverrideObject(abs: string, obj: Record<string, unknown>): Promise<void> {
+  const fs = await import('node:fs/promises');
+  const path = await import('node:path');
+  await fs.mkdir(path.dirname(abs), { recursive: true });
+  await atomicWrite(abs, JSON.stringify(obj, null, 2) + '\n');
+}
+
+/**
+ * Set a single `uiVisibility` field in the USER_ROOT override, preserving
+ * every other key in the file (including unrelated UserConfig fields).
  *
- * @throws {Error} if the merged config fails Zod validation. The
- *         caller (action layer) maps that to a user-facing message.
+ * @returns the effective full `uiVisibility` (ROOT base + partial override).
  */
 export async function setUiVisibilityField(
   field: UiVisibilityField,
 ): Promise<UiVisibility> {
-  const abs = configAbsolutePath();
+  const parsed = UiVisibilityFieldSchema.parse(field);
+  const abs = userConfigAbsolutePath();
   return withFileLock(abs, async () => {
-    // Read current state INSIDE the lock so we don't race another writer
-    // who already merged their change. `fs.readFileSync` would be fine
-    // here, but the async variant keeps the function consistent with the
-    // rest of the codebase.
-    const fs = await import('node:fs/promises');
-    const raw = await fs.readFile(abs, 'utf8').catch((err) => {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
-      throw err;
-    });
-
-    let next: AppConfig;
-    if (raw === null) {
-      // No file yet — start from the shipped defaults.
-      next = {
-        ...DEFAULT_CONFIG,
-        uiVisibility: {
-          ...DEFAULT_UI_VISIBILITY,
-          [field.key]: field.value,
-        },
-      };
-    } else {
-      const parsed = ConfigSchema.safeParse(JSON.parse(raw));
-      if (!parsed.success) {
-        throw new Error(
-          `config.json failed schema validation: ${parsed.error.issues
-            .map((i: { path: Array<string | number>; message: string }) => `${i.path.join('.') || '<root>'}: ${i.message}`)
-            .join('; ')}`,
-        );
-      }
-      next = {
-        ...parsed.data,
-        uiVisibility: {
-          ...parsed.data.uiVisibility,
-          [field.key]: field.value,
-        },
-      };
-    }
-
-    await atomicWrite(abs, JSON.stringify(next, null, 2) + '\n');
+    const existing = await readOverrideObject(abs);
+    const prevUi =
+      existing.uiVisibility && typeof existing.uiVisibility === 'object'
+        ? (existing.uiVisibility as Record<string, unknown>)
+        : {};
+    const nextUi = { ...prevUi, [parsed.key]: parsed.value };
+    await writeOverrideObject(abs, { ...existing, uiVisibility: nextUi });
     clearConfigCache();
-    return next.uiVisibility;
+
+    const base = await loadRootConfig();
+    return { ...base.uiVisibility, ...(nextUi as Partial<UiVisibility>) };
   });
 }
 
 /**
- * Restore the uiVisibility block to the per-field defaults declared
- * in `DEFAULT_UI_VISIBILITY`. Mirrors `setUiVisibilityField`'s
- * lock + atomic-write contract.
+ * Restore defaults = DROP the user's `uiVisibility` override so the effective
+ * matrix falls back to the shipped ROOT config (per-key). Preserves the rest
+ * of the override file (locale / themePreset).
+ *
+ * @returns the effective `uiVisibility` after the drop (= ROOT base).
  */
 export async function restoreUiVisibilityDefaults(): Promise<UiVisibility> {
-  const abs = configAbsolutePath();
+  const abs = userConfigAbsolutePath();
   return withFileLock(abs, async () => {
-    const fs = await import('node:fs/promises');
-    const raw = await fs.readFile(abs, 'utf8').catch((err) => {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
-      throw err;
-    });
-
-    let next: AppConfig;
-    if (raw === null) {
-      next = {
-        ...DEFAULT_CONFIG,
-        uiVisibility: { ...DEFAULT_UI_VISIBILITY },
-      };
-    } else {
-      const parsed = ConfigSchema.safeParse(JSON.parse(raw));
-      if (!parsed.success) {
-        throw new Error(
-          `config.json failed schema validation: ${parsed.error.issues
-            .map((i: { path: Array<string | number>; message: string }) => `${i.path.join('.') || '<root>'}: ${i.message}`)
-            .join('; ')}`,
-        );
-      }
-      next = {
-        ...parsed.data,
-        uiVisibility: { ...DEFAULT_UI_VISIBILITY },
-      };
-    }
-
-    await atomicWrite(abs, JSON.stringify(next, null, 2) + '\n');
+    const existing = await readOverrideObject(abs);
+    // Drop only the uiVisibility override; keep everything else.
+    const { uiVisibility: _dropped, ...rest } = existing;
+    void _dropped;
+    await writeOverrideObject(abs, rest);
     clearConfigCache();
-    return next.uiVisibility;
+
+    const base = await loadRootConfig();
+    return { ...base.uiVisibility };
   });
 }

@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { userConfigAbsolutePath } from './path';
 import { atomicWrite } from './frontmatter';
+import { withFileLock } from './lock';
 import { friendlyActionError } from './friendly-error';
 import { THEME_PRESETS } from './theme-presets';
 
@@ -115,7 +116,29 @@ export async function saveUserConfig(next: UserConfig): Promise<void> {
   const abs = userConfigAbsolutePath();
   // Make sure parent exists (USER_ROOT may not have been initialised yet).
   await fs.mkdir(path.dirname(abs), { recursive: true });
-  await atomicWrite(abs, JSON.stringify(parsed, null, 2) + '\n');
+  // Read-modify-write under the file lock, preserving any FOREIGN keys the
+  // admin-config writer (IF-18-01) may have put in the same file
+  // (`uiVisibility` / `defaultSort` / etc.). Without this merge, changing the
+  // locale would silently wipe the admin's uiVisibility override.
+  await withFileLock(abs, async () => {
+    let existing: Record<string, unknown> = {};
+    const raw = await fs.readFile(abs, 'utf8').catch((err) => {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw err;
+    });
+    if (raw !== null) {
+      try {
+        const obj = JSON.parse(raw);
+        if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+          existing = obj as Record<string, unknown>;
+        }
+      } catch {
+        // Corrupt file — start from the validated UserConfig alone rather
+        // than throwing here (the loader surfaces the parse error on read).
+      }
+    }
+    await atomicWrite(abs, JSON.stringify({ ...existing, ...parsed }, null, 2) + '\n');
+  });
   // Invalidate the cache so the next read picks up the new file.
   cache = null;
 }

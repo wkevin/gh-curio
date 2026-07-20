@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import { z } from 'zod';
-import { configAbsolutePath } from './path';
+import { configAbsolutePath, userConfigAbsolutePath } from './path';
+import { mergeEffectiveConfig } from './load-effective-config';
 
 /**
  * Loader for `data/config.json` (the shipped user-tweakable config).
@@ -143,28 +144,23 @@ export const DEFAULT_CONFIG: AppConfig = {
 /* ────────────────────────────────────────────────────────────────────────── */
 
 let cache: { mtimeMs: number; data: AppConfig } | null = null;
+let overrideCache: { mtimeMs: number | null; data: unknown } | null = null;
 
 /**
- * Load and validate `data/config.json`.
+ * Load and validate the SHIPPED `data/config.json` (ROOT). This is the base
+ * layer of the effective-config read chain — see `loadConfig` for the merge.
  *
  * Behavior:
  * - **Missing file** → returns `DEFAULT_CONFIG` (no throw). The file is
  *   optional; the app boots fine without it.
  * - **Corrupt JSON** → throws `Error` with a message that includes the path
  *   and the JSON.parse error (so the user can fix their file).
- * - **Schema mismatch** (e.g. typo in `theme`, unknown column, missing
- *   `schemaVersion`) → throws with a Zod-issues-formatted message.
+ * - **Schema mismatch** → throws with a Zod-issues-formatted message.
  *
  * The result is cached by the file's `mtimeMs` so a server-rendered page
- * doesn't re-parse on every render. Call `clearConfigCache()` after writing
- * to the file in tests / hot-reload paths.
- *
- * @example
- *   const cfg = await loadConfig();
- *   const cls = cfg.theme === 'dark' ? 'dark' : '';
- *   // <html className={cls}>
+ * doesn't re-parse on every render. Call `clearConfigCache()` after writing.
  */
-export async function loadConfig(): Promise<AppConfig> {
+export async function loadRootConfig(): Promise<AppConfig> {
   const abs = configAbsolutePath();
   let stat;
   try {
@@ -203,7 +199,57 @@ export async function loadConfig(): Promise<AppConfig> {
   return result.data;
 }
 
-/** Drop the in-process cache (tests + the dev hot-reload path). */
+/**
+ * Read the USER_ROOT override object (`$USER_ROOT/config.json`) as raw,
+ * loosely-typed JSON. Returns `null` when the file is absent OR unparseable —
+ * a broken override must never crash the app (`mergeEffectiveConfig` treats
+ * `null` as "no override"). Note this same file also carries UserConfig keys
+ * (locale / themePreset, IF-10-07); those are ignored by the AppConfig merge.
+ */
+async function loadUserOverride(): Promise<unknown> {
+  const abs = userConfigAbsolutePath();
+  let stat;
+  try {
+    stat = await fs.stat(abs);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+      overrideCache = { mtimeMs: null, data: null };
+      return null;
+    }
+    throw err;
+  }
+
+  if (overrideCache && overrideCache.mtimeMs === stat.mtimeMs) {
+    return overrideCache.data;
+  }
+
+  const raw = await fs.readFile(abs, 'utf8');
+  let parsed: unknown = null;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    // Malformed override — ignore rather than crash the whole app. (The
+    // locale loader in lib/user-config.ts surfaces its own parse error.)
+    parsed = null;
+  }
+  overrideCache = { mtimeMs: stat.mtimeMs, data: parsed };
+  return parsed;
+}
+
+/**
+ * Load the EFFECTIVE config = shipped ROOT defaults with the USER_ROOT
+ * override merged on top (IF-18-01 / UC-15-01). Every existing caller
+ * (`app/layout.tsx`, `lib/ui-visibility.ts`, server actions) gets the merged
+ * result transparently — the override read chain lives entirely here.
+ */
+export async function loadConfig(): Promise<AppConfig> {
+  const base = await loadRootConfig();
+  const override = await loadUserOverride();
+  return mergeEffectiveConfig(base, override);
+}
+
+/** Drop the in-process caches (tests + the dev hot-reload path). */
 export function clearConfigCache(): void {
   cache = null;
+  overrideCache = null;
 }
