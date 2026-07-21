@@ -23,6 +23,7 @@ const ACTIONS: AuditAction[] = [
   'updateRepoStatus',
   'refreshRepo',
   'reSuggestTags',
+  'batchAutoTag',
   'addTag',
   'deleteTag',
   'moveTag',

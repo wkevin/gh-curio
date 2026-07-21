@@ -376,7 +376,7 @@
     **人优先**:已 `tags` 不 apply;无置信度阈值(top1 即用);`revalidatePath` 已含 tags;批处理按钮入口仅 admin 登录后可见,普通 UI 完全不暴露
   - **DOD**(必选): admin 开关 = true 时,新 repo 跳详情页 `tags` 已就位;开关 = false 时走原手动 apply 流程;老 repo 不被覆盖;普通 UI 完全不暴露入口;admin 在列表页一键回填 4 dim 全空的 N 个 repo,每个 repo 串行走 `IF-17-01 batchAutoTagAction` → `IF-04-12 applyLlmTop1`,进度可观察(进度条 / toast)
   - **优化升级**:
-    - [ ] 进度条/报告页 admin 可看历史回填记录(谁、几时、回填了 N 个、失败几个)
+    - [x] 进度条/报告页 admin 可看历史回填记录(谁、几时、回填了 N 个、失败几个)
   - **关联 IF**: IF-04-12 / IF-17-01
 
 ### UC-05: 搜索与筛选

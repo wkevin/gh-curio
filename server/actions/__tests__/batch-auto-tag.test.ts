@@ -80,6 +80,9 @@ vi.mock('@/lib/cache', () => ({
 
 const { isAdminRequest } = vi.hoisted(() => ({ isAdminRequest: vi.fn() }));
 
+const { recordAudit } = vi.hoisted(() => ({ recordAudit: vi.fn() }));
+vi.mock('@/lib/audit-log', () => ({ recordAudit }));
+
 vi.mock('@/lib/ui-visibility', () => ({
   isAdminRequest,
   getUiVisibility: vi.fn(async () => ({
@@ -163,5 +166,16 @@ describe('batchAutoTagAction (IF-17-01)', () => {
     expect(res.errors[0].slug).toBe('a/2');
     // All three were attempted despite the middle failure.
     expect(suggestTags).toHaveBeenCalledTimes(3);
+  });
+
+  it('records a batchAutoTag audit entry with scan/processed/failed counts', async () => {
+    listRepos.mockResolvedValue([summary('a/1'), summary('a/2')]);
+    suggestTags.mockResolvedValueOnce(OK_SUGGEST).mockRejectedValueOnce(new Error('boom'));
+    await batchAutoTagAction();
+    expect(recordAudit).toHaveBeenCalledTimes(1);
+    const [action, extra] = recordAudit.mock.calls[0];
+    expect(action).toBe('batchAutoTag');
+    expect(extra.fields).toEqual(['scanned:2', 'processed:1', 'failed:1']);
+    expect(extra.result).toBe('error');
   });
 });

@@ -895,6 +895,13 @@ export async function batchAutoTagAction(): Promise<BatchAutoTagResult> {
 
   revalidatePath('/');
   revalidatePath('/repos');
+  // UC-04-08 优化升级 — record the backfill run so admins can review the
+  // history (when, how many tagged, how many failed) on /admin/audit.
+  recordAudit('batchAutoTag', {
+    fields: [`scanned:${empty.length}`, `processed:${processed}`, `failed:${errors.length}`],
+    result: errors.length > 0 ? 'error' : 'ok',
+    ...(errors.length > 0 ? { error: `${errors.length} 个 repo 回填失败` } : {}),
+  });
   return { processed, failed: errors.length, errors };
 }
 

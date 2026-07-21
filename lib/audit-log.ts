@@ -47,6 +47,7 @@ export type AuditAction =
   | 'updateRepoStatus'
   | 'refreshRepo'
   | 'reSuggestTags'
+  | 'batchAutoTag'
   | 'addTag'
   | 'deleteTag'
   | 'moveTag'
