@@ -74,4 +74,21 @@ describe('parseRepoUrls', () => {
     expect(r.repos).toEqual([]);
     expect(r.errors[0]!.reason).toMatch(/太短/);
   });
+
+  it('ignores stray shell line-continuation backslashes (not invalid)', () => {
+    // Pasted from a multi-line shell command with trailing ` \`.
+    const r = parseRepoUrls('anthropics/skills \\\nanthropics/claude-plugins-official \\\n');
+    expect(r.repos.map((x) => `${x.owner}/${x.name}`)).toEqual([
+      'anthropics/skills',
+      'anthropics/claude-plugins-official',
+    ]);
+    // The `\` tokens are skipped silently — NOT reported as invalid.
+    expect(r.errors).toEqual([]);
+  });
+
+  it('ignores symbol-only tokens generally (|, >, -, .)', () => {
+    const r = parseRepoUrls('a/b | c/d > \\ - .');
+    expect(r.repos.map((x) => `${x.owner}/${x.name}`)).toEqual(['a/b', 'c/d']);
+    expect(r.errors).toEqual([]);
+  });
 });

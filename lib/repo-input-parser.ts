@@ -82,6 +82,9 @@ function rejectReason(token: string): string {
  * - Normalizes input: strips a UTF-8 BOM, trims, and splits on any run of
  *   whitespace / `,` / `;` / backtick.
  * - Empty tokens are skipped silently (not errors).
+ * - Symbol-only tokens (no alphanumerics, e.g. a stray `\` line-continuation
+ *   from a pasted shell command) are also skipped silently — not reported as
+ *   invalid.
  * - Each surviving token is parsed via `extractRepoId`; failures go to
  *   `errors[]` with a reason.
  * - De-dupes by `owner/name` (case-insensitive): the first occurrence is kept
@@ -106,6 +109,13 @@ export function parseRepoUrls(text: string): ParseResult {
   for (const token of tokens) {
     const raw = token.trim();
     if (raw === '') continue;
+
+    // Ignore symbol-only tokens (no alphanumerics) — e.g. a shell
+    // line-continuation `\` or leftover punctuation from a pasted command.
+    // These aren't repo refs AND aren't user mistakes, so skip them silently
+    // like empty tokens rather than reporting them as "invalid". A real
+    // owner/name or GitHub URL always contains at least one [A-Za-z0-9].
+    if (!/[A-Za-z0-9]/.test(raw)) continue;
 
     const id = extractRepoId(raw);
     if (!id) {

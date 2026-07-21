@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
-import { Github, Library, Plus, Settings as SettingsIcon, Shield, Tags } from 'lucide-react';
+import { Github, Library, Settings as SettingsIcon, Shield, Tags } from 'lucide-react';
 import { FsEventListener } from '@/components/fs-event-listener';
 import { ThemeToggle, THEME_STORAGE_KEY } from '@/components/theme-toggle';
 import { ThemePresetPicker } from '@/components/theme-preset-picker';
@@ -11,7 +11,6 @@ import { LocaleToggle } from '@/components/locale-toggle';
 import { loadConfig } from '@/lib/config';
 import { loadUserConfig } from '@/lib/user-config';
 import { PRESET_PALETTES, type ThemePreset } from '@/lib/theme-presets';
-import { getUiVisibility } from '@/lib/ui-visibility';
 import {
   ADMIN_COOKIE_NAME,
   getAdminToken,
@@ -60,9 +59,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       };
     }
   };
-  const [config, ui, cookieStore, userConfig] = await Promise.all([
+  const [config, cookieStore, userConfig] = await Promise.all([
     loadConfig(),
-    getUiVisibility(),
     cookies(),
     loadUserConfigSafely(),
   ]);
@@ -207,20 +205,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <Github className="h-4 w-4" />
               </Link>
               {/*
-                M13-T1: header "添加 repo" button is hidden when
-                `canAddRepo=false`. The matching server action
-                `addRepoAction` ALSO rejects the call server-side, so a
-                client that POSTs directly still gets a 403-style error.
+                "添加 repo" lives only on the list page's top-right toolbar
+                (app/page.tsx) — the header no longer duplicates it.
               */}
-              {ui.canAddRepo && (
-                <Link
-                  href="/repos/new"
-                  className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none transition-opacity"
-                >
-                  <Plus className="h-4 w-4" />
-                  添加 repo
-                </Link>
-              )}
             </div>
           </div>
         </header>

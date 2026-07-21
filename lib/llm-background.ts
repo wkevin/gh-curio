@@ -18,8 +18,17 @@
  * worker/queue without touching call sites.
  */
 import { childLogger } from './logger';
-import { buildSuggestInputForSlug, suggestTags, type SuggestInput } from './llm';
-import { patchLlmSuggestedTags } from './repo-store';
+import {
+  buildSuggestInputForSlug,
+  suggestTags,
+  applyLlmTop1,
+  llmTop1Changed,
+  type SuggestInput,
+} from './llm';
+import { patchLlmSuggestedTags, patchRepo, getRepo } from './repo-store';
+import { loadUserConfig } from './user-config';
+import { loadDependencies, getHiddenDims } from './tag-dependencies';
+import type { TagBuckets } from './frontmatter';
 
 const bgLog = childLogger('llm-background');
 
@@ -44,6 +53,57 @@ export function clearBackgroundError(slug: string): void {
 }
 
 /**
+ * UC-04-08 — apply the LLM top-1 tag of each empty dim to a freshly-added
+ * repo, mirroring the synchronous `addRepoAction` path but for the
+ * background/batch case. Only runs when the user opted in
+ * (`isAutoApplyTop1Tags`) and the repo currently has NO tags (人优先 — never
+ * overwrite). Never throws — top-1 is a UX nicety, not critical to tagging.
+ */
+async function maybeAutoApplyTop1(
+  slug: string,
+  result: Awaited<ReturnType<typeof suggestTags>>,
+): Promise<void> {
+  if (result.tags.length === 0) return;
+  try {
+    let autoApply = false;
+    try {
+      autoApply = (await loadUserConfig()).isAutoApplyTop1Tags ?? false;
+    } catch {
+      autoApply = false;
+    }
+    if (!autoApply) return;
+
+    const doc = await getRepo(slug);
+    const cur = doc?.tags;
+    const allEmpty =
+      !cur ||
+      (cur.shape.length === 0 &&
+        cur.modality.length === 0 &&
+        cur.task.length === 0 &&
+        cur.domain.length === 0);
+    if (!allEmpty) return; // 人优先 — repo already has tags; don't overwrite.
+
+    const deps = await loadDependencies();
+    const shapeSlugs = result.tags.filter((t) => t.dimension === 'shape').map((t) => t.slug);
+    const hiddenDims = new Set(getHiddenDims(deps, { shape: shapeSlugs }));
+    const emptyBuckets: TagBuckets = { shape: [], modality: [], task: [], domain: [] };
+    const next = applyLlmTop1(result, emptyBuckets, { hiddenDims });
+    if (llmTop1Changed(emptyBuckets, next)) {
+      await patchRepo(slug, { tags: next });
+      bgLog.info(
+        { slug, dims: Object.entries(next).filter(([, v]) => v.length).map(([k]) => k) },
+        'UC-04-08: applied LLM top-1 tags (background path)',
+      );
+    }
+  } catch (err) {
+    bgLog.warn(
+      { slug, err: (err as Error).message },
+      'UC-04-08: background top-1 apply failed; leaving tags empty',
+    );
+  }
+}
+
+/**
  * Run the LLM suggest + persist for `slug`, awaiting completion. Never throws —
  * failures are recorded via `lastErrors`. Exported (and awaitable) so tests can
  * assert the persisted result and the error path deterministically without
@@ -65,6 +125,18 @@ export async function runBackgroundSuggest(slug: string, freshMeta?: SuggestInpu
       needsReview: result.needsReview || result.tags.length === 0,
     });
     bgLog.info({ slug, tagCount: result.tags.length }, 'background LLM suggest persisted');
+
+    // UC-04-08 — auto-apply top-1 on the background/batch path too. The
+    // synchronous `addRepoAction` path applies top-1 inline, but batch adds
+    // (`llmDetach: true`) return before that block runs, so without this the
+    // top-1 tags would never land for batch-added repos.
+    //
+    // Gates: the explicit opt-in flag (admin-only settable via
+    // `setAutoApplyTop1TagsAction`) + 人优先 (only when the repo has NO tags
+    // yet, so we never overwrite user/existing tags). We do NOT consult
+    // `getUiVisibility()` here — this runs detached, outside any request
+    // scope, so `cookies()` is unavailable; the opt-in flag is the gate.
+    await maybeAutoApplyTop1(slug, result);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     lastErrors.set(slug, { slug, message, at: Date.now() });
