@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Shield, ArrowLeft } from 'lucide-react';
-import { readAudit, type AuditAction, type AuditRecord } from '@/lib/audit-log';
+import { readAuditPage, type AuditAction, type AuditRecord } from '@/lib/audit-log';
 import { formatLocalTime } from '@/lib/date-format';
 
 /**
@@ -29,24 +29,37 @@ const ACTIONS: AuditAction[] = [
   'updateTagNote',
 ];
 
-type SearchParams = Promise<{ action?: string; slug?: string }>;
+type SearchParams = Promise<{ action?: string; slug?: string; page?: string; size?: string }>;
 
 function isAuditAction(v: string | undefined): v is AuditAction {
   return v != null && (ACTIONS as string[]).includes(v);
 }
 
+const PAGE_SIZE = 50;
+
 export default async function AuditPage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
   const action = isAuditAction(sp.action) ? sp.action : undefined;
   const slug = sp.slug?.trim() || undefined;
-  const records = await readAudit({ action, slug, limit: 500 });
+  const requestedPage = Number.parseInt(sp.page ?? '1', 10);
+  const size = Number.parseInt(sp.size ?? String(PAGE_SIZE), 10) || PAGE_SIZE;
+  const { records, total, page, pages } = await readAuditPage({
+    action,
+    slug,
+    page: Number.isNaN(requestedPage) ? 1 : requestedPage,
+    size,
+  });
 
-  const buildHref = (next: { action?: string; slug?: string }) => {
+  const buildHref = (next: { action?: string; slug?: string; page?: number }) => {
     const params = new URLSearchParams();
     const a = next.action ?? action;
     const s = next.slug ?? slug;
     if (a) params.set('action', a);
     if (s) params.set('slug', s);
+    // A changed filter resets to page 1; an explicit page overrides.
+    const p = next.page ?? (next.action !== undefined || next.slug !== undefined ? 1 : page);
+    if (p > 1) params.set('page', String(p));
+    if (size !== PAGE_SIZE) params.set('size', String(size));
     const qs = params.toString();
     return qs ? `/admin/audit?${qs}` : '/admin/audit';
   };
@@ -106,7 +119,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
       </form>
 
       <p className="mb-3 text-xs text-muted-foreground">
-        共 {records.length} 条{records.length >= 500 ? '（已截断到最近 500 条）' : ''}，倒序（最新在上）。
+        共 {total} 条,第 {page} / {pages} 页,倒序（最新在上）。
       </p>
 
       {records.length === 0 ? (
@@ -120,7 +133,61 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
           ))}
         </ol>
       )}
+
+      {pages > 1 && (
+        <nav className="mt-4 flex flex-wrap items-center gap-2 text-sm" aria-label="分页">
+          <PageLink href={buildHref({ page: 1 })} disabled={page <= 1} label="首页" />
+          <PageLink href={buildHref({ page: page - 1 })} disabled={page <= 1} label="上一页" />
+          <span className="text-xs text-muted-foreground">
+            第 {page} / {pages} 页
+          </span>
+          <PageLink href={buildHref({ page: page + 1 })} disabled={page >= pages} label="下一页" />
+          <PageLink href={buildHref({ page: pages })} disabled={page >= pages} label="末页" />
+          {/* Direct page jump — preserves the active filters via hidden fields. */}
+          <form method="GET" action="/admin/audit" className="ml-auto flex items-center gap-1.5">
+            {action && <input type="hidden" name="action" value={action} />}
+            {slug && <input type="hidden" name="slug" value={slug} />}
+            <label className="text-xs text-muted-foreground" htmlFor="page-jump">
+              跳至
+            </label>
+            <input
+              id="page-jump"
+              type="number"
+              name="page"
+              min={1}
+              max={pages}
+              defaultValue={page}
+              className="w-16 rounded-md border border-input bg-background px-2 py-1 text-sm focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="rounded-md border px-2 py-1 text-xs hover:bg-accent focus:outline-none"
+            >
+              跳转
+            </button>
+          </form>
+        </nav>
+      )}
     </div>
+  );
+}
+
+/**
+ * Pagination link that renders as a disabled span at the range boundary so
+ * the whole control stays a plain server component (no client JS).
+ */
+function PageLink({ href, disabled, label }: { href: string; disabled: boolean; label: string }) {
+  if (disabled) {
+    return (
+      <span className="rounded-md border px-2 py-1 text-xs text-muted-foreground opacity-50" aria-disabled="true">
+        {label}
+      </span>
+    );
+  }
+  return (
+    <Link href={href} className="rounded-md border px-2 py-1 text-xs hover:bg-accent focus:outline-none">
+      {label}
+    </Link>
   );
 }
 

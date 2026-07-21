@@ -608,7 +608,7 @@
   - **实现建议**(可选): append-only JSONL 文件 `$USER_ROOT/.audit-log.jsonl`;server actions 在 9 个写路径 hook(audit record):addRepo / deleteRepo / updateRepoTags 等;字段(ts / action / slug? / fields? / ip? / result);体积 > 10MB 自动 gzip 归档;~150 行自写(无第三方依赖)
   - **DOD**(必选): admin-only 页面 `app/admin/audit/page.tsx` 倒序时间线;slug / action 过滤;并发写不丢行(append-only + 原子追加)
   - **优化升级**:
-    - [ ] 审计记录多时分页:URL `?page=N&size=50` 上下页;首/上/下/末按钮 + 页码输入;不丢过滤(action/slug 透传到所有页码)
+    - [x] 审计记录多时分页:URL `?page=N&size=50` 上下页;首/上/下/末按钮 + 页码输入;不丢过滤(action/slug 透传到所有页码)
   - **关联 IF**: IF-07-04
 
 ### UC-10: Tag 维度依赖

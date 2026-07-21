@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setUserRoot } from '../path';
-import { appendAudit, readAudit, recordAudit } from '../audit-log';
+import { appendAudit, readAudit, recordAudit, readAuditPage } from '../audit-log';
 
 let dir: string;
 
@@ -76,5 +76,58 @@ describe('appendAudit / readAudit', () => {
     expect(recs[0]!.action).toBe('updateRepoTags');
     expect(recs[0]!.result).toBe('ok');
     expect(typeof recs[0]!.ts).toBe('string');
+  });
+});
+
+describe('readAuditPage (UC-09-05 优化升级)', () => {
+  async function seed(n: number) {
+    for (let i = 0; i < n; i++) {
+      // ts ascending so newest-first ordering is deterministic.
+      await appendAudit({
+        ts: `2026-07-${String((i % 27) + 1).padStart(2, '0')}T00:00:${String(i % 60).padStart(2, '0')}.000Z`,
+        action: 'addRepo',
+        slug: `owner/repo-${String(i).padStart(3, '0')}`,
+        result: 'ok',
+      });
+    }
+  }
+
+  it('returns total, pages, clamped page and the right slice', async () => {
+    await seed(120);
+    const p1 = await readAuditPage({ page: 1, size: 50 });
+    expect(p1.total).toBe(120);
+    expect(p1.pages).toBe(3);
+    expect(p1.page).toBe(1);
+    expect(p1.records).toHaveLength(50);
+
+    const p3 = await readAuditPage({ page: 3, size: 50 });
+    expect(p3.records).toHaveLength(20); // 120 - 100
+
+    // No overlap between page 1 and page 2.
+    const p2 = await readAuditPage({ page: 2, size: 50 });
+    const ids1 = new Set(p1.records.map((r) => r.slug));
+    expect(p2.records.some((r) => ids1.has(r.slug))).toBe(false);
+  });
+
+  it('clamps an out-of-range page to the last page (not empty)', async () => {
+    await seed(30);
+    const res = await readAuditPage({ page: 999, size: 50 });
+    expect(res.page).toBe(1); // only 1 page for 30 records @ size 50
+    expect(res.records).toHaveLength(30);
+  });
+
+  it('clamps size into 1..200 and applies filters', async () => {
+    await seed(10);
+    await appendAudit({ ts: '2026-07-28T00:00:00.000Z', action: 'deleteRepo', slug: 'z/z', result: 'ok' });
+    const res = await readAuditPage({ action: 'deleteRepo', page: 1, size: 0 });
+    expect(res.total).toBe(1);
+    expect(res.size).toBe(1); // clamped up from 0
+    expect(res.records[0]!.action).toBe('deleteRepo');
+  });
+
+  it('empty log → one empty page', async () => {
+    const res = await readAuditPage({ page: 1, size: 50 });
+    expect(res).toMatchObject({ total: 0, pages: 1, page: 1 });
+    expect(res.records).toEqual([]);
   });
 });

@@ -165,3 +165,45 @@ export async function readAudit(opts: ReadAuditOptions = {}): Promise<AuditRecor
   }
   return out;
 }
+
+/** UC-09-05 优化升级 — one page of audit records + pagination metadata. */
+export interface ReadAuditPageOptions {
+  action?: AuditAction;
+  slug?: string;
+  /** 1-based page number (clamped into range). Default 1. */
+  page?: number;
+  /** Records per page (clamped to 1..200). Default 50. */
+  size?: number;
+}
+
+export interface AuditPageResult {
+  records: AuditRecord[];
+  /** Total matching records across all pages. */
+  total: number;
+  /** Resolved (clamped) page number. */
+  page: number;
+  /** Resolved page size. */
+  size: number;
+  /** Total page count (>= 1). */
+  pages: number;
+}
+
+/**
+ * Paginated read for the admin audit timeline. Walks the whole (filtered) log
+ * newest-first, then slices the requested page. `page` / `size` are clamped
+ * so an out-of-range URL param can't error or return an empty page — it lands
+ * on the nearest valid page.
+ */
+export async function readAuditPage(opts: ReadAuditPageOptions = {}): Promise<AuditPageResult> {
+  const all = await readAudit({
+    action: opts.action,
+    slug: opts.slug,
+    limit: Number.MAX_SAFE_INTEGER,
+  });
+  const total = all.length;
+  const size = Math.min(Math.max(Math.trunc(opts.size ?? 50), 1), 200);
+  const pages = Math.max(1, Math.ceil(total / size));
+  const page = Math.min(Math.max(Math.trunc(opts.page ?? 1), 1), pages);
+  const start = (page - 1) * size;
+  return { records: all.slice(start, start + size), total, page, size, pages };
+}
