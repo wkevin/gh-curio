@@ -301,7 +301,6 @@ tags:
       zh: RAG
       en: RAG
     description: Retrieval-Augmented Generation —— retrieval + generation 组合。区别于纯 retrieval (向量/关键词检索)。
-
   - slug: reasoning
     dimension: task
     name_i18n:
@@ -333,31 +332,13 @@ tags:
       en: Evaluation
     description: 模型/系统评估(benchmark / metric / human eval)。
 
-  # ─── domain: 应用领域 (15 大类 + ~35 小类) ───
+  # ─── domain: 应用领域 (15 大类;小类颗粒度移至用户 $USER_ROOT/taxonomy.yml,IF-04-10) ───
   - slug: finance
     dimension: domain
     name_i18n:
       zh: 金融
       en: Finance
     description: 金融领域 —— 银行/证券/保险/支付/区块链金融等。
-  - slug: finance/trading
-    dimension: domain
-    name_i18n:
-      zh: 交易
-      en: Trading
-    description: 算法交易/量化/订单路由等。
-  - slug: finance/banking
-    dimension: domain
-    name_i18n:
-      zh: 银行
-      en: Banking
-    description: 银行业务核心系统/合规/风控等。
-  - slug: finance/insurance
-    dimension: domain
-    name_i18n:
-      zh: 保险
-      en: Insurance
-    description: 保险产品/精算/理赔等。
 
   - slug: healthcare
     dimension: domain
@@ -365,24 +346,6 @@ tags:
       zh: 医疗
       en: Healthcare
     description: 医疗领域 —— 临床/影像/基因组/药物/可穿戴等。
-  - slug: healthcare/medical-imaging
-    dimension: domain
-    name_i18n:
-      zh: 医学影像
-      en: Medical imaging
-    description: DICOM/CT/MRI 等医学影像处理。
-  - slug: healthcare/clinical
-    dimension: domain
-    name_i18n:
-      zh: 临床
-      en: Clinical
-    description: 临床决策支持/电子病历/EHR 等。
-  - slug: healthcare/genomics
-    dimension: domain
-    name_i18n:
-      zh: 基因组
-      en: Genomics
-    description: 基因组学/测序/变异分析等。
 
   - slug: education
     dimension: domain
@@ -390,24 +353,6 @@ tags:
       zh: 教育
       en: Education
     description: 教育领域 —— K-12 / 高等教育 / 在线学习 / MOOC 等。
-  - slug: education/k-12
-    dimension: domain
-    name_i18n:
-      zh: K-12
-      en: K-12
-    description: 基础教育(幼儿园到高中)。
-  - slug: education/mooc
-    dimension: domain
-    name_i18n:
-      zh: 在线课程
-      en: MOOC
-    description: 大规模在线开放课程 / 在线培训平台。
-  - slug: education/language-learning
-    dimension: domain
-    name_i18n:
-      zh: 语言学习
-      en: Language learning
-    description: 语言学习辅助(词汇/口语/写作)。
 
   - slug: legal
     dimension: domain
@@ -415,49 +360,7 @@ tags:
       zh: 法律
       en: Legal
     description: 法律科技 —— 合同/合规/判例/知识产权等。
-  - slug: legal/contract-analysis
-    dimension: domain
-    name_i18n:
-      zh: 合同分析
-      en: Contract analysis
-    description: 合同抽取/审阅/风险标注。
-  - slug: legal/compliance
-    dimension: domain
-    name_i18n:
-      zh: 合规
-      en: Compliance
-    description: 法规遵从/GDPR/HIPAA 等。
-  - slug: legal/ip
-    dimension: domain
-    name_i18n:
-      zh: 知识产权
-      en: IP management
-    description: 专利/商标/版权管理。
 
-  - slug: retail
-    dimension: domain
-    name_i18n:
-      zh: 零售
-      en: Retail
-    description: 零售/电商 —— POS/库存/电商平台/Customer 等。
-  - slug: retail/ecommerce
-    dimension: domain
-    name_i18n:
-      zh: 电商
-      en: E-commerce
-    description: 在线电商平台(Shopify / WooCommerce 等)。
-  - slug: retail/pos
-    dimension: domain
-    name_i18n:
-      zh: POS
-      en: POS
-    description: 线下零售收银系统。
-  - slug: retail/inventory
-    dimension: domain
-    name_i18n:
-      zh: 库存
-      en: Inventory
-    description: 库存管理/WMS 系统。
 
   - slug: devtools
     dimension: domain
@@ -465,24 +368,6 @@ tags:
       zh: 开发工具
       en: Dev tools
     description: 开发者工具 —— IDE/CI/测试/版本控制/调试等。
-  - slug: devtools/ide
-    dimension: domain
-    name_i18n:
-      zh: IDE
-      en: IDE
-    description: 编辑器/IDE(VS Code / JetBrains 等扩展或独立)。
-  - slug: devtools/ci-cd
-    dimension: domain
-    name_i18n:
-      zh: CI/CD
-      en: CI/CD
-    description: 持续集成/部署(GitHub Actions / Jenkins 等)。
-  - slug: devtools/testing
-    dimension: domain
-    name_i18n:
-      zh: 测试
-      en: Testing
-    description: 测试框架/工具(单元/集成/E2E)。
 
   - slug: security
     dimension: domain
@@ -490,24 +375,6 @@ tags:
       zh: 安全
       en: Security
     description: 网络安全 —— 密码学/漏洞扫描/渗透/防火墙等。
-  - slug: security/cryptography
-    dimension: domain
-    name_i18n:
-      zh: 密码学
-      en: Cryptography
-    description: 加密算法/库(对称/非对称/hash)。
-  - slug: security/vulnerability-scanner
-    dimension: domain
-    name_i18n:
-      zh: 漏洞扫描
-      en: Vulnerability scanner
-    description: 自动化漏洞扫描器(SAST/DAST/SCA)。
-  - slug: security/pentest
-    dimension: domain
-    name_i18n:
-      zh: 渗透测试
-      en: Pentest
-    description: 渗透测试工具/框架。
 
   - slug: data
     dimension: domain
@@ -515,24 +382,6 @@ tags:
       zh: 数据
       en: Data
     description: 数据基础设施 —— ETL/数仓/数据治理。
-  - slug: data/etl
-    dimension: domain
-    name_i18n:
-      zh: ETL
-      en: ETL
-    description: 数据抽取-转换-加载工具(Airflow / dbt / Spark 等)。
-  - slug: data/warehouse
-    dimension: domain
-    name_i18n:
-      zh: 数仓
-      en: Data warehouse
-    description: 数据仓库(Snowflake / BigQuery / ClickHouse 等)。
-  - slug: data/quality
-    dimension: domain
-    name_i18n:
-      zh: 数据质量
-      en: Data quality
-    description: 数据质量监控/校验(Great Expectations / Soda 等)。
 
   - slug: cloud
     dimension: domain
@@ -540,49 +389,6 @@ tags:
       zh: 云基础设施
       en: Cloud infrastructure
     description: 云原生基础设施 —— K8s/Docker/IaC/Serverless。
-  - slug: cloud/kubernetes
-    dimension: domain
-    name_i18n:
-      zh: Kubernetes
-      en: Kubernetes
-    description: K8s 生态(operator/Helm chart/CRD 等)。
-  - slug: cloud/docker
-    dimension: domain
-    name_i18n:
-      zh: Docker
-      en: Docker
-    description: Docker 镜像/容器运行时工具。
-  - slug: cloud/terraform
-    dimension: domain
-    name_i18n:
-      zh: IaC
-      en: IaC
-    description: 基础设施即代码(Terraform / Pulumi 等)。
-
-  - slug: media
-    dimension: domain
-    name_i18n:
-      zh: 媒体
-      en: Media
-    description: 媒体内容 —— 视频编辑/音频处理/直播/图像处理。
-  - slug: media/video-editing
-    dimension: domain
-    name_i18n:
-      zh: 视频编辑
-      en: Video editing
-    description: 视频剪辑/后期工具(FFmpeg 类)。
-  - slug: media/audio-processing
-    dimension: domain
-    name_i18n:
-      zh: 音频处理
-      en: Audio processing
-    description: 音频降噪/分离/分析。
-  - slug: media/streaming
-    dimension: domain
-    name_i18n:
-      zh: 直播
-      en: Streaming
-    description: 直播推流/视频流协议。
 
   - slug: gaming
     dimension: domain
@@ -590,24 +396,6 @@ tags:
       zh: 游戏
       en: Gaming
     description: 游戏开发 —— 引擎/资源/服务器/MOD。
-  - slug: gaming/engine
-    dimension: domain
-    name_i18n:
-      zh: 游戏引擎
-      en: Game engine
-    description: 游戏引擎(Unity / Godot / Bevy 等)。
-  - slug: gaming/asset
-    dimension: domain
-    name_i18n:
-      zh: 资源
-      en: Asset creation
-    description: 游戏资源生成/管理(模型/材质/音效)。
-  - slug: gaming/modding
-    dimension: domain
-    name_i18n:
-      zh: MOD
-      en: Modding
-    description: 游戏 MOD 工具/框架。
 
   - slug: design
     dimension: domain
@@ -615,24 +403,6 @@ tags:
       zh: 设计
       en: Design
     description: 设计 —— UI/UX/品牌/视觉。
-  - slug: design/ui
-    dimension: domain
-    name_i18n:
-      zh: UI 设计
-      en: UI design
-    description: UI 设计(Figma/设计系统/组件库)。
-  - slug: design/prototyping
-    dimension: domain
-    name_i18n:
-      zh: 原型设计
-      en: Prototyping
-    description: 原型/线框图工具。
-  - slug: design/system
-    dimension: domain
-    name_i18n:
-      zh: 设计系统
-      en: Design system
-    description: 设计系统/Token 管理/规范文档。
 
   - slug: robotics
     dimension: domain
@@ -640,24 +410,6 @@ tags:
       zh: 机器人
       en: Robotics
     description: 机器人 —— 自动驾驶/无人机/操控/感知。
-  - slug: robotics/autonomous-driving
-    dimension: domain
-    name_i18n:
-      zh: 自动驾驶
-      en: Autonomous driving
-    description: 自动驾驶/ADAS。
-  - slug: robotics/drone
-    dimension: domain
-    name_i18n:
-      zh: 无人机
-      en: Drone
-    description: 无人机/UAV 软硬件。
-  - slug: robotics/manipulation
-    dimension: domain
-    name_i18n:
-      zh: 操控
-      en: Manipulation
-    description: 机器人操控/抓取/机械臂。
 
   - slug: scientific
     dimension: domain
@@ -665,49 +417,6 @@ tags:
       zh: 科学研究
       en: Scientific research
     description: 科学研究 —— 物理/化学/生物/天文/材料。
-  - slug: scientific/physics
-    dimension: domain
-    name_i18n:
-      zh: 物理
-      en: Physics
-    description: 计算物理/粒子物理模拟。
-  - slug: scientific/biology
-    dimension: domain
-    name_i18n:
-      zh: 生物
-      en: Biology
-    description: 计算生物学/基因组学之外的生物研究。
-  - slug: scientific/chemistry
-    dimension: domain
-    name_i18n:
-      zh: 化学
-      en: Chemistry
-    description: 计算化学/分子模拟。
-
-  - slug: blockchain
-    dimension: domain
-    name_i18n:
-      zh: 区块链
-      en: Blockchain
-    description: 区块链/Web3 —— DeFi/NFT/Smart Contract/DAO。
-  - slug: blockchain/defi
-    dimension: domain
-    name_i18n:
-      zh: DeFi
-      en: DeFi
-    description: 去中心化金融协议。
-  - slug: blockchain/smart-contract
-    dimension: domain
-    name_i18n:
-      zh: 智能合约
-      en: Smart contract
-    description: Solidity/Move 智能合约开发框架。
-  - slug: blockchain/nft
-    dimension: domain
-    name_i18n:
-      zh: NFT
-      en: NFT
-    description: NFT 协议/市场。
 
 dependencies:
   - when:
