@@ -33,8 +33,6 @@ interface TagFilterBarProps {
    *  intact). The bar cycles a tag's mode on click and pushes the
    *  serialized form back to the URL. */
   selection: TagSelection;
-  totalCount: number;
-  filteredCount: number;
   /**
    * UC-10-02 — tag-dimension dependency rules. When the active `shape`
    * selection triggers a rule that hides a dimension, that dimension's
@@ -71,7 +69,7 @@ interface TagFilterBarProps {
  *   - `XCircle`     exclude
  *   - (nothing)     off
  */
-export function TagFilterBar({ tags, selection, totalCount, filteredCount, dependencies = [] }: TagFilterBarProps) {
+export function TagFilterBar({ tags, selection, dependencies = [] }: TagFilterBarProps) {
   const router = useRouter();
   const params = useSearchParams();
   const [isPending, startTransition] = useTransition();
@@ -247,12 +245,12 @@ export function TagFilterBar({ tags, selection, totalCount, filteredCount, depen
         className="w-full rounded-md border border-input bg-background px-2.5 py-1.5 text-sm placeholder:text-muted-foreground focus:outline-none"
       />
 
-      {/* Result count + Clear all */}
+      {/* Tag count + Clear all. Repo count (filtered/total) lives in the main
+          SearchBar (UC-02-01 优化升级) — the sidebar is about the tag vocab. */}
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-muted-foreground">
-          {filteredCount === totalCount
-            ? `共 ${totalCount} 个仓库`
-            : `${filteredCount} / ${totalCount}`}
+          {`共 ${tags.length} 个 tag`}
+          {selection.length > 0 && ` · 已选 ${selection.length} 个`}
         </span>
         {hasAnyActive && (
           <button

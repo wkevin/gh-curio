@@ -182,8 +182,6 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
             <TagFilterBar
               tags={taxonomy.tags}
               selection={tagSelection}
-              totalCount={repos.length}
-              filteredCount={filtered.length}
               dependencies={taxonomy.dependencies ?? []}
             />
           </aside>

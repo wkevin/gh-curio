@@ -152,7 +152,7 @@
     - [x] 侧边栏 TagFilterBar 容器移除 `max-h-*` 限制 + 改 `sticky top-0` (派系 A)
     - [x] 展开/折叠 dim 区域(避免侧边栏 4 个 dim 全平铺造成双滚动)
     - [x] 侧边栏 dim 全展开双滚动时(目标:仍保持 1 滚动条;DOD:展开/折叠可切换,折叠时侧边栏不出滚动条;不约束 dev 选 collapsible / accordion / drawer 任一)
-    - [ ] 侧边栏不再显示「共 X 个仓库」,改为「共 X 个 tag · 已选 Y 个」,repo 计数(`filtered/total`)只在主区域 SearchBar 显示(目标:sidebar 文案对题,反映「投入多少决策」而非「剩多少结果」,repo 计数 = 主区域关注点;不约束 dev 改 `tag-filter-bar.tsx` props 命名 / 文案措辞 / 信息密度)
+    - [x] 侧边栏不再显示「共 X 个仓库」,改为「共 X 个 tag · 已选 Y 个」,repo 计数(`filtered/total`)只在主区域 SearchBar 显示(目标:sidebar 文案对题,反映「投入多少决策」而非「剩多少结果」,repo 计数 = 主区域关注点;不约束 dev 改 `tag-filter-bar.tsx` props 命名 / 文案措辞 / 信息密度)
   - **关联 IF**: IF-04-04 / IF-10-02 / IF-01-07
 
 - [x] **UC-02-02** [P1]
