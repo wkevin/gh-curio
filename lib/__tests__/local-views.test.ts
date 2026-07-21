@@ -10,6 +10,7 @@ import {
   renameLocalView,
   exportLocalViews,
   importLocalViews,
+  reorderLocalViews,
   useLocalViews,
 } from '../local-views';
 import type { SavedView } from '../view-schema';
@@ -102,6 +103,17 @@ describe('pure mutators', () => {
     expect(renameLocalView([a, b], 'a', 'A2')[0].name).toBe('A2');
     // renaming to its own name is fine
     expect(renameLocalView([a], 'a', 'A')[0].name).toBe('A');
+  });
+
+  it('reorderLocalViews reorders by id and appends unmentioned views', () => {
+    const a = makeView({ id: 'a', name: 'A' });
+    const b = makeView({ id: 'b', name: 'B' });
+    const c = makeView({ id: 'c', name: 'C' });
+    expect(reorderLocalViews([a, b, c], ['c', 'a', 'b']).map((v) => v.id)).toEqual(['c', 'a', 'b']);
+    // partial order: only 'c' named → moves to front, rest keep order
+    expect(reorderLocalViews([a, b, c], ['c']).map((v) => v.id)).toEqual(['c', 'a', 'b']);
+    // unknown id ignored
+    expect(reorderLocalViews([a, b], ['zzz', 'b', 'a']).map((v) => v.id)).toEqual(['b', 'a']);
   });
 });
 

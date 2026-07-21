@@ -116,6 +116,26 @@ export function renameLocalView(current: SavedView[], id: string, name: string):
   return next;
 }
 
+/**
+ * Reorder `current` to match `orderedIds` (UC-05-04 优化升级 — drag reorder).
+ * Ids not present in `current` are ignored; views missing from `orderedIds`
+ * keep their relative order and are appended (so a partial order — e.g. only
+ * the user-source ids — is safe).
+ */
+export function reorderLocalViews(current: SavedView[], orderedIds: string[]): SavedView[] {
+  const byId = new Map(current.map((v) => [v.id, v]));
+  const out: SavedView[] = [];
+  for (const id of orderedIds) {
+    const v = byId.get(id);
+    if (v) {
+      out.push(v);
+      byId.delete(id);
+    }
+  }
+  for (const v of current) if (byId.has(v.id)) out.push(v);
+  return out;
+}
+
 // ────────────────────────────────────────────────────────────────────────────
 // Export / import (IF-04-13 优化升级 — cross-device migration)
 // ────────────────────────────────────────────────────────────────────────────
@@ -186,6 +206,8 @@ export interface UseLocalViews {
   exportViews: () => string;
   /** Merge views from an exported JSON blob; returns added/skipped counts. */
   importViews: (json: string) => { added: number; skipped: number };
+  /** Reorder local views to match `orderedIds` (drag reorder). */
+  reorderViews: (orderedIds: string[]) => void;
 }
 
 /**
@@ -244,5 +266,14 @@ export function useLocalViews(): UseLocalViews {
     return result;
   }, []);
 
-  return { views, hydrated, addView, deleteView, renameView, exportViews, importViews };
+  const reorderViews = useCallback(
+    (orderedIds: string[]) => setViews((cur) => {
+      const next = reorderLocalViews(cur, orderedIds);
+      writeLocalViews(next);
+      return next;
+    }),
+    [],
+  );
+
+  return { views, hydrated, addView, deleteView, renameView, exportViews, importViews, reorderViews };
 }

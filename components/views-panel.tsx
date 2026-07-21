@@ -9,6 +9,7 @@ import {
   addViewAction,
   deleteViewAction,
   renameViewAction,
+  reorderViewsAction,
   type AddViewInput,
 } from '@/server/actions/views';
 import type { SavedView } from '@/lib/view-schema';
@@ -51,6 +52,7 @@ export function ViewsPanel({
   const [renaming, setRenaming] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
   const importInputRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState<{ id: string; source: ViewSource } | null>(null);
 
   // Merge + dedup by id — server (admin) wins on collision so a stray local
   // copy can never shadow a shared view.
@@ -147,6 +149,32 @@ export function ViewsPanel({
     }
   };
 
+  // Drag reorder — only WITHIN a source (admin/admin or user/user); dropping
+  // onto a different source is a no-op. Persists to the matching store.
+  const handleDropOn = (target: PanelView) => {
+    const drag = dragging;
+    setDragging(null);
+    if (!drag || drag.source !== target.source || drag.id === target.id) return;
+    const ids = merged.filter((v) => v.source === target.source).map((v) => v.id);
+    const from = ids.indexOf(drag.id);
+    const to = ids.indexOf(target.id);
+    if (from === -1 || to === -1) return;
+    ids.splice(from, 1);
+    ids.splice(to, 0, drag.id);
+    if (target.source === 'user') {
+      local.reorderViews(ids);
+    } else {
+      startTransition(async () => {
+        try {
+          await reorderViewsAction({ orderedIds: ids });
+          router.refresh();
+        } catch (err) {
+          window.alert(err instanceof Error ? err.message : String(err));
+        }
+      });
+    }
+  };
+
   const clearActive = () => {
     const params = new URLSearchParams(sp.toString());
     params.delete('saved');
@@ -217,12 +245,21 @@ export function ViewsPanel({
         return (
           <div
             key={v.id}
+            draggable={renaming !== v.id}
+            onDragStart={() => setDragging({ id: v.id, source: v.source })}
+            onDragOver={(e) => {
+              if (dragging && dragging.source === v.source) e.preventDefault();
+            }}
+            onDrop={() => handleDropOn(v)}
+            onDragEnd={() => setDragging(null)}
             className={cn(
               'group inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors',
               isAdminView
                 ? 'border-transparent bg-foreground/90 text-background hover:bg-foreground'
                 : 'border-border bg-card text-foreground hover:bg-muted',
               active && 'ring-2 ring-ring ring-offset-1 ring-offset-background',
+              dragging?.id === v.id && 'opacity-50',
+              'cursor-grab active:cursor-grabbing',
             )}
           >
             {renaming === v.id ? (

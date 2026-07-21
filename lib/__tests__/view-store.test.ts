@@ -10,6 +10,7 @@ import {
   renameView,
   getView,
   clearViewsCache,
+  reorderViews,
   type SavedView,
 } from '../view-store';
 import { setUserRoot, viewsAbsolutePath } from '../path';
@@ -145,5 +146,26 @@ describe('cross-test isolation', () => {
     const second = await loadViews();
     expect(second).toEqual([v2]);
     expect(first).toEqual([v]);
+  });
+});
+
+describe('reorderViews (UC-05-04 优化升级)', () => {
+  it('persists a new order and appends unmentioned ids', async () => {
+    const a = makeView({ id: 'a', name: 'A' });
+    const b = makeView({ id: 'b', name: 'B' });
+    const c = makeView({ id: 'c', name: 'C' });
+    await saveViews([a, b, c]);
+    const next = await reorderViews(['c', 'a', 'b']);
+    expect(next.map((v) => v.id)).toEqual(['c', 'a', 'b']);
+    clearViewsCache();
+    expect((await loadViews()).map((v) => v.id)).toEqual(['c', 'a', 'b']);
+  });
+
+  it('is a no-op when the order is unchanged', async () => {
+    const a = makeView({ id: 'a', name: 'A' });
+    const b = makeView({ id: 'b', name: 'B' });
+    await saveViews([a, b]);
+    const next = await reorderViews(['a', 'b']);
+    expect(next.map((v) => v.id)).toEqual(['a', 'b']);
   });
 });

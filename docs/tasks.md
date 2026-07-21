@@ -429,7 +429,7 @@
   - **实现建议**(可选): 默认全部平铺(无折叠区);admin 视图走 server-stored(`lib/view-store.ts`)+ 紫色 brand 色背景高亮(`bg-foreground/90 text-background` 一类);user 视图走 localStorage(`lib/local-views.ts`)+ default neutral 边框;两者 share 同一 `<ViewsPanel>` 组件,合并去重(按 id 唯一);CRUD(增/删/改)对两类都可用,但 user 视图仅本浏览器可见(写 localStorage);admin 视图可被其他 admin 账号看到(server);旧 `components/saved-views-bar.tsx` 下拉完全替换
   - **DOD**(必选): 展开式视图面板取代下拉,默认全部可见;admin 视图紫色高亮 + user 视图 default 边框,**颜色区分明显**;user 视图 100% 走 localStorage,关浏览器再开仍保留;admin 视图服务器存储,多 admin 账号共享;CRUD 增删改可用;active 状态走 URL `?saved=<id>` 与现有机制兼容;旧下拉 UI 完全去除无残留
   - **优化升级**:
-    - [ ] 视图拖拽排序
+    - [x] 视图拖拽排序
   - **关联 IF**: IF-04-05 / IF-04-13
 
 ### UC-06: 导入导出与同步

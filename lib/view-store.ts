@@ -169,3 +169,26 @@ export async function getView(id: string): Promise<SavedView | undefined> {
   const current = await loadViews();
   return current.find((v) => v.id === id);
 }
+
+/**
+ * Reorder the stored views to match `orderedIds` (UC-05-04 优化升级). Ids not
+ * present are ignored; views missing from `orderedIds` keep their relative
+ * order and are appended (safe for a partial order of just the admin-source
+ * ids). No-op write avoided when the order is already identical.
+ */
+export async function reorderViews(orderedIds: string[]): Promise<SavedView[]> {
+  const current = await loadViews();
+  const byId = new Map(current.map((v) => [v.id, v]));
+  const out: SavedView[] = [];
+  for (const id of orderedIds) {
+    const v = byId.get(id);
+    if (v) {
+      out.push(v);
+      byId.delete(id);
+    }
+  }
+  for (const v of current) if (byId.has(v.id)) out.push(v);
+  if (out.every((v, i) => v.id === current[i]?.id)) return current; // already in order
+  await saveViews(out);
+  return out;
+}

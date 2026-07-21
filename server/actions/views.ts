@@ -6,6 +6,7 @@ import {
   addView,
   deleteView,
   renameView,
+  reorderViews,
   type SavedView,
   type TagEntry,
 } from '@/lib/view-store';
@@ -117,6 +118,24 @@ export async function renameViewAction(input: RenameViewInput): Promise<SavedVie
   const parsed = RenameViewSchema.parse(input);
   try {
     const next = await renameView(parsed.id, parsed.name);
+    revalidatePath('/');
+    return next;
+  } catch (err) {
+    throw friendlyActionError(err);
+  }
+}
+
+const ReorderViewsSchema = z.object({
+  orderedIds: z.array(z.string().min(1)).max(256),
+});
+export type ReorderViewsInput = z.infer<typeof ReorderViewsSchema>;
+
+/** UC-05-04 优化升级 — persist a new order for the server (admin) views. */
+export async function reorderViewsAction(input: ReorderViewsInput): Promise<SavedView[]> {
+  await requirePermission(getUiVisibility(), 'canEditRepoTags');
+  const parsed = ReorderViewsSchema.parse(input);
+  try {
+    const next = await reorderViews(parsed.orderedIds);
     revalidatePath('/');
     return next;
   } catch (err) {
