@@ -57,6 +57,9 @@ export const ZH: Dict = {
   'view.badge.user': '本地',
   'view.save.local': '存为本地视图',
   'view.save.shared': '存为共享视图',
+  'view.export': '导出本地视图(JSON)',
+  'view.import': '导入本地视图(JSON)',
+  'view.import.result': '已导入 {added} 个视图,跳过 {skipped} 个(重复或无效)。',
 
   // chrome — theme presets (UC-07-05)
   'theme.preset.label': '主题色',
@@ -100,6 +103,9 @@ export const EN: Dict = {
   'view.badge.user': 'Local',
   'view.save.local': 'Save as local view',
   'view.save.shared': 'Save as shared view',
+  'view.export': 'Export local views (JSON)',
+  'view.import': 'Import local views (JSON)',
+  'view.import.result': 'Imported {added} view(s), skipped {skipped} (duplicate or invalid).',
 
   // chrome — theme presets (UC-07-05)
   'theme.preset.label': 'Accent',

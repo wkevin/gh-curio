@@ -1,8 +1,8 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { BookmarkPlus, Trash2, Pencil, X } from 'lucide-react';
+import { BookmarkPlus, Trash2, Pencil, X, Download, Upload } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useLocale } from '@/lib/i18n/locale-client';
 import {
@@ -50,6 +50,7 @@ export function ViewsPanel({
   const local = useLocalViews();
   const [renaming, setRenaming] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   // Merge + dedup by id — server (admin) wins on collision so a stray local
   // copy can never shadow a shared view.
@@ -121,6 +122,29 @@ export function ViewsPanel({
 
   const handleApply = (view: PanelView) => {
     router.push(buildApplyUrl(view, view.id));
+  };
+
+  // IF-04-13 优化升级 — export local views to a JSON file for cross-device
+  // migration. (Only local/user views are portable; admin views are already
+  // server-shared.)
+  const handleExport = () => {
+    const blob = new Blob([local.exportViews()], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'gh-curio-views.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportFile = async (file: File | null | undefined) => {
+    if (!file) return;
+    try {
+      const { added, skipped } = local.importViews(await file.text());
+      window.alert(t('view.import.result').replace('{added}', String(added)).replace('{skipped}', String(skipped)));
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : String(err));
+    }
   };
 
   const clearActive = () => {
@@ -276,6 +300,36 @@ export function ViewsPanel({
       >
         <BookmarkPlus className="h-3.5 w-3.5" />
       </button>
+
+      {/* Export / import local views (cross-device migration). */}
+      <button
+        type="button"
+        onClick={handleExport}
+        aria-label={t('view.export')}
+        title={t('view.export')}
+        className="inline-flex items-center rounded-md border border-border bg-card px-1.5 py-1 text-muted-foreground hover:text-foreground focus:outline-none"
+      >
+        <Download className="h-3.5 w-3.5" />
+      </button>
+      <button
+        type="button"
+        onClick={() => importInputRef.current?.click()}
+        aria-label={t('view.import')}
+        title={t('view.import')}
+        className="inline-flex items-center rounded-md border border-border bg-card px-1.5 py-1 text-muted-foreground hover:text-foreground focus:outline-none"
+      >
+        <Upload className="h-3.5 w-3.5" />
+      </button>
+      <input
+        ref={importInputRef}
+        type="file"
+        accept="application/json,.json"
+        className="hidden"
+        onChange={(e) => {
+          void handleImportFile(e.target.files?.[0]);
+          e.target.value = '';
+        }}
+      />
     </div>
   );
 }

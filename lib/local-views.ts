@@ -117,6 +117,60 @@ export function renameLocalView(current: SavedView[], id: string, name: string):
 }
 
 // ────────────────────────────────────────────────────────────────────────────
+// Export / import (IF-04-13 优化升级 — cross-device migration)
+// ────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Serialize the current local views to a pretty JSON string (the `{ views }`
+ * envelope, matching the server views.json shape) for download / manual copy.
+ */
+export function exportLocalViews(): string {
+  return JSON.stringify({ views: readLocalViews() }, null, 2);
+}
+
+/**
+ * Merge views from an exported JSON blob into localStorage. Accepts either a
+ * bare array or the `{ views: [...] }` envelope. Invalid entries and
+ * id/name collisions are skipped (never overwrite an existing view); returns
+ * counts so the UI can report the outcome. Throws only on unparseable JSON /
+ * wrong top-level shape.
+ */
+export function importLocalViews(json: string): { added: number; skipped: number } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    throw new Error('导入失败:不是合法的 JSON');
+  }
+  const arr = Array.isArray(parsed)
+    ? parsed
+    : parsed && typeof parsed === 'object' && Array.isArray((parsed as { views?: unknown }).views)
+      ? (parsed as { views: unknown[] }).views
+      : null;
+  if (!arr) throw new Error('导入失败:格式应为视图数组或 { views: [...] }');
+
+  const current = readLocalViews();
+  const ids = new Set(current.map((v) => v.id));
+  const names = new Set(current.map((v) => v.name));
+  const next = current.slice();
+  let added = 0;
+  let skipped = 0;
+  for (const item of arr) {
+    const result = SavedViewSchema.safeParse(item);
+    if (!result.success || ids.has(result.data.id) || names.has(result.data.name)) {
+      skipped += 1;
+      continue;
+    }
+    next.push(result.data);
+    ids.add(result.data.id);
+    names.add(result.data.name);
+    added += 1;
+  }
+  writeLocalViews(next);
+  return { added, skipped };
+}
+
+// ────────────────────────────────────────────────────────────────────────────
 // React hook
 // ────────────────────────────────────────────────────────────────────────────
 
@@ -128,6 +182,10 @@ export interface UseLocalViews {
   addView: (view: SavedView) => void;
   deleteView: (id: string) => void;
   renameView: (id: string, name: string) => void;
+  /** Serialize current local views to a JSON string (for download / copy). */
+  exportViews: () => string;
+  /** Merge views from an exported JSON blob; returns added/skipped counts. */
+  importViews: (json: string) => { added: number; skipped: number };
 }
 
 /**
@@ -178,5 +236,13 @@ export function useLocalViews(): UseLocalViews {
     [],
   );
 
-  return { views, hydrated, addView, deleteView, renameView };
+  const exportViews = useCallback(() => JSON.stringify({ views: readLocalViews() }, null, 2), []);
+
+  const importViews = useCallback((json: string) => {
+    const result = importLocalViews(json);
+    setViews(readLocalViews());
+    return result;
+  }, []);
+
+  return { views, hydrated, addView, deleteView, renameView, exportViews, importViews };
 }

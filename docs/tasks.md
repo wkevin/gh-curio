@@ -1043,7 +1043,7 @@
   - **实现建议**(可选): 纯函数 `readLocalViews()` / `writeLocalViews(views)` 操作 localStorage key(`curio.views.local`);`useLocalViews()` hook 提供 React 友好 API;SSR 安全(`typeof window === 'undefined'` 早 return);与 `IF-04-05 view-store` 同 schema(`SavedView` Zod),可序列化往返;**不**写 server,无 server action
   - **DOD**(必选): 增删改查 + 跨页面导航持久化 + 关浏览器再开仍保留;hydration 不爆错;SSR 渲染时返回空集(client effect 后填充);单测覆盖 localStorage 损坏 / 不可用(try/catch)
   - **优化升级**:
-    - [ ] 导出/导入(用户导出 JSON,跨设备迁移)
+    - [x] 导出/导入(用户导出 JSON,跨设备迁移)
   - **关联 UC**: UC-05-04
 
 ### IF-05: 错误处理

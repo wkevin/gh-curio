@@ -8,6 +8,8 @@ import {
   addLocalView,
   deleteLocalView,
   renameLocalView,
+  exportLocalViews,
+  importLocalViews,
   useLocalViews,
 } from '../local-views';
 import type { SavedView } from '../view-schema';
@@ -100,6 +102,47 @@ describe('pure mutators', () => {
     expect(renameLocalView([a, b], 'a', 'A2')[0].name).toBe('A2');
     // renaming to its own name is fine
     expect(renameLocalView([a], 'a', 'A')[0].name).toBe('A');
+  });
+});
+
+describe('export / import (cross-device migration)', () => {
+  it('exportLocalViews round-trips through importLocalViews', () => {
+    const a = makeView({ id: 'a', name: 'A' });
+    const b = makeView({ id: 'b', name: 'B' });
+    writeLocalViews([a, b]);
+    const blob = exportLocalViews();
+
+    // Fresh device: empty storage, import the blob.
+    window.localStorage.clear();
+    const res = importLocalViews(blob);
+    expect(res).toEqual({ added: 2, skipped: 0 });
+    expect(readLocalViews().map((v) => v.id).sort()).toEqual(['a', 'b']);
+  });
+
+  it('import skips id/name collisions and invalid entries', () => {
+    writeLocalViews([makeView({ id: 'a', name: 'A' })]);
+    const incoming = JSON.stringify({
+      views: [
+        makeView({ id: 'a', name: 'dup-id' }), // id collision → skip
+        makeView({ id: 'x', name: 'A' }), // name collision → skip
+        { id: '', name: 'bad' }, // schema-invalid → skip
+        makeView({ id: 'new', name: 'New' }), // added
+      ],
+    });
+    const res = importLocalViews(incoming);
+    expect(res).toEqual({ added: 1, skipped: 3 });
+    expect(readLocalViews().map((v) => v.id).sort()).toEqual(['a', 'new']);
+  });
+
+  it('import throws on unparseable JSON / wrong shape', () => {
+    expect(() => importLocalViews('{not json')).toThrow(/JSON/);
+    expect(() => importLocalViews('42')).toThrow(/格式/);
+  });
+
+  it('import accepts a bare array (not just the envelope)', () => {
+    const res = importLocalViews(JSON.stringify([makeView({ id: 'z', name: 'Z' })]));
+    expect(res.added).toBe(1);
+    expect(readLocalViews()[0].id).toBe('z');
   });
 });
 
