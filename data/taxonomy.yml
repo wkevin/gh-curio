@@ -170,167 +170,136 @@ tags:
       对话 LLM 的"text/chat"复合模态 —— ChatGPT / Claude / 文心一言等。
       独立 enum slug(`parent: null`),非父子层级;path-style 表达"X 类型 Y"复合语义。
 
-  # ─── task: AI / ML 能力类型 (10 顶层 + 12 子级) ───
-  - slug: understanding
+  # ─── task: 功能/能力类型 (4 大类 + 17 小类;涵盖 AI 模型能力 + agent/skill/工具功能) ───
+  # 语义锚 = "软件提供的功能/能力"。粒度只到 2 级(path-style 上限);
+  # image/video/audio 等由 modality 表达,task 不再重复细分。
+  - slug: model
     dimension: task
     name_i18n:
-      zh: 理解
-      en: Understanding
+      zh: Model
+      en: Model
     description: |
-      感知/理解任务(合并原 classification/detection/segmentation)——
-      "模型看到了什么"。子级见 understanding/*。
-  - slug: understanding/classification
-    dimension: task
-    name_i18n:
-      zh: 分类
-      en: Classification
-    description: 把输入分到预定义类别(单标签或多标签)。区别于 understanding/detection(找位置)与 understanding/segmentation(像素级)。
-  - slug: understanding/detection
-    dimension: task
-    name_i18n:
-      zh: 检测
-      en: Detection
-    description: 找出输入中目标的位置(bounding box)。区别于 understanding/classification(分类)和 understanding/tracking(时序跟踪)。
-  - slug: understanding/segmentation
-    dimension: task
-    name_i18n:
-      zh: 分割
-      en: Segmentation
-    description: 像素级语义/实例分割。区别于 understanding/detection(粗粒度 box)。
-
-  - slug: ocr
-    dimension: task
-    name_i18n:
-      zh: OCR
-      en: OCR
-    description: 从图像中提取文字(光学字符识别)。子级见 ocr/*。
-  - slug: ocr/scene-text
-    dimension: task
-    name_i18n:
-      zh: 场景文字识别
-      en: Scene text recognition
-    description: 自然场景中的文字识别(街景/招牌/手写)。区别于 ocr/document-ai(文档结构化)。
-  - slug: ocr/document-ai
-    dimension: task
-    name_i18n:
-      zh: 文档智能
-      en: Document AI
-    description: 文档结构化智能 —— PDF/DOCX 提取 + 表格识别 + 版面分析。区别于 ocr/scene-text(自然场景)。
-
-  - slug: generation
-    dimension: task
-    name_i18n:
-      zh: 生成
-      en: Generation
-    description: |
-      生成新内容。子级见 generation/*(图像/视频/代码/音频生成)。
-      原则:打子级就不打 generation(避免冗余)。
-  - slug: generation/image
-    dimension: task
-    name_i18n:
-      zh: 图像生成
-      en: Image generation
-    description: 文本/图像→图像生成(Stable Diffusion / MidJourney / DALL-E 等)。
-  - slug: generation/video
-    dimension: task
-    name_i18n:
-      zh: 视频生成
-      en: Video generation
-    description: 文本/图像→视频生成(Sora / Runway / Pika 等)。
-  - slug: generation/code
-    dimension: task
-    name_i18n:
-      zh: 代码生成
-      en: Code generation
-    description: 代码 LLM 的 generation 任务(Codex / Copilot)。区别于 text/code 模态(后者是"code 类型 LLM")。
-  - slug: generation/audio
-    dimension: task
-    name_i18n:
-      zh: 音频生成
-      en: Audio generation
-    description: 文本→音频生成(非 TTS;含 music generation 等)。
-
-  - slug: transformation
-    dimension: task
-    name_i18n:
-      zh: 转换
-      en: Transformation
-    description: |
-      跨模态/跨格式的转换任务(合并原 translation/transcription/tts/captioning/summarization)。
-      子级见 transformation/*。
-  - slug: transformation/translation
-    dimension: task
-    name_i18n:
-      zh: 翻译
-      en: Translation
-    description: 跨语言文本翻译。
-  - slug: transformation/transcription
-    dimension: task
-    name_i18n:
-      zh: 转录
-      en: Transcription
-    description: 音频→文本转录(ASR)。区别于 transformation/tts(文本→音频)。
-  - slug: transformation/tts
-    dimension: task
-    name_i18n:
-      zh: 语音合成
-      en: Text-to-speech
-    description: 文本→音频合成(TTS)。区别于 transformation/transcription(音频→文本)。
-  - slug: transformation/captioning
-    dimension: task
-    name_i18n:
-      zh: 字幕/描述
-      en: Captioning
-    description: 图像/视频→文本描述(image captioning / video captioning)。
-  - slug: transformation/summarization
-    dimension: task
-    name_i18n:
-      zh: 摘要
-      en: Summarization
-    description: 长文本→短摘要。区别于 transformation/captioning(图像→文本)。
-
-  - slug: retrieval
-    dimension: task
-    name_i18n:
-      zh: 检索
-      en: Retrieval
-    description: 找/排序相关文档。子级见 retrieval/rag。
-  - slug: retrieval/rag
-    dimension: task
-    name_i18n:
-      zh: RAG
-      en: RAG
-    description: Retrieval-Augmented Generation —— retrieval + generation 组合。区别于纯 retrieval (向量/关键词检索)。
-  - slug: reasoning
-    dimension: task
-    name_i18n:
-      zh: 推理
-      en: Reasoning
-    description: 逻辑推理能力(CoT / multi-step / planning 等)。区别于 inference(推理部署,工程任务)。
-  - slug: embedding
-    dimension: task
-    name_i18n:
-      zh: 嵌入
-      en: Embedding
-    description: 把数据转为向量表示。区别于 retrieval (向量是输出, 检索是查询)。
-  - slug: finetuning
+      对内容的理解/生成/转换/抽取。子级见 model/*。
+      产物的模态(图像/视频/音频)由 modality 表达,task 不重复细分。
+  - slug: model/finetuning
     dimension: task
     name_i18n:
       zh: 微调
       en: Finetuning
     description: 在已有模型上微调(LoRA / 全参 / SFT / DPO 等)。
-  - slug: inference
+  - slug: model/inference
     dimension: task
     name_i18n:
-      zh: 推理部署
+      zh: 推理
       en: Inference
-    description: 模型部署/服务化(vLLM / Triton / TGI / BentoML 等)。区别于 reasoning(逻辑推理能力)。
-  - slug: eval
+    description: 模型部署/服务化(vLLM / Triton / TGI / BentoML 等)。区别于 knowledge/reasoning(逻辑推理)。
+  - slug: model/eval
     dimension: task
     name_i18n:
       zh: 评测
       en: Evaluation
     description: 模型/系统评估(benchmark / metric / human eval)。
+  - slug: model/embedding
+    dimension: task
+    name_i18n:
+      zh: 嵌入
+      en: Embedding
+    description: 把数据转为向量表示。区别于 model/retrieval(向量是输出,检索是查询)。
+  - slug: model/retrieval
+    dimension: task
+    name_i18n:
+      zh: 检索
+      en: Retrieval
+    description: 找/排序相关文档(向量/关键词检索,含 RAG 检索增强)。
+  - slug: model/understanding
+    dimension: task
+    name_i18n:
+      zh: 理解
+      en: Understanding
+    description: 感知/理解/分析输入(分类/检测/分割等;细粒度靠 modality + 描述表达)。
+  - slug: model/generation
+    dimension: task
+    name_i18n:
+      zh: 生成
+      en: Generation
+    description: 生成新内容(图像/视频/代码/音频由 modality 区分,不再拆 generation/*)。
+  - slug: model/transformation
+    dimension: task
+    name_i18n:
+      zh: 转换
+      en: Transformation
+    description: 跨格式/语言/模态转换(翻译/转录/TTS/摘要/字幕)。
+  - slug: model/ocr
+    dimension: task
+    name_i18n:
+      zh: OCR
+      en: OCR
+    description: 从图像提取文字(场景文字识别 / 文档结构化智能)。
+
+  - slug: knowledge
+    dimension: task
+    name_i18n:
+      zh: 信息与知识
+      en: Knowledge
+    description: 检索/表征/推理/信息收集。子级见 knowledge/*。
+  - slug: knowledge/collection
+    dimension: task
+    name_i18n:
+      zh: 信息收集
+      en: Collection
+    description: |
+      信息收集 —— 网络爬取/抓取/聚合。
+      信息收集型 skill / 工具的落点(如"信息收集 skill")。
+  - slug: knowledge/search
+    dimension: task
+    name_i18n:
+      zh: 搜索
+      en: Search
+    description: 站内/网络搜索能力(query → 结果)。区别于 knowledge/retrieval(文档召回排序)。
+
+  - slug: office
+    dimension: task
+    name_i18n:
+      zh: Office
+      en: Office
+    description: 微软的 Word,Excel,PPT；Apple 的 Write,Keynote；等办公场景。
+  - slug: office/slides
+    dimension: task
+    name_i18n:
+      zh: Slides制作
+      en: Make-Slides
+    description: ppt, keynote 等形式的 presitation.
+  - slug: office/transformation
+    dimension: task
+    name_i18n:
+      zh: 格式转化
+      en: Trans
+    description: word,excel,ppt,pdf,markdown……各种格式之间的互相转化
+
+  - slug: automation
+    dimension: task
+    name_i18n:
+      zh: 自动化编排
+      en: Automation
+    description: agent 编排/工作流/工具调用 —— 工具型 repo(agent/skill/cli/mcp)的功能落点。子级见 automation/*。
+  - slug: automation/agentic
+    dimension: task
+    name_i18n:
+      zh: 智能体编排
+      en: Agentic
+    description: agent 自主规划/决策循环/多智能体编排。
+  - slug: automation/workflow
+    dimension: task
+    name_i18n:
+      zh: 工作流
+      en: Workflow
+    description: 工作流自动化/流程编排(pipeline / DAG / 任务调度)。
+  - slug: automation/tool-use
+    dimension: task
+    name_i18n:
+      zh: 工具调用
+      en: Tool use
+    description: 工具调用/函数调用能力(function calling / MCP tools / plugin)。
 
   # ─── domain: 应用领域 (15 大类;小类颗粒度移至用户 $USER_ROOT/taxonomy.yml,IF-04-10) ───
   - slug: finance
@@ -360,7 +329,6 @@ tags:
       zh: 法律
       en: Legal
     description: 法律科技 —— 合同/合规/判例/知识产权等。
-
 
   - slug: devtools
     dimension: domain
@@ -466,7 +434,7 @@ dependencies:
       dim: task
       op: in
       values:
-        - understanding
-        - ocr
+        - content/understanding
+        - content/ocr
     require:
       - modality

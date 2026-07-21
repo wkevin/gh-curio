@@ -955,7 +955,7 @@ dependencies:
 
 1. **shape:可扩展性** —— 维度语义锚 = "软件发布或运行的形态",新形态(CLI / TUI / IDE extension / notebook 等)有独立 tag 可挂,不勉强归类到 `app` / `lib`;`infra` 这种名实不符的 slug 移除(实际是 k8s 应用场景,不属于 shape 范畴);补齐缺 description 的 tag(`model` / `dataset`);`dependencies` 段清理死引用。
 2. **modality:真实有效性** —— 维度语义锚 = "LLM / Model / Dataset 处理什么数据",不混入数据建模概念或其他维度语义;`tabular` / `graph` / `code` 这种"非 LLM 模态"或"复合语义"的 tag 重构;`text/code` / `text/chat` 用斜杠作**独立 enum slug**(`parent: null`)而非 path-style 父子 —— path-style slug regex `^[a-z0-9-]+(\/[a-z0-9-]+)*$` 本就支持,且独立 slug 比 path-style 更精准表达"X 类型的 Y"复合语义。
-3. **task:可理解性** —— 维度语义锚 = "AI / ML 能力类型",顶层 = 通用类别(与模态无关),子级 = 该类别下的具体形态或常用别名;每个顶层有清晰"是否下挂子级"语义,父子粒度可预测。
+3. **task:可理解性** —— 维度语义锚 = "AI / ML 能力类型",顶层 = 通用类别(与模态无关),子级 = 该类别下的具体形态或常用别名;每个顶层有清晰"是否下挂子级"语义,父子粒度可预测。**(2026-07-21 起 task 语义锚已扩容为"功能/能力类型",见 DA-26 supersede)**
 4. **domain:真实有效性 + 可理解性** —— 维度语义锚 = "应用领域(在哪用 / 为谁用)",单一语义(涵盖业务 + 场景);`domain-app` 改名 `domain`(去掉 `app` 后缀暗示);结构 = 大类 + 小类 两级层次,贴近 GitHub Topics 真实生态;大类覆盖面基于 Gartner / IDC / GitHub Topics 头部,冷门领域不预设(留给用户 `$USER_ROOT/taxonomy.yml` 自加,IF-04-10)。
 
 **5. 原则优先于 snapshot** —— UC-15-01~04 关注**原则**(可扩展性 / 可理解性 / 真实有效性),具体 tag list 是 IF-15-01 实现细节的产物(因 LLM 时代 / GitHub Topics 头部会持续演化);ADR 也不再枚举具体 tag,只锚定原则 + 决策策略。
@@ -1180,6 +1180,31 @@ dependencies:
 > **关联条目**:`lib/config.ts:loadConfig()` 改用 `loadEffectiveConfig()`(新增);`lib/admin-config.ts` 写路径切到 `userConfigAbsolutePath()`;`lib/__tests__/config.test.ts` + `lib/__tests__/admin-config.test.ts` 测试场景更新。具体 UC/IF 见 tasks.md UC-15-01 / IF-18-01。
 
 ✅ 通过 30 秒测试:打开 50+ repo 的首页,侧边栏 dim 全部展开,主列表区滚动条上下移动,侧边栏同时 sticky 不动;缩窗到 mobile 时 aside 自动隐藏(后续 IF-05-02 mobile 适配接续)。
+
+#### DA-26: task 语义扩容为「功能/能力类型」+ office 归 task(UC-14-05,2026-07-21 flesh)
+
+📋 **Context**:DA-20 §3 把 `task` 锚定为 "AI / ML 能力类型",10 个顶层全是模型管线能力(understanding / ocr / generation / transformation / retrieval / reasoning / embedding / finetuning / inference / eval)。但 `shape` 已进"工具时代"(含 agent / skill / mcp / cli),这类工具的**功能**——如"信息收集""网络文章分析""生成 PPT/slides"——既非模型能力(`task` 装不下),又非应用领域(`domain` = finance / healthcare 那种行业),4 维里无处安放。副作用:用户被迫把 `office` / `office/slides` 硬塞进 `domain`(名实不符——"做文档"是功能不是领域),印证 `domain` 在错误地兜底 function-类概念。
+
+💭 **Decision**:
+
+1. **task 语义锚扩容** —— 从 "AI / ML 能力类型" 扩为 **"软件提供的功能 / 能力类型"**(涵盖 AI 模型能力 **+** agent / skill / mcp / cli 工具功能)。**supersedes DA-20 §3 的 task 锚**。
+2. **重构为 4 大类 + 2 级**:当前 model task 全部下沉为 2 级,新增 4 个功能群作 1 级 —— `content`(内容处理)/ `knowledge`(信息与知识)/ `mlops`(模型工程)/ `automation`(自动化编排);新增 `content/analysis`(文章分析)、`knowledge/collection`(信息收集)、`automation/*` 给工具功能落点。
+3. **删 modality-冗余子级** —— `generation/image|video|audio`、`ocr` 的图像属性等由 `modality` 表达,`task` 不再重复细分(消除 task×modality 冗余;这也是保留只到 2 级的另一动因)。
+4. **office 归 task** —— `office` / `office/slides` 从 `domain`(用户 taxonomy)移除,改打 `task=content/document`;`domain` 收紧回**纯应用领域**,不再兜底 function-类概念。
+5. **断骨重生** —— 旧 task slug(understanding / finetuning …)失效靠重打,沿用 DA-20 §5 策略,不写迁移脚本。
+
+**Consequences**:
+
+- ✅ **工具型 repo 有 task 落点** —— skill / agent 的功能(信息收集 → `knowledge/collection`、文章分析 → `content/analysis`、PPT 生成 → `content/document`)不再无处可挂
+- ✅ **消除 task×modality 冗余** —— image / video / audio 交给 `modality`,`task` 只表达"做什么"
+- ✅ **domain 语义纯净** —— 只表达"在哪用 / 为谁用",不再收 function-类
+- ⚠️ **断骨重生** —— 旧 task 标(understanding / generation / finetuning …)失效,需手动重打
+- ⚠️ **dependency 同步** —— `data/taxonomy.yml` 里 `dim: task, values: [understanding, ocr]` 规则改为 `[content/understanding, content/ocr]`
+
+> **不选** 新增第 5 维("功能"维)—— 4 维是闭集(CLAUDE.md 约束),且"功能"本就是 task 的应有之义,扩容语义锚比加维更内聚
+> **不选** 把工具功能塞 domain —— domain = 应用领域,功能塞进去就是 office/slides 那种名实不符
+>
+> **关联条目**:`data/taxonomy.yml` task 段重写(4 大类 + 17 小类)+ dependency task 引用同步;`$USER_ROOT/taxonomy.yml` 删 office/*。具体见 tasks.md UC-14-05。
 
 ### 7.4 未走的路（Roads Not Taken）⭐
 

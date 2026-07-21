@@ -765,6 +765,18 @@
   - **优化升级**:
   - **关联 IF**: IF-15-01
 
+- [ ] **UC-14-05** [P1]
+  - **作为** 收藏大量 agent / skill / mcp / cli 工具类 repo 的单用户
+  - **我希望** `task` 维度能表达**工具的功能**(信息收集 / 文章分析 / 办公文档生成 / agent 编排),而不只是 AI 模型能力(understanding / generation / finetuning …)
+  - **以便** shape=skill/agent 的工具型 repo 有合适 task 可挂,不再被迫塞进 domain 或留空
+  - **方案参考**(必选):
+    - [add.md §DA-26 task 语义扩容为「功能/能力类型」+ office 归 task](./add.md) — 本决策 ADR(supersede DA-20 §3 的 task 锚)
+    - [add.md §7 / §DA-20 taxonomy 4 维锚定](./add.md) — task 维度原语义锚(被本 UC supersede)
+  - **实现建议**(可选): `data/taxonomy.yml` task 段重写为 4 大类(content / knowledge / mlops / automation)+ 17 小类,当前 model task 全部下沉 2 级;删 modality-冗余子级(generation/image|video|audio 交给 modality);新增 content/analysis(文章分析)、knowledge/collection(信息收集)、content/document(办公文档,原 domain=office/slides 归此)、automation/*;dependency 里 `dim: task` 规则的 `understanding/ocr` 同步为 `content/understanding` / `content/ocr`;`$USER_ROOT/taxonomy.yml` 删 office/*;**断骨重生**(旧 task 标失效靠重打,沿用 DA-20 §5)
+  - **DOD**(必选): task = 功能/能力语义,4 大类可用;信息收集 skill → knowledge/collection、文章分析 skill → content/analysis、PPT 生成 skill → content/document 都有落点;domain 不再含 office/slides;merged taxonomy parent-ref 校验通过 + taxonomy 测试全绿;旧 task 标失效需重打
+  - **优化升级**:
+  - **关联 IF**: IF-15-01
+
 ### UC-15: 用户级配置覆盖(2026-07-20 flesh)
 
 > 解决「admin 写 uiVisibility 等配置直接打到 `$ROOT/data/config.json`(源码仓库 git 文件)`git pull` 打翻用户改动」的隐患。沿用 IF-10-07 的 `USER_ROOT/config.json` 已有模式,扩展到 AppConfig(uiVisibility / defaultSort / columnsVisible / theme)整块。
