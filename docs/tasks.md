@@ -572,7 +572,7 @@
   - **实现建议**(可选): `.env` 单一 `CURIO_ADMIN_TOKEN`(生成 `openssl rand -hex 32`);Next.js middleware 拦截 `/admin*` + `/api/admin/*`;HMAC 签名 cookie(`httpOnly + Secure + SameSite=Lax + 24h`);server action 二次校验
   - **DOD**(可选): 无 cookie → 跳 `/admin/login`;cookie 24h 过期;登出立即失效;暴力破解有 UC-09-03 限速
   - **优化升级**:
-    - [ ] nav 头部盾牌 icon 在已登录态显示明显颜色变化(色深 / 激活色),登出后回默认;让用户一眼区分登录状态,不必 hover 看 aria-label
+    - [x] nav 头部盾牌 icon 在已登录态显示明显颜色变化(色深 / 激活色),登出后回默认;让用户一眼区分登录状态,不必 hover 看 aria-label
   - **关联 IF**: IF-07-04
 
 - [x] **UC-09-02** [P1]

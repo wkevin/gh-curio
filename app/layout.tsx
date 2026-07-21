@@ -177,11 +177,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               */}
               <Link
                 href={adminHref}
-                className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-accent-foreground focus:outline-none transition-colors"
+                className={
+                  isAdminAuthenticated
+                    ? 'rounded-md p-2 bg-primary/10 text-primary hover:bg-primary/20 focus:outline-none transition-colors'
+                    : 'rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-accent-foreground focus:outline-none transition-colors'
+                }
                 aria-label={isAdminAuthenticated ? '管理（已登录）' : '管理（登录）'}
                 title={isAdminAuthenticated ? '管理（已登录）' : '管理'}
               >
-                <Shield className="h-4 w-4" />
+                <Shield className={isAdminAuthenticated ? 'h-4 w-4 fill-primary/20' : 'h-4 w-4'} />
               </Link>
               <ThemeToggle />
               {/* UC-07-05 — theme preset picker. Independent from
