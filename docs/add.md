@@ -184,7 +184,7 @@ gh-curio/
 │       └── tags.ts     # addTag / deleteTag / updateNote
 ├── lib/                # 业务库（client-safe + server-only 混合）
 │   ├── 存储: repo-store / tag-store / taxonomy*
-│   ├── 外部 IO: github / scraper / llm* (provider, llm, llm-config, llm-status, llm-batch, llm-stats)
+│   ├── 外部 IO: github / scraper / llm* (provider, llm, llm-config, llm-status, llm-stats)
 │   ├── 横切: lock / frontmatter / cache / logger / tracer / log-sanitizer / debounce / config
 │   ├── 数据契约: path / tag-types / info-schema / notes-schema / taxonomy-schema / ai-schemas
 │   ├── UI 桥: repo-filter / search / tag-tree / date-format / friendly-error / utils / shortcut-map
@@ -193,7 +193,7 @@ gh-curio/
 ├── data/               # 仓库配置（git 入库：taxonomy.yml / config.json）
 ├── content/            # seed 内容（tag 笔记模板）
 ├── docs/               # prd / tasks / add / README 规范
-├── scripts/            # CLI 工具（scraper stub / batch-retag）
+├── scripts/            # CLI 工具（scraper stub）
 ├── .claude/            # Claude Code 集成（commands / skills / settings.local.json）
 └── middleware.ts       # admin 鉴权（/admin* 路径拦截）
 ```
@@ -1228,7 +1228,7 @@ dependencies:
 | ---------------------------- | --------------------------------- | --------------------------------------------- | --------------------------------------------------------------- |
 | **addRepo**                  | LLM 自主（在 server action 边界） | 用户粘贴 URL 提交表单                         | `server/actions/repos.ts:addRepoAction`                         |
 | **reSuggest**                | LLM 自主                          | 用户点"重新建议"按钮                          | `server/actions/repos.ts:reSuggestTagsAction`                   |
-| **batch-retag**              | LLM 自主（CLI 脚本）              | 用户跑 `pnpm exec tsx scripts/batch-retag.ts` | `lib/llm-batch.ts`                                              |
+| **batchAutoTag**             | LLM 自主（在 server action 边界） | admin 列表页点「批量回填」按钮(仅扫 4 维全空 repo) | `server/actions/repos.ts:batchAutoTagAction`（IF-17-01）        |
 | **client 显示/隐藏 AI 按钮** | 确定性（无 LLM）                  | UI 渲染时                                     | `lib/llm-status.ts:isLlmEnabled()` 读 `NEXT_PUBLIC_LLM_ENABLED` |
 | **错误 fallback**            | 确定性（policy）                  | LLM HTTP 5xx/429/transport                    | `lib/llm-provider.ts:FallbackLlmProvider`                       |
 

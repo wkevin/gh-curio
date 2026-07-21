@@ -412,7 +412,7 @@
   - **以便** 大规模浏览仍流畅,免鼠标
   - **方案参考**(必选):
     - [add.md §6.1 列表 / 筛选 / 交互](./add.md) — 性能预算 K-1 (< 100ms)+ 1000+ repo 流畅
-    [prd.md §2 目标 K-4 — 1000+ repo 流畅 + K-5 — 全键盘可达](./prd.md) — 性能 + 键盘可达双目标
+    - [prd.md §2 目标 K-4 — 1000+ repo 流畅 + K-5 — 全键盘可达](./prd.md) — 性能 + 键盘可达双目标
   - **实现建议**(可选): TanStack Table virtualizer 渲染仅可视区行;j/k 改 index、o/n 跳详情、c 清空筛选、? 打开 cheat sheet;Cmd(macOS) / Ctrl(Win/Linux) 修饰键兼容;input / textarea / contenteditable 内不抢键位
   - **DOD**(必选): K-4 1000+ repo 滚动 < 16ms/frame;j/k 选 next/prev + Enter 打开;`?` 唤出快捷键面板;input 内 j/k 仍可输入
   - **优化升级**:
@@ -456,18 +456,6 @@
   - **DOD**(必选): 调用 `?since=<timestamp>` 返 mtime > since 的子集;与全量导出相比带宽节省显著
   - **优化升级**:
   - **关联 IF**: IF-02-04
-
-- [x] **UC-06-03** [P3]
-  - **作为** 拥有早于 LLM tagger 的旧 repo 的开发者
-  - **我希望** 一个批量工具为它们统一补打 LLM tag
-  - **以便** 整个收藏的分类统一,不只是 M3 之后
-  - **方案参考**(必选):
-    - [add.md §8.1 LLM 决策触发链](./add.md) — 批量调用走同一触发链
-    - [prd.md §4 用户场景 — 旧 repo 升级](./prd.md) — 用户动机
-  - **实现建议**(可选): scripts `scripts/batch-retag.ts` 一次性命令(NOT 长跑 daemon);Anthropic 单批上限 `MAX_BATCH_SIZE = 10_000`,超出报错(避免隐截断);失败 / 跳过走结构化日志
-  - **DOD**(必选): 跑一次 `pnpm retag` 覆盖全部旧 repo 的 `tags` 字段;失败 repo 列表输出 stderr 不中断
-  - **优化升级**:
-  - **关联 IF**: IF-03-06 / IF-12-03
 
 ### UC-07: 主题与可访问性
 
