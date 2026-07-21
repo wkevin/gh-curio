@@ -83,7 +83,7 @@
   - **实现建议**(可选): 视图状态用 URL `?view=card|table` 持久化(可分享 / 刷新恢复);卡片与表格不必字段 1:1 对齐,卡片重展示 / 表格重对比;切换不引新 IF
   - **DOD**(必选): 点击切换后立即生效,刷新页面状态保持,拷贝 URL 到新窗口同样生效;`?view=invalid` fallback 到 `card`
   - **优化升级**:
-    - [ ] list 超过 1000 行时引入 react-virtuoso 虚拟滚动(性能) -- Backlog
+    - [x] list 超过 1000 行时引入 react-virtuoso 虚拟滚动(性能) -- Backlog
   - **关联 IF**: IF-10-01 / IF-01-02 / IF-01-07
 
 - [x] **UC-01-03** [P1]
@@ -825,7 +825,7 @@
   - **实现建议**(可选): `app/page.tsx` 等根级 layout 用 `display: flex; min-height: 100dvh`;主区 `flex: 1; min-height: 0; overflow-y: auto`;侧边栏 `position: sticky; top: 0; height: 100dvh; overflow-y: auto`(只在 4 dim 全展开时启用,默认折叠不滚);**避免 `max-h-*` + `overflow-y-auto` 在 flex 容器里**(flex item 默认 min-height: auto 会撑破)
   - **DOD**(必选): 1000+ repo 时无内嵌滚动条;整页 1 个浏览器原生滚动条;侧边栏 sticky 不影响主区滚动
   - **优化升级**:
-    - [ ] 当 list 超过 1000 行性能瓶颈出现(目标:整页仍保持 1 滚动条,浏览器不卡顿;不约束 dev 选 react-virtuoso / react-virtual / 自写 / 分页 任一实现路径)
+    - [x] 当 list 超过 1000 行性能瓶颈出现(目标:整页仍保持 1 滚动条,浏览器不卡顿;不约束 dev 选 react-virtuoso / react-virtual / 自写 / 分页 任一实现路径)
   - **关联 UC**: UC-01-02 / UC-02-01 / UC-14-02
 
 ### IF-02: GitHub 集成

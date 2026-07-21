@@ -120,6 +120,45 @@ function tagsFor(repo: RepoSummary): { dim: Dimension; slug: string }[] {
  *  with `py-1.5` (6px top + 6px bottom) + 24px line content. */
 const ROW_HEIGHT_PX = 36;
 
+/**
+ * IF-01-07 / UC-01-02 优化升级 — window virtualization.
+ *
+ * Below the threshold every row stays in the DOM (byte-identical to the old
+ * behaviour — zero regression risk for the common case). At/above it, only a
+ * scroll-derived window of rows renders, with top/bottom spacer divs holding
+ * the full scroll height so the PAGE keeps its single native scrollbar
+ * (派系 A / DA-23). Keyboard nav still works because the render window is
+ * unioned with the focused row (see the render body), so the focused cell is
+ * always mounted and reachable.
+ */
+const VIRTUALIZE_THRESHOLD = 150;
+const OVERSCAN_ROWS = 8;
+/** Approx sticky-header height in doc coords for the first-visible-row calc. */
+const HEADER_H_PX = ROW_HEIGHT_PX;
+
+/**
+ * Pure window math for virtualization (exported for unit tests — jsdom can't
+ * measure layout). Given the page scroll position, the row-body's document
+ * top, the viewport height and the total row count, returns the [start, end)
+ * row range to render (with overscan, clamped to bounds).
+ */
+export function computeRowWindow(params: {
+  scrollY: number;
+  bodyTopDoc: number;
+  viewportH: number;
+  rowCount: number;
+  rowHeight?: number;
+  overscan?: number;
+}): { start: number; end: number } {
+  const rowHeight = params.rowHeight ?? ROW_HEIGHT_PX;
+  const overscan = params.overscan ?? OVERSCAN_ROWS;
+  const first = Math.floor((params.scrollY - params.bodyTopDoc) / rowHeight);
+  const count = Math.ceil(params.viewportH / rowHeight);
+  const start = Math.max(0, first - overscan);
+  const end = Math.min(params.rowCount, Math.max(first + count + overscan, start + 1));
+  return { start, end };
+}
+
 /** TanStack Table column-pinning state for the Name column. We use the
  *  built-in pinning state (no `<ColumnPinning>` component needed) so we can
  *  drive `position: sticky` ourselves via cell class names. */
@@ -314,9 +353,42 @@ export function RepoListTable({
   // the deferred IF-01-07 优化升级 item).
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // Every row is in the DOM, so the "visible window" is simply all rows.
-  const startIdx = 0;
-  const visibleRows = rows;
+  /* ── Window virtualization (IF-01-07 / UC-01-02 优化升级) ─────────────── */
+  // Only large lists virtualize; small lists render every row as before.
+  const virtualize = rows.length > VIRTUALIZE_THRESHOLD;
+
+  // Scroll-derived window. Seeded with a sensible first-paint slice so SSR /
+  // pre-measurement render isn't blank; the effect narrows it to the real
+  // viewport once mounted.
+  const [scrollRange, setScrollRange] = useState<{ start: number; end: number }>(() => ({
+    start: 0,
+    end: Math.min(rows.length, 40),
+  }));
+
+  useEffect(() => {
+    if (!virtualize) return;
+    const grid = scrollRef.current;
+    const recompute = () => {
+      if (!grid) return;
+      const rect = grid.getBoundingClientRect();
+      const bodyTopDoc = rect.top + window.scrollY + HEADER_H_PX;
+      setScrollRange(
+        computeRowWindow({
+          scrollY: window.scrollY,
+          bodyTopDoc,
+          viewportH: window.innerHeight,
+          rowCount: rows.length,
+        }),
+      );
+    };
+    recompute();
+    window.addEventListener('scroll', recompute, { passive: true });
+    window.addEventListener('resize', recompute);
+    return () => {
+      window.removeEventListener('scroll', recompute);
+      window.removeEventListener('resize', recompute);
+    };
+  }, [virtualize, rows.length]);
 
   /** Scroll the focused cell into view within the page. `block: 'nearest'`
    *  keeps the sticky header from covering the row and avoids jumping when
@@ -347,17 +419,34 @@ export function RepoListTable({
 
   const focusCell = useCallback(
     (row: number, col: number) => {
-      // All rows are in the DOM now (no virtualization), so the target cell
-      // is always resolvable — focus it and nudge it into view via the page
-      // scroll.
+      if (virtualize) {
+        // The target row may not be in the current window yet. Set focus
+        // state — the render body unions the window with `focus.row`, so the
+        // cell mounts on the next render and the effect below focuses +
+        // scrolls it into view. (Avoids manual scroll math.)
+        setFocus({ row, col });
+        return;
+      }
+      // Small list: every row is in the DOM — focus synchronously.
       const el = getCellEl(row, col);
       if (!el) return;
       el.focus();
       scrollCellIntoView(row, col);
       setFocus({ row, col });
     },
-    [getCellEl, scrollCellIntoView],
+    [virtualize, getCellEl, scrollCellIntoView],
   );
+
+  // Virtualized focus: once `focus` changes (and the window has been unioned
+  // to include it), focus the now-mounted cell and nudge it into view.
+  useEffect(() => {
+    if (!virtualize || !focus) return;
+    const el = getCellEl(focus.row, focus.col);
+    if (el) {
+      el.focus();
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }, [virtualize, focus, getCellEl]);
 
   const onTableKeyDown = useCallback(
     (e: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -494,6 +583,24 @@ export function RepoListTable({
   }, [rows, focus, focusCell, router]);
 
   /* ── Render ───────────────────────────────────────────────────────── */
+  // Effective render window: the scroll-derived range, widened to always
+  // include the focused data row (so keyboard nav can reach it). Small lists
+  // (`!virtualize`) render every row with no spacers.
+  let startIdx = 0;
+  let endIdx = rows.length;
+  if (virtualize) {
+    startIdx = scrollRange.start;
+    endIdx = scrollRange.end;
+    if (focus && focus.row >= 1) {
+      const fi = focus.row - 1; // data-row index within `rows`
+      startIdx = Math.min(startIdx, Math.max(0, fi - 2));
+      endIdx = Math.max(endIdx, Math.min(rows.length, fi + 3));
+    }
+  }
+  const visibleRows = rows.slice(startIdx, endIdx);
+  const topPad = virtualize ? startIdx * ROW_HEIGHT_PX : 0;
+  const bottomPad = virtualize ? Math.max(0, (rows.length - endIdx) * ROW_HEIGHT_PX) : 0;
+
   return (
     <div>
       <div
@@ -590,13 +697,16 @@ export function RepoListTable({
           </div>
         </div>
 
-        {/* Body — all rows rendered (no virtualization; single page scroll). */}
+        {/* Body — windowed when the list is large (IF-01-07 优化升级); the
+            page keeps its single scrollbar via the top/bottom spacer divs
+            that reserve the full scroll height. */}
         {rows.length === 0 ? (
           <div className="px-4 py-8 text-center text-sm text-muted-foreground" role="row">
             <span role="gridcell">没有仓库匹配当前筛选条件。</span>
           </div>
         ) : (
           <>
+            {topPad > 0 && <div aria-hidden style={{ height: topPad }} />}
             {visibleRows.map((row, vIdx) => {
               const repo = row.original;
               const allTags = tagsFor(repo);
@@ -718,6 +828,7 @@ export function RepoListTable({
                 </div>
               );
             })}
+            {bottomPad > 0 && <div aria-hidden style={{ height: bottomPad }} />}
           </>
         )}
       </div>
