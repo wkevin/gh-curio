@@ -18,6 +18,7 @@ import { TagFilterBar } from '@/components/tag-filter-bar';
 import { OnboardingBanner } from '@/components/onboarding-banner';
 import { ViewToggle } from '@/components/view-toggle';
 import { ViewsPanel } from '@/components/views-panel';
+import { AdminBatchAutoTagButton } from '@/components/admin-batch-auto-tag-button';
 import { getUiVisibility, isAdminRequest } from '@/lib/ui-visibility';
 import { loadViews, getView } from '@/lib/view-store';
 import { serializeTagSelection } from '@/lib/repo-filter';
@@ -134,6 +135,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <ViewsPanel serverViews={allViews} activeId={sp.saved ?? null} isAdmin={isAdmin} />
+          {isAdmin && <AdminBatchAutoTagButton />}
           <ViewToggle current={view} cardHref={linkWith({ view: 'card' })} listHref={linkWith({ view: 'list' })} />
           {/*
             M13-T1: toolbar "添加 repo" CTA hidden when

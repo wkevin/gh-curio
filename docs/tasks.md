@@ -378,7 +378,7 @@
   - **DOD**(必选): admin 开关 = true 时,新 repo 跳详情页 `tags` 已就位;开关 = false 时走原手动 apply 流程;老 repo 不被覆盖;普通 UI 完全不暴露入口;admin 在列表页一键回填 4 dim 全空的 N 个 repo,每个 repo 串行走 `IF-17-01 batchAutoTagAction` → `IF-04-12 applyLlmTop1`,进度可观察(进度条 / toast)
   - **优化升级**:
     - [x] 进度条/报告页 admin 可看历史回填记录(谁、几时、回填了 N 个、失败几个)
-    - [ ] admin 列表页(普通 UI 完全不暴露入口)实现「批量回填 4 dim 全空 repo」按钮,调用 IF-17-01 `batchAutoTagAction`;admin gated(走 middleware + server action 双重守卫);进度可观察(toast + 进度条);DOD:admin 登录后列表页可见按钮、点击触发后 N 个 4 dim 全空 repo 依次回填、失败可查;非 admin 入口与按钮均不渲染
+    - [x] admin 列表页(普通 UI 完全不暴露入口)实现「批量回填 4 dim 全空 repo」按钮,调用 IF-17-01 `batchAutoTagAction`;admin gated(走 middleware + server action 双重守卫);进度可观察(toast + 进度条);DOD:admin 登录后列表页可见按钮、点击触发后 N 个 4 dim 全空 repo 依次回填、失败可查;非 admin 入口与按钮均不渲染
   - **关联 IF**: IF-04-12 / IF-17-01
 
 ### UC-05: 搜索与筛选
