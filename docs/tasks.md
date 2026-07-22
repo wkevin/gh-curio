@@ -1470,7 +1470,7 @@
 
 > 支撑 UC-16-01。检测(D)= 纯函数找 orphan slug;修复(A+C)= admin 面板 + reconcile server action(删除 / 映射 / 复用 IF-17-01 重打标)。手动触发,admin gated。
 
-- [ ] **IF-19-01** [P1]
+- [x] **IF-19-01** [P1]
   - **特性描述**: `findOrphanTags()` 纯函数 —— 遍历 repo 的 `TagBuckets` 4 维,返回不在当前 merged taxonomy 已知 slug 集里的失效 slug(client-safe,无 Node import);repo 加载期据此派生 `hasOrphanTags`(读时计算,不落盘)供 UI 警示 chip + 「仅看含失效 tag」筛选。UC-16-01 的检测底座(D)
   - **方案参考**(必选):
     - [add.md §DA-27 tag 对账清理机制](./add.md) — 检测策略(读时计算,不改 TagBucketsSchema)
