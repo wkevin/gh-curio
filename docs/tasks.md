@@ -431,6 +431,7 @@
   - **DOD**(必选): 展开式视图面板取代下拉,默认全部可见;admin 视图紫色高亮 + user 视图 default 边框,**颜色区分明显**;user 视图 100% 走 localStorage,关浏览器再开仍保留;admin 视图服务器存储,多 admin 账号共享;CRUD 增删改可用;active 状态走 URL `?saved=<id>` 与现有机制兼容;旧下拉 UI 完全去除无残留
   - **优化升级**:
     - [x] 视图拖拽排序
+    - [ ] 当 active saved view 关联的 tag(include/exclude 任一)/sort/view-set 与当前 URL/筛选 实际状态不一致时(主要场景:用户手动清掉 tags 后),active view 在 ViewsPanel 与列表页顶部「active 当前 view」提示里不再「亮亮选中」;`?saved=<id>` 保留在 URL(用户加回匹配 tag 后可一键重激活);DOD:清空全部 tags 后 active view 视觉态消失 + `?saved=<id>` 保留在 URL + 重新匹配 saved view 内容后 active 自动恢复 + 多个 saved view 同时判定不一致不互相干扰
   - **关联 IF**: IF-04-05 / IF-04-13
 
 ### UC-06: 导入导出与同步
