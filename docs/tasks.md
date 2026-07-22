@@ -1453,7 +1453,7 @@
   - **实现建议**(可选): `server/actions/repos.ts:batchAutoTagAction()` 入口 `await isAdminRequest()` 守门(非 admin 直接抛 `PermissionDeniedError`);内部串行 `for (const repo of empty) await reSuggestTagsAction(repo.slug)` 复用 LLM 调用链(避 LLM 限流 + 文件锁竞争);`{ processed, failed, errors[] }` 详细返回让前端可分页 toast;**不**复用 `isAutoApplyTop1Tags` 开关(批量是显式触发,与 addRepo 隐式 apply 解耦);触发后 `revalidatePath('/')`
   - **DOD**(必选): N=0 (空集直接返 ok) / 部分已打 (跳过 / 不覆盖) / 全空 (N 个串行 apply) / 权限拒绝 (非 admin 抛错不返空集) 4 case 单测覆盖;单次调用 < 60s(N ≤ 20);失败 repo 列表返回到 UI 不中断其他 repo
   - **优化升级**:
-    - [ ] `batchAutoTagAction` 的客户端 UI 入口(挂在列表页 admin 可见区);admin gated(走 middleware + server action 双重守卫);与现有 service 接线 + 进度条 / toast 反馈;普通用户不可见;DOD:admin 列表页可见按钮,点击后 server action 触发,返回 `{ processed, failed, errors[] }` 在 UI 显示
+    - [x] `batchAutoTagAction` 的客户端 UI 入口(挂在列表页 admin 可见区);admin gated(走 middleware + server action 双重守卫);与现有 service 接线 + 进度条 / toast 反馈;普通用户不可见;DOD:admin 列表页可见按钮,点击后 server action 触发,返回 `{ processed, failed, errors[] }` 在 UI 显示
   - **关联 UC**: UC-04-08
 
 ### IF-18: 配置覆盖合并读取(2026-07-20 flesh)
