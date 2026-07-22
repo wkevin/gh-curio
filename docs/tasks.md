@@ -795,6 +795,24 @@
   - **优化升级**:
   - **关联 IF**: IF-18-01 / IF-10-07(同一「USER_ROOT 覆盖」模式的现有实现参考)
 
+### UC-16: Tag 对账清理(2026-07-21 flesh)
+
+> taxonomy 频繁演进(domain 60→15、task 全重构等)后,存量 repo 上被赋予的 tag slug 可能已从 taxonomy 移除/改名而失效;当前 `TagBucketsSchema` 只存 `string[]` 不校验 taxonomy,失效 slug 被静默保留 → 渲染成 orphan chip(无 displayName/颜色)+ 断筛选。需要一个功能盘点 + 修复。
+> 详见 add.md §DA-27 tag 对账清理机制 ADR。
+
+- [ ] **UC-16-01** [P1]
+  - **作为** 长期演进 taxonomy 的单用户(admin)
+  - **我希望** 一键盘点出所有因 taxonomy 增删/改名而失效的 repo tag,并按 slug 批量选择处理(删除 / 映射到某现存 slug / AI 重打标)
+  - **以便** taxonomy 频繁重构后 repo 分类始终与当前 taxonomy 一致,不留 orphan chip、不断筛选
+  - **方案参考**(必选):
+    - [add.md §DA-27 tag 对账清理机制(D 检测 + A 面板 + C LLM 重打标,手动触发)](./add.md) — 本功能 ADR
+    - [add.md §7.4 admin 鉴权 + uiVisibility 矩阵](./add.md) — admin 守卫(普通 UI 不暴露)
+    - [add.md §8.1 LLM 决策触发链](./add.md) — C「重打标」动作复用 re-suggest / batchAutoTag
+  - **实现建议**(可选): D+A+C 组合,手动按钮触发;检测走 IF-19-01 `findOrphanTags`;面板 + reconcile server action 走 IF-19-02;「重打标」动作复用 IF-17-01 `batchAutoTagAction`;不做 alias 表(映射为一次性手工动作)
+  - **DOD**(必选): admin 点「tag 体检」→ 列出 orphan slug 聚合(`slug: N repos`)→ 每 slug 选 删除/映射/重打标 → 批量 apply 后 orphan 清零;含 orphan 的 repo 在列表页有可视标记 + 可筛选;普通 UI 完全不暴露入口
+  - **优化升级**:
+  - **关联 IF**: IF-19-01 / IF-19-02 / IF-17-01
+
 ## Inner Feature
 
 ### IF-01: 数据存储与字段契约
@@ -1447,6 +1465,31 @@
   - **DOD**(必选): admin UI 改任一 uiVisibility 字段 → `$USER_ROOT/config.json` 落盘 + `$ROOT/data/config.json` 不被改(grep `git diff data/config.json` 输出为空);重启 App 后 UI 仍反映用户改动;`data/config.json` 默认值变更(模拟升级)不会回写到 USER_ROOT(USER_ROOT 缺 key 才回退 ROOT);`/admin/login` 流程不受影响;若 USER_ROOT 与 ROOT 都无 `data/config.json` 则回退 `DEFAULT_CONFIG`;现有 `lib/__tests__/config.test.ts` + `lib/__tests__/admin-config.test.ts` 改造为「USER_ROOT + ROOT 双文件」测试场景
   - **优化升级**:
   - **关联 UC**: UC-15-01
+
+### IF-19: Tag 对账清理后端(2026-07-21 flesh)
+
+> 支撑 UC-16-01。检测(D)= 纯函数找 orphan slug;修复(A+C)= admin 面板 + reconcile server action(删除 / 映射 / 复用 IF-17-01 重打标)。手动触发,admin gated。
+
+- [ ] **IF-19-01** [P1]
+  - **特性描述**: `findOrphanTags()` 纯函数 —— 遍历 repo 的 `TagBuckets` 4 维,返回不在当前 merged taxonomy 已知 slug 集里的失效 slug(client-safe,无 Node import);repo 加载期据此派生 `hasOrphanTags`(读时计算,不落盘)供 UI 警示 chip + 「仅看含失效 tag」筛选。UC-16-01 的检测底座(D)
+  - **方案参考**(必选):
+    - [add.md §DA-27 tag 对账清理机制](./add.md) — 检测策略(读时计算,不改 TagBucketsSchema)
+    - [add.md §2.1 核心实体三文件拆分](./add.md) — `info.json` tags 字段来源
+  - **实现建议**(可选): `lib/tag-reconcile.ts:findOrphanTags(tags: TagBuckets, known: Set<string>)` 纯函数 + 单测(覆盖全合法 / 部分失效 / 复合 slug);已知 slug 集从 `loadTaxonomy()` merged 结果派生;UI 派生标记不写 frontmatter(避免污染 field ownership 契约)
+  - **DOD**(必选): 含失效 slug 的 tags → 精确返回 orphan 列表;全合法 → 空数组;client/server 均可调(无 Node import);列表页含 orphan 的 repo 有可视标记 + 可筛
+  - **优化升级**:
+  - **关联 UC**: UC-16-01
+
+- [ ] **IF-19-02** [P1]
+  - **特性描述**: `reconcileTagsAction()` server action(admin gated)—— 扫全库聚合 orphan slug,支持每个 orphan slug 三种动作:① 从所有 repo 删除该 slug ② 映射到指定现存 slug ③ 触发 re-suggest 重打标(复用 IF-17-01);返回 `{ scanned, orphanSlugs[], affected, failed[] }` 供面板进度反馈;配套 admin 维护页 UI(A 面板 + C 接线)
+  - **方案参考**(必选):
+    - [add.md §DA-27 tag 对账清理机制](./add.md) — 面板 + reconcile action + 三动作
+    - [add.md §7.4 admin 鉴权 + uiVisibility 矩阵](./add.md) — admin 守卫
+    - [add.md §8.1 LLM 决策触发链](./add.md) — ③ 重打标复用 re-suggest / batchAutoTag
+  - **实现建议**(可选): server action `await isAdminRequest()` 守门(非 admin 抛 `PermissionDeniedError`);聚合走 IF-19-01 `findOrphanTags`;删除/映射走 `patchRepo({ tags })` + `withFileLock` 串行(部分失败不中断);③ 重打标复用 `batchAutoTagAction` / `reSuggestTagsAction`(IF-17-01);跑完 `revalidatePath('/')`;面板入口仅 admin 登录后可见
+  - **DOD**(必选): admin 面板列出 orphan slug + 各自 repo 数;三动作可批量 apply;部分失败累加 `failed[]` 不中断;跑完 orphan 清零;普通 UI 不暴露入口
+  - **优化升级**:
+  - **关联 UC**: UC-16-01
 
 ## Backlog
 

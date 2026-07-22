@@ -1206,6 +1206,31 @@ dependencies:
 >
 > **关联条目**:`data/taxonomy.yml` task 段重写(4 大类 + 17 小类)+ dependency task 引用同步;`$USER_ROOT/taxonomy.yml` 删 office/*。具体见 tasks.md UC-14-05。
 
+#### DA-27: tag 对账清理机制(D 检测 + A 面板 + C LLM 重打标,手动触发)(UC-16-01,2026-07-21 flesh)
+
+📋 **Context**:taxonomy 是活的(本轮就把 domain 60→15、task 全重构),但 `lib/frontmatter.ts:TagBucketsSchema` 把 repo tag 存为 `z.array(z.string())`,**不校验 taxonomy**。后果:slug 从 taxonomy 移除/改名后,repo 上的旧 slug 被**静默保留** → 渲染成无 displayName / 无颜色的 orphan chip,且与新 slug 的筛选不匹配(旧 `understanding` 不匹配新 `model/understanding`)。当前无任何检测或修复机制。
+
+💭 **Decision**:**D + A + C 组合,手动触发,不做 alias 表**:
+
+1. **D 检测** —— `findOrphanTags(tags, known)` 纯函数(**读时计算,不改 `TagBucketsSchema`、不落盘标记**,保持 IF-01-02 field ownership 契约);加载期派生 `hasOrphanTags` 供 UI 警示 chip + 「仅看含失效 tag」筛选。
+2. **A 面板** —— admin gated 维护页 + `reconcileTagsAction`,扫全库按 orphan slug 聚合(`slug: N repos`),每 slug 三动作:**删除 / 映射到现存 slug / 重打标**。
+3. **C 重打标** —— 复用 IF-17-01 `batchAutoTagAction` / re-suggest:orphan repo 清失效维后按当前 taxonomy 重打。
+4. **手动触发** —— 不做「保存 taxonomy 即自动 reconcile」:删 tag 是破坏性动作,自动化风险高,且 taxonomy 编辑中间态可能误删;单用户低频,手动 + D 的加载标记提醒足够。
+5. **不做 alias / renamedFrom 表** —— 映射为面板内一次性手工动作;维护 alias 条目成本 > 单用户偶发 rename 收益(与 DA-20 §5「原则优先 snapshot / 断骨重生」一致)。
+
+**Consequences**:
+
+- ✅ taxonomy 演进后可一键盘点 + 修复,repo 分类不漂移
+- ✅ **检测零副作用** —— 读时计算,不动 schema / frontmatter,不破坏 IF-01-02 field ownership
+- ✅ 复用 IF-17-01 LLM 管线,不新增 LLM 机制
+- ⚠️ 手动触发 = 用户得记得跑(靠 D 的加载期标记做提醒兜底)
+- ⚠️ 「映射」不持久化,同一 rename 反复出现需重复手工映射(接受:单用户低频)
+
+> **不选** B(taxonomy 内置 alias/renamedFrom 自动迁移)—— 声明式虽 rename-safe,但要长期维护映射条目;单用户 + 断骨重生哲学下 ROI 低
+> **不选** 保存 taxonomy 即自动 reconcile —— 破坏性动作自动化风险高,编辑中间态可能误删
+>
+> **关联条目**:`lib/tag-reconcile.ts:findOrphanTags`(IF-19-01);`server/actions:reconcileTagsAction`(IF-19-02);重打标复用 IF-17-01。具体见 tasks.md UC-16-01。
+
 ### 7.4 未走的路（Roads Not Taken）⭐
 
 | 没做的事                                           | 同类项目通常会做      | **WHY 没做**                                                             |
@@ -1254,6 +1279,7 @@ dependencies:
 | **addRepo**                  | LLM 自主（在 server action 边界） | 用户粘贴 URL 提交表单                         | `server/actions/repos.ts:addRepoAction`                         |
 | **reSuggest**                | LLM 自主                          | 用户点"重新建议"按钮                          | `server/actions/repos.ts:reSuggestTagsAction`                   |
 | **batchAutoTag**             | LLM 自主（在 server action 边界） | admin 列表页点「批量回填」按钮(仅扫 4 维全空 repo) | `server/actions/repos.ts:batchAutoTagAction`（IF-17-01）        |
+| **tag-reconcile 重打标**     | LLM 自主（复用 batchAutoTag）     | admin 在 tag 体检面板选「重打标」动作(仅 orphan repo) | `server/actions:reconcileTagsAction` → `batchAutoTagAction`（IF-19-02 / IF-17-01） |
 | **client 显示/隐藏 AI 按钮** | 确定性（无 LLM）                  | UI 渲染时                                     | `lib/llm-status.ts:isLlmEnabled()` 读 `NEXT_PUBLIC_LLM_ENABLED` |
 | **错误 fallback**            | 确定性（policy）                  | LLM HTTP 5xx/429/transport                    | `lib/llm-provider.ts:FallbackLlmProvider`                       |
 
