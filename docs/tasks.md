@@ -800,7 +800,7 @@
 > taxonomy 频繁演进(domain 60→15、task 全重构等)后,存量 repo 上被赋予的 tag slug 可能已从 taxonomy 移除/改名而失效;当前 `TagBucketsSchema` 只存 `string[]` 不校验 taxonomy,失效 slug 被静默保留 → 渲染成 orphan chip(无 displayName/颜色)+ 断筛选。需要一个功能盘点 + 修复。
 > 详见 add.md §DA-27 tag 对账清理机制 ADR。
 
-- [ ] **UC-16-01** [P1]
+- [x] **UC-16-01** [P1]
   - **作为** 长期演进 taxonomy 的单用户(admin)
   - **我希望** 一键盘点出所有因 taxonomy 增删/改名而失效的 repo tag,并按 slug 批量选择处理(删除 / 映射到某现存 slug / AI 重打标)
   - **以便** taxonomy 频繁重构后 repo 分类始终与当前 taxonomy 一致,不留 orphan chip、不断筛选
