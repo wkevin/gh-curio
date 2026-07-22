@@ -1480,7 +1480,7 @@
   - **优化升级**:
   - **关联 UC**: UC-16-01
 
-- [ ] **IF-19-02** [P1]
+- [x] **IF-19-02** [P1]
   - **特性描述**: `reconcileTagsAction()` server action(admin gated)—— 扫全库聚合 orphan slug,支持每个 orphan slug 三种动作:① 从所有 repo 删除该 slug ② 映射到指定现存 slug ③ 触发 re-suggest 重打标(复用 IF-17-01);返回 `{ scanned, orphanSlugs[], affected, failed[] }` 供面板进度反馈;配套 admin 维护页 UI(A 面板 + C 接线)
   - **方案参考**(必选):
     - [add.md §DA-27 tag 对账清理机制](./add.md) — 面板 + reconcile action + 三动作

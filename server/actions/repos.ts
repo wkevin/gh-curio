@@ -33,6 +33,7 @@ import { enqueueBackgroundSuggest, clearBackgroundError } from '@/lib/llm-backgr
 import { parseRepoUrls } from '@/lib/repo-input-parser';
 import { loadUserConfig, DEFAULT_USER_CONFIG } from '@/lib/user-config';
 import { loadDependencies, getHiddenDims } from '@/lib/tag-dependencies';
+import { loadTaxonomy } from '@/lib/taxonomy';
 import type { TagBuckets } from '@/lib/frontmatter';
 import { friendlyActionError } from '@/lib/friendly-error';
 import {
@@ -903,6 +904,207 @@ export async function batchAutoTagAction(): Promise<BatchAutoTagResult> {
     ...(errors.length > 0 ? { error: `${errors.length} 个 repo 回填失败` } : {}),
   });
   return { processed, failed: errors.length, errors };
+}
+
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  IF-19-02 — reconcileTagsAction (UC-16-01 admin reconcile actions)         */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+export interface ReconcileDecision {
+  /** The orphan slug to act on. Must be in the discovered orphan set;
+   *  otherwise the decision is recorded into `failed[]`. */
+  slug: string;
+  action: 'delete' | 'map' | 'resuggest';
+  /** Required when action === 'map' — must exist in merged taxonomy. */
+  mapTo?: string;
+}
+
+export interface ReconcileFailedEntry {
+  slug: string;
+  message: string;
+}
+
+export interface ReconcileResult {
+  scanned: number;
+  orphanSlugs: string[];
+  affected: number;
+  failed: ReconcileFailedEntry[];
+}
+
+/** IF-19-02 / UC-16-01 — Admin tag reconciliation (delete / map / resuggest).
+ *
+ *  - **admin only** — non-admin throws `PermissionDeniedError` (does not
+ *    silently return empty);
+ *  - **serial** — respects file-lock contention + LLM rate limits;
+ *  - **non-fatal per item** — invalid decisions / per-repo failures land
+ *    in `failed[]` and the batch continues;
+ *  - audit row written via the existing `'batchAutoTag'` slot (admin
+ *    gated bulk repo maintenance); the `fields` array carries the
+ *    `reconcile:` prefix so the audit timeline distinguishes the two
+ *    flows.
+ */
+export async function reconcileTagsAction(
+  decisions: ReconcileDecision[],
+): Promise<ReconcileResult> {
+  if (!(await isAdminRequest())) {
+    throw new PermissionDeniedError('canEditRepoTags', 'tag 对账清理仅管理员可用');
+  }
+
+  // ── 1. Scan repos + derive merged-known slug set ──
+  const [repos, taxonomy] = await Promise.all([listReposStore(), loadTaxonomy()]);
+  const known = new Set(taxonomy.tags.map((t) => t.slug));
+
+  // ── 2. Inline orphan aggregation (no helper export) ──
+  type Bucket = { dim: typeof ALL_DIMS_LOC[number]; repoSlugs: string[] };
+  // Mirror the exact `Dimension` union from lib/tag-types via local alias.
+  const ALL_DIMS_LOC = ['shape', 'modality', 'task', 'domain'] as const;
+  type Dim = (typeof ALL_DIMS_LOC)[number];
+  const bySlug = new Map<string, Bucket>();
+  for (const r of repos) {
+    const tags = r.tags as TagBuckets;
+    for (const dim of ALL_DIMS_LOC) {
+      for (const slug of (tags as Record<Dim, string[]>)[dim]) {
+        if (known.has(slug)) continue;
+        const existing = bySlug.get(slug);
+        if (existing && existing.dim === dim) {
+          if (!existing.repoSlugs.includes(r.slug)) {
+            existing.repoSlugs.push(r.slug);
+          }
+        } else if (!existing) {
+          bySlug.set(slug, { dim, repoSlugs: [r.slug] });
+        }
+        // else: cross-dim slug collision — pick first seen, ignore rest.
+      }
+    }
+  }
+  const orphanSet = new Set(bySlug.keys());
+
+  // ── 3. Validate decisions ──
+  const failed: ReconcileFailedEntry[] = [];
+  const valid: ReconcileDecision[] = [];
+  for (const d of decisions) {
+    if (!orphanSet.has(d.slug)) {
+      failed.push({
+        slug: d.slug,
+        message: `${d.slug} 不是当前失效 slug(可能在你浏览 UI 时已修复),已跳过`,
+      });
+      continue;
+    }
+    if (d.action === 'map') {
+      if (!d.mapTo) {
+        failed.push({ slug: d.slug, message: 'map 动作必须指定 mapTo' });
+        continue;
+      }
+      if (!known.has(d.mapTo)) {
+        failed.push({
+          slug: d.slug,
+          message: `映射目标 ${d.mapTo} 不在当前 taxonomy`,
+        });
+        continue;
+      }
+      if (d.mapTo === d.slug) {
+        failed.push({ slug: d.slug, message: '映射目标不能与失效 slug 相同' });
+        continue;
+      }
+    }
+    valid.push(d);
+  }
+
+  // ── 4a. Apply delete + map (per-repo bucket mutation, then patchRepo once per repo) ──
+  type BucketClone = TagBuckets;
+  const perRepoUpdates = new Map<string, BucketClone>();
+  const resuggestTargets = new Set<string>();
+
+  const cloneBuckets = (b: TagBuckets): TagBuckets => ({
+    shape: [...b.shape],
+    modality: [...b.modality],
+    task: [...b.task],
+    'domain': [...(b as TagBuckets)['domain']],
+  });
+
+  for (const d of valid) {
+    const entry = bySlug.get(d.slug);
+    if (!entry) continue;
+    for (const repoSlug of entry.repoSlugs) {
+      if (d.action === 'resuggest') {
+        resuggestTargets.add(repoSlug);
+        continue;
+      }
+      const repo = repos.find((r) => r.slug === repoSlug);
+      if (!repo) continue;
+      const existing = perRepoUpdates.get(repoSlug);
+      const buckets: TagBuckets = existing ?? cloneBuckets(repo.tags as TagBuckets);
+      if (d.action === 'delete') {
+        buckets[entry.dim] = (buckets[entry.dim] as readonly string[]).filter(
+          (s) => s !== d.slug,
+        );
+      } else if (d.action === 'map' && d.mapTo) {
+        const substituted = (buckets[entry.dim] as readonly string[]).map((s) =>
+          s === d.slug ? d.mapTo! : s,
+        );
+        // Dedupe — naive substitute would duplicate if mapTo already there.
+        buckets[entry.dim] = Array.from(new Set(substituted));
+      }
+      perRepoUpdates.set(repoSlug, buckets);
+    }
+  }
+
+  let affected = 0;
+  for (const [slug, tags] of perRepoUpdates.entries()) {
+    try {
+      await patchRepo(slug, { tags });
+      affected += 1;
+    } catch (e) {
+      failed.push({
+        slug,
+        message: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+
+  // ── 4b. Apply resuggest per repo (real reSuggestTagsAction handles its own write) ──
+  for (const repoSlug of resuggestTargets) {
+    try {
+      const res = await reSuggestTagsAction(repoSlug);
+      if (res.llmError) {
+        failed.push({ slug: repoSlug, message: res.llmError.message });
+      } else {
+        affected += 1;
+      }
+    } catch (e) {
+      failed.push({
+        slug: repoSlug,
+        message: e instanceof Error ? e.message : String(e),
+      });
+    }
+  }
+
+  // ── 5. Audit + revalidate ──
+  // Reuse the existing 'batchAutoTag' audit slot — semantically closest
+  // (admin gated bulk repo maintenance). The 'reconcile:' field prefix
+  // keeps the two flows distinguishable on /admin/audit.
+  recordAudit('batchAutoTag', {
+    fields: [
+      `reconcile:scanned:${repos.length}`,
+      `reconcile:orphanSlugs:${bySlug.size}`,
+      `reconcile:decisions:${decisions.length}`,
+      `reconcile:affected:${affected}`,
+      `reconcile:failed:${failed.length}`,
+    ],
+    result: failed.length > 0 ? 'error' : 'ok',
+    ...(failed.length > 0 ? { error: `${failed.length} 项失败` } : {}),
+  });
+  revalidatePath('/');
+  revalidatePath('/repos');
+  revalidatePath('/admin');
+
+  return {
+    scanned: repos.length,
+    orphanSlugs: Array.from(bySlug.keys()).sort(),
+    affected,
+    failed,
+  };
 }
 
 
