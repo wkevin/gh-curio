@@ -307,6 +307,24 @@ export function serializeSelection(sel: Selection): string[] {
   return serializeFilterState({ include: sel, exclude: {} });
 }
 
+/**
+ * UC-05-04 优化升级 #1 — set-equality on two `TagSelection`s.
+ *
+ * Unlike `serializeFilterState` / a JSON.stringify compare, the comparison
+ * is **order-insensitive** (selection order is meaningless — it's click
+ * order, not semantic) and treats the (dim, slug, mode) triple as the key.
+ *
+ * Used to decide whether a saved view still matches the URL's `?tag=` state:
+ * when they differ, the view is "stale" (still in `?saved=` but the user
+ * has since edited the chip selection around it).
+ */
+export function tagSelectionsEqual(a: TagSelection, b: TagSelection): boolean {
+  if (a.length !== b.length) return false;
+  const key = (t: TagEntry): string => `${t.mode}:${t.dim}:${t.slug}`;
+  const aKeys = new Set(a.map(key));
+  return b.every((t) => aKeys.has(key(t)));
+}
+
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Matching                                                                  */
 /* ────────────────────────────────────────────────────────────────────────── */

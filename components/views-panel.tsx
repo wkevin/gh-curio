@@ -39,10 +39,18 @@ export function ViewsPanel({
   serverViews,
   activeId,
   isAdmin,
+  isStale = false,
 }: {
   serverViews: SavedView[];
   activeId: string | null;
   isAdmin: boolean;
+  /**
+   * UC-05-04 优化升级 #1 — when true, the currently `?saved=<id>` view
+   * is in URL but its content no longer matches the URL-only filter
+   * state (tags / sort / view-set). We dim its highlight so the user
+   * sees the view is "kept but inactive" without losing the bookmark.
+   */
+  isStale?: boolean;
 }) {
   const router = useRouter();
   const sp = useSearchParams();
@@ -240,7 +248,14 @@ export function ViewsPanel({
       )}
 
       {merged.map((v) => {
-        const active = activeId === v.id;
+        // UC-05-04 优化升级 #1 — `active` ring condition only fires when
+        // the saved view's content actually matches the URL state. If
+        // the user has since edited chip selection (or the URL's
+        // `?sort=` / `?view=`), the view stays "kept" (URL still has
+        // `?saved=<id>`) but stops looking selected — the user can
+        // re-click it to reactivate, or click the X button to drop it.
+        const active = activeId === v.id && !isStale;
+        const isStaleMatch = activeId === v.id && isStale;
         const isAdminView = v.source === 'admin';
         return (
           <div
@@ -258,9 +273,15 @@ export function ViewsPanel({
                 ? 'border-transparent bg-foreground/90 text-background hover:bg-foreground'
                 : 'border-border bg-card text-foreground hover:bg-muted',
               active && 'ring-2 ring-ring ring-offset-1 ring-offset-background',
+              isStaleMatch && 'opacity-50 ring-1 ring-dashed ring-muted-foreground/40 ring-offset-1 ring-offset-background',
               dragging?.id === v.id && 'opacity-50',
               'cursor-grab active:cursor-grabbing',
             )}
+            title={
+              isStaleMatch
+                ? `${v.name}: URL filter has drifted from the saved view — click to reactivate, or use the × button to drop`
+                : undefined
+            }
           >
             {renaming === v.id ? (
               <input

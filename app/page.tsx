@@ -8,6 +8,7 @@ import {
   filterRepos,
   parseSelection,
   parseSort,
+  tagSelectionsEqual,
   type FilterState,
   type TagSelection,
   type SortBy,
@@ -103,6 +104,28 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
     };
   }
 
+  // UC-05-04 优化升级 #1 — saved view is "stale" when the URL's filter
+  // state has drifted from the view's stored content (typical case: user
+  // clicks the X on a tag chip after activating the view, or otherwise
+  // edits URL params such that `?tag=` / `?sort=` / `?view=` no longer
+  // round-trip the view's content). The view stays in `?saved=` so a
+  // single click re-activates it, but its visual highlight in
+  // ViewsPanel fades. We compare against URL-only state (cookie fallback
+  // ignored) because the `effectiveTags/effectiveSort/effectiveViewMode`
+  // always wins for the filter pipeline — the only thing the user can
+  // perceive drift in is the URL.
+  const urlOnlyTags: TagSelection = sp.tag
+    ? parseSelection(Array.isArray(sp.tag) ? sp.tag : [sp.tag], taxonomy).tags
+    : [];
+  const urlOnlySort = parseSort(sp.sort);
+  const urlOnlyViewMode: 'card' | 'list' = sp.view === 'list' ? 'list' : 'card';
+  const isActiveViewStale =
+    !!activeView &&
+    (!tagSelectionsEqual(urlOnlyTags, activeView.tags) ||
+      activeView.sort.by !== urlOnlySort.by ||
+      activeView.sort.order !== urlOnlySort.order ||
+      (activeView.view ?? 'card') !== urlOnlyViewMode);
+
   // Preserve tag filter + saved-view marker when toggling between card
   // and list views. The link stays a server-side Link so navigation is
   // a normal RSC re-render (no client transition).
@@ -134,7 +157,12 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <ViewsPanel serverViews={allViews} activeId={sp.saved ?? null} isAdmin={isAdmin} />
+          <ViewsPanel
+            serverViews={allViews}
+            activeId={sp.saved ?? null}
+            isAdmin={isAdmin}
+            isStale={isActiveViewStale}
+          />
           {isAdmin && <AdminBatchAutoTagButton />}
           <ViewToggle current={view} cardHref={linkWith({ view: 'card' })} listHref={linkWith({ view: 'list' })} />
           {/*
