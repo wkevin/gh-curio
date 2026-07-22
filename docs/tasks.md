@@ -699,6 +699,7 @@
     - [prd.md §4 用户场景 — 浏览时 sidebar 交互](./prd.md) — 动机
   - **实现建议**(可选): chip 文本切到 `displayName(t, locale)`(slug 留在 aria-label);Active chips cut 到搜框下 / 4 dim 段之上;4 dim 加 ChevronDown/Right 切换,open 状态走 `localStorage.curio.sidebar.dim-open` 字典(避免水合不一致);dim label 走 `useLocale()` + `t(\`dim.${dim}\`)` 渲染
   - **优化升级**:
+    - [ ] 在 Active chips 区域加一个「收起全部」快捷按钮,一键将 4 个 dim 同时收起;状态共享受既有的 per-dim `localStorage.curio.sidebar.dim-open` 控制;当所有 dim 已收起时按钮置灰(避免重复点击);DOD:1 次点击 4 个 dim 同时进入收起态 + 全收起态按钮 disabled + 单个 dim 后续展开不影响按钮可点击性
   - **关联 IF**: 无(纯展示改动)
 
 - [x] **UC-13-03** [P2]
