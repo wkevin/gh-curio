@@ -765,7 +765,7 @@
   - **优化升级**:
   - **关联 IF**: IF-15-01
 
-- [ ] **UC-14-05** [P1]
+- [x] **UC-14-05** [P1]
   - **作为** 收藏大量 agent / skill / mcp / cli 工具类 repo 的单用户
   - **我希望** `task` 维度能表达**工具的功能**(信息收集 / 文章分析 / 办公文档生成 / agent 编排),而不只是 AI 模型能力(understanding / generation / finetuning …)
   - **以便** shape=skill/agent 的工具型 repo 有合适 task 可挂,不再被迫塞进 domain 或留空
