@@ -22,6 +22,7 @@ const refreshMock = vi.fn();
 const addViewAction = vi.fn(async (_input: unknown) => [] as unknown[]);
 const deleteViewAction = vi.fn(async (_input: unknown) => [] as unknown[]);
 const renameViewAction = vi.fn(async (_input: unknown) => [] as unknown[]);
+const updateViewTagsAction = vi.fn(async (_input: unknown) => [] as unknown[]);
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock, refresh: refreshMock }),
@@ -42,6 +43,7 @@ vi.mock('@/server/actions/views', () => ({
   addViewAction: (input: unknown) => addViewAction(input as never),
   deleteViewAction: (input: unknown) => deleteViewAction(input as never),
   renameViewAction: (input: unknown) => renameViewAction(input as never),
+  updateViewTagsAction: (input: unknown) => updateViewTagsAction(input as never),
 }));
 
 import { TagsPanel } from '../tags-panel';
@@ -129,5 +131,66 @@ describe('TagsPanel (UC-05-04)', () => {
     // Nothing written to localStorage for an admin save.
     expect(window.localStorage.getItem(LOCAL_VIEWS_KEY)).toBeNull();
     promptSpy.mockRestore();
+  });
+
+  it('UC-05-04 优化升级 — tag-edit mode: clicking the Tag icon opens TagEditForm, +/- a tag, save writes via updateViewTagsAction (admin) / setLocalViewTags (local)', async () => {
+    // Start with a server-stored (admin) collection that has 2 tags.
+    const initial: SavedView = makeView('v1', '我的集合', {
+      tags: [
+        { dim: 'shape', slug: 'lib', mode: 'include' },
+        { dim: 'task', slug: 'generation', mode: 'include' },
+      ],
+    });
+    act(() => {
+      render(<TagsPanel serverViews={[initial]} activeId={null} isAdmin={true} />);
+    });
+    // Click the Tag icon (the new edit-tags button). aria-label has
+    // a suffix in the stubbed locale ("view.rename.aria: <name> — 编辑 tag").
+    const tagBtn = screen.getByLabelText('view.rename.aria: 我的集合 — 编辑 tag');
+    act(() => fireEvent.click(tagBtn));
+    // The form renders the current 2 tags as chips; their dim/slug text
+    // is rendered inside monospaced spans.
+    expect(screen.getByText('lib')).toBeTruthy();
+    expect(screen.getByText('generation')).toBeTruthy();
+    // Drop the "lib" tag via its remove (X) button.
+    act(() => fireEvent.click(screen.getByLabelText('移除 shape/lib')));
+    expect(screen.queryByText('lib')).toBeNull();
+    // Add a new tag via the + add form: shape / cli, mode defaults to include.
+    const slugInput = screen.getByPlaceholderText('slug');
+    act(() => {
+      fireEvent.change(slugInput, { target: { value: 'cli' } });
+      fireEvent.keyDown(slugInput, { key: 'Enter' });
+    });
+    expect(screen.getByText('cli')).toBeTruthy();
+    // Save: should call updateViewTagsAction with the new tag list.
+    act(() => fireEvent.click(screen.getByText('保存')));
+    expect(updateViewTagsAction).toHaveBeenCalledTimes(1);
+    const lastCall = updateViewTagsAction.mock.calls.at(-1)?.[0] as {
+      id: string;
+      tags: Array<{ dim: string; slug: string; mode: string }>;
+    };
+    expect(lastCall.id).toBe('v1');
+    expect(lastCall.tags.map((t) => `${t.dim}:${t.slug}`)).toEqual([
+      'task:generation',
+      'shape:cli',
+    ]);
+  });
+
+  it('UC-05-04 优化升级 — user collection tag edit writes to localStorage (not server)', async () => {
+    const initial: SavedView = makeView('u1', '本地', {
+      tags: [{ dim: 'shape', slug: 'lib', mode: 'include' }],
+    });
+    window.localStorage.setItem(LOCAL_VIEWS_KEY, JSON.stringify([initial]));
+    act(() => {
+      render(<TagsPanel serverViews={[]} activeId={null} isAdmin={false} />);
+    });
+    const tagBtn = screen.getByLabelText('view.rename.aria: 本地 — 编辑 tag');
+    act(() => fireEvent.click(tagBtn));
+    // Remove the only tag.
+    act(() => fireEvent.click(screen.getByLabelText('移除 shape/lib')));
+    act(() => fireEvent.click(screen.getByText('保存')));
+    expect(updateViewTagsAction).not.toHaveBeenCalled();
+    const stored = JSON.parse(window.localStorage.getItem(LOCAL_VIEWS_KEY) ?? '[]');
+    expect(stored[0].tags).toEqual([]);
   });
 });
