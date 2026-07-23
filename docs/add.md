@@ -416,7 +416,24 @@ graph TB
        → Esc 退出(输入框 Esc UC-12-02 修)
 ```
 
-### 6.2 添加新 repo
+### 6.1.1 导出当前 repo list 快照（UC-19-01）
+
+```
+[User] → 当前 repo list（已筛选 + 已排序）
+       → 点击「导出」
+       → 导出面板实时选择列 + md / csv / txt
+       → 选择「复制到剪切板」或「下载文件」
+       → client-safe formatter 生成快照
+       → 末行追加「导出时间: ISO 8601」
+```
+
+边界与规则：
+
+- 导出只消费当前列表已经筛选、排序后的结果，不重新查询、不切换到全量 repo。
+- 列选择属于本次导出交互，不写入 admin 配置，也不新增服务端存储。
+- `txt` 使用固定宽度 column 风格：数字列右对齐，非数字列左对齐；`md` 用 Markdown 对齐标记表达相同语义；`csv` 保留列顺序并转义逗号、引号和换行。
+- 剪切板与下载都在客户端完成；浏览器能力不可用时显示可理解的 fallback 错误，不白屏。
+- 导出时间在导出动作发生时生成，避免格式化纯函数依赖运行时环境。
 
 ```
 [User] → /repos/new
@@ -572,6 +589,8 @@ graph TB
 | DA-23 | 派系 A 整页单滚动 layout(IF-01-07 / UC-01-02 + UC-02-01) | 根级 `display: flex; min-height: 100dvh` + 主区 `flex: 1; min-height: 0; overflow-y-auto` + 侧边栏 `position: sticky; top: 0; height: 100dvh`(默认折叠,展开超 100dvh 才滚)| 整页 1 个浏览器原生滚动条 vs 当前 `max-h-* + overflow-y-auto` 双滚 | 跟 Linear / Vercel Dashboard 模式一致;**避免 `max-h-*` in flex item**(默认 min-height: auto 撑破 flex) | 🟡 v0.8 待实施 |
 | DA-24 | 视图存储双源 admin server / user localStorage(UC-05-04,2026-07-18 flesh) | admin 视图保留 server-stored(`lib/view-store.ts`)+ user 视图 localStorage(`lib/local-views.ts`);UI 同级平铺 + 紫色 brand 高亮 admin;**不折叠**;CRUD 双源各自独立 | admin override 全开(共享视图) vs 完全私域(每浏览器独享)+ UI 默认全部平铺而非折叠区 | 单用户多账号 + 单浏览器多用户两种使用模式并存;UI 简洁优先于可折叠分组 | 🟢 已决(本 flesh) |
 | DA-25 | 用户级 config override(UC-15-01,2026-07-20 flesh) | `data/config.json` 作 shipped default + `$USER_ROOT/config.json` 作 override;admin 写切到 USER_ROOT;读链 USER_ROOT → ROOT → DEFAULT | 用户修改不被 `git pull` 打翻 vs `data/config.json` 单源(升级丢用户改动);复用 IF-10-07 现成 USER_ROOT 模式 vs 重写一套 | 已存在 `lib/user-config.ts` + `lib/path.ts:userConfigAbsolutePath()` 同款模式,本 ADR 等同于「AppConfig 走 UserConfig 同款 USER_ROOT 覆盖」 | 🟢 已决(本 flesh) |
+
+| DA-30 | 列表导出格式与边界(UC-19-01,2026-07-23 flesh) | 客户端复用当前筛选 / 排序结果;导出时临时选择列与 md / csv / txt;txt column 数字右对齐、文本左对齐;md 表达对齐;csv 正确转义;复制 / 下载均客户端完成并末行附 ISO 时间 | 不新增 server action / 存储,保持导出即时且不污染 admin 配置 vs 持久化模板更省重复选择但增加配置复杂度与双源问题 | 纯格式化函数易测试;浏览器 API 失败可 fallback;导出只表达当前视图快照 | 🟢 已决(本 flesh) |
 
 ### 7.2 关键 ADR 详解
 
