@@ -20,6 +20,13 @@ import { z } from 'zod';
  *     per-collection key.
  */
 
+export const LOCAL_REPO_PRESETS_KEY = 'curio.repo-presets.local';
+/**
+ * Backward-compat alias — old key from before the UC-17-01 rename
+ * ("仓库集合" → "仓库集"). Kept readable so users don't lose
+ * persisted sets across the rename. New writes go to the new key;
+ * the old key is only read.
+ */
 export const LOCAL_COLLECTIONS_KEY = 'curio.collections.local';
 
 /** Repo collection schema — explicit slug list (not derived from filters). */
@@ -53,7 +60,10 @@ export function readLocalCollections(): Collection[] {
   if (!hasWindow()) return [];
   let raw: string | null;
   try {
-    raw = window.localStorage.getItem(LOCAL_COLLECTIONS_KEY);
+    // UC-17-01 — try the new key first; fall back to the legacy key
+    // from before the rename so users don't lose persisted sets.
+    raw = window.localStorage.getItem(LOCAL_REPO_PRESETS_KEY);
+    if (raw === null) raw = window.localStorage.getItem(LOCAL_COLLECTIONS_KEY);
   } catch {
     return [];
   }
@@ -90,7 +100,10 @@ export function readLocalCollections(): Collection[] {
 export function writeLocalCollections(collections: Collection[]): boolean {
   if (!hasWindow()) return false;
   try {
-    window.localStorage.setItem(LOCAL_COLLECTIONS_KEY, JSON.stringify(collections));
+    // UC-17-01 — new writes go to the new key. The legacy
+    // `curio.collections.local` key is only read (see `readLocalCollections`)
+    // so users don't lose persisted sets across the rename.
+    window.localStorage.setItem(LOCAL_REPO_PRESETS_KEY, JSON.stringify(collections));
     return true;
   } catch {
     return false;

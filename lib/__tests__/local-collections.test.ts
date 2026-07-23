@@ -19,8 +19,8 @@ import {
   writeLocalCollections,
   LOCAL_COLLECTIONS_KEY,
   type Collection,
-} from '../local-collections';
-import { useLocalCollections } from '../use-local-collections';
+} from '../local-repo-presets';
+import { useLocalCollections } from '../use-local-repo-presets';
 
 function makeCollection(over: Partial<Collection> = {}): Collection {
   return {
@@ -41,6 +41,19 @@ describe('readLocalCollections / writeLocalCollections', () => {
     const list = [makeCollection(), makeCollection({ id: 'c2', name: 'Backend' })];
     writeLocalCollections(list);
     expect(readLocalCollections()).toEqual(list);
+  });
+
+  it('UC-17-01 — new writes go to the new key; reads read new key first', () => {
+    writeLocalCollections([makeCollection()]);
+    expect(localStorage.getItem('curio.repo-presets.local')).not.toBeNull();
+  });
+
+  it('UC-17-01 — legacy key readable for backward-compat (no data loss across rename)', () => {
+    // Pre-rename: data lived under the legacy key.
+    const legacy = [makeCollection({ id: 'old', name: 'Legacy' })];
+    localStorage.setItem('curio.collections.local', JSON.stringify(legacy));
+    // New reader should still find it.
+    expect(readLocalCollections()).toEqual(legacy);
   });
 
   it('returns [] when storage key absent', () => {

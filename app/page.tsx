@@ -23,8 +23,8 @@ import { AdminBatchAutoTagButton } from '@/components/admin-batch-auto-tag-butto
 import { getUiVisibility, isAdminRequest } from '@/lib/ui-visibility';
 import { loadViews, getView } from '@/lib/view-store';
 import { serializeTagSelection, filterByCollection } from '@/lib/repo-filter';
-import { getCollection } from '@/lib/collection-store';
-import { RepoCollectionsPanel } from '@/components/repo-collections-panel';
+import { getCollection } from '@/lib/repo-presets-store';
+import { RepoCollectionsPanel } from '@/components/repo-presets-panel';
 
 type SearchParams = Promise<{
   tag?: string | string[];

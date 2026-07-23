@@ -5,7 +5,7 @@ import { withFileLock } from './lock';
 import {
   CollectionsFileSchema,
   type Collection,
-} from './local-collections';
+} from './local-repo-presets';
 
 /**
  * UC-17-01 — server-stored admin repo collections (admin, shared).
@@ -30,7 +30,7 @@ export {
   CollectionsFileSchema,
   LOCAL_COLLECTIONS_KEY,
   type Collection,
-} from './local-collections';
+} from './local-repo-presets';
 
 // ────────────────────────────────────────────────────────────────────────────
 // Loader (with mtime cache)

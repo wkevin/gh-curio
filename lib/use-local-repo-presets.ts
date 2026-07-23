@@ -17,7 +17,7 @@
  * `addLocalCollection`, etc.) so the storage contract is unchanged.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { type Collection } from './local-collections';
+import { type Collection } from './local-repo-presets';
 import {
   addLocalCollection,
   deleteLocalCollection,
@@ -29,7 +29,7 @@ import {
   reorderLocalCollections,
   setLocalCollectionRepos,
   writeLocalCollections,
-} from './local-collections';
+} from './local-repo-presets';
 
 export interface UseLocalCollections {
   /** Local collections. `[]` on the server render and until hydration. */

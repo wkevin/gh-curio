@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * UC-17-01 — sidebar "我的仓库集合" panel.
+ * UC-17-01 — sidebar "我的仓库集" panel.
  *
  * Reads user-local collections (IF-20-01 `useLocalCollections`) and exposes:
  *   - tile per collection (click → apply `?collection=<id>` URL)
@@ -16,8 +16,8 @@
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Check, Inbox, Pencil, Plus, Trash2, X } from 'lucide-react';
-import { useLocalCollections } from '@/lib/use-local-collections';
-import { addLocalCollection, type Collection } from '@/lib/local-collections';
+import { useLocalCollections } from '@/lib/use-local-repo-presets';
+import { addLocalCollection, type Collection } from '@/lib/local-repo-presets';
 
 export function RepoCollectionsPanel({ activeId }: { activeId: string | null }) {
   const router = useRouter();
@@ -33,7 +33,7 @@ export function RepoCollectionsPanel({ activeId }: { activeId: string | null }) 
   if (!hydrated) {
     return (
       <div className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-        我的仓库集合
+        我的仓库集
       </div>
     );
   }
@@ -113,7 +113,7 @@ export function RepoCollectionsPanel({ activeId }: { activeId: string | null }) 
   return (
     <div className="space-y-2 rounded-md border bg-muted/30 px-3 py-2">
       <div className="flex items-center justify-between text-xs">
-        <span className="text-muted-foreground">我的仓库集合</span>
+        <span className="text-muted-foreground">我的仓库集</span>
         <div className="flex items-center gap-1">
           {activeId && (
             <button
@@ -177,7 +177,7 @@ export function RepoCollectionsPanel({ activeId }: { activeId: string | null }) 
 
       {collections.length === 0 && !creating ? (
         <p className="text-xs text-muted-foreground">
-          暂无集合;点 + 新建。可用 export/import JSON 跨设备迁移;详情页
+          暂无仓库集;点 + 新建。可用 export/import JSON 跨设备迁移;详情页
           多选 repo 加减为后续 polish 项。
         </p>
       ) : (
