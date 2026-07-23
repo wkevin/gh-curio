@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
-import { Check, ChevronDown, ChevronRight, Circle, X, XCircle } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, ChevronsDown, Circle, X, XCircle } from 'lucide-react';
 import { TagChip } from './tag-chip';
 import {
   type TagEntry,
@@ -105,6 +105,25 @@ export function TagFilterBar({ tags, selection, dependencies = [] }: TagFilterBa
       return next;
     });
   }, []);
+
+  // UC-13-02 优化升级 #1 — collapse-all shortcut. Writes the same
+  // `localStorage.curio.sidebar.dim-open` key as `toggleDim`, so a per-dim
+  // toggle after a collapse-all picks up where the user left off (not
+  // "rewriting" the persisted state on subsequent clicks).
+  const collapseAll = useCallback(() => {
+    setOpenDims({});
+    try {
+      localStorage.setItem(DIM_OPEN_KEY, JSON.stringify({}));
+    } catch {
+      /* ignore persistence failures */
+    }
+  }, []);
+
+  // Disables the collapse-all button when there's nothing to collapse.
+  // Note: this derives from the open state on a single render — a fresh
+  // per-dim expand after a collapse-all flips the disabled state correctly
+  // without any extra effect.
+  const anyDimOpen = ALL_DIMS.some((dim) => openDims[dim] === true);
 
   // Index selection by `dim/slug` for O(1) mode lookup. Order preserved in
   // `selection` so the URL round-trips click-order; we don't depend on it
@@ -333,6 +352,28 @@ export function TagFilterBar({ tags, selection, dependencies = [] }: TagFilterBa
           })}
         </div>
       )}
+
+      {/* UC-13-02 优化升级 #1 — collapse-all shortcut. Always rendered so
+          the affordance sits in a stable position; disabled when every
+          dim is already collapsed (re-clicking would be a no-op). State
+          shares the existing `localStorage.curio.sidebar.dim-open` key
+          so a per-dim toggle after a collapse-all continues correctly. */}
+      <div className="flex justify-end pt-1">
+        <button
+          type="button"
+          onClick={collapseAll}
+          disabled={!anyDimOpen}
+          className="inline-flex items-center gap-1 rounded-md border border-dashed px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground focus:outline-none disabled:opacity-40 disabled:cursor-not-allowed"
+          title={
+            anyDimOpen
+              ? '一键收起全部 4 个 dim 段'
+              : '所有 dim 已收起'
+          }
+        >
+          <ChevronsDown className="h-3 w-3" />
+          {anyDimOpen ? '收起全部' : '已全收起'}
+        </button>
+      </div>
     </div>
   );
 }
