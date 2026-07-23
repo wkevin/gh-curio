@@ -1526,7 +1526,7 @@
 
 > 支撑 UC-17-01 实现路径。沿用 IF-04-13(`$USER_ROOT` 之外的 localStorage 视图集合 client storage)的成熟模式,但承载「仓库集合」独立概念。slug[] 显式列表(非派生筛选结果)。
 
-- [ ] **IF-20-01** [P2]
+- [x] **IF-20-01** [P2]
   - **特性描述**: 仓库集合 client local storage(`lib/local-collections.ts`,镜像 `lib/local-views.ts` 模式),纯浏览器持久化;集合项结构 `{ id, name, repoSlugs: string[], createdAt }`,slug 列表显式存(不派生筛结果);hydration-safe + 与 server admin-store 类型一致但 localStorage 隔离;export/import JSON 用于跨设备迁移
   - **方案参考**(必选):
     - [add.md §6.1 列表 / 筛选 / 交互](./add.md) — 仓库集合入口
