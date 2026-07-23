@@ -167,7 +167,7 @@ gh-curio/
 ├── app/                # Next.js 15 App Router（RSC + Server Actions）
 │   ├── repos/         # 仓库列表 / 详情 / 添加 / 编辑
 │   ├── tags/          # 标签列表 / 详情
-│   ├── admin/         # 管理页面（token 鉴权）
+│   ├── admin/         # 管理工作区（login + settings / audit / tags/reconcile，token 鉴权）
 │   ├── settings/      # 看板（LLM 用量统计）
 │   ├── trash/         # 软删除回收站
 │   ├── api/           # REST 端点（events SSE / admin login / llm-stats / export / repos）
@@ -478,16 +478,29 @@ graph TB
 
 **与原设计的取舍**：AI 建议入口放在 tag-editor 内部（横栏）而非详情页独立 section（详见 §7.X ADR），避免用户视线在"已选 tags"与"建议 list"之间来回跳转。
 
-### 6.4 集中管理（admin token）
+### 6.4 管理工作区导航（admin token）
 
 ```
-[User] → 访问 /admin (URL 直接输入)
-       → middleware 拦截 → 跳 /admin/login
-       → 输入 CURIO_ADMIN_TOKEN → 服务端 HMAC 签名 → 写 httpOnly cookie
-       → middleware 验签通过 → 跳 /admin
-       → toggle uiVisibility → updateUiVisibilityAction
-       → 退出 admin 只需清 cookie（关浏览器 / 主动登出）
+[User] → nav 盾牌（默认色）
+       ├─ 未登录点击 → /admin/login
+       │              → 输入 CURIO_ADMIN_TOKEN
+       │              → 服务端 HMAC 签名 → 写 httpOnly cookie
+       │              → 登录成功 → /admin/settings
+       └─ 已登录 → 盾牌显示明显激活色
+                  → 全局 nav 渲染与仓库 / 标签 / 看板同级的「审计日志 / Settings」tab
+                  ├─ Settings → /admin/settings → 按「权限 / 功能开关」分组渲染现有真实配置
+                  │                              → toggle uiVisibility → updateUiVisibilityAction
+                  ├─ 审计日志 → /admin/audit
+                  ├─ 标签 → admin-only 功能按钮组 → tag 体检 → /admin/tags/reconcile
+                  └─ 再点激活盾牌 → 清 admin cookie → 回仓库页（/）
+                                     → 盾牌恢复默认色 + 管理 tab 隐藏
 ```
+
+**路由约束**:
+- `/admin` 只作兼容入口,鉴权通过后重定向 `/admin/settings`;不再维护一份重复的管理首页。
+- 「审计日志 / Settings」仅在有效 admin cookie 下进入全局顶级导航;未登录时不渲染,而不是显示 disabled 项。
+- tag 体检等领域专属维护入口归所属页面的 admin-only 功能按钮组,不扩张为全局 tab;既有维护路由与 server action 不变。
+- 盾牌是登录 / 登出的唯一常驻入口,不再单独渲染「登出」按钮;桌面与移动端共享同一状态语义。
 
 ### 6.5 软删除 + 恢复
 
@@ -515,8 +528,7 @@ graph TB
 ### 6.7 Audit log 调查误操作
 
 ```
-[Admin] → /admin (HMAC cookie 通过)
-        → 点 audit log 入口 → /admin/audit
+[Admin] → 顶级 nav 点「审计日志」（HMAC cookie 通过）→ /admin/audit
         → 服务端读 $USER_ROOT/.audit-log.jsonl(append-only)
         → 倒序渲染时间线(ts / action / slug / 变动 fields / ip / result)
         → 按 action / slug 过滤
