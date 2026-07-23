@@ -379,6 +379,7 @@
   - **优化升级**:
     - [x] 进度条/报告页 admin 可看历史回填记录(谁、几时、回填了 N 个、失败几个)
     - [x] admin 列表页(普通 UI 完全不暴露入口)实现「批量回填 4 dim 全空 repo」按钮,调用 IF-17-01 `batchAutoTagAction`;admin gated(走 middleware + server action 双重守卫);进度可观察(toast + 进度条);DOD:admin 登录后列表页可见按钮、点击触发后 N 个 4 dim 全空 repo 依次回填、失败可查;非 admin 入口与按钮均不渲染
+    - [ ] admin 列表页「批量回填」按钮点击后,弹可关闭遮罩窗口(progress overlay)显示全程进度 + 结果 + log;内容含但不限于:总数 N / 已完成 M / 失败 K / 当前操作步骤(prepare/ask/save 阶段 + 正在处理的 repo 名);窗口依据 IF-17-01 返回 `{ processed, failed, errors[] }` 渲染最终态;中途页面不刷新、不丢 panel 状态、可手动关闭;DOD(基础版):点按钮立即弹窗 + progress bar / spinner + 完成时摘要(processed/failed/errors list 展开)+ 关闭按钮工作;进阶(可选):per-repo name + LLM 阶段(prepare/ask/save)实时滚动(DOD 不强制 streaming 方案)
   - **关联 IF**: IF-04-12 / IF-17-01
 
 ### UC-05: 搜索与筛选
@@ -1454,6 +1455,7 @@
   - **DOD**(必选): N=0 (空集直接返 ok) / 部分已打 (跳过 / 不覆盖) / 全空 (N 个串行 apply) / 权限拒绝 (非 admin 抛错不返空集) 4 case 单测覆盖;单次调用 < 60s(N ≤ 20);失败 repo 列表返回到 UI 不中断其他 repo
   - **优化升级**:
     - [x] `batchAutoTagAction` 的客户端 UI 入口(挂在列表页 admin 可见区);admin gated(走 middleware + server action 双重守卫);与现有 service 接线 + 进度条 / toast 反馈;普通用户不可见;DOD:admin 列表页可见按钮,点击后 server action 触发,返回 `{ processed, failed, errors[] }` 在 UI 显示
+    - [ ] `batchAutoTagAction` 触发后,客户端弹 progress overlay(可关闭遮罩窗口)显示总进度 + 实时 log(总数 N / 已完成 M / 失败 K / 当前操作步骤 + 正在处理的 repo 名);中间无 page reload;OK:点按钮即弹窗 + progress bar + 完成时摘要 (processed/failed/errors[] 展开) + 可关闭;进阶(可选):per-repo name + LLM 阶段滚动 streaming 接入
   - **关联 UC**: UC-04-08
 
 ### IF-18: 配置覆盖合并读取(2026-07-20 flesh)
