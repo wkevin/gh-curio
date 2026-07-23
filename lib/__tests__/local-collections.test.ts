@@ -20,6 +20,7 @@ import {
   LOCAL_COLLECTIONS_KEY,
   type Collection,
 } from '../local-collections';
+import { useLocalCollections } from '../use-local-collections';
 
 function makeCollection(over: Partial<Collection> = {}): Collection {
   return {

@@ -15,7 +15,8 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Inbox, X } from 'lucide-react';
-import { useLocalCollections, type Collection } from '@/lib/local-collections';
+import { useLocalCollections } from '@/lib/use-local-collections';
+import { type Collection } from '@/lib/local-collections';
 
 export function RepoCollectionsPanel({ activeId }: { activeId: string | null }) {
   const router = useRouter();
