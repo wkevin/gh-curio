@@ -817,7 +817,7 @@
   - **实现建议**(可选): D+A+C 组合,手动按钮触发;检测走 IF-19-01 `findOrphanTags`;面板 + reconcile server action 走 IF-19-02;「重打标」动作复用 IF-17-01 `batchAutoTagAction`;不做 alias 表(映射为一次性手工动作)
   - **DOD**(必选): admin 点「tag 体检」→ 列出 orphan slug 聚合(`slug: N repos`)→ 每 slug 选 删除/映射/重打标 → 批量 apply 后 orphan 清零;含 orphan 的 repo 在列表页有可视标记 + 可筛选;普通 UI 完全不暴露入口
   - **优化升级**:
-    - [ ] admin nav 加链接到 /admin/tags/reconcile(2026-07-22 提):`/admin/page.tsx` 现有"查看审计日志"Link 旁新增"tag 体检 / orphan 标签"Link 直链,taxonomy 改/删 slug 后 admin 能直观发现 reconcile 面板而非需要直接 URL;DOD:admin 登录后 /admin/Page Header 出现"tag 体检" 按钮,与"审计日志"同级;非 admin 完全无入口;URL 唯一为 `/admin/tags/reconcile`(直链可用)
+    - [x] admin nav 加链接到 /admin/tags/reconcile(2026-07-22 提):`/admin/page.tsx` 现有"查看审计日志"Link 旁新增"tag 体检 / orphan 标签"Link 直链,taxonomy 改/删 slug 后 admin 能直观发现 reconcile 面板而非需要直接 URL;DOD:admin 登录后 /admin/Page Header 出现"tag 体检" 按钮,与"审计日志"同级;非 admin 完全无入口;URL 唯一为 `/admin/tags/reconcile`(直链可用)
   - **关联 IF**: IF-19-01 / IF-19-02 / IF-17-01
 
 ### UC-17: 仓库集合(2026-07-22 flesh 拆分「视图」)

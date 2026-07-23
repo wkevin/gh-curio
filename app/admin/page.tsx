@@ -12,7 +12,7 @@
  * whole point of separating "user-level UI gating" from
  * "admin-protected".
  */
-import { Shield, LogOut, ScrollText } from 'lucide-react';
+import { Shield, LogOut, ScrollText, Inbox } from 'lucide-react';
 import Link from 'next/link';
 import { getUiVisibility, DEFAULT_UI_VISIBILITY } from '@/lib/ui-visibility';
 import { loadUserConfig } from '@/lib/user-config';
@@ -57,13 +57,21 @@ export default async function AdminPage() {
         本页面只能通过 <code>CURIO_ADMIN_TOKEN</code> 鉴权访问。
       </div>
 
-      <div className="mt-4">
+      <div className="mt-4 flex flex-wrap items-center gap-2">
         <Link
           href="/admin/audit"
           className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm hover:bg-accent focus:outline-none"
         >
           <ScrollText className="h-3.5 w-3.5" />
           查看审计日志
+        </Link>
+        <Link
+          href="/admin/tags/reconcile"
+          className="inline-flex items-center gap-1.5 rounded-md border border-amber-400 bg-amber-50 px-3 py-1.5 text-sm text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200 focus:outline-none"
+          title="查看因 taxonomy 增删/改名而失效的 repo tag(可批量删除/映射/re-suggest)"
+        >
+          <Inbox className="h-3.5 w-3.5" />
+          tag 体检 / orphan 标签
         </Link>
       </div>
 
