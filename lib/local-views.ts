@@ -117,6 +117,24 @@ export function renameLocalView(current: SavedView[], id: string, name: string):
 }
 
 /**
+ * UC-05-04 优化升级 — replace the `tags[]` of a local view. Same
+ * contract as the server-side `updateViewTags`: preserves `name` /
+ * `view` / `sort`; replaces `tags` only. Caller is responsible for any
+ * taxonomy / dependency-rule validation.
+ */
+export function setLocalViewTags(
+  current: SavedView[],
+  id: string,
+  tags: SavedView['tags'],
+): SavedView[] {
+  const idx = current.findIndex((v) => v.id === id);
+  if (idx === -1) throw new Error(`View not found: ${id}`);
+  const next = current.slice();
+  next[idx] = { ...next[idx], tags };
+  return next;
+}
+
+/**
  * Reorder `current` to match `orderedIds` (UC-05-04 优化升级 — drag reorder).
  * Ids not present in `current` are ignored; views missing from `orderedIds`
  * keep their relative order and are appended (so a partial order — e.g. only
@@ -202,6 +220,10 @@ export interface UseLocalViews {
   addView: (view: SavedView) => void;
   deleteView: (id: string) => void;
   renameView: (id: string, name: string) => void;
+  /** UC-05-04 优化升级 — replace this view's tag list (preserves
+   *  name / view / sort). Caller validates taxonomy / hidden-dim
+   *  constraints; the hook only persists the new list. */
+  updateTags: (id: string, tags: SavedView['tags']) => void;
   /** Serialize current local views to a JSON string (for download / copy). */
   exportViews: () => string;
   /** Merge views from an exported JSON blob; returns added/skipped counts. */
@@ -258,6 +280,15 @@ export function useLocalViews(): UseLocalViews {
     [],
   );
 
+  const updateTags = useCallback(
+    (id: string, tags: SavedView['tags']) => setViews((cur) => {
+      const next = setLocalViewTags(cur, id, tags);
+      writeLocalViews(next);
+      return next;
+    }),
+    [],
+  );
+
   const exportViews = useCallback(() => JSON.stringify({ views: readLocalViews() }, null, 2), []);
 
   const importViews = useCallback((json: string) => {
@@ -275,5 +306,5 @@ export function useLocalViews(): UseLocalViews {
     [],
   );
 
-  return { views, hydrated, addView, deleteView, renameView, exportViews, importViews, reorderViews };
+  return { views, hydrated, addView, deleteView, renameView, updateTags, exportViews, importViews, reorderViews };
 }

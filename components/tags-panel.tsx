@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { BookmarkPlus, Trash2, Pencil, X, Download, Upload } from 'lucide-react';
+import { BookmarkPlus, Check, ListChecks, Pencil, Tag, Trash2, X, Download, Upload } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useLocale } from '@/lib/i18n/locale-client';
 import {
@@ -10,6 +10,7 @@ import {
   deleteViewAction,
   renameViewAction,
   reorderViewsAction,
+  updateViewTagsAction,
   type AddViewInput,
 } from '@/server/actions/views';
 import type { SavedView } from '@/lib/view-schema';
@@ -59,6 +60,10 @@ export function TagsPanel({
   const local = useLocalViews();
   const [renaming, setRenaming] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
+  // UC-05-04 优化升级 — edit-tags mode: when set, the matching tile
+  // expands to show its current tag list with + / - controls. Only one
+  // tile can be in edit mode at a time.
+  const [editingId, setEditingId] = useState<string | null>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState<{ id: string; source: ViewSource } | null>(null);
 
@@ -241,6 +246,35 @@ export function TagsPanel({
     }
   };
 
+  const startEditTags = (view: PanelView) => {
+    setEditingId(view.id);
+  };
+
+  const cancelEditTags = () => {
+    setEditingId(null);
+  };
+
+  const commitEditTags = (view: PanelView, nextTags: SavedView['tags']) => {
+    if (view.source === 'admin') {
+      startTransition(async () => {
+        try {
+          await updateViewTagsAction({ id: view.id, tags: nextTags });
+          setEditingId(null);
+          router.refresh();
+        } catch (err) {
+          window.alert(err instanceof Error ? err.message : String(err));
+        }
+      });
+    } else {
+      try {
+        local.updateTags(view.id, nextTags);
+        setEditingId(null);
+      } catch (err) {
+        window.alert(err instanceof Error ? err.message : String(err));
+      }
+    }
+  };
+
   return (
     <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('view.bar.label')}>
       {merged.length === 0 && (
@@ -260,79 +294,104 @@ export function TagsPanel({
         return (
           <div
             key={v.id}
-            draggable={renaming !== v.id}
-            onDragStart={() => setDragging({ id: v.id, source: v.source })}
-            onDragOver={(e) => {
-              if (dragging && dragging.source === v.source) e.preventDefault();
-            }}
-            onDrop={() => handleDropOn(v)}
-            onDragEnd={() => setDragging(null)}
             className={cn(
-              'group inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors',
-              isAdminView
-                ? 'border-transparent bg-foreground/90 text-background hover:bg-foreground'
-                : 'border-border bg-card text-foreground hover:bg-muted',
-              active && 'ring-2 ring-ring ring-offset-1 ring-offset-background',
-              isStaleMatch && 'opacity-50 ring-1 ring-dashed ring-muted-foreground/40 ring-offset-1 ring-offset-background',
-              dragging?.id === v.id && 'opacity-50',
-              'cursor-grab active:cursor-grabbing',
+              'contents',
+              isAdminView ? 'is-admin' : 'is-user',
             )}
-            title={
-              isStaleMatch
-                ? `${v.name}: URL filter has drifted from the saved view — click to reactivate, or use the × button to drop`
-                : undefined
-            }
           >
-            {renaming === v.id ? (
-              <input
-                autoFocus
-                value={draftName}
-                onChange={(e) => setDraftName(e.target.value)}
-                onBlur={() => commitRename(v)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') commitRename(v);
-                  if (e.key === 'Escape') setRenaming(null);
-                }}
-                className="w-24 rounded border border-input bg-background px-1 py-0.5 text-xs text-foreground focus:outline-none"
-              />
-            ) : (
+            <div
+              draggable={renaming !== v.id}
+              onDragStart={() => setDragging({ id: v.id, source: v.source })}
+              onDragOver={(e) => {
+                if (dragging && dragging.source === v.source) e.preventDefault();
+              }}
+              onDrop={() => handleDropOn(v)}
+              onDragEnd={() => setDragging(null)}
+              className={cn(
+                'group inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs transition-colors',
+                isAdminView
+                  ? 'border-transparent bg-foreground/90 text-background hover:bg-foreground'
+                  : 'border-border bg-card text-foreground hover:bg-muted',
+                active && 'ring-2 ring-ring ring-offset-1 ring-offset-background',
+                isStaleMatch && 'opacity-50 ring-1 ring-dashed ring-muted-foreground/40 ring-offset-1 ring-offset-background',
+                dragging?.id === v.id && 'opacity-50',
+                'cursor-grab active:cursor-grabbing',
+              )}
+              title={
+                isStaleMatch
+                  ? `${v.name}: URL filter has drifted from the saved view — click to reactivate, or use the × button to drop`
+                  : undefined
+              }
+            >
+              {renaming === v.id ? (
+                <input
+                  autoFocus
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  onBlur={() => commitRename(v)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') commitRename(v);
+                    if (e.key === 'Escape') setRenaming(null);
+                  }}
+                  className="w-24 rounded border border-input bg-background px-1 py-0.5 text-xs text-foreground focus:outline-none"
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleApply(v)}
+                  className="max-w-[12rem] truncate font-medium focus:outline-none"
+                  title={v.name}
+                >
+                  {v.name}
+                </button>
+              )}
+
+              <span
+                className={cn(
+                  'rounded px-1 text-[10px] leading-none opacity-70',
+                  isAdminView ? 'bg-background/20' : 'bg-muted-foreground/10',
+                )}
+              >
+                {isAdminView ? t('view.badge.admin') : t('view.badge.user')}
+              </span>
+
               <button
                 type="button"
-                onClick={() => handleApply(v)}
-                className="max-w-[12rem] truncate font-medium focus:outline-none"
-                title={v.name}
+                onClick={() => startEditTags(v)}
+                aria-label={`${t('view.rename.aria')}: ${v.name} — 编辑 tag`}
+                disabled={isPending}
+                title="编辑该 collection 的 tag 列表"
+                className="rounded p-0.5 opacity-0 transition-opacity hover:opacity-100 focus:opacity-100 group-hover:opacity-60"
               >
-                {v.name}
+                <Tag className="h-3 w-3" />
               </button>
+              <button
+                type="button"
+                onClick={() => startRename(v)}
+                aria-label={`${t('view.rename.aria')}: ${v.name}`}
+                disabled={isPending}
+                title="重命名"
+                className="rounded p-0.5 opacity-0 transition-opacity hover:opacity-100 focus:opacity-100 group-hover:opacity-60"
+              >
+                <Pencil className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDelete(v)}
+                aria-label={`${t('view.delete.aria')}: ${v.name}`}
+                disabled={isPending}
+                className="rounded p-0.5 opacity-0 transition-opacity hover:opacity-100 focus:opacity-100 group-hover:opacity-60"
+              >
+                <Trash2 className="h-3 w-3" />
+              </button>
+            </div>
+            {editingId === v.id && (
+              <TagEditForm
+                view={v}
+                onSave={(t) => commitEditTags(v, t)}
+                onCancel={cancelEditTags}
+              />
             )}
-
-            <span
-              className={cn(
-                'rounded px-1 text-[10px] leading-none opacity-70',
-                isAdminView ? 'bg-background/20' : 'bg-muted-foreground/10',
-              )}
-            >
-              {isAdminView ? t('view.badge.admin') : t('view.badge.user')}
-            </span>
-
-            <button
-              type="button"
-              onClick={() => startRename(v)}
-              aria-label={`${t('view.rename.aria')}: ${v.name}`}
-              disabled={isPending}
-              className="rounded p-0.5 opacity-0 transition-opacity hover:opacity-100 focus:opacity-100 group-hover:opacity-60"
-            >
-              <Pencil className="h-3 w-3" />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleDelete(v)}
-              aria-label={`${t('view.delete.aria')}: ${v.name}`}
-              disabled={isPending}
-              className="rounded p-0.5 opacity-0 transition-opacity hover:opacity-100 focus:opacity-100 group-hover:opacity-60"
-            >
-              <Trash2 className="h-3 w-3" />
-            </button>
           </div>
         );
       })}
@@ -388,6 +447,168 @@ export function TagsPanel({
           e.target.value = '';
         }}
       />
+    </div>
+  );
+}
+
+/**
+ * UC-05-04 优化升级 — TagEditForm: inline editor for one collection's
+ * `tags[]`. Renders a chip list with a × per tag (remove), a small
+ * "add tag" form (dim select + slug text input), and Save / Cancel
+ * buttons. The form is fully controlled; the parent handles the actual
+ * server / localStorage persist via `onSave(nextTags)`.
+ *
+ * Validation is intentionally minimal — we surface dup-slug-on-same-dim
+ * inline so the user notices; taxonomy / dependency-rule constraints
+ * are the parent's responsibility (so this stays a pure UI shell).
+ */
+function TagEditForm({
+  view,
+  onSave,
+  onCancel,
+}: {
+  view: PanelView;
+  onSave: (tags: SavedView['tags']) => void;
+  onCancel: () => void;
+}) {
+  const [tags, setTags] = useState<SavedView['tags']>(() => view.tags.map((t) => ({ ...t })));
+  const [newDim, setNewDim] = useState<'shape' | 'modality' | 'task' | 'domain'>('shape');
+  const [newSlug, setNewSlug] = useState('');
+  const [dupWarn, setDupWarn] = useState(false);
+
+  function addTag() {
+    const slug = newSlug.trim();
+    if (!slug) return;
+    if (tags.some((t) => t.dim === newDim && t.slug === slug)) {
+      setDupWarn(true);
+      return;
+    }
+    setDupWarn(false);
+    setTags((cur) => [...cur, { dim: newDim, slug, mode: 'include' }]);
+    setNewSlug('');
+  }
+
+  function removeAt(idx: number) {
+    setTags((cur) => cur.filter((_, i) => i !== idx));
+    setDupWarn(false);
+  }
+
+  function toggleMode(idx: number) {
+    setTags((cur) =>
+      cur.map((t, i) => (i === idx ? { ...t, mode: t.mode === 'include' ? 'exclude' : 'include' } : t)),
+    );
+  }
+
+  return (
+    <div
+      className="w-full basis-full space-y-2 rounded-md border border-muted-foreground/30 bg-muted/40 p-2"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="flex flex-wrap items-center gap-1">
+        <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+          tags ({tags.length})
+        </span>
+        {tags.length === 0 && (
+          <span className="text-xs text-muted-foreground">(空 — add some below)</span>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-1">
+        {tags.map((t, idx) => (
+          <span
+            key={`${t.dim}:${t.slug}:${idx}`}
+            className="inline-flex items-center gap-1 rounded border border-border bg-background px-1.5 py-0.5 text-xs"
+          >
+            <span className="font-mono text-[10px] text-muted-foreground">{t.dim}/</span>
+            <span className="font-mono">{t.slug}</span>
+            <button
+              type="button"
+              onClick={() => toggleMode(idx)}
+              title={`mode: ${t.mode}(click 切换)`}
+              className={cn(
+                'rounded px-1 text-[10px] font-mono',
+                t.mode === 'exclude' ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300' : 'bg-muted',
+              )}
+            >
+              {t.mode === 'exclude' ? '−' : '+'}
+            </button>
+            <button
+              type="button"
+              onClick={() => removeAt(idx)}
+              aria-label={`移除 ${t.dim}/${t.slug}`}
+              className="rounded-sm p-0.5 text-muted-foreground hover:text-foreground focus:outline-none"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </span>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-1 text-xs">
+        <select
+          value={newDim}
+          onChange={(e) => {
+            setNewDim(e.target.value as typeof newDim);
+            setDupWarn(false);
+          }}
+          className="rounded border border-input bg-background px-1 py-0.5 text-xs"
+        >
+          <option value="shape">shape</option>
+          <option value="modality">modality</option>
+          <option value="task">task</option>
+          <option value="domain">domain</option>
+        </select>
+        <input
+          value={newSlug}
+          onChange={(e) => {
+            setNewSlug(e.target.value);
+            setDupWarn(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              addTag();
+            }
+          }}
+          placeholder="slug"
+          className="w-32 rounded border border-input bg-background px-2 py-0.5 text-xs focus:outline-none"
+        />
+        <button
+          type="button"
+          onClick={addTag}
+          disabled={!newSlug.trim()}
+          className="inline-flex items-center rounded border bg-background px-2 py-0.5 text-xs hover:bg-accent disabled:opacity-30 focus:outline-none"
+        >
+          + 添加
+        </button>
+        {dupWarn && <span className="text-xs text-amber-700 dark:text-amber-400">同 dim 已有此 slug</span>}
+      </div>
+      <div className="flex items-center gap-1 text-xs">
+        <button
+          type="button"
+          onClick={() => onSave(tags)}
+          disabled={
+            // Disable if no change vs view.tags OR
+            // (changed but dim has duplicate slugs) — the dup warn above
+            // already signals; the button-stay-enabled gives the user a
+            // chance to save anyway (server validates).
+            JSON.stringify(tags) === JSON.stringify(view.tags)
+          }
+          className="inline-flex items-center gap-1 rounded bg-foreground px-2 py-0.5 text-background hover:opacity-90 disabled:opacity-30 focus:outline-none"
+        >
+          <Check className="h-3 w-3" />
+          保存
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="inline-flex items-center gap-1 rounded border bg-background px-2 py-0.5 text-xs hover:bg-accent focus:outline-none"
+        >
+          <X className="h-3 w-3" />
+          取消
+        </button>
+        <span className="ml-auto text-[10px] text-muted-foreground">
+          Enter 提交 · mode 切换 + / −
+        </span>
+      </div>
     </div>
   );
 }

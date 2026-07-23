@@ -7,6 +7,7 @@ import {
   deleteView,
   renameView,
   reorderViews,
+  updateViewTags,
   type SavedView,
   type TagEntry,
 } from '@/lib/view-store';
@@ -76,6 +77,22 @@ export type AddViewInput = z.infer<typeof AddViewSchema>;
 export type DeleteViewInput = z.infer<typeof DeleteViewSchema>;
 export type RenameViewInput = z.infer<typeof RenameViewSchema>;
 
+const UpdateViewTagsSchema = z.object({
+  id: z.string().min(1).max(64),
+  tags: z
+    .array(
+      z.object({
+        dim: z.enum(DIMENSIONS),
+        slug: z.string().min(1),
+        mode: z
+          .enum(TAG_MODES)
+          .transform((m): 'include' | 'exclude' => (m === 'only' ? 'include' : m)),
+      }),
+    )
+    .max(64),
+});
+export type UpdateViewTagsInput = z.infer<typeof UpdateViewTagsSchema>;
+
 /**
  * Add a new saved view. The id is generated client-side (so re-renders
  * during the network round-trip are deterministic); the server validates
@@ -118,6 +135,27 @@ export async function renameViewAction(input: RenameViewInput): Promise<SavedVie
   const parsed = RenameViewSchema.parse(input);
   try {
     const next = await renameView(parsed.id, parsed.name);
+    revalidatePath('/');
+    return next;
+  } catch (err) {
+    throw friendlyActionError(err);
+  }
+}
+
+/**
+ * UC-05-04 优化升级 — replace a view's `tags[]`. Preserves `name`,
+ * `view`, `sort`. Caller (TagsPanel edit mode) is responsible for
+ * filtering the tag list against taxonomy / dependency-rule hidden
+ * dims before sending — this action does not re-validate so the
+ * round-trip stays a simple list-replace.
+ */
+export async function updateViewTagsAction(
+  input: UpdateViewTagsInput,
+): Promise<SavedView[]> {
+  await requirePermission(getUiVisibility(), 'canEditRepoTags');
+  const parsed = UpdateViewTagsSchema.parse(input);
+  try {
+    const next = await updateViewTags(parsed.id, parsed.tags);
     revalidatePath('/');
     return next;
   } catch (err) {

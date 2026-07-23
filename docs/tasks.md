@@ -435,7 +435,7 @@
     - [x] 视图拖拽排序
     - [x] 当 active saved view 关联的 tag(include/exclude 任一)/sort/view-set 与当前 URL/筛选 实际状态不一致时(主要场景:用户手动清掉 tags 后),active view 在 ViewsPanel 与列表页顶部「active 当前 view」提示里不再「亮亮选中」;`?saved=<id>` 保留在 URL(用户加回匹配 tag 后可一键重激活);DOD:清空全部 tags 后 active view 视觉态消失 + `?saved=<id>` 保留在 URL + 重新匹配 saved view 内容后 active 自动恢复 + 多个 saved view 同时判定不一致不互相干扰
     - [x] **拆分语义迁移**(2026-07-22 flesh):UC-05-04 术语「视图」→「标签集合」全面改名(component 名 `ViewsPanel` → `TagsPanel` 等);**当前 no-`-` bug 后续修**;向后写安全 — 旧 localStorage `curio.views.*` key 兼容读取一次性丢弃 view-mode/sort 字段;DOD:段文**优化升级**与别名匹配引用更新;旧 `curio.views.*` localStorage key 读时迁移为 `curio.tag-collections.*`(若 key 转换;或保持 key 名称只 slice view-mode/sort 字段),迁移期兼容读不爆栈
-    - [ ] TagsPanel 内的标签集合**编辑 mode**(2026-07-22 提):点某 collection tile → 展开「edit 模式」,显示该 collection 当前存的 tag 列表(带 include/exclude mode 可视化),可手动 + / - 某条 tag(下拉从 taxonomy 现有 tag 选,或输入 raw slug),保存后更新该 collection 的 `tags[]`,`?saved=<id>` URL 自动重写;create 模式继续从当前 `?tag=` URL 自动 capture 不变(向后兼容);DOD:点某 collection → 进 edit 模式 → 看到「该 collection 现有 tag 列表 + mode」→ 可 + / - 某条 → 保存后该 collection 内容更新 + URL 同步 + 再次点该 collection 可恢复新内容;**不**走 active view 状态(那是另一项 polish,active 状态独立);admin 集合(user 集合)都适用
+    - [x] TagsPanel 内的标签集合**编辑 mode**(2026-07-22 提):点某 collection tile → 展开「edit 模式」,显示该 collection 当前存的 tag 列表(带 include/exclude mode 可视化),可手动 + / - 某条 tag(下拉从 taxonomy 现有 tag 选,或输入 raw slug),保存后更新该 collection 的 `tags[]`,`?saved=<id>` URL 自动重写;create 模式继续从当前 `?tag=` URL 自动 capture 不变(向后兼容);DOD:点某 collection → 进 edit 模式 → 看到「该 collection 现有 tag 列表 + mode」→ 可 + / - 某条 → 保存后该 collection 内容更新 + URL 同步 + 再次点该 collection 可恢复新内容;**不**走 active view 状态(那是另一项 polish,active 状态独立);admin 集合(user 集合)都适用
   - **关联 IF**: IF-04-05 / IF-04-13
 
 ### UC-06: 导入导出与同步

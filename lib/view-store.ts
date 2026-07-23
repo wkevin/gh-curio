@@ -162,6 +162,27 @@ export async function renameView(id: string, name: string): Promise<SavedView[]>
 }
 
 /**
+ * UC-05-04 优化升级 — replace the `tags[]` of an existing view. Preserves
+ * the view's `name` / `view` / `sort` fields; only the tag list is
+ * replaced. Caller is responsible for validating the new tags against
+ * `taxonomy` (and the dependency-rule hidden dims) before invoking —
+ * this function does not enforce them so the round-trip remains a
+ * simple list-replace.
+ */
+export async function updateViewTags(
+  id: string,
+  tags: SavedView['tags'],
+): Promise<SavedView[]> {
+  const current = await loadViews();
+  const idx = current.findIndex((v) => v.id === id);
+  if (idx === -1) throw new Error(`View not found: ${id}`);
+  const next = current.slice();
+  next[idx] = { ...current[idx], tags };
+  await saveViews(next);
+  return next;
+}
+
+/**
  * Convenience: get a single view by id, or undefined if missing.
  * Used by the home page to hydrate `?saved=<id>` into a full filter state.
  */
