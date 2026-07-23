@@ -361,7 +361,7 @@ export function TagsPanel({
                 aria-label={`${t('view.rename.aria')}: ${v.name} — 编辑 tag`}
                 disabled={isPending}
                 title="编辑该 collection 的 tag 列表"
-                className="rounded p-0.5 opacity-50 transition-opacity hover:opacity-100 focus:opacity-100 group-hover:opacity-100"
+                className="rounded p-0.5 opacity-100 transition-opacity hover:opacity-100 focus:opacity-100 group-hover:opacity-100"
               >
                 <Tag className="h-3 w-3" />
               </button>
@@ -371,7 +371,7 @@ export function TagsPanel({
                 aria-label={`${t('view.rename.aria')}: ${v.name}`}
                 disabled={isPending}
                 title="重命名"
-                className="rounded p-0.5 opacity-50 transition-opacity hover:opacity-100 focus:opacity-100 group-hover:opacity-100"
+                className="rounded p-0.5 opacity-100 transition-opacity hover:opacity-100 focus:opacity-100 group-hover:opacity-100"
               >
                 <Pencil className="h-3 w-3" />
               </button>
@@ -380,7 +380,7 @@ export function TagsPanel({
                 onClick={() => handleDelete(v)}
                 aria-label={`${t('view.delete.aria')}: ${v.name}`}
                 disabled={isPending}
-                className="rounded p-0.5 opacity-50 transition-opacity hover:opacity-100 focus:opacity-100 group-hover:opacity-100"
+                className="rounded p-0.5 opacity-100 transition-opacity hover:opacity-100 focus:opacity-100 group-hover:opacity-100"
               >
                 <Trash2 className="h-3 w-3" />
               </button>
@@ -392,6 +392,16 @@ export function TagsPanel({
                 onCancel={cancelEditTags}
               />
             )}
+            <button
+              type="button"
+              onClick={() => startEditTags(v)}
+              title="编辑该 collection 的 tag 列表"
+              className="w-full basis-full rounded border border-dashed border-muted-foreground/30 bg-background/50 px-2 py-1 text-left text-[11px] text-muted-foreground hover:border-muted-foreground/60 hover:bg-background hover:text-foreground focus:outline-none"
+            >
+              tags: <strong className="font-mono text-foreground">{v.tags.length}</strong>
+              {' · '}
+              <span className="underline">编辑</span>
+            </button>
           </div>
         );
       })}
