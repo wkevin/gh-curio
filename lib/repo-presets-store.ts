@@ -3,8 +3,8 @@ import { collectionsAbsolutePath } from './path';
 import { atomicWrite } from './frontmatter';
 import { withFileLock } from './lock';
 import {
-  CollectionsFileSchema,
-  type Collection,
+  RepoPresetsFileSchema as CollectionsFileSchema,
+  type RepoPreset as Collection,
 } from './local-repo-presets';
 
 /**
@@ -25,12 +25,13 @@ import {
  * guarantees the server-stored and client-stored shapes round-trip.
  */
 
-export {
-  CollectionSchema,
-  CollectionsFileSchema,
-  LOCAL_COLLECTIONS_KEY,
-  type Collection,
+import {
+  RepoPresetSchema,
+  RepoPresetsFileSchema,
+  type RepoPreset,
 } from './local-repo-presets';
+
+export { RepoPresetSchema, RepoPresetsFileSchema, type RepoPreset };
 
 // ────────────────────────────────────────────────────────────────────────────
 // Loader (with mtime cache)
@@ -73,7 +74,9 @@ export async function loadCollections(): Promise<Collection[]> {
   if (!result.success) {
     throw new Error(
       `Invalid collections.json at ${abs}: ${result.error.issues
-        .map((i) => `${i.path.join('.') || '<root>'}: ${i.message}`)
+        .map((iss: { path: Array<string | number>; message: string }) =>
+          `${iss.path.join('.') || '<root>'}: ${iss.message}`,
+        )
         .join('; ')}`,
     );
   }

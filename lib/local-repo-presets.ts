@@ -22,26 +22,36 @@ import { z } from 'zod';
 
 export const LOCAL_REPO_PRESETS_KEY = 'curio.repo-presets.local';
 /**
- * Backward-compat alias — old key from before the UC-17-01 rename
- * ("仓库集合" → "仓库集"). Kept readable so users don't lose
- * persisted sets across the rename. New writes go to the new key;
- * the old key is only read.
+ * Legacy key from before the UC-17-01 rename ("仓库集合" → "仓库集").
+ * Kept readable so users don't lose persisted sets across the rename. New
+ * writes go to the new key; the old key is only read by `readLocalRepoPresets`.
  */
-export const LOCAL_COLLECTIONS_KEY = 'curio.collections.local';
+export const LEGACY_LOCAL_REPO_PRESETS_KEY = 'curio.collections.local';
+/**
+ * Legacy key from before the UC-17-01 rename (read only on this side;
+ * new writes go to LOCAL_REPO_PRESETS_KEY).
+ */
 
 /** Repo collection schema — explicit slug list (not derived from filters). */
-export const CollectionSchema = z.object({
+export const RepoPresetSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1).max(64),
   repoSlugs: z.array(z.string().min(1)),
   createdAt: z.number().int(),
 });
 
-export const CollectionsFileSchema = z.object({
-  collections: z.array(CollectionSchema),
+export const RepoPresetsFileSchema = z.object({
+  collections: z.array(RepoPresetSchema),
 });
 
-export type Collection = z.infer<typeof CollectionSchema>;
+export type RepoPreset = z.infer<typeof RepoPresetSchema>;
+
+/**
+ * Backward-compat alias — old name from the pre-UC-17-01-rename
+ * collection type. Aliased to the new type so older imports (third-party
+ * callers) keep working across the rename.
+ */
+export type Collection = RepoPreset;
 
 // ────────────────────────────────────────────────────────────────────────────
 // Pure storage helpers
@@ -56,14 +66,14 @@ function hasWindow(): boolean {
  * yield `[]`. Each entry validated individually so one bad row doesn't discard
  * the rest.
  */
-export function readLocalCollections(): Collection[] {
+export function readLocalRepoPresets(): RepoPreset[] {
   if (!hasWindow()) return [];
   let raw: string | null;
   try {
     // UC-17-01 — try the new key first; fall back to the legacy key
     // from before the rename so users don't lose persisted sets.
     raw = window.localStorage.getItem(LOCAL_REPO_PRESETS_KEY);
-    if (raw === null) raw = window.localStorage.getItem(LOCAL_COLLECTIONS_KEY);
+    if (raw === null) raw = window.localStorage.getItem(LEGACY_LOCAL_REPO_PRESETS_KEY);
   } catch {
     return [];
   }
@@ -85,9 +95,9 @@ export function readLocalCollections(): Collection[] {
       : null;
   if (!arr) return [];
 
-  const out: Collection[] = [];
+  const out: RepoPreset[] = [];
   for (const item of arr) {
-    const result = CollectionSchema.safeParse(item);
+    const result = RepoPresetSchema.safeParse(item);
     if (result.success) out.push(result.data);
   }
   return out;
@@ -97,11 +107,11 @@ export function readLocalCollections(): Collection[] {
  * Persist the full collections array. No-op (returns false) when storage is
  * unavailable or throws (quota exceeded).
  */
-export function writeLocalCollections(collections: Collection[]): boolean {
+export function writeLocalRepoPresets(collections: RepoPreset[]): boolean {
   if (!hasWindow()) return false;
   try {
     // UC-17-01 — new writes go to the new key. The legacy
-    // `curio.collections.local` key is only read (see `readLocalCollections`)
+    // `curio.collections.local` key is only read (see `readLocalRepoPresets`)
     // so users don't lose persisted sets across the rename.
     window.localStorage.setItem(LOCAL_REPO_PRESETS_KEY, JSON.stringify(collections));
     return true;
@@ -114,10 +124,10 @@ export function writeLocalCollections(collections: Collection[]): boolean {
 // Pure mutators (return the next array; do not persist)
 // ────────────────────────────────────────────────────────────────────────────
 
-export function addLocalCollection(
-  current: Collection[],
-  collection: Collection,
-): Collection[] {
+export function addLocalRepoPreset(
+  current: RepoPreset[],
+  collection: RepoPreset,
+): RepoPreset[] {
   if (current.some((c) => c.id === collection.id)) {
     throw new Error(`Collection id collision: ${collection.id}`);
   }
@@ -127,18 +137,18 @@ export function addLocalCollection(
   return [...current, collection];
 }
 
-export function deleteLocalCollection(
-  current: Collection[],
+export function deleteLocalRepoPreset(
+  current: RepoPreset[],
   id: string,
-): Collection[] {
+): RepoPreset[] {
   return current.filter((c) => c.id !== id);
 }
 
-export function renameLocalCollection(
-  current: Collection[],
+export function renameLocalRepoPreset(
+  current: RepoPreset[],
   id: string,
   name: string,
-): Collection[] {
+): RepoPreset[] {
   const idx = current.findIndex((c) => c.id === id);
   if (idx === -1) throw new Error(`Collection not found: ${id}`);
   if (current.some((c) => c.id !== id && c.name === name)) {
@@ -149,11 +159,11 @@ export function renameLocalCollection(
   return next;
 }
 
-export function setLocalCollectionRepos(
-  current: Collection[],
+export function setLocalRepoPresetRepos(
+  current: RepoPreset[],
   id: string,
   repoSlugs: string[],
-): Collection[] {
+): RepoPreset[] {
   const idx = current.findIndex((c) => c.id === id);
   if (idx === -1) throw new Error(`Collection not found: ${id}`);
   // De-dupe + stable order.
@@ -175,12 +185,12 @@ export function setLocalCollectionRepos(
  * ignored; missing ids keep relative order and are appended. Mirrors
  * IF-04-13 `reorderLocalViews`.
  */
-export function reorderLocalCollections(
-  current: Collection[],
+export function reorderLocalRepoPresets(
+  current: RepoPreset[],
   orderedIds: string[],
-): Collection[] {
+): RepoPreset[] {
   const byId = new Map(current.map((c) => [c.id, c]));
-  const out: Collection[] = [];
+  const out: RepoPreset[] = [];
   for (const id of orderedIds) {
     const c = byId.get(id);
     if (c) {
@@ -196,11 +206,11 @@ export function reorderLocalCollections(
 // Export / import — cross-device migration
 // ────────────────────────────────────────────────────────────────────────────
 
-export function exportLocalCollections(): string {
-  return JSON.stringify({ collections: readLocalCollections() }, null, 2);
+export function exportLocalRepoPresets(): string {
+  return JSON.stringify({ collections: readLocalRepoPresets() }, null, 2);
 }
 
-export function importLocalCollections(json: string): {
+export function importLocalRepoPresets(json: string): {
   added: number;
   skipped: number;
 } {
@@ -217,14 +227,14 @@ export function importLocalCollections(json: string): {
       : null;
   if (!arr) throw new Error('导入失败:格式应为集合数组或 { collections: [...] }');
 
-  const current = readLocalCollections();
+  const current = readLocalRepoPresets();
   const ids = new Set(current.map((c) => c.id));
   const names = new Set(current.map((c) => c.name));
   const next = current.slice();
   let added = 0;
   let skipped = 0;
   for (const item of arr) {
-    const result = CollectionSchema.safeParse(item);
+    const result = RepoPresetSchema.safeParse(item);
     if (!result.success || ids.has(result.data.id) || names.has(result.data.name)) {
       skipped += 1;
       continue;
@@ -234,6 +244,6 @@ export function importLocalCollections(json: string): {
     names.add(result.data.name);
     added += 1;
   }
-  writeLocalCollections(next);
+  writeLocalRepoPresets(next);
   return { added, skipped };
 }

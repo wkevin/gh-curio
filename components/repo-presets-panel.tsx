@@ -16,14 +16,14 @@
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Check, Inbox, Pencil, Plus, Trash2, X } from 'lucide-react';
-import { useLocalCollections } from '@/lib/use-local-repo-presets';
-import { addLocalCollection, type Collection } from '@/lib/local-repo-presets';
+import { useLocalRepoPresets } from '@/lib/use-local-repo-presets';
+import { type RepoPreset } from '@/lib/local-repo-presets';
 
 export function RepoCollectionsPanel({ activeId }: { activeId: string | null }) {
   const router = useRouter();
   const sp = useSearchParams();
-  const { collections, hydrated, addCollection, deleteCollection, renameCollection } =
-    useLocalCollections();
+  const { collections, hydrated, addPreset, deletePreset, renamePreset } =
+    useLocalRepoPresets();
   const [creating, setCreating] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -70,14 +70,14 @@ export function RepoCollectionsPanel({ activeId }: { activeId: string | null }) 
       return;
     }
     const id = crypto.randomUUID();
-    const newCollection: Collection = {
+    const newPreset: RepoPreset = {
       id,
       name,
       repoSlugs: [],
       createdAt: Date.now(),
     };
     try {
-      addCollection(newCollection);
+      addPreset(newPreset);
     } catch (e) {
       window.alert((e as Error).message);
       return;
@@ -88,25 +88,25 @@ export function RepoCollectionsPanel({ activeId }: { activeId: string | null }) 
     apply(id);
   }
 
-  function startRename(c: Collection) {
+  function startRename(c: RepoPreset) {
     setRenamingId(c.id);
     setRenameDraft(c.name);
   }
 
-  function commitRename(c: Collection) {
+  function commitRename(c: RepoPreset) {
     const next = renameDraft.trim();
     setRenamingId(null);
     if (!next || next === c.name) return;
     try {
-      renameCollection(c.id, next);
+      renamePreset(c.id, next);
     } catch (e) {
       window.alert((e as Error).message);
     }
   }
 
-  function doDelete(c: Collection) {
+  function doDelete(c: RepoPreset) {
     if (!window.confirm(`删除集合「${c.name}」?`)) return;
-    deleteCollection(c.id);
+    deletePreset(c.id);
     if (activeId === c.id) clear();
   }
 
@@ -258,7 +258,7 @@ function CollectionTile({
   onRename,
   onDelete,
 }: {
-  collection: Collection;
+  collection: RepoPreset;
   active: boolean;
   onApply: (id: string) => void;
   onRename: () => void;
@@ -312,7 +312,7 @@ function CollectionTile({
 export function useActiveCollectionRepoSlugs(): string[] | null {
   const sp = useSearchParams();
   const id = sp.get('collection');
-  const { collections, hydrated } = useLocalCollections();
+  const { collections, hydrated } = useLocalRepoPresets();
   const [resolved, setResolved] = useState<string[] | null>(null);
   useEffect(() => {
     if (!hydrated) return;

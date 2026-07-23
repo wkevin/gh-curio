@@ -1,141 +1,141 @@
 'use client';
 
 /**
- * Client-side React hook over `lib/local-collections.ts` storage helpers.
+ * Client-side React hook over `lib/local-repo-presets.ts` storage helpers.
  *
  * Why a separate file: the storage layer is mixed — pure functions
- * (readLocalCollections / writeLocalCollections / mutators) need to be
- * importable from server components and from `lib/collection-store.ts`,
+ * (readLocalRepoPresets / writeLocalRepoPresets / mutators) need to be
+ * importable from server components and from `lib/repo-presets-store.ts`,
  * but the React hook imports `useState` / `useEffect` which forces the
  * whole module to be marked `"use client"`. That would break the SSR-safe
- * imports in `lib/collection-store.ts` (which is called from `app/page.tsx`,
- * an RSC). Splitting the hook out keeps the pure module server-safe and
- * the hook client-only.
+ * imports in `lib/repo-presets-store.ts` (which is called from
+ * `app/page.tsx`, an RSC). Splitting the hook out keeps the pure module
+ * server-safe and the hook client-only.
  *
- * The hook itself is identical to the previous in-file implementation; it
- * delegates to the same pure helpers (`readLocalCollections`,
- * `addLocalCollection`, etc.) so the storage contract is unchanged.
+ * The hook itself delegates to the same pure helpers (readLocalRepoPresets,
+ * addLocalRepoPreset, etc.) so the storage contract is unchanged.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { type Collection } from './local-repo-presets';
 import {
-  addLocalCollection,
-  deleteLocalCollection,
-  exportLocalCollections,
-  importLocalCollections,
-  LOCAL_COLLECTIONS_KEY,
-  readLocalCollections,
-  renameLocalCollection,
-  reorderLocalCollections,
-  setLocalCollectionRepos,
-  writeLocalCollections,
+  addLocalRepoPreset,
+  deleteLocalRepoPreset,
+  exportLocalRepoPresets,
+  importLocalRepoPresets,
+  readLocalRepoPresets,
+  renameLocalRepoPreset,
+  reorderLocalRepoPresets,
+  setLocalRepoPresetRepos,
+  writeLocalRepoPresets,
+  LEGACY_LOCAL_REPO_PRESETS_KEY,
+  type RepoPreset,
 } from './local-repo-presets';
 
-export interface UseLocalCollections {
-  /** Local collections. `[]` on the server render and until hydration. */
-  collections: Collection[];
+export interface UseLocalRepoPresets {
+  /** Local presets. `[]` on the server render and until hydration. */
+  collections: RepoPreset[];
   /** True once the client has hydrated from localStorage. */
   hydrated: boolean;
-  addCollection: (collection: Collection) => void;
-  deleteCollection: (id: string) => void;
-  renameCollection: (id: string, name: string) => void;
-  setCollectionRepos: (id: string, repoSlugs: string[]) => void;
-  reorderCollections: (orderedIds: string[]) => void;
-  exportCollections: () => string;
-  importCollections: (json: string) => { added: number; skipped: number };
+  addPreset: (collection: RepoPreset) => void;
+  deletePreset: (id: string) => void;
+  renamePreset: (id: string, name: string) => void;
+  setPresetRepos: (id: string, repoSlugs: string[]) => void;
+  reorderPresets: (orderedIds: string[]) => void;
+  exportPresets: () => string;
+  importPresets: (json: string) => { added: number; skipped: number };
 }
 
 /**
- * React-friendly view over local collections. Starts empty (SSR-safe) and
- * fills from localStorage in a client effect so the server and first client
- * render agree — no hydration mismatch. Cross-tab edits sync via the
- * `storage` event.
+ * React-friendly view over local repo presets. Starts empty (SSR-safe) and
+ * fills from localStorage in a client effect so the server and first
+ * client render agree — no hydration mismatch. Cross-tab edits sync via
+ * the `storage` event.
  */
-export function useLocalCollections(): UseLocalCollections {
-  const [collections, setCollections] = useState<Collection[]>([]);
+export function useLocalRepoPresets(): UseLocalRepoPresets {
+  const [collections, setCollections] = useState<RepoPreset[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
-    setCollections(readLocalCollections());
+    setCollections(readLocalRepoPresets());
     setHydrated(true);
 
     const onStorage = (e: StorageEvent) => {
-      if (e.key === LOCAL_COLLECTIONS_KEY) setCollections(readLocalCollections());
+      // UC-17-01 — listen on both new key + legacy key (a different
+      // tab might still write the old name).
+      if (e.key === LEGACY_LOCAL_REPO_PRESETS_KEY) {
+        setCollections(readLocalRepoPresets());
+      }
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
-  const addCollection = useCallback(
-    (collection: Collection) =>
+  const addPreset = useCallback(
+    (collection: RepoPreset) =>
       setCollections((cur) => {
-        const next = addLocalCollection(cur, collection);
-        writeLocalCollections(next);
+        const next = addLocalRepoPreset(cur, collection);
+        writeLocalRepoPresets(next);
         return next;
       }),
     [],
   );
 
-  const deleteCollection = useCallback(
+  const deletePreset = useCallback(
     (id: string) =>
       setCollections((cur) => {
-        const next = deleteLocalCollection(cur, id);
-        writeLocalCollections(next);
+        const next = deleteLocalRepoPreset(cur, id);
+        writeLocalRepoPresets(next);
         return next;
       }),
     [],
   );
 
-  const renameCollection = useCallback(
+  const renamePreset = useCallback(
     (id: string, name: string) =>
       setCollections((cur) => {
-        const next = renameLocalCollection(cur, id, name);
-        writeLocalCollections(next);
+        const next = renameLocalRepoPreset(cur, id, name);
+        writeLocalRepoPresets(next);
         return next;
       }),
     [],
   );
 
-  const setCollectionRepos = useCallback(
+  const setPresetRepos = useCallback(
     (id: string, repoSlugs: string[]) =>
       setCollections((cur) => {
-        const next = setLocalCollectionRepos(cur, id, repoSlugs);
-        writeLocalCollections(next);
+        const next = setLocalRepoPresetRepos(cur, id, repoSlugs);
+        writeLocalRepoPresets(next);
         return next;
       }),
     [],
   );
 
-  const reorderCollections = useCallback(
+  const reorderPresets = useCallback(
     (orderedIds: string[]) =>
       setCollections((cur) => {
-        const next = reorderLocalCollections(cur, orderedIds);
-        writeLocalCollections(next);
+        const next = reorderLocalRepoPresets(cur, orderedIds);
+        writeLocalRepoPresets(next);
         return next;
       }),
     [],
   );
 
-  const exportCollections = useCallback(
-    () => exportLocalCollections(),
-    [],
-  );
+  const exportPresets = useCallback(() => exportLocalRepoPresets(), []);
 
-  const importCollections = useCallback((json: string) => {
-    const result = importLocalCollections(json);
-    setCollections(readLocalCollections());
+  const importPresets = useCallback((json: string) => {
+    const result = importLocalRepoPresets(json);
+    setCollections(readLocalRepoPresets());
     return result;
   }, []);
 
   return {
     collections,
     hydrated,
-    addCollection,
-    deleteCollection,
-    renameCollection,
-    setCollectionRepos,
-    reorderCollections,
-    exportCollections,
-    importCollections,
+    addPreset,
+    deletePreset,
+    renamePreset,
+    setPresetRepos,
+    reorderPresets,
+    exportPresets,
+    importPresets,
   };
 }
