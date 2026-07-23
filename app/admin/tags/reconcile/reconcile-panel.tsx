@@ -4,9 +4,12 @@
  * UC-16-01 — admin tag reconciliation panel (client component).
  *
  * Renders one row per orphan slug with a per-row action selector
- * (delete / map-to-X / re-suggest). On submit, batches the chosen
- * decisions into a single `reconcileTagsAction` call and shows
- * the result inline.
+ * (delete / map-to-X / re-suggest). Each row can be expanded to show
+ * the affected repo list with per-repo checkboxes — admins uncheck
+ * repos to exclude from a per-slug bulk operation. On submit,
+ * expands each chosen (slug, action) decision into one server
+ * decision per included repo, sent as a single `reconcileTagsAction`
+ * call. Failed entries land in `result.failed[]`; no rollback.
  *
  * Plain client-only state; no form library needed. Uses
  * `useTransition` so the button can show "提交中…" while the
@@ -14,10 +17,13 @@
  */
 
 import { useState, useTransition } from 'react';
+import * as React from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import {
   reconcileTagsAction,
   type ReconcileResult,
 } from '@/server/actions/repos';
+import { cn } from '@/lib/utils';
 
 export type OrphanDisplay = {
   orphanSlugs: string[];
@@ -33,7 +39,10 @@ export type OrphanDisplay = {
 };
 
 type Action = 'delete' | 'map' | 'resuggest' | 'skip';
-type Decision = { action: Action; mapTo?: string };
+// UC-16-01 优化升级 — `excludedRepos` is the per-slug subset of
+// repos the admin unchecks to skip within a per-slug bulk operation.
+// `undefined` / empty Set means "apply to all repos" (default).
+type Decision = { action: Action; mapTo?: string; excludedRepos?: string[] };
 
 function decisionToServer(d: Decision): {
   slug: string;
@@ -59,6 +68,9 @@ export function ReconcilePanel({ initial }: { initial: OrphanDisplay }) {
     for (const slug of initial.orphanSlugs) init[slug] = { action: 'skip' };
     return init;
   });
+  // UC-16-01 优化升级 — which slug rows are expanded to show their
+  // affected-repo list with per-repo checkboxes.
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   const [result, setResult] = useState<ReconcileResult | null>(null);
   const [pending, startTransition] = useTransition();
@@ -67,17 +79,47 @@ export function ReconcilePanel({ initial }: { initial: OrphanDisplay }) {
     setDecisions((d) => ({ ...d, [slug]: next }));
   }
 
+  function toggleExpanded(slug: string) {
+    setExpanded((cur) => {
+      const next = new Set(cur);
+      if (next.has(slug)) next.delete(slug);
+      else next.add(slug);
+      return next;
+    });
+  }
+
+  function toggleRepo(slug: string, repo: string) {
+    setDecisions((d) => {
+      const cur = d[slug] ?? { action: 'skip' };
+      const excluded = new Set(cur.excludedRepos ?? []);
+      if (excluded.has(repo)) excluded.delete(repo);
+      else excluded.add(repo);
+      return { ...d, [slug]: { ...cur, excludedRepos: Array.from(excluded) } };
+    });
+  }
+
   function apply() {
-    // Translate client-side decisions into server action input. Skip
-    // entries (action: 'skip') are filtered out — the action only
-    // sees chosen actions.
-    const serverDecisions = initial.orphanSlugs
-      .map((slug) => {
-        const d = decisions[slug] ?? { action: 'skip' };
-        const out = decisionToServer(d);
-        return out ? { ...out, slug } : null;
-      })
-      .filter((x): x is NonNullable<typeof x> => x !== null);
+    // UC-16-01 优化升级 — expand each (slug, action) decision into
+    // one server decision per non-excluded repo. The server action
+    // already handles a flat per-repo decision list (IF-19-02 contract),
+    // so this stays a one-call apply.
+    const serverDecisions: Array<{
+      slug: string;
+      action: 'delete' | 'map' | 'resuggest';
+      mapTo?: string;
+    }> = [];
+    for (const slug of initial.orphanSlugs) {
+      const d = decisions[slug] ?? { action: 'skip' };
+      const base = decisionToServer(d);
+      if (!base) continue;
+      const excluded = new Set(d.excludedRepos ?? []);
+      const entry = initial.bySlug[slug];
+      if (!entry) continue;
+      for (const repo of entry.repoSlugs) {
+        if (excluded.has(repo)) continue;
+        serverDecisions.push({ ...base, slug: repo });
+      }
+    }
 
     if (serverDecisions.length === 0) {
       // No-op call: still run so the user gets a result panel showing
@@ -106,51 +148,148 @@ export function ReconcilePanel({ initial }: { initial: OrphanDisplay }) {
             const entry = initial.bySlug[slug];
             const cur = decisions[slug] ?? { action: 'skip' };
             const showMapSelect = cur.action === 'map';
+            const isExpanded = expanded.has(slug);
+            const excluded = new Set(cur.excludedRepos ?? []);
+            const includedCount = entry.repoSlugs.length - (excluded.size || 0);
             return (
-              <tr key={slug} className="border-b align-top">
-                <td className="py-2 pr-4 font-mono text-xs">{slug}</td>
-                <td className="py-2 pr-4 text-xs">{entry.dim}</td>
-                <td className="py-2 pr-4 text-xs">
-                  {entry.repoSlugs.length}{' '}
-                  <span className="text-muted-foreground">({entry.repoSlugs.slice(0, 3).join(', ')}
-                    {entry.repoSlugs.length > 3 ? '…' : ''})</span>
-                </td>
-                <td className="py-2 pr-4 space-y-2">
-                  <select
-                    value={cur.action}
-                    onChange={(e) =>
-                      setDecision(slug, { action: e.target.value as Action })
-                    }
-                    className="rounded border px-2 py-1 text-xs bg-background"
-                  >
-                    <option value="skip">跳过</option>
-                    <option value="delete">删除</option>
-                    <option value="map">映射到…</option>
-                    <option value="resuggest">重打标</option>
-                  </select>
-                  {showMapSelect && (
+              <React.Fragment key={slug}>
+                <tr className="border-b align-top">
+                  <td className="py-2 pr-4 font-mono text-xs">
+                    <button
+                      type="button"
+                      onClick={() => toggleExpanded(slug)}
+                      aria-label={isExpanded ? `折叠 ${slug} 详情` : `展开 ${slug} 详情`}
+                      className="mr-1 inline-flex items-center text-muted-foreground hover:text-foreground focus:outline-none"
+                    >
+                      {isExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
+                    </button>
+                    {slug}
+                  </td>
+                  <td className="py-2 pr-4 text-xs">{entry.dim}</td>
+                  <td className="py-2 pr-4 text-xs">
+                    {excluded.size > 0 ? (
+                      <span>
+                        {includedCount} / {entry.repoSlugs.length}{' '}
+                        <span className="text-muted-foreground">
+                          ({entry.repoSlugs.slice(0, 3).join(', ')}
+                          {entry.repoSlugs.length > 3 ? '…' : ''})
+                        </span>
+                      </span>
+                    ) : (
+                      <span>
+                        {entry.repoSlugs.length}{' '}
+                        <span className="text-muted-foreground">
+                          ({entry.repoSlugs.slice(0, 3).join(', ')}
+                          {entry.repoSlugs.length > 3 ? '…' : ''})
+                        </span>
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-2 pr-4 space-y-2">
                     <select
-                      value={cur.mapTo ?? ''}
+                      value={cur.action}
                       onChange={(e) =>
-                        setDecision(slug, {
-                          action: 'map',
-                          mapTo: e.target.value || undefined,
-                        })
+                        setDecision(slug, { action: e.target.value as Action })
                       }
                       className="rounded border px-2 py-1 text-xs bg-background"
                     >
-                      <option value="">(选择 mapping target)</option>
-                      {initial.knownSlugs
-                        .filter((s) => s !== slug)
-                        .map((s) => (
-                          <option key={s} value={s}>
-                            {s}
-                          </option>
-                        ))}
+                      <option value="skip">跳过</option>
+                      <option value="delete">删除</option>
+                      <option value="map">映射到…</option>
+                      <option value="resuggest">重打标</option>
                     </select>
-                  )}
-                </td>
-              </tr>
+                    {showMapSelect && (
+                      <select
+                        value={cur.mapTo ?? ''}
+                        onChange={(e) =>
+                          setDecision(slug, {
+                            action: 'map',
+                            mapTo: e.target.value || undefined,
+                          })
+                        }
+                        className="rounded border px-2 py-1 text-xs bg-background"
+                      >
+                        <option value="">(选择 mapping target)</option>
+                        {initial.knownSlugs
+                          .filter((s) => s !== slug)
+                          .map((s) => (
+                            <option key={s} value={s}>
+                              {s}
+                            </option>
+                          ))}
+                      </select>
+                    )}
+                  </td>
+                </tr>
+                {isExpanded && (
+                  <tr className="border-b align-top bg-muted/30">
+                    <td colSpan={4} className="py-2 pr-4">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="text-muted-foreground">
+                          勾选 repo 加入此 orphan 的操作;不勾选 = 跳过。
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            // Set empty excluded = all included.
+                            setDecisions((d) => {
+                              const cur = d[slug] ?? { action: 'skip' };
+                              return { ...d, [slug]: { ...cur, excludedRepos: [] } };
+                            });
+                          }}
+                          className="rounded border bg-background px-1.5 py-0.5 text-xs hover:bg-accent focus:outline-none"
+                        >
+                          全选
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDecisions((d) => {
+                              const cur = d[slug] ?? { action: 'skip' };
+                              return {
+                                ...d,
+                                [slug]: {
+                                  ...cur,
+                                  excludedRepos: entry.repoSlugs.slice(),
+                                },
+                              };
+                            });
+                          }}
+                          className="rounded border bg-background px-1.5 py-0.5 text-xs hover:bg-accent focus:outline-none"
+                        >
+                          全不选
+                        </button>
+                        <span className="text-muted-foreground">
+                          ({includedCount}/{entry.repoSlugs.length} 含入)
+                        </span>
+                      </div>
+                      <ul className="mt-2 grid grid-cols-1 gap-y-0.5 sm:grid-cols-2 lg:grid-cols-3">
+                        {entry.repoSlugs.map((repo) => {
+                          const checked = !excluded.has(repo);
+                          return (
+                            <li key={repo}>
+                              <label
+                                className={cn(
+                                  'flex items-center gap-1.5 rounded px-1 py-0.5 text-xs font-mono',
+                                  checked ? 'text-foreground' : 'text-muted-foreground line-through',
+                                )}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleRepo(slug, repo)}
+                                  className="h-3 w-3"
+                                />
+                                {repo}
+                              </label>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </td>
+                  </tr>
+                )}
+              </React.Fragment>
             );
           })}
         </tbody>
