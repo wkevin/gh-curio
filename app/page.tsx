@@ -173,12 +173,6 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <TagsPanel
-            serverViews={allViews}
-            activeId={sp.saved ?? null}
-            isAdmin={isAdmin}
-            isStale={isActiveViewStale}
-          />
           {isAdmin && <AdminBatchAutoTagButton />}
           <ViewToggle current={view} cardHref={linkWith({ view: 'card' })} listHref={linkWith({ view: 'list' })} />
           {/*
@@ -225,6 +219,12 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
               so the page keeps a single native scrollbar. Sticky depends on
               no ancestor having overflow: hidden. */}
           <aside className="lg:sticky lg:top-16 lg:self-start lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto space-y-3">
+            <TagsPanel
+              serverViews={allViews}
+              activeId={sp.saved ?? null}
+              isAdmin={isAdmin}
+              isStale={isActiveViewStale}
+            />
             <RepoCollectionsPanel activeId={sp.collection ?? null} />
             <TagFilterBar
               tags={taxonomy.tags}

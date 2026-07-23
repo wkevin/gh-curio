@@ -276,10 +276,27 @@ export function TagsPanel({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('view.bar.label')}>
-      {merged.length === 0 && (
-        <span className="text-xs text-muted-foreground">{t('view.empty')}</span>
+    <div className="rounded-md border bg-muted/30 px-3 py-2 space-y-2" role="group" aria-label="tag 集合">
+      <div className="flex items-center justify-between text-xs">
+        <span className="text-muted-foreground">tag 集合</span>
+        {!creating && (
+          <button
+            type="button"
+            onClick={startCreate}
+            className="inline-flex items-center gap-1 rounded px-1 text-muted-foreground hover:text-foreground focus:outline-none"
+            title="新建 tag 集合"
+            aria-label="新建 tag 集合"
+          >
+            <Plus className="h-3 w-3" />
+            新建
+          </button>
+        )}
+      </div>
+      {merged.length === 0 && !creating && (
+        <p className="text-xs text-muted-foreground">暂无 tag 集合;点 + 新建。</p>
       )}
+      <div className="flex flex-wrap gap-1">
+        {merged.map((v) => {
 
       {merged.map((v) => {
         // UC-05-04 优化升级 #1 — `active` ring condition only fires when
