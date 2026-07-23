@@ -175,6 +175,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
         <div className="flex flex-wrap items-center gap-2">
           {isAdmin && <AdminBatchAutoTagButton />}
           <ViewToggle current={view} cardHref={linkWith({ view: 'card' })} listHref={linkWith({ view: 'list' })} />
+          <RepoCollectionsPanel activeId={sp.collection ?? null} />
           {/*
             M13-T1: toolbar "添加 repo" CTA hidden when
             `canAddRepo=false`. The OnboardingBanner stays (it's a
@@ -225,7 +226,6 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
               isAdmin={isAdmin}
               isStale={isActiveViewStale}
             />
-            <RepoCollectionsPanel activeId={sp.collection ?? null} />
             <TagFilterBar
               tags={taxonomy.tags}
               selection={tagSelection}
