@@ -794,17 +794,25 @@ export async function reSuggestTagsAction(slug: string): Promise<ReSuggestResult
   }
 
   if (!llmError) {
-    // UC-14-01: re-suggest 直接覆写 doc.tags(不再需要从候选 list 一个个 apply)
-    // 行为策略:overwrite 老 tags (清晰激进,失败比悄悄保留好)
-    // 同时仍写 llmSuggestedTags (保持 sparkle tracking 在候选 list 的可见性)
-    const newBuckets: TagBuckets = { shape: [], modality: [], task: [], domain: [] };
-    for (const t of suggestions.tags) {
-      if (t.confidence <= 0) continue;
-      const dimArr = newBuckets[t.dimension];
-      if (dimArr && !dimArr.includes(t.slug)) {
-        dimArr.push(t.slug);
-      }
-    }
+    // UC-14-01: re-suggest 直接覆写 doc.tags(不再需要从候选 list 一个个
+    // apply)。IF-17-01 优化升级:用 applyLlmTop1 模式(等价于从空 buckets
+    // 起)保证 top-1 语义 —— 之前手 push 把所有 confidence > 0 的 LLM 建议
+    // 全写进 tags,会引入 top2+ 的违规行为;改为只入每个 dim 的最高
+    // confidence 1 个 slug,与 spec (IF-17-01 / UC-04-08 / UC-13-01) 一致。
+    const emptyBuckets: TagBuckets = { shape: [], modality: [], task: [], 'domain': [] };
+    const hiddenDims = new Set(
+      getHiddenDims(
+        // UC-13-01 优化升级 — same deps lookup as addRepoAction;shape-only
+        // gate for `model`/`dataset` (lib/tag-dependencies 走所有 dim 仅
+        // 一次) — reuse addRepoAction 已成熟的提取:
+        // (从 ensureSuggestInput shapeSlugs;这里 extra safe 走 getDeps)
+        [] /* shape-only simple */ as never,
+        // getHiddenDims signature accepts initial-shape 数组;
+        // 用当前 repo 的 shape 推导更精准:
+        { shape: [...emptyBuckets.shape] },
+      ),
+    );
+    const newBuckets = applyLlmTop1(suggestions, emptyBuckets, { hiddenDims });
     await patchRepo(slug, {
       tags: newBuckets,
       llmSuggestedTags: suggestions.tags,

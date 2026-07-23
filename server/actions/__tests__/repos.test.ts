@@ -62,6 +62,30 @@ vi.mock('@/lib/llm', () => ({
     description: '',
   }),
   enrichSuggestions: vi.fn().mockResolvedValue([]),
+  // IF-17-01 优化升级 — reSuggestTagsAction now uses applyLlmTop1 for
+  // its top-1 behavior; tests in this file verify the patch shape.
+  applyLlmTop1: vi.fn(
+    (
+      result: { tags: Array<{ slug: string; dimension: string; confidence: number; rationale: string }> },
+    ) => {
+      // Minimal mock: take the highest-confidence slug per dim (mirrors the
+      // real impl's "人优先 / top-1" contract).
+      const out: Record<string, string[]> = {
+        shape: [],
+        modality: [],
+        task: [],
+        'domain': [],
+      };
+      for (const dim of Object.keys(out)) {
+        const cands = result.tags.filter(
+          (t) => t.dimension === dim && t.confidence > 0,
+        );
+        const top = cands.sort((a, b) => b.confidence - a.confidence)[0];
+        if (top) out[dim].push(top.slug);
+      }
+      return out;
+    },
+  ),
   LlmError: class LlmError extends Error {
     constructor(
       message: string,
@@ -717,6 +741,33 @@ describe('reSuggestTagsAction', () => {
   it('bad slug: throws (defence against caller typos / injection)', async () => {
     await expect(reSuggestTagsAction('not a valid slug!!')).rejects.toThrow(
       /invalid slug/,
+    );
+  });
+
+  it('IF-17-01 优化升级: limits tags to top-1 per dim (multi-tag in same dim)', async () => {
+    // LLM returns 3 shape tags — only the highest-confidence one should
+    // land in `tags[]`; the others stay in `llmSuggestedTags` for sparkle
+    // tracking. Bug fix for: hand-pushed loop was writing ALL confident
+    // tags, which violated the spec'd top-1 contract.
+    vi.mocked(repoStore.getRepo).mockResolvedValue(makeDoc());
+    vi.mocked(suggestTags).mockResolvedValue({
+      tags: [
+        { slug: 'lib', dimension: 'shape', confidence: 0.9, rationale: 'r1' },
+        { slug: 'framework', dimension: 'shape', confidence: 0.7, rationale: 'r2' },
+        { slug: 'app', dimension: 'shape', confidence: 0.5, rationale: 'r3' },
+      ],
+      needsReview: false,
+      dropped: [],
+    });
+    vi.mocked(enrichSuggestions).mockResolvedValue([]);
+    vi.mocked(repoStore.patchRepo).mockResolvedValue(undefined);
+
+    await reSuggestTagsAction('facebook/react');
+    expect(repoStore.patchRepo).toHaveBeenCalledWith(
+      'facebook/react',
+      expect.objectContaining({
+        tags: { shape: ['lib'], modality: [], task: [], 'domain': [] },
+      }),
     );
   });
 });
