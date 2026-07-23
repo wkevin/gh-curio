@@ -1508,7 +1508,7 @@
   - **实现建议**(可选): `lib/tag-reconcile.ts:findOrphanTags(tags: TagBuckets, known: Set<string>)` 纯函数 + 单测(覆盖全合法 / 部分失效 / 复合 slug);已知 slug 集从 `loadTaxonomy()` merged 结果派生;UI 派生标记不写 frontmatter(避免污染 field ownership 契约)
   - **DOD**(必选): 含失效 slug 的 tags → 精确返回 orphan 列表;全合法 → 空数组;client/server 均可调(无 Node import);列表页含 orphan 的 repo 有可视标记 + 可筛
   - **优化升级**:
-    - [ ] TagChip / list / sidebar / TagEditor 三处在 slug 已从 taxonomy 移除(`tagMap` 缺失)时显示 ⚠ orphan 标记(2026-07-22 提):现状 fallback 显示 slug 字符串,看上去"devtools 还活着"但实际已被 taxonomy 移除(用户 2026-07-22 重命名 `devtools` → `sw-dev` 才发现);admin 点击 ⚠ 跳到 `/admin/tags/reconcile`,非 admin 仅看文本(无 ⚠ 标识);DOD:orphan slug 在 chip 上有可识别 ⚠ 标识 + tooltip 「该 tag 已被 taxonomy 移除」+ admin 可一键跳;list 页可筛 orphan-only;非 admin 不显示 ⚠(避免噪声)
+    - [x] TagChip / list / sidebar / TagEditor 三处在 slug 已从 taxonomy 移除(`tagMap` 缺失)时显示 ⚠ orphan 标记(2026-07-22 提):现状 fallback 显示 slug 字符串,看上去"devtools 还活着"但实际已被 taxonomy 移除(用户 2026-07-22 重命名 `devtools` → `sw-dev` 才发现);admin 点击 ⚠ 跳到 `/admin/tags/reconcile`,非 admin 仅看文本(无 ⚠ 标识);DOD:orphan slug 在 chip 上有可识别 ⚠ 标识 + tooltip 「该 tag 已被 taxonomy 移除」+ admin 可一键跳;list 页可筛 orphan-only;非 admin 不显示 ⚠(避免噪声)
   - **关联 UC**: UC-16-01
 
 - [x] **IF-19-02** [P1]

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Check, Sparkles, XCircle } from 'lucide-react';
+import { AlertTriangle, Check, Sparkles, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { TagMode } from '@/lib/repo-filter';
 import type { Dimension } from '@/lib/tag-types';
@@ -47,6 +47,12 @@ interface TagChipProps {
    *  TagEditor "current tags" section passes `false` because the dim is
    *  already implied by the chip's color. */
   showDim?: boolean;
+  /** IF-19-01 优化升级 #1 — true when the slug no longer exists in the
+   *  merged taxonomy (the repo's frontmatter still references a slug that
+   *  was renamed or removed in `data/taxonomy.yml`). Renders a ⚠ marker
+   *  + tooltip "该 tag 已被 taxonomy 移除". Visible to everyone; admin
+   *  follow-up is the reconcile panel at `/admin/tags/reconcile`. */
+  orphan?: boolean;
   /** M14-T1 — toggle the `<code>`-style visual. Default `true`. When
    *  `false`, the chip body renders the displayName-path text in plain
    *  span (no `<code>` styling). The actual visible text doesn't
@@ -110,6 +116,7 @@ export function TagChip({
   showSlug = true,
   parent: parentProp,
   tagMap,
+  orphan = false,
 }: TagChipProps) {
   // Local helper — IF-15-01 polish 步 4. Path-style slug already
   // encodes the parent (first segment before `/`). Returns null for
@@ -131,6 +138,12 @@ export function TagChip({
   //   3. bare slug
   const childKey = `${dimension}:${slug}`;
   const childMeta = tag ?? tagMap?.[childKey];
+  // IF-19-01 优化升级 #1 — auto-detect orphan when caller passed a
+  // `tagMap` that lacks the (dim, slug) key (i.e. the slug is no longer in
+  // the merged taxonomy). Explicit `tag` prop wins (it's authoritative).
+  // Explicit `orphan` prop forces the marker on regardless of map.
+  const autoOrphan = tagMap != null && !tagMap[childKey] && !tag;
+  const isOrphan = orphan || autoOrphan;
   const displayLabel = childMeta ? displayTagName(childMeta, locale) : null;
   // M14-T1: dashed border + Sparkles icon when rendered as an AI suggestion.
   const suggestedClass = suggested ? 'border border-dashed' : '';
@@ -165,6 +178,13 @@ export function TagChip({
   const ariaPath = hasParentPrefix ? `${resolvedParentSlug}/${slug}` : slug;
   const inner = (
     <>
+      {isOrphan && (
+        <AlertTriangle
+          className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-400"
+          aria-hidden="true"
+          data-orphan="true"
+        />
+      )}
       {suggested && <Sparkles className="h-3 w-3 shrink-0 text-amber-500 dark:text-amber-400" aria-hidden="true" />}
       {ModeIcon && <ModeIcon className="h-3 w-3 shrink-0" aria-hidden="true" />}
       {showDim && <span className="opacity-85">{dimension}:</span>}
@@ -175,6 +195,9 @@ export function TagChip({
       )}
     </>
   );
+  const tooltipTitle = isOrphan
+    ? `该 tag 已被 taxonomy 移除(taxonomy.yml 里已不存在);可在 /admin/tags/reconcile 处理`
+    : undefined;
   const removeButton = onRemove ? (
     <button
       type="button"
@@ -196,6 +219,7 @@ export function TagChip({
     dataAttrs['data-llm-suggested'] = 'true';
     if (rationale) dataAttrs['data-llm-rationale'] = rationale;
   }
+  if (isOrphan) dataAttrs['data-orphan'] = 'true';
 
   if (href) {
     return (
@@ -209,6 +233,7 @@ export function TagChip({
             className,
           )}
           style={style}
+          title={tooltipTitle}
           {...dataAttrs}
         >
           {inner}
@@ -227,6 +252,7 @@ export function TagChip({
         className,
       )}
       style={style}
+      title={tooltipTitle}
       {...dataAttrs}
     >
       {inner}
