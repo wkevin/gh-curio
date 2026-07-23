@@ -434,7 +434,7 @@
   - **优化升级**:
     - [x] 视图拖拽排序
     - [x] 当 active saved view 关联的 tag(include/exclude 任一)/sort/view-set 与当前 URL/筛选 实际状态不一致时(主要场景:用户手动清掉 tags 后),active view 在 ViewsPanel 与列表页顶部「active 当前 view」提示里不再「亮亮选中」;`?saved=<id>` 保留在 URL(用户加回匹配 tag 后可一键重激活);DOD:清空全部 tags 后 active view 视觉态消失 + `?saved=<id>` 保留在 URL + 重新匹配 saved view 内容后 active 自动恢复 + 多个 saved view 同时判定不一致不互相干扰
-    - [ ] **拆分语义迁移**(2026-07-22 flesh):UC-05-04 术语「视图」→「标签集合」全面改名(component 名 `ViewsPanel` → `TagsPanel` 等);**当前 no-`-` bug 后续修**;向后写安全 — 旧 localStorage `curio.views.*` key 兼容读取一次性丢弃 view-mode/sort 字段;DOD:段文**优化升级**与别名匹配引用更新;旧 `curio.views.*` localStorage key 读时迁移为 `curio.tag-collections.*`(若 key 转换;或保持 key 名称只 slice view-mode/sort 字段),迁移期兼容读不爆栈
+    - [x] **拆分语义迁移**(2026-07-22 flesh):UC-05-04 术语「视图」→「标签集合」全面改名(component 名 `ViewsPanel` → `TagsPanel` 等);**当前 no-`-` bug 后续修**;向后写安全 — 旧 localStorage `curio.views.*` key 兼容读取一次性丢弃 view-mode/sort 字段;DOD:段文**优化升级**与别名匹配引用更新;旧 `curio.views.*` localStorage key 读时迁移为 `curio.tag-collections.*`(若 key 转换;或保持 key 名称只 slice view-mode/sort 字段),迁移期兼容读不爆栈
   - **关联 IF**: IF-04-05 / IF-04-13
 
 ### UC-06: 导入导出与同步

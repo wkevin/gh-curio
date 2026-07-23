@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 /**
- * UC-05-04 — component tests for `ViewsPanel`.
+ * UC-05-04 — component tests for `TagsPanel`.
  *
  * Pins down the source-differentiation contract:
  *   1. server (admin) + local (user) views render tiled, deduped by id
@@ -44,7 +44,7 @@ vi.mock('@/server/actions/views', () => ({
   renameViewAction: (input: unknown) => renameViewAction(input as never),
 }));
 
-import { ViewsPanel } from '../views-panel';
+import { TagsPanel } from '../tags-panel';
 import { LOCAL_VIEWS_KEY } from '@/lib/local-views';
 import type { SavedView } from '@/lib/view-schema';
 
@@ -66,7 +66,7 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
-describe('ViewsPanel (UC-05-04)', () => {
+describe('TagsPanel (UC-05-04)', () => {
   it('renders admin + user views tiled with source badges', () => {
     window.localStorage.setItem(
       LOCAL_VIEWS_KEY,
@@ -74,7 +74,7 @@ describe('ViewsPanel (UC-05-04)', () => {
     );
     act(() => {
       render(
-        <ViewsPanel serverViews={[makeView('a1', '共享视图')]} activeId={null} isAdmin={false} />,
+        <TagsPanel serverViews={[makeView('a1', '共享视图')]} activeId={null} isAdmin={false} />,
       );
     });
 
@@ -92,7 +92,7 @@ describe('ViewsPanel (UC-05-04)', () => {
     );
     act(() => {
       render(
-        <ViewsPanel serverViews={[makeView('dup', '服务器名字')]} activeId={null} isAdmin={false} />,
+        <TagsPanel serverViews={[makeView('dup', '服务器名字')]} activeId={null} isAdmin={false} />,
       );
     });
     expect(screen.getByText('服务器名字')).toBeTruthy();
@@ -104,7 +104,7 @@ describe('ViewsPanel (UC-05-04)', () => {
   it('non-admin save writes to localStorage and does NOT call the server action', () => {
     const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('新本地视图');
     act(() => {
-      render(<ViewsPanel serverViews={[]} activeId={null} isAdmin={false} />);
+      render(<TagsPanel serverViews={[]} activeId={null} isAdmin={false} />);
     });
     const saveBtn = screen.getByLabelText('view.save.local');
     act(() => fireEvent.click(saveBtn));
@@ -119,7 +119,7 @@ describe('ViewsPanel (UC-05-04)', () => {
   it('admin save calls addViewAction (server-stored)', async () => {
     const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('新共享视图');
     act(() => {
-      render(<ViewsPanel serverViews={[]} activeId={null} isAdmin={true} />);
+      render(<TagsPanel serverViews={[]} activeId={null} isAdmin={true} />);
     });
     const saveBtn = screen.getByLabelText('view.save.shared');
     await act(async () => {

@@ -35,7 +35,7 @@ import { useLocalViews } from '@/lib/local-views';
 type ViewSource = 'admin' | 'user';
 type PanelView = SavedView & { source: ViewSource };
 
-export function ViewsPanel({
+export function TagsPanel({
   serverViews,
   activeId,
   isAdmin,
