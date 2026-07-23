@@ -5,6 +5,7 @@ import {
   serializeTagSelection,
   matchesSelection,
   filterRepos,
+  filterByCollection,
   isEmptyFilterState,
   hasActiveFilter,
   collectDescendants,
@@ -731,5 +732,28 @@ describe('M11-T5: default-include with path-style slugs', () => {
     expect(state.include.shape).toEqual(
       expect.arrayContaining(['foo', 'foo/bar', 'foo/bar/baz']),
     );
+  });
+});
+
+describe('filterByCollection (UC-17-01)', () => {
+  const repos = [
+    { slug: 'a/1', tags: { shape: [], modality: [], task: [], 'domain': [] } },
+    { slug: 'a/2', tags: { shape: [], modality: [], task: [], 'domain': [] } },
+    { slug: 'a/3', tags: { shape: [], modality: [], task: [], 'domain': [] } },
+  ] as unknown as Parameters<typeof filterByCollection>[0];
+
+  it('returns input unchanged when collection slugs are null / undefined / empty', () => {
+    expect(filterByCollection(repos, null)).toBe(repos);
+    expect(filterByCollection(repos, undefined)).toBe(repos);
+    expect(filterByCollection(repos, [])).toBe(repos);
+  });
+
+  it('intersects to only the slugs in the collection', () => {
+    const out = filterByCollection(repos, ['a/1', 'a/3']);
+    expect(out.map((r) => r.slug)).toEqual(['a/1', 'a/3']);
+  });
+
+  it('returns [] when no repo slug matches the collection', () => {
+    expect(filterByCollection(repos, ['nope/nada'])).toEqual([]);
   });
 });

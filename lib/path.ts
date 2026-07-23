@@ -275,6 +275,15 @@ export function viewsAbsolutePath(): string {
   return path.join(USER_ROOT, "views.json");
 }
 
+/**
+ * UC-17-01 — absolute path to the admin shared repo-collections store.
+ * Mirrors `viewsAbsolutePath`'s schema: `$USER_ROOT/collections.json`,
+ * missing file → `[]` (treated by `loadCollections`).
+ */
+export function collectionsAbsolutePath(): string {
+  return path.join(USER_ROOT, "collections.json");
+}
+
 /** Absolute path to a trash location for `originalAbsPath` (under USER_ROOT).
  *
  *  Legacy (M11-T1 and earlier): `<base>-<ts>.md` for a soft-deleted

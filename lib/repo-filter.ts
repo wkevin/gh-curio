@@ -429,6 +429,27 @@ export function parseSort(
   return { by, order };
 }
 
+/**
+ * UC-17-01 — orthogonal collection filter.
+ *
+ * `?collection=<id>` is a separate URL dimension from `?saved=<id>`
+ * (tag collection): it intersects the post-`filterRepos` result with the
+ * user-curated `repoSlugs[]` of that collection. Empty / null collection
+ * id means "no collection filter" — return the input unchanged.
+ *
+ * Pure helper, no IO. The caller (list page) is responsible for resolving
+ * `id → repoSlugs[]` (typically via IF-20-01 `useLocalCollections()` on
+ * the client side, mirroring the admin server collection store when present).
+ */
+export function filterByCollection(
+  repos: import('./repo-store').RepoSummary[],
+  collectionRepoSlugs: string[] | null | undefined,
+): import('./repo-store').RepoSummary[] {
+  if (!collectionRepoSlugs || collectionRepoSlugs.length === 0) return repos;
+  const set = new Set(collectionRepoSlugs);
+  return repos.filter((r) => set.has(r.slug));
+}
+
 /** Default order: `desc` for numeric/date fields, `asc` for text fields. */
 export function defaultOrderFor(by: SortBy): SortOrder {
   return (TEXT_FIELDS as readonly SortBy[]).includes(by) ? 'asc' : 'desc';

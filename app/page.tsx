@@ -22,13 +22,16 @@ import { ViewsPanel } from '@/components/views-panel';
 import { AdminBatchAutoTagButton } from '@/components/admin-batch-auto-tag-button';
 import { getUiVisibility, isAdminRequest } from '@/lib/ui-visibility';
 import { loadViews, getView } from '@/lib/view-store';
-import { serializeTagSelection } from '@/lib/repo-filter';
+import { serializeTagSelection, filterByCollection } from '@/lib/repo-filter';
+import { getCollection } from '@/lib/collection-store';
+import { RepoCollectionsPanel } from '@/components/repo-collections-panel';
 
 type SearchParams = Promise<{
   tag?: string | string[];
   view?: string;
   sort?: string;
   saved?: string;
+  collection?: string;
 }>;
 type ViewMode = 'card' | 'list';
 
@@ -60,6 +63,13 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
   const activeView = sp.saved ? await getView(sp.saved) ?? null : null;
   const isAdmin = await isAdminRequest();
 
+  // UC-17-01 — repo collection orthogonal filter (`?collection=<id>`). Decoupled
+  // from `?saved=<id>` (tag collection): intersect post-`filterRepos` with
+  // the admin collection's repoSlugs. Admin server storage only in v1;
+  // user-local collections (IF-20-01) are listed in the sidebar panel but
+  // do not yet drive the server-side intersect (future polish).
+  const activeCollection = sp.collection ? await getCollection(sp.collection) ?? null : null;
+
   const effectiveTags = activeView?.tags ?? null;
   const effectiveViewMode = activeView?.view ?? null;
   const effectiveSort = activeView?.sort ?? null;
@@ -85,6 +95,12 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
 
   const { tags: tagSelection, state: filterState } = parseSelection(rawTagsForParse, taxonomy);
   const filtered = filterRepos(repos, filterState);
+
+  // UC-17-01 — orthogonal collection intersect after tag filter. Pure repo-filter
+  // helper keeps the link/orthogonal-叠加 contract: `?saved=X&collection=Y`
+  // produces (tag set X) ∩ (collection Y's slug list) without either side
+  // knowing about the other.
+  const collectionFiltered = filterByCollection(filtered, activeCollection?.repoSlugs ?? null);
 
   // UC-13-01 (upgrade 2026-07-16) — build a single `(dim, slug) → {
   //  slug, name_i18n, parent }` map server-side once, then hand it
@@ -163,6 +179,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
             isAdmin={isAdmin}
             isStale={isActiveViewStale}
           />
+          <RepoCollectionsPanel activeId={sp.collection ?? null} />
           {isAdmin && <AdminBatchAutoTagButton />}
           <ViewToggle current={view} cardHref={linkWith({ view: 'card' })} listHref={linkWith({ view: 'list' })} />
           {/*
@@ -218,7 +235,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
 
           <section>
             <RepoExplorer
-              repos={filtered}
+              repos={collectionFiltered}
               searchDocs={searchDocs}
               view={view}
               sortBy={sort.by as SortBy}
