@@ -566,8 +566,9 @@
   - **实现建议**(可选): `.env` 单一 `CURIO_ADMIN_TOKEN`(生成 `openssl rand -hex 32`);Next.js middleware 拦截 `/admin*` + `/api/admin/*`;HMAC 签名 cookie(`httpOnly + Secure + SameSite=Lax + 24h`);server action 二次校验
   - **DOD**(可选): 无 cookie → 跳 `/admin/login`;cookie 24h 过期;登出立即失效;暴力破解有 UC-09-03 限速
   - **优化升级**:
-    - [x] nav 头部盾牌 icon 在已登录态显示明显颜色变化(色深 / 激活色),登出后回默认;让用户一眼区分登录状态,不必 hover 看 aria-label
-  - **关联 IF**: IF-07-04
+    - [ ] 重新打开 nav 盾牌登录态反馈(2026-07-23):原「已登录态显示明显颜色变化」项曾标 `[x]`,但用户实测登录后盾牌没有变色;登录成功后必须切换为明显激活色,登出后恢复默认色,桌面 / 移动端均能一眼区分状态
+    - [ ] 盾牌即管理态开关(2026-07-23):未登录点击进入 `/admin/login`;已登录点击立即清 cookie、回仓库页(`/`)并隐藏全部管理 tab,不再保留独立「登出」按钮;DOD:登录 / 登出各 1 次点击完成,登出后受保护路由重新要求登录
+  - **关联 IF**: IF-07-04 / IF-21-01
 
 - [x] **UC-09-02** [P1]
   - **作为** 大多数时间处于"仅浏览"模式的开发者
@@ -820,7 +821,8 @@
   - **优化升级**:
     - [x] admin nav 加链接到 /admin/tags/reconcile(2026-07-22 提):`/admin/page.tsx` 现有"查看审计日志"Link 旁新增"tag 体检 / orphan 标签"Link 直链,taxonomy 改/删 slug 后 admin 能直观发现 reconcile 面板而非需要直接 URL;DOD:admin 登录后 /admin/Page Header 出现"tag 体检" 按钮,与"审计日志"同级;非 admin 完全无入口;URL 唯一为 `/admin/tags/reconcile`(直链可用)
     - [x] 批量编辑含 orphan tag 的 repo(2026-07-22 提):当前 reconcile 面板(`/admin/tags/reconcile`)按 orphan slug 聚合,每 slug 选 删除/映射/re-suggest → 批量 apply;用户提需求「批量处理 repo 中的无效 tag(让用户删除或修改)」语义上**多选一批含 orphan 的 repo** → 对这批 repo 内的某个 orphan tag 一次性 删除/映射/re-suggest(per-orphan-slug across multi-repo batch);可走 reconcile 面板加「repo 列表多选 + per-orphan-slug 批量操作」 或新批处理面板,需 admin gated;DOD:admin 在 reconcile 面板可多选 N 个含 orphan 的 repo + 选择「删除此 orphan」/「映射到 X」/「re-suggest」 → 批量 apply 走 IF-19-02 reconcileTagsAction 复用(无需新 server action);失败回滚到 failed[] 不中断;不引 DB(沿用 file-store);**不**答「要不要 DB」 架构问题(那是另一条 ADR / 决策记录路径,本 polish 不绑)
-  - **关联 IF**: IF-19-01 / IF-19-02 / IF-17-01
+    - [ ] 管理导航拆页后将 tag 体检入口归位标签页(2026-07-23):登录后在「标签」页展示 admin-only 功能按钮组并保留「tag 体检」入口,点击继续进入 `/admin/tags/reconcile`;不把 tag 体检放进全局顶级管理 tab;DOD:桌面 / 移动端均可从标签页 1 次点击进入,未登录完全不渲染该按钮组,既有 reconcile 深链仍可用
+  - **关联 IF**: IF-19-01 / IF-19-02 / IF-17-01 / IF-21-01
 
 ### UC-17: 仓库集合(2026-07-22 flesh 拆分「视图」)
 
@@ -841,6 +843,23 @@
   - **DOD**(必选): 1. user/admin 均可创建仓库集合,可在详情页/列表页多选 repo 加减;2. CRUD 操作完整(增/删/改/admin 共享 / user localStorage);3. URL `?collection=<id>` 切到只显示该集合的 repo;4. 新加 repo 不会自动加入既有集合(关键:显式闭合);5. 与 `?saved=<id>` 标签集合**正交可叠加**(交集逻辑清楚);6. tag 集合 polish 迁移不破坏该行为
   - **优化升级**:
   - **关联 IF**: IF-20-01
+
+### UC-18: 管理工作区分区导航(2026-07-23 flesh)
+
+> 管理能力从单一权限开关扩展到审计、配置与 tag 对账后,继续堆在 `/admin` 单页会让入口与职责混杂。本组只重组登录后的信息架构,复用既有鉴权、配置、审计与对账能力。
+
+- [ ] **UC-18-01** [P1]
+  - **作为** 管理能力持续增加后的单用户项目所有者
+  - **我希望** 登录管理态后,在全局导航直接看到与仓库 / 标签 / 看板同级的「审计日志 / Settings」tab,并让标签专属管理入口留在标签页
+  - **以便** 不把所有管理功能挤在一个页面里,一眼确认登录态并用 1 次点击进入目标管理域
+  - **方案参考**(必选):
+    - [prd.md §4 用户场景 — 管理工作区分区导航](./prd.md) — persona / 场景 / 导航语义
+    - [add.md §6.4 管理工作区导航](./add.md) — 登录态、路由与入口分区主流程
+    - [add.md §6.7 Audit log 调查误操作](./add.md) — 审计日志顶级入口后的既有流程
+  - **实现建议**(可选): 复用现有 HMAC cookie、audit / reconcile 路由、uiVisibility 配置与 actions;只重组导航和页面承载,不新增配置 schema、存储或写接口
+  - **DOD**(必选): 1. 未登录仅显示默认色盾牌,点击进入登录,「审计日志 / Settings」不渲染;2. 登录后盾牌明显变色,两项 admin-only tab 与仓库 / 标签 / 看板同级且桌面 / 移动端均可达;3. `/admin` 重定向 `/admin/settings`,Settings 按「权限 / 功能开关」分组且只展示真实已有配置;4. 标签页显示 admin-only 功能按钮组并可进入既有 tag 体检路由,全局 nav 不出现 tag 体检;5. 点击激活盾牌立即登出并回仓库页,管理 tab 同步消失,页面不再提供独立登出按钮
+  - **优化升级**:
+  - **关联 IF**: IF-21-01
 
 ## Inner Feature
 
@@ -1537,6 +1556,70 @@
   - **DOD**(必选): 增删改查 + 跨页面导航持久化 + 浏览器关闭再开仍保留;hydration 不爆错;SSR 渲染时空集合返回空集(client effect 后填充);单测覆盖 localStorage 损坏 / 不可用(try/catch);与 IF-04-13 同样的 hydration 与 localStorage 健壮性
   - **优化升级**:
   - **关联 UC**: UC-17-01
+
+### IF-21: 管理工作区导航与路由重组(2026-07-23 flesh)
+
+> 支撑管理能力从 `/admin` 单页拆成登录态动态全局入口。复用 IF-07-03 HMAC cookie、IF-07-04 权限守卫和既有配置 / 审计 / tag 对账链路,不新增数据源。
+
+- [ ] **IF-21-01** [P1]
+  - **特性描述**: 提供 session-aware 管理导航与路由重组能力 —— 全局 nav 按有效 admin cookie 切换盾牌状态和 admin-only 顶级 tab;`/admin` 收敛为 `/admin/settings` 兼容入口;领域专属管理动作回到所属页面的 admin-only 按钮组
+  - **方案参考**(必选):
+    - [add.md §3.1 目录结构](./add.md) — admin 子路由职责边界
+    - [add.md §6.4 管理工作区导航](./add.md) — 登录态导航、Settings 与标签管理入口主流程
+    - [prd.md §4 用户场景 — 管理工作区分区导航](./prd.md) — 用户可观察行为
+  - **实现建议**(可选): 让现有导航外壳消费统一的 admin 登录态;迁移 `/admin` 中已有 uiVisibility UI 到 `/admin/settings` 时保留原 actions 与 USER_ROOT 写路径;导航状态变化后刷新受保护页面,不要建立第二套 client-only 登录真相
+  - **DOD**(必选): 无 / 过期 cookie 时默认色盾牌 + 无 admin tab,盾牌点击进入登录;有效 cookie 时激活色盾牌 +「审计日志 / Settings」tab,桌面 / 移动端行为一致;`/admin` 只重定向 `/admin/settings`,原权限 / 开关读写行为不变;标签页 admin-only 按钮可进入 `/admin/tags/reconcile`;激活盾牌点击后 cookie 立即失效、回 `/` 且导航同步降级;相关导航 / 重定向 / 登出 / 可见性测试通过
+  - **优化升级**:
+  - **关联 UC**: UC-09-01 / UC-16-01 / UC-18-01
+
+### UC-19: 导出当前 repo list 快照(2026-07-23 flesh)
+
+> 支撑 G-12：普通用户在完成筛选 / 排序后,实时选择列与导出格式,保存当前 repo list 快照。
+
+- [ ] **UC-19-01** [P1]
+  - **作为** 完成筛选和排序后的普通用户
+  - **我希望** 在 repo list 实时选择导出列与 md / csv / txt 格式,并复制到剪切板或下载文件
+  - **以便** 保存一个保留当前显示顺序、带导出时间的 repo 快照,无需手工整理
+  - **方案参考**(必选):
+    - [prd.md §2 G-12 / §4 用户场景 — 列表快照导出](./prd.md) — 需求目标与用户路径
+    - [add.md §6.1 列表 / 筛选 / 交互](./add.md) — 导出入口与当前结果快照
+    - [add.md §DA-30 列表导出格式与边界](./add.md) — 格式化与客户端导出决策
+  - **实现建议**(可选): 导出严格消费当前筛选 / 排序后的 repo 数组;列选择只存在于导出弹窗本次交互,不写 admin 配置;所有格式末行追加 `导出时间: xxxx`
+  - **DOD**(必选): 1. 当前筛选结果与排序顺序完整保留;2. md / csv / txt 三种格式可选;3. 列可实时多选且空选有明确提示;4. txt 数字列右对齐、非数字列左对齐;5. md 对齐语义正确、csv 字段可被常见表格工具读取;6. 剪切板复制与文件下载均成功;7. 最后一行包含 ISO 导出时间;8. 空结果、缺失字段、逗号 / 换行字段不破坏输出
+  - **优化升级**:
+  - **关联 IF**: IF-22-01 / IF-22-02 / IF-22-03
+
+### IF-22: Repo list 导出
+
+- [ ] **IF-22-01** [P1]
+  - **特性描述**: 当前 repo list 结果快照与实时列选择模型 —— 复用列表已筛选 / 排序后的结果与既有列定义,导出时即时勾选列和格式,不持久化、不重新查询
+  - **方案参考**(必选):
+    - [add.md §6.1 列表 / 筛选 / 交互](./add.md) — 列表导出入口
+    - [prd.md §4 用户场景 — 列表快照导出](./prd.md) — 用户路径
+  - **实现建议**(可选): 纯 client-safe 类型描述 `ExportColumn` / `ExportFormat` / `ExportSnapshot`;复用当前 table columns 与 filtered / sorted rows,导出弹窗关闭即丢弃选择
+  - **DOD**(必选): 选择列不会改变列表筛选 / 排序;导出只含当前结果;默认列与可选列清晰;空选 / 空结果有可理解反馈;不产生配置文件或 server action
+  - **优化升级**:
+  - **关联 UC**: UC-19-01
+
+- [ ] **IF-22-02** [P1]
+  - **特性描述**: md / csv / txt 三种格式化与对齐 —— txt 使用固定宽度 column 输出,数字列右对齐、非数字列左对齐;md 使用 Markdown 分隔线表达对齐;csv 保留列顺序并正确转义逗号、引号与换行
+  - **方案参考**(必选):
+    - [add.md §DA-30 列表导出格式与边界](./add.md) — 格式与对齐规则
+    - [prd.md §2 G-12](./prd.md) — 可验收目标
+  - **实现建议**(可选): 抽出无 React / 无 Node IO 的纯格式化函数,以列类型决定 alignment;统一处理 null / undefined / 多行文本 / 超长值截断策略
+  - **DOD**(必选): 三种格式输出稳定;数字列右对齐、文本列左对齐;CSV RFC 4180 风格字段转义;md 表格结构可渲染;单元测试覆盖空值、长值、逗号、引号、换行与混合数字 / 文本列
+  - **优化升级**:
+  - **关联 UC**: UC-19-01
+
+- [ ] **IF-22-03** [P1]
+  - **特性描述**: 客户端剪切板复制、文件下载与导出时间尾行 —— 同一份格式化文本可复制到 navigator.clipboard 或通过 Blob 下载,所有格式末行附带 ISO 8601 导出时间
+  - **方案参考**(必选):
+    - [add.md §6.1 列表 / 筛选 / 交互](./add.md) — 复制 / 下载入口
+    - [add.md §DA-30 列表导出格式与边界](./add.md) — 不新增后端接口
+  - **实现建议**(可选): 浏览器能力不可用时给出 toast / fallback 提示;文件名包含 `gh-curio-repos-YYYY-MM-DD`;时间生成集中在导出动作而非格式化纯函数
+  - **DOD**(必选): 复制成功有反馈;下载文件扩展名与格式一致;权限拒绝 / clipboard 不可用不白屏;末行准确包含导出时间;浏览器 API 相关路径有 jsdom / E2E 覆盖
+  - **优化升级**:
+  - **关联 UC**: UC-19-01
 
 ## Backlog
 

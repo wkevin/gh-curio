@@ -167,7 +167,7 @@ gh-curio/
 ├── app/                # Next.js 15 App Router（RSC + Server Actions）
 │   ├── repos/         # 仓库列表 / 详情 / 添加 / 编辑
 │   ├── tags/          # 标签列表 / 详情
-│   ├── admin/         # 管理页面（token 鉴权）
+│   ├── admin/         # 管理工作区（login + settings / audit / tags/reconcile，token 鉴权）
 │   ├── settings/      # 看板（LLM 用量统计）
 │   ├── trash/         # 软删除回收站
 │   ├── api/           # REST 端点（events SSE / admin login / llm-stats / export / repos）
@@ -416,7 +416,24 @@ graph TB
        → Esc 退出(输入框 Esc UC-12-02 修)
 ```
 
-### 6.2 添加新 repo
+### 6.1.1 导出当前 repo list 快照（UC-19-01）
+
+```
+[User] → 当前 repo list（已筛选 + 已排序）
+       → 点击「导出」
+       → 导出面板实时选择列 + md / csv / txt
+       → 选择「复制到剪切板」或「下载文件」
+       → client-safe formatter 生成快照
+       → 末行追加「导出时间: ISO 8601」
+```
+
+边界与规则：
+
+- 导出只消费当前列表已经筛选、排序后的结果，不重新查询、不切换到全量 repo。
+- 列选择属于本次导出交互，不写入 admin 配置，也不新增服务端存储。
+- `txt` 使用固定宽度 column 风格：数字列右对齐，非数字列左对齐；`md` 用 Markdown 对齐标记表达相同语义；`csv` 保留列顺序并转义逗号、引号和换行。
+- 剪切板与下载都在客户端完成；浏览器能力不可用时显示可理解的 fallback 错误，不白屏。
+- 导出时间在导出动作发生时生成，避免格式化纯函数依赖运行时环境。
 
 ```
 [User] → /repos/new
@@ -478,16 +495,29 @@ graph TB
 
 **与原设计的取舍**：AI 建议入口放在 tag-editor 内部（横栏）而非详情页独立 section（详见 §7.X ADR），避免用户视线在"已选 tags"与"建议 list"之间来回跳转。
 
-### 6.4 集中管理（admin token）
+### 6.4 管理工作区导航（admin token）
 
 ```
-[User] → 访问 /admin (URL 直接输入)
-       → middleware 拦截 → 跳 /admin/login
-       → 输入 CURIO_ADMIN_TOKEN → 服务端 HMAC 签名 → 写 httpOnly cookie
-       → middleware 验签通过 → 跳 /admin
-       → toggle uiVisibility → updateUiVisibilityAction
-       → 退出 admin 只需清 cookie（关浏览器 / 主动登出）
+[User] → nav 盾牌（默认色）
+       ├─ 未登录点击 → /admin/login
+       │              → 输入 CURIO_ADMIN_TOKEN
+       │              → 服务端 HMAC 签名 → 写 httpOnly cookie
+       │              → 登录成功 → /admin/settings
+       └─ 已登录 → 盾牌显示明显激活色
+                  → 全局 nav 渲染与仓库 / 标签 / 看板同级的「审计日志 / Settings」tab
+                  ├─ Settings → /admin/settings → 按「权限 / 功能开关」分组渲染现有真实配置
+                  │                              → toggle uiVisibility → updateUiVisibilityAction
+                  ├─ 审计日志 → /admin/audit
+                  ├─ 标签 → admin-only 功能按钮组 → tag 体检 → /admin/tags/reconcile
+                  └─ 再点激活盾牌 → 清 admin cookie → 回仓库页（/）
+                                     → 盾牌恢复默认色 + 管理 tab 隐藏
 ```
+
+**路由约束**:
+- `/admin` 只作兼容入口,鉴权通过后重定向 `/admin/settings`;不再维护一份重复的管理首页。
+- 「审计日志 / Settings」仅在有效 admin cookie 下进入全局顶级导航;未登录时不渲染,而不是显示 disabled 项。
+- tag 体检等领域专属维护入口归所属页面的 admin-only 功能按钮组,不扩张为全局 tab;既有维护路由与 server action 不变。
+- 盾牌是登录 / 登出的唯一常驻入口,不再单独渲染「登出」按钮;桌面与移动端共享同一状态语义。
 
 ### 6.5 软删除 + 恢复
 
@@ -515,8 +545,7 @@ graph TB
 ### 6.7 Audit log 调查误操作
 
 ```
-[Admin] → /admin (HMAC cookie 通过)
-        → 点 audit log 入口 → /admin/audit
+[Admin] → 顶级 nav 点「审计日志」（HMAC cookie 通过）→ /admin/audit
         → 服务端读 $USER_ROOT/.audit-log.jsonl(append-only)
         → 倒序渲染时间线(ts / action / slug / 变动 fields / ip / result)
         → 按 action / slug 过滤
@@ -560,6 +589,8 @@ graph TB
 | DA-23 | 派系 A 整页单滚动 layout(IF-01-07 / UC-01-02 + UC-02-01) | 根级 `display: flex; min-height: 100dvh` + 主区 `flex: 1; min-height: 0; overflow-y-auto` + 侧边栏 `position: sticky; top: 0; height: 100dvh`(默认折叠,展开超 100dvh 才滚)| 整页 1 个浏览器原生滚动条 vs 当前 `max-h-* + overflow-y-auto` 双滚 | 跟 Linear / Vercel Dashboard 模式一致;**避免 `max-h-*` in flex item**(默认 min-height: auto 撑破 flex) | 🟡 v0.8 待实施 |
 | DA-24 | 视图存储双源 admin server / user localStorage(UC-05-04,2026-07-18 flesh) | admin 视图保留 server-stored(`lib/view-store.ts`)+ user 视图 localStorage(`lib/local-views.ts`);UI 同级平铺 + 紫色 brand 高亮 admin;**不折叠**;CRUD 双源各自独立 | admin override 全开(共享视图) vs 完全私域(每浏览器独享)+ UI 默认全部平铺而非折叠区 | 单用户多账号 + 单浏览器多用户两种使用模式并存;UI 简洁优先于可折叠分组 | 🟢 已决(本 flesh) |
 | DA-25 | 用户级 config override(UC-15-01,2026-07-20 flesh) | `data/config.json` 作 shipped default + `$USER_ROOT/config.json` 作 override;admin 写切到 USER_ROOT;读链 USER_ROOT → ROOT → DEFAULT | 用户修改不被 `git pull` 打翻 vs `data/config.json` 单源(升级丢用户改动);复用 IF-10-07 现成 USER_ROOT 模式 vs 重写一套 | 已存在 `lib/user-config.ts` + `lib/path.ts:userConfigAbsolutePath()` 同款模式,本 ADR 等同于「AppConfig 走 UserConfig 同款 USER_ROOT 覆盖」 | 🟢 已决(本 flesh) |
+
+| DA-30 | 列表导出格式与边界(UC-19-01,2026-07-23 flesh) | 客户端复用当前筛选 / 排序结果;导出时临时选择列与 md / csv / txt;txt column 数字右对齐、文本左对齐;md 表达对齐;csv 正确转义;复制 / 下载均客户端完成并末行附 ISO 时间 | 不新增 server action / 存储,保持导出即时且不污染 admin 配置 vs 持久化模板更省重复选择但增加配置复杂度与双源问题 | 纯格式化函数易测试;浏览器 API 失败可 fallback;导出只表达当前视图快照 | 🟢 已决(本 flesh) |
 
 ### 7.2 关键 ADR 详解
 
