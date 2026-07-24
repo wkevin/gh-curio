@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
-import { Github, Library, Settings as SettingsIcon, Shield, Tags } from 'lucide-react';
+import { Github, Library, Settings as SettingsIcon, Tags } from 'lucide-react';
 import { FsEventListener } from '@/components/fs-event-listener';
 import { ThemeToggle, THEME_STORAGE_KEY } from '@/components/theme-toggle';
 import { ThemePresetPicker } from '@/components/theme-preset-picker';
@@ -11,6 +11,8 @@ import { LocaleToggle } from '@/components/locale-toggle';
 import { loadConfig } from '@/lib/config';
 import { loadUserConfig } from '@/lib/user-config';
 import { PRESET_PALETTES, type ThemePreset } from '@/lib/theme-presets';
+import { ShieldButton } from '@/components/shield-button';
+import { AdminNavTabs } from '@/components/admin-nav-tabs';
 import {
   ADMIN_COOKIE_NAME,
   getAdminToken,
@@ -64,17 +66,16 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     cookies(),
     loadUserConfigSafely(),
   ]);
-  // M13-T2: the admin icon button always shows (per spec — single-user
-  // project, admin is always reachable). We peek at the cookie here so
-  // the destination flips between `/admin/login` and `/admin` without
-  // waiting for the user to click. The middleware still re-verifies
-  // the HMAC on every request, so this is just a cosmetic hint.
+  // IF-21-01 / UC-18-01: admin nav state — single source of truth
+  // for the shield + admin-only top tabs (审计日志 / Settings). The
+  // cookie peek is purely cosmetic (avoid the flash of "default
+  // shield" before client hydration); middleware re-verifies on
+  // every protected request.
   const adminCookie = cookieStore.get(ADMIN_COOKIE_NAME)?.value ?? null;
   const adminSecret = getAdminToken();
   const isAdminAuthenticated = adminSecret
     ? verifyCookieValue(adminCookie, adminSecret)
     : false;
-  const adminHref = isAdminAuthenticated ? '/admin' : '/admin/login';
   const htmlClass = config.theme === 'dark' ? 'dark' : undefined;
   const bootstrap = themeBootstrap.replace('__THEME__', JSON.stringify(config.theme));
   // Map locale to the `<html lang>` attribute the browser uses for
@@ -158,33 +159,26 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 看板
               </Link>
               {/*
-                Trash moved OFF the top-level nav into the dashboard
-                (`/settings`) — it's an infrequent action and rare for
-                web apps to surface "trash" at the global chrome. Still
-                accessible via the dashboard quick-link. Gate
-                `canViewTrash` is checked there, not here.
+                IF-21-01 / UC-18-01: admin-only top tabs (审计日志 /
+                Settings) render AT the same chrome level as the
+                regular nav, but only when the cookie is valid.
+                Tag-domain admin entry points (e.g. reconcile) live
+                in `components/tags-admin-actions.tsx` rendered on
+                `/tags`, NOT here — see add.md §6.4.
               */}
+              <AdminNavTabs isAdminAuthed={isAdminAuthenticated} />
             </nav>
 
             <div className="ml-auto flex items-center gap-2">
               {/*
-                M13-T2: admin entry point — always shown (single-user
-                app). Destination swaps between /admin (already authed)
-                and /admin/login (not yet). The button itself does NOT
-                enforce any visibility; the route handlers do.
+                IF-21-01 / UC-18-01: shield is the SINGLE entry / exit
+                point for admin mode. Logged-out → link to
+                `/admin/login`. Logged-in → form-posting button that
+                triggers `shieldLogoutAction` (server action that
+                clears the cookie and redirects to `/`). The full
+                implementation lives in `components/shield-button.tsx`.
               */}
-              <Link
-                href={adminHref}
-                className={
-                  isAdminAuthenticated
-                    ? 'rounded-md p-2 bg-primary/10 text-primary hover:bg-primary/20 focus:outline-none transition-colors'
-                    : 'rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-accent-foreground focus:outline-none transition-colors'
-                }
-                aria-label={isAdminAuthenticated ? '管理（已登录）' : '管理（登录）'}
-                title={isAdminAuthenticated ? '管理（已登录）' : '管理'}
-              >
-                <Shield className={isAdminAuthenticated ? 'h-4 w-4 fill-primary/20' : 'h-4 w-4'} />
-              </Link>
+              <ShieldButton isAdminAuthed={isAdminAuthenticated} />
               <ThemeToggle />
               {/* UC-07-05 — theme preset picker. Independent from
                   dark/light (composes with the system/light/dark

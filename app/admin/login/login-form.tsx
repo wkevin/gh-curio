@@ -60,7 +60,11 @@ export function LoginForm({
         });
         const body = (await res.json()) as LoginResponseBody;
         if (res.ok && body.ok) {
-          router.push('/admin');
+          // IF-21-01 / UC-18-01: `/admin` is now a 307 redirect to
+          // `/admin/settings`. Land directly on the settings page so
+          // we skip the extra hop (and so the post-login URL matches
+          // any bookmark the user navigated from).
+          router.push('/admin/settings');
           router.refresh();
           return;
         }

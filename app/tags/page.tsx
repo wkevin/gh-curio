@@ -6,15 +6,17 @@ import { buildTagTree } from '@/lib/taxonomy';
 import { loadTaxonomy } from '@/lib/taxonomy';
 import { displayDimensionName, displayName as displayTagName } from '@/lib/taxonomy-schema';
 import { TaxonomyManager } from '@/components/taxonomy-manager';
-import { getUiVisibility } from '@/lib/ui-visibility';
+import { TagsAdminActions } from '@/components/tags-admin-actions';
+import { getUiVisibility, isAdminRequest } from '@/lib/ui-visibility';
 import type { Dimension } from '@/lib/tag-types';
 
 export default async function TagsPage() {
-  const [taxonomy, allNotes, dimensions, ui] = await Promise.all([
+  const [taxonomy, allNotes, dimensions, ui, isAdmin] = await Promise.all([
     loadTaxonomy(),
     listTagNotesAction(),
     listDimensions(),
     getUiVisibility(),
+    isAdminRequest(),
   ]);
 
   // IF-15-01 polish 步 2: locale-aware dim labels via `displayDimensionName`.
@@ -105,6 +107,15 @@ export default async function TagsPage() {
           <ArrowRight className="h-4 w-4" />
         </Link>
       </div>
+
+      {/*
+        IF-21-01 / UC-18-01 + UC-16-01: admin-only tag-domain
+        actions (currently: tag 体检 / orphan reconcile) live here
+        — NOT in global nav. The component is a no-op for
+        non-admins, so guests see the same `/tags` page as before
+        with zero visual noise.
+      */}
+      <TagsAdminActions isAdminAuthed={isAdmin} />
     </div>
   );
 }

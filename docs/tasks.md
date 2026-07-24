@@ -1561,7 +1561,7 @@
 
 > 支撑管理能力从 `/admin` 单页拆成登录态动态全局入口。复用 IF-07-03 HMAC cookie、IF-07-04 权限守卫和既有配置 / 审计 / tag 对账链路,不新增数据源。
 
-- [ ] **IF-21-01** [P1]
+- [x] **IF-21-01** [P1]
   - **特性描述**: 提供 session-aware 管理导航与路由重组能力 —— 全局 nav 按有效 admin cookie 切换盾牌状态和 admin-only 顶级 tab;`/admin` 收敛为 `/admin/settings` 兼容入口;领域专属管理动作回到所属页面的 admin-only 按钮组
   - **方案参考**(必选):
     - [add.md §3.1 目录结构](./add.md) — admin 子路由职责边界
