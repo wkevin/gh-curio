@@ -1,5 +1,6 @@
 /**
- * IF-21-01 / UC-18-01 — the global nav's shield button.
+ * IF-21-01 / UC-18-01 + UC-09-01 优化升级 — the global nav's shield
+ * button.
  *
  * Two render modes:
  *
@@ -7,9 +8,11 @@
  *     Renders as a muted-foreground shield icon. Click → login page.
  *
  *   - **Logged in** (`isAdminAuthed`) → `<form action={shieldLogoutAction}>`.
- *     Renders as a primary-coloured shield icon. Click → server action
- *     clears the cookie + redirects to `/`. Same shield slot, no extra
- *     "logout" button anywhere.
+ *     Renders as a SOLID-filled shield with strong contrast (the
+ *     UC-09-01 优化升级 rework — the previous subtle `bg-primary/10`
+ *     was too easy to miss, users reported "logged in but shield
+ *     looks the same"). Click → server action clears the cookie
+ *     + redirects to `/`.
  *
  * The component is a Server Component — no client JS needed. Both
  * the link and the form work without hydration, so the first paint
@@ -59,11 +62,18 @@ export function ShieldButton({ isAdminAuthed }: ShieldButtonProps) {
     <form action={shieldLogoutAction}>
       <button
         type="submit"
-        className="rounded-md p-2 bg-primary/10 text-primary hover:bg-primary/20 focus:outline-none transition-colors"
+        // UC-09-01 优化升级 — solid filled background + contrasting
+        // text so the authed state is visible at a glance. The old
+        // `bg-primary/10 text-primary` looked identical to the
+        // muted state at small sizes / low brightness. Hover deepens
+        // the fill (transition between two solid colors, not the
+        // softer `bg-primary/10 → bg-primary/20` that visually
+        // disappears against many backgrounds).
+        className="rounded-md p-2 bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 focus:outline-none transition-colors"
         aria-label="管理（已登录，点击登出）"
         title="管理（已登录 · 点击登出）"
       >
-        <Shield className="h-4 w-4 fill-primary/20" />
+        <Shield className="h-4 w-4 fill-current" />
       </button>
     </form>
   );
