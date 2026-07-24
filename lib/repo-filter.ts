@@ -101,7 +101,7 @@ const MODE_PREFIX = {
 /**
  * Map URL prefix → mode. Returns `'include'` (the default) when unprefixed.
  * The legacy `=` (old "only") prefix is MIGRATED to `include` (UC-13-03) so
- * old bookmarks / saved views keep filtering the same slug in.
+ * old bookmarks / tag presets keep filtering the same slug in.
  */
 function prefixToMode(prefix: string | undefined): TagMode {
   if (prefix === '-') return 'exclude';
@@ -314,7 +314,7 @@ export function serializeSelection(sel: Selection): string[] {
  * is **order-insensitive** (selection order is meaningless — it's click
  * order, not semantic) and treats the (dim, slug, mode) triple as the key.
  *
- * Used to decide whether a saved view still matches the URL's `?tag=` state:
+ * Used to decide whether a tag preset still matches the URL's `?tag=` state:
  * when they differ, the view is "stale" (still in `?saved=` but the user
  * has since edited the chip selection around it).
  */
@@ -438,7 +438,7 @@ export function parseSort(
  * id means "no collection filter" — return the input unchanged.
  *
  * Pure helper, no IO. The caller (list page) is responsible for resolving
- * `id → repoSlugs[]` (typically via IF-20-01 `useLocalCollections()` on
+ * `id → repoSlugs[]` (typically via IF-20-01 `useLocalTagPresets()` on
  * the client side, mirroring the admin server collection store when present).
  */
 export function filterByCollection(

@@ -9,7 +9,7 @@
  *   2. each tile carries its source badge; admin tiles get the brand-highlight
  *      class, user tiles the neutral outline.
  *   3. save routing by role — a non-admin save writes to localStorage (no
- *      server action), an admin save calls `addViewAction`.
+ *      server action), an admin save calls `addTagPresetAction`.
  *
  * Server actions + `next/navigation` + `useLocale` are stubbed the same way
  * as the other component tests. localStorage is real (jsdom).
@@ -19,10 +19,10 @@ import { render, act, fireEvent, cleanup, screen } from '@testing-library/react'
 
 const pushMock = vi.fn();
 const refreshMock = vi.fn();
-const addViewAction = vi.fn(async (_input: unknown) => [] as unknown[]);
-const deleteViewAction = vi.fn(async (_input: unknown) => [] as unknown[]);
-const renameViewAction = vi.fn(async (_input: unknown) => [] as unknown[]);
-const updateViewTagsAction = vi.fn(async (_input: unknown) => [] as unknown[]);
+const addTagPresetAction = vi.fn(async (_input: unknown) => [] as unknown[]);
+const deleteTagPresetAction = vi.fn(async (_input: unknown) => [] as unknown[]);
+const renameTagPresetAction = vi.fn(async (_input: unknown) => [] as unknown[]);
+const updateTagPresetTagsAction = vi.fn(async (_input: unknown) => [] as unknown[]);
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock, refresh: refreshMock }),
@@ -40,17 +40,17 @@ vi.mock('@/lib/i18n/locale-client', () => ({
 }));
 
 vi.mock('@/server/actions/views', () => ({
-  addViewAction: (input: unknown) => addViewAction(input as never),
-  deleteViewAction: (input: unknown) => deleteViewAction(input as never),
-  renameViewAction: (input: unknown) => renameViewAction(input as never),
-  updateViewTagsAction: (input: unknown) => updateViewTagsAction(input as never),
+  addTagPresetAction: (input: unknown) => addTagPresetAction(input as never),
+  deleteTagPresetAction: (input: unknown) => deleteTagPresetAction(input as never),
+  renameTagPresetAction: (input: unknown) => renameTagPresetAction(input as never),
+  updateTagPresetTagsAction: (input: unknown) => updateTagPresetTagsAction(input as never),
 }));
 
-import { TagsPanel } from '../tags-panel';
-import { LOCAL_VIEWS_KEY } from '@/lib/local-views';
-import type { SavedView } from '@/lib/view-schema';
+import { TagsPanel } from '../tag-presets-panel';
+import { LOCAL_TAG_PRESETS_KEY } from '@/lib/local-tag-presets';
+import type { RepoPreset } from '@/lib/tag-presets-schema';
 
-function makeView(id: string, name: string, overrides: Partial<SavedView> = {}): SavedView {
+function makeView(id: string, name: string, overrides: Partial<RepoPreset> = {}): RepoPreset {
   return {
     id,
     name,
@@ -71,7 +71,7 @@ afterEach(() => cleanup());
 describe('TagsPanel (UC-05-04)', () => {
   it('renders admin + user views tiled with source badges', () => {
     window.localStorage.setItem(
-      LOCAL_VIEWS_KEY,
+      LOCAL_TAG_PRESETS_KEY,
       JSON.stringify([makeView('u1', '本地视图')]),
     );
     act(() => {
@@ -89,7 +89,7 @@ describe('TagsPanel (UC-05-04)', () => {
 
   it('dedups by id — server view wins over a local view with same id', () => {
     window.localStorage.setItem(
-      LOCAL_VIEWS_KEY,
+      LOCAL_TAG_PRESETS_KEY,
       JSON.stringify([makeView('dup', '本地名字')]),
     );
     act(() => {
@@ -111,14 +111,14 @@ describe('TagsPanel (UC-05-04)', () => {
     const saveBtn = screen.getByLabelText('view.save.local');
     act(() => fireEvent.click(saveBtn));
 
-    expect(addViewAction).not.toHaveBeenCalled();
-    const stored = JSON.parse(window.localStorage.getItem(LOCAL_VIEWS_KEY) ?? '[]');
-    expect(stored.map((v: SavedView) => v.name)).toContain('新本地视图');
+    expect(addTagPresetAction).not.toHaveBeenCalled();
+    const stored = JSON.parse(window.localStorage.getItem(LOCAL_TAG_PRESETS_KEY) ?? '[]');
+    expect(stored.map((v: RepoPreset) => v.name)).toContain('新本地视图');
     expect(pushMock).toHaveBeenCalled();
     promptSpy.mockRestore();
   });
 
-  it('admin save calls addViewAction (server-stored)', async () => {
+  it('admin save calls addTagPresetAction (server-stored)', async () => {
     const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('新共享视图');
     act(() => {
       render(<TagsPanel serverViews={[]} activeId={null} isAdmin={true} />);
@@ -127,15 +127,15 @@ describe('TagsPanel (UC-05-04)', () => {
     await act(async () => {
       fireEvent.click(saveBtn);
     });
-    expect(addViewAction).toHaveBeenCalledTimes(1);
+    expect(addTagPresetAction).toHaveBeenCalledTimes(1);
     // Nothing written to localStorage for an admin save.
-    expect(window.localStorage.getItem(LOCAL_VIEWS_KEY)).toBeNull();
+    expect(window.localStorage.getItem(LOCAL_TAG_PRESETS_KEY)).toBeNull();
     promptSpy.mockRestore();
   });
 
-  it('UC-05-04 优化升级 — tag-edit mode: clicking the Tag icon opens TagEditForm, +/- a tag, save writes via updateViewTagsAction (admin) / setLocalViewTags (local)', async () => {
+  it('UC-05-04 优化升级 — tag-edit mode: clicking the Tag icon opens TagEditForm, +/- a tag, save writes via updateTagPresetTagsAction (admin) / setLocalViewTags (local)', async () => {
     // Start with a server-stored (admin) collection that has 2 tags.
-    const initial: SavedView = makeView('v1', '我的集合', {
+    const initial: RepoPreset = makeView('v1', '我的集合', {
       tags: [
         { dim: 'shape', slug: 'lib', mode: 'include' },
         { dim: 'task', slug: 'generation', mode: 'include' },
@@ -162,10 +162,10 @@ describe('TagsPanel (UC-05-04)', () => {
       fireEvent.keyDown(slugInput, { key: 'Enter' });
     });
     expect(screen.getByText('cli')).toBeTruthy();
-    // Save: should call updateViewTagsAction with the new tag list.
+    // Save: should call updateTagPresetTagsAction with the new tag list.
     act(() => fireEvent.click(screen.getByText('保存')));
-    expect(updateViewTagsAction).toHaveBeenCalledTimes(1);
-    const lastCall = updateViewTagsAction.mock.calls.at(-1)?.[0] as {
+    expect(updateTagPresetTagsAction).toHaveBeenCalledTimes(1);
+    const lastCall = updateTagPresetTagsAction.mock.calls.at(-1)?.[0] as {
       id: string;
       tags: Array<{ dim: string; slug: string; mode: string }>;
     };
@@ -177,10 +177,10 @@ describe('TagsPanel (UC-05-04)', () => {
   });
 
   it('UC-05-04 优化升级 — user collection tag edit writes to localStorage (not server)', async () => {
-    const initial: SavedView = makeView('u1', '本地', {
+    const initial: RepoPreset = makeView('u1', '本地', {
       tags: [{ dim: 'shape', slug: 'lib', mode: 'include' }],
     });
-    window.localStorage.setItem(LOCAL_VIEWS_KEY, JSON.stringify([initial]));
+    window.localStorage.setItem(LOCAL_TAG_PRESETS_KEY, JSON.stringify([initial]));
     act(() => {
       render(<TagsPanel serverViews={[]} activeId={null} isAdmin={false} />);
     });
@@ -189,8 +189,8 @@ describe('TagsPanel (UC-05-04)', () => {
     // Remove the only tag.
     act(() => fireEvent.click(screen.getByLabelText('移除 shape/lib')));
     act(() => fireEvent.click(screen.getByText('保存')));
-    expect(updateViewTagsAction).not.toHaveBeenCalled();
-    const stored = JSON.parse(window.localStorage.getItem(LOCAL_VIEWS_KEY) ?? '[]');
+    expect(updateTagPresetTagsAction).not.toHaveBeenCalled();
+    const stored = JSON.parse(window.localStorage.getItem(LOCAL_TAG_PRESETS_KEY) ?? '[]');
     expect(stored[0].tags).toEqual([]);
   });
 });

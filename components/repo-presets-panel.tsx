@@ -3,7 +3,7 @@
 /**
  * UC-17-01 — sidebar "我的仓库集" panel.
  *
- * Reads user-local collections (IF-20-01 `useLocalCollections`) and exposes:
+ * Reads user-local collections (IF-20-01 `useLocalTagPresets`) and exposes:
  *   - tile per collection (click → apply `?collection=<id>` URL)
  *   - "×" chip when a collection is active (clear `?collection=`)
  *   - "+" button → inline name form → create empty collection + auto-apply

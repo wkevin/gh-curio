@@ -43,7 +43,7 @@ export const ZH: Dict = {
   'error.locale.saveFailed': '切换语言失败：',
   'error.locale.rolledBack': '已恢复为之前的语言。',
 
-  // chrome — saved views (UC-05-04)
+  // chrome — tag presets (UC-05-04)
   'view.bar.label': '视图',
   'view.clearActive': '清除当前视图',
   'view.save.aria': '保存当前筛选为视图',
@@ -89,7 +89,7 @@ export const EN: Dict = {
   'error.locale.saveFailed': 'Failed to switch language: ',
   'error.locale.rolledBack': 'Reverted to previous language.',
 
-  // chrome — saved views (UC-05-04)
+  // chrome — tag presets (UC-05-04)
   'view.bar.label': 'Views',
   'view.clearActive': 'Clear active view',
   'view.save.aria': 'Save current filter as a view',
@@ -98,7 +98,7 @@ export const EN: Dict = {
   'view.delete.confirm': 'Delete this view?',
   'view.delete.aria': 'Delete view',
   'view.rename.aria': 'Rename view',
-  'view.empty': 'No saved views yet. Click ★ to save the current filter as a view.',
+  'view.empty': 'No tag presets yet. Click ★ to save the current filter as a view.',
   'view.badge.admin': 'Shared',
   'view.badge.user': 'Local',
   'view.save.local': 'Save as local view',

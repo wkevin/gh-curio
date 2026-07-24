@@ -5,10 +5,10 @@ import { z } from 'zod';
  *
  * This module is intentionally pure (only imports `zod`, no `node:fs` / no
  * `next` server APIs) so it can be imported from BOTH:
- *   - `lib/view-store.ts` — server-stored admin views ($USER_ROOT/views.json)
- *   - `lib/local-views.ts` — browser-local user views (localStorage)
+ *   - `lib/tag-presets-store.ts` — server-stored admin views ($USER_ROOT/tag-presets.json)
+ *   - `lib/local-tag-presets.ts` — browser-local user views (localStorage)
  *
- * Keeping one source of truth for the shape guarantees a `SavedView`
+ * Keeping one source of truth for the shape guarantees a `RepoPreset`
  * serialized by one store round-trips through the other (UC-05-04 renders
  * both in the same `<ViewsPanel>` and dedups by id).
  */
@@ -48,7 +48,7 @@ export const TagEntrySchema = z.object({
     .transform((m): 'include' | 'exclude' => (m === 'only' ? 'include' : m)),
 });
 
-export const SavedViewSchema = z.object({
+export const RepoPresetSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1).max(64),
   tags: z.array(TagEntrySchema),
@@ -60,9 +60,9 @@ export const SavedViewSchema = z.object({
   createdAt: z.number().int(),
 });
 
-export const ViewsFileSchema = z.object({
-  views: z.array(SavedViewSchema),
+export const RepoPresetsFileSchema = z.object({
+  presets: z.array(RepoPresetSchema),
 });
 
-export type SavedView = z.infer<typeof SavedViewSchema>;
+export type RepoPreset = z.infer<typeof RepoPresetSchema>;
 export type TagEntry = z.infer<typeof TagEntrySchema>;

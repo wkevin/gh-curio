@@ -26,7 +26,7 @@ import {
   reorderLocalRepoPresets,
   setLocalRepoPresetRepos,
   writeLocalRepoPresets,
-  LEGACY_LOCAL_REPO_PRESETS_KEY,
+  LEGACY_LOCAL_TAG_PRESETS_KEY,
   type RepoPreset,
 } from './local-repo-presets';
 
@@ -61,7 +61,7 @@ export function useLocalRepoPresets(): UseLocalRepoPresets {
     const onStorage = (e: StorageEvent) => {
       // UC-17-01 — listen on both new key + legacy key (a different
       // tab might still write the old name).
-      if (e.key === LEGACY_LOCAL_REPO_PRESETS_KEY) {
+      if (e.key === LEGACY_LOCAL_TAG_PRESETS_KEY) {
         setCollections(readLocalRepoPresets());
       }
     };

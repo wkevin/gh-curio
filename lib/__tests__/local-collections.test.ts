@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * IF-20-01 — local-collections unit tests.
+ * IF-20-01 — local-tag-presets unit tests.
  *
- * Mirrors `lib/__tests__/local-views.test.ts` structure (jsdom env, mocked
+ * Mirrors `lib/__tests__/local-tag-presets.test.ts` structure (jsdom env, mocked
  * localStorage) so the parallel between view-storage and
  * collection-storage is obvious to future readers.
  */
@@ -17,7 +17,7 @@ import {
   reorderLocalRepoPresets,
   setLocalRepoPresetRepos,
   writeLocalRepoPresets,
-  LEGACY_LOCAL_REPO_PRESETS_KEY,
+  LEGACY_LOCAL_TAG_PRESETS_KEY,
   type RepoPreset,
 } from '../local-repo-presets';
 import { useLocalRepoPresets } from '../use-local-repo-presets';
@@ -61,20 +61,20 @@ describe('readLocalRepoPresets / writeLocalRepoPresets', () => {
   });
 
   it('returns [] on corrupt JSON without throwing', () => {
-    localStorage.setItem(LEGACY_LOCAL_REPO_PRESETS_KEY, '{not-json');
+    localStorage.setItem(LEGACY_LOCAL_TAG_PRESETS_KEY, '{not-json');
     expect(() => readLocalRepoPresets()).not.toThrow();
     expect(readLocalRepoPresets()).toEqual([]);
   });
 
   it('returns [] on top-level shape mismatch', () => {
-    localStorage.setItem(LEGACY_LOCAL_REPO_PRESETS_KEY, JSON.stringify({ wrong: 'shape' }));
+    localStorage.setItem(LEGACY_LOCAL_TAG_PRESETS_KEY, JSON.stringify({ wrong: 'shape' }));
     expect(readLocalRepoPresets()).toEqual([]);
   });
 
   it('drops malformed entries but keeps the valid ones', () => {
     const valid = makeRepoPreset();
     localStorage.setItem(
-      LEGACY_LOCAL_REPO_PRESETS_KEY,
+      LEGACY_LOCAL_TAG_PRESETS_KEY,
       JSON.stringify([valid, { id: 'bogus', name: 'no slugs' }]),
     );
     expect(readLocalRepoPresets()).toEqual([valid]);
@@ -83,7 +83,7 @@ describe('readLocalRepoPresets / writeLocalRepoPresets', () => {
   it('accepts the { collections: [...] } envelope', () => {
     const list = [makeRepoPreset()];
     localStorage.setItem(
-      LEGACY_LOCAL_REPO_PRESETS_KEY,
+      LEGACY_LOCAL_TAG_PRESETS_KEY,
       JSON.stringify({ collections: list }),
     );
     expect(readLocalRepoPresets()).toEqual(list);

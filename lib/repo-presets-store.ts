@@ -10,9 +10,9 @@ import {
 /**
  * UC-17-01 — server-stored admin repo collections (admin, shared).
  *
- * The admin twin of `lib/local-collections.ts` (IF-20-01). Stored in
+ * The admin twin of `lib/local-tag-presets.ts` (IF-20-01). Stored in
  * `$USER_ROOT/collections.json`, gitignored. Mirrors the file-lock +
- * atomic-write + mtime-cache patterns of `lib/view-store.ts` so a
+ * atomic-write + mtime-cache patterns of `lib/tag-presets-store.ts` so a
  * `collections.json` write can't race with a read on the list page.
  *
  * Why a separate file (not in `user-config.json`): collections churn
@@ -20,7 +20,7 @@ import {
  * prevents a CRUD write from racing a config change.
  *
  * The Zod schema (`CollectionsFileSchema` / `CollectionSchema`) lives in
- * `lib/local-collections.ts` so it stays browser-safe (no `node:fs`); the
+ * `lib/local-tag-presets.ts` so it stays browser-safe (no `node:fs`); the
  * server side imports the schema back for validation. One source of truth
  * guarantees the server-stored and client-stored shapes round-trip.
  */
@@ -42,7 +42,7 @@ let cache: { mtimeMs: number | null; data: Collection[] } | null = null;
 /**
  * Load all admin collections. Missing file → `[]`. Invalid JSON / schema
  * → throw so a typo'd file surfaces rather than silently wiping (matches
- * `loadViews` discipline).
+ * `loadTagPresets` discipline).
  */
 export async function loadCollections(): Promise<Collection[]> {
   const abs = collectionsAbsolutePath();

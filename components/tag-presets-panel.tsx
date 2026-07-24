@@ -6,15 +6,15 @@ import { BookmarkPlus, Check, ListChecks, Pencil, Tag, Trash2, X, Download, Uplo
 import { cn } from '@/lib/utils';
 import { useLocale } from '@/lib/i18n/locale-client';
 import {
-  addViewAction,
-  deleteViewAction,
-  renameViewAction,
-  reorderViewsAction,
-  updateViewTagsAction,
-  type AddViewInput,
+  addTagPresetAction,
+  deleteTagPresetAction,
+  renameTagPresetAction,
+  reorderTagPresetsAction,
+  updateTagPresetTagsAction,
+  type AddTagPresetInput,
 } from '@/server/actions/views';
-import type { SavedView } from '@/lib/view-schema';
-import { useLocalViews } from '@/lib/local-views';
+import type { RepoPreset } from '@/lib/tag-presets-schema';
+import { useLocalTagPresets } from '@/lib/use-local-tag-presets';
 
 /**
  * UC-05-04 — expandable views panel (replaces the old dropdown bar).
@@ -34,7 +34,7 @@ import { useLocalViews } from '@/lib/local-views';
  */
 
 type ViewSource = 'admin' | 'user';
-type PanelView = SavedView & { source: ViewSource };
+type PanelView = RepoPreset & { source: ViewSource };
 
 export function TagsPanel({
   serverViews,
@@ -42,7 +42,7 @@ export function TagsPanel({
   isAdmin,
   isStale = false,
 }: {
-  serverViews: SavedView[];
+  serverViews: RepoPreset[];
   activeId: string | null;
   isAdmin: boolean;
   /**
@@ -57,7 +57,7 @@ export function TagsPanel({
   const sp = useSearchParams();
   const { t } = useLocale();
   const [isPending, startTransition] = useTransition();
-  const local = useLocalViews();
+  const local = useLocalTagPresets();
   const [renaming, setRenaming] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
   // UC-05-04 优化升级 — edit-tags mode: when set, the matching tile
@@ -71,12 +71,12 @@ export function TagsPanel({
   // copy can never shadow a shared view.
   const merged: PanelView[] = useMemo(() => {
     const byId = new Map<string, PanelView>();
-    for (const v of local.views) byId.set(v.id, { ...v, source: 'user' });
+    for (const v of local.presets) byId.set(v.id, { ...v, source: 'user' });
     for (const v of serverViews) byId.set(v.id, { ...v, source: 'admin' });
     return [...byId.values()];
-  }, [serverViews, local.views]);
+  }, [serverViews, local.presets]);
 
-  const captureCurrent = (): Omit<AddViewInput, 'name'> & { id: string } => {
+  const captureCurrent = (): Omit<AddTagPresetInput, 'name'> & { id: string } => {
     const tags = sp.getAll('tag');
     const view = sp.get('view') === 'list' ? 'list' : 'card';
     const sortRaw = sp.get('sort') ?? 'fetchedAt:desc';
@@ -105,7 +105,7 @@ export function TagsPanel({
       tags: parsedTags,
       view,
       sort: {
-        by: (by as AddViewInput['sort']['by']) ?? 'fetchedAt',
+        by: (by as AddTagPresetInput['sort']['by']) ?? 'fetchedAt',
         order: (order as 'asc' | 'desc') ?? 'desc',
       },
     };
@@ -118,7 +118,7 @@ export function TagsPanel({
     if (isAdmin) {
       startTransition(async () => {
         try {
-          await addViewAction({ ...draft, name });
+          await addTagPresetAction({ ...draft, name });
           router.push(buildApplyUrl(draft, draft.id));
         } catch (err) {
           window.alert(err instanceof Error ? err.message : String(err));
@@ -126,8 +126,8 @@ export function TagsPanel({
       });
     } else {
       try {
-        const view: SavedView = { ...draft, name, createdAt: Date.now() };
-        local.addView(view);
+        const view: RepoPreset = { ...draft, name, createdAt: Date.now() };
+        local.addPreset(view);
         router.push(buildApplyUrl(view, view.id));
       } catch (err) {
         window.alert(err instanceof Error ? err.message : String(err));
@@ -143,7 +143,7 @@ export function TagsPanel({
   // migration. (Only local/user views are portable; admin views are already
   // server-shared.)
   const handleExport = () => {
-    const blob = new Blob([local.exportViews()], { type: 'application/json' });
+    const blob = new Blob([local.exportPresets()], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -155,7 +155,7 @@ export function TagsPanel({
   const handleImportFile = async (file: File | null | undefined) => {
     if (!file) return;
     try {
-      const { added, skipped } = local.importViews(await file.text());
+      const { added, skipped } = local.importPresets(await file.text());
       window.alert(t('view.import.result').replace('{added}', String(added)).replace('{skipped}', String(skipped)));
     } catch (err) {
       window.alert(err instanceof Error ? err.message : String(err));
@@ -175,11 +175,11 @@ export function TagsPanel({
     ids.splice(from, 1);
     ids.splice(to, 0, drag.id);
     if (target.source === 'user') {
-      local.reorderViews(ids);
+      local.reorderPresets(ids);
     } else {
       startTransition(async () => {
         try {
-          await reorderViewsAction({ orderedIds: ids });
+          await reorderTagPresetsAction({ orderedIds: ids });
           router.refresh();
         } catch (err) {
           window.alert(err instanceof Error ? err.message : String(err));
@@ -203,14 +203,14 @@ export function TagsPanel({
     if (view.source === 'admin') {
       startTransition(async () => {
         try {
-          await deleteViewAction({ id: view.id });
+          await deleteTagPresetAction({ id: view.id });
           afterDelete();
         } catch (err) {
           window.alert(err instanceof Error ? err.message : String(err));
         }
       });
     } else {
-      local.deleteView(view.id);
+      local.deletePreset(view.id);
       afterDelete();
     }
   };
@@ -229,7 +229,7 @@ export function TagsPanel({
     if (view.source === 'admin') {
       startTransition(async () => {
         try {
-          await renameViewAction({ id: view.id, name });
+          await renameTagPresetAction({ id: view.id, name });
           setRenaming(null);
           router.refresh();
         } catch (err) {
@@ -238,7 +238,7 @@ export function TagsPanel({
       });
     } else {
       try {
-        local.renameView(view.id, name);
+        local.renamePreset(view.id, name);
         setRenaming(null);
       } catch (err) {
         window.alert(err instanceof Error ? err.message : String(err));
@@ -254,11 +254,11 @@ export function TagsPanel({
     setEditingId(null);
   };
 
-  const commitEditTags = (view: PanelView, nextTags: SavedView['tags']) => {
+  const commitEditTags = (view: PanelView, nextTags: RepoPreset['tags']) => {
     if (view.source === 'admin') {
       startTransition(async () => {
         try {
-          await updateViewTagsAction({ id: view.id, tags: nextTags });
+          await updateTagPresetTagsAction({ id: view.id, tags: nextTags });
           setEditingId(null);
           router.refresh();
         } catch (err) {
@@ -267,7 +267,7 @@ export function TagsPanel({
       });
     } else {
       try {
-        local.updateTags(view.id, nextTags);
+        local.setPresetTags(view.id, nextTags);
         setEditingId(null);
       } catch (err) {
         window.alert(err instanceof Error ? err.message : String(err));
@@ -478,10 +478,10 @@ function TagEditForm({
   onCancel,
 }: {
   view: PanelView;
-  onSave: (tags: SavedView['tags']) => void;
+  onSave: (tags: RepoPreset['tags']) => void;
   onCancel: () => void;
 }) {
-  const [tags, setTags] = useState<SavedView['tags']>(() => view.tags.map((t) => ({ ...t })));
+  const [tags, setTags] = useState<RepoPreset['tags']>(() => view.tags.map((t) => ({ ...t })));
   const [newDim, setNewDim] = useState<'shape' | 'modality' | 'task' | 'domain'>('shape');
   const [newSlug, setNewSlug] = useState('');
   const [dupWarn, setDupWarn] = useState(false);
@@ -629,7 +629,7 @@ function TagEditForm({
  * `id` is always set here so the recalled view shows as active.
  */
 function buildApplyUrl(
-  view: { tags: SavedView['tags']; view: 'card' | 'list'; sort: SavedView['sort'] },
+  view: { tags: RepoPreset['tags']; view: 'card' | 'list'; sort: RepoPreset['sort'] },
   id: string,
 ): string {
   const params = new URLSearchParams();

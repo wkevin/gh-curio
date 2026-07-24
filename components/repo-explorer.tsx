@@ -96,7 +96,7 @@ export function RepoExplorer({
   // UC-01-06 — compare selection. A transient set of slugs the user ticks to
   // line up side-by-side. Backed by sessionStorage so it survives navigation
   // to a detail page and back, but is cleared when the browser tab closes
-  // (it's a throwaway decision aid, not a saved view). Capped at MAX_COMPARE.
+  // (it's a throwaway decision aid, not a tag preset). Capped at MAX_COMPARE.
   const [compareSlugs, setCompareSlugs] = useState<string[]>([]);
   useEffect(() => {
     try {

@@ -257,7 +257,7 @@ export function userConfigAbsolutePath(): string {
   return path.join(USER_ROOT, "config.json");
 }
 
-/** Absolute path to the saved-views JSON (UC-05-04).
+/** Absolute path to the tag-presets JSON (UC-05-04).
  *
  *  Sibling to `userConfigAbsolutePath` — both live under USER_ROOT and
  *  are gitignored. We keep views in their own file rather than bolting
@@ -268,16 +268,16 @@ export function userConfigAbsolutePath(): string {
  *   - keeping them separate avoids blowing away unrelated settings when
  *     a views write fails mid-rename
  *
- *  Missing file is treated as `[]` by `loadViews()`. Writes go through
+ *  Missing file is treated as `[]` by `loadTagPresets()`. Writes go through
  *  `withFileLock` + `atomicWrite` (same as `saveUserConfig`).
  */
-export function viewsAbsolutePath(): string {
-  return path.join(USER_ROOT, "views.json");
+export function tagPresetsAbsolutePath(): string {
+  return path.join(USER_ROOT, "tag-presets.json");
 }
 
 /**
  * UC-17-01 — absolute path to the admin shared repo-collections store.
- * Mirrors `viewsAbsolutePath`'s schema: `$USER_ROOT/collections.json`,
+ * Mirrors `tagPresetsAbsolutePath`'s schema: `$USER_ROOT/collections.json`,
  * missing file → `[]` (treated by `loadCollections`).
  */
 export function collectionsAbsolutePath(): string {

@@ -18,10 +18,10 @@ import { RepoExplorer } from '@/components/repo-explorer';
 import { TagFilterBar } from '@/components/tag-filter-bar';
 import { OnboardingBanner } from '@/components/onboarding-banner';
 import { ViewToggle } from '@/components/view-toggle';
-import { TagsPanel } from '@/components/tags-panel';
+import { TagsPanel } from '@/components/tag-presets-panel';
 import { AdminBatchAutoTagButton } from '@/components/admin-batch-auto-tag-button';
 import { getUiVisibility, isAdminRequest } from '@/lib/ui-visibility';
-import { loadViews, getView } from '@/lib/view-store';
+import { loadTagPresets, getTagPreset } from '@/lib/tag-presets-store';
 import { serializeTagSelection, filterByCollection } from '@/lib/repo-filter';
 import { getCollection } from '@/lib/repo-presets-store';
 import { RepoCollectionsPanel } from '@/components/repo-presets-panel';
@@ -54,13 +54,13 @@ function resolveView(spView: string | undefined, cookieView: string | undefined)
 export default async function HomePage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
 
-  // UC-05-04 — saved views take precedence over raw query params when
+  // UC-05-04 — tag presets take precedence over raw query params when
   // `?saved=<id>` resolves. Otherwise the URL is the source of truth
   // (so bookmarking / sharing still works). A missing / unknown id
   // silently falls back to URL params (the dropdown will show "no
   // active view").
-  const allViews = await loadViews();
-  const activeView = sp.saved ? await getView(sp.saved) ?? null : null;
+  const allViews = await loadTagPresets();
+  const activeView = sp.saved ? await getTagPreset(sp.saved) ?? null : null;
   const isAdmin = await isAdminRequest();
 
   // UC-17-01 — repo collection orthogonal filter (`?collection=<id>`). Decoupled
@@ -88,7 +88,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
   // When the active view is set, we synthesize a `?tag=...` series from
   // its TagSelection so the rest of the pipeline (parseSelection →
   // filterState → matchesSelection) is identical to the URL-only path.
-  // Saves us from teaching every downstream helper about SavedView shape.
+  // Saves us from teaching every downstream helper about RepoPreset shape.
   const rawTagsForParse: string[] | string | undefined = effectiveTags
     ? serializeTagSelection(effectiveTags as TagSelection)
     : sp.tag;
@@ -120,7 +120,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
     };
   }
 
-  // UC-05-04 优化升级 #1 — saved view is "stale" when the URL's filter
+  // UC-05-04 优化升级 #1 — tag preset is "stale" when the URL's filter
   // state has drifted from the view's stored content (typical case: user
   // clicks the X on a tag chip after activating the view, or otherwise
   // edits URL params such that `?tag=` / `?sort=` / `?view=` no longer
@@ -142,7 +142,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
       activeView.sort.order !== urlOnlySort.order ||
       (activeView.view ?? 'card') !== urlOnlyViewMode);
 
-  // Preserve tag filter + saved-view marker when toggling between card
+  // Preserve tag filter + tag-preset marker when toggling between card
   // and list views. The link stays a server-side Link so navigation is
   // a normal RSC re-render (no client transition).
   const linkWith = (next: Partial<{ view: ViewMode }>) => {

@@ -3,20 +3,20 @@
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import {
-  addView,
-  deleteView,
-  renameView,
-  reorderViews,
+  addTagPreset,
+  deleteTagPreset,
+  renameTagPreset,
+  reorderTagPresets,
   updateViewTags,
-  type SavedView,
+  type RepoPreset,
   type TagEntry,
-} from '@/lib/view-store';
+} from '@/lib/tag-presets-store';
 import { friendlyActionError } from '@/lib/friendly-error';
 import { requirePermission } from '@/lib/permissions';
 import { getUiVisibility } from '@/lib/ui-visibility';
 
 /**
- * UC-05-04 — server actions for saved views.
+ * UC-05-04 — server actions for tag presets.
  *
  * Every write goes through `requirePermission('canManageViews')` (or
  * whatever the matching gate ends up being — `canManageTaxonomy` is the
@@ -73,9 +73,9 @@ const RenameViewSchema = z.object({
   name: z.string().min(1).max(64),
 });
 
-export type AddViewInput = z.infer<typeof AddViewSchema>;
-export type DeleteViewInput = z.infer<typeof DeleteViewSchema>;
-export type RenameViewInput = z.infer<typeof RenameViewSchema>;
+export type AddTagPresetInput = z.infer<typeof AddViewSchema>;
+export type DeleteTagPresetInput = z.infer<typeof DeleteViewSchema>;
+export type RenameTagPresetInput = z.infer<typeof RenameViewSchema>;
 
 const UpdateViewTagsSchema = z.object({
   id: z.string().min(1).max(64),
@@ -91,10 +91,10 @@ const UpdateViewTagsSchema = z.object({
     )
     .max(64),
 });
-export type UpdateViewTagsInput = z.infer<typeof UpdateViewTagsSchema>;
+export type UpdateTagPresetTagsInput = z.infer<typeof UpdateViewTagsSchema>;
 
 /**
- * Add a new saved view. The id is generated client-side (so re-renders
+ * Add a new tag preset. The id is generated client-side (so re-renders
  * during the network round-trip are deterministic); the server validates
  * + writes. On collision (id or name) the action throws a friendly
  * `LlmUserError`-shaped message.
@@ -103,11 +103,11 @@ export type UpdateViewTagsInput = z.infer<typeof UpdateViewTagsSchema>;
  * without a hard reload. The user's NEXT click on the dropdown will
  * then include the new view.
  */
-export async function addViewAction(input: AddViewInput): Promise<SavedView[]> {
+export async function addTagPresetAction(input: AddTagPresetInput): Promise<RepoPreset[]> {
   await requirePermission(getUiVisibility(), 'canEditRepoTags'); // views are user-pref; same gate as tag edits
   const parsed = AddViewSchema.parse(input);
   try {
-    const next = await addView({
+    const next = await addTagPreset({
       ...parsed,
       createdAt: Date.now(),
     });
@@ -118,11 +118,11 @@ export async function addViewAction(input: AddViewInput): Promise<SavedView[]> {
   }
 }
 
-export async function deleteViewAction(input: DeleteViewInput): Promise<SavedView[]> {
+export async function deleteTagPresetAction(input: DeleteTagPresetInput): Promise<RepoPreset[]> {
   await requirePermission(getUiVisibility(), 'canEditRepoTags');
   const parsed = DeleteViewSchema.parse(input);
   try {
-    const next = await deleteView(parsed.id);
+    const next = await deleteTagPreset(parsed.id);
     revalidatePath('/');
     return next;
   } catch (err) {
@@ -130,11 +130,11 @@ export async function deleteViewAction(input: DeleteViewInput): Promise<SavedVie
   }
 }
 
-export async function renameViewAction(input: RenameViewInput): Promise<SavedView[]> {
+export async function renameTagPresetAction(input: RenameTagPresetInput): Promise<RepoPreset[]> {
   await requirePermission(getUiVisibility(), 'canEditRepoTags');
   const parsed = RenameViewSchema.parse(input);
   try {
-    const next = await renameView(parsed.id, parsed.name);
+    const next = await renameTagPreset(parsed.id, parsed.name);
     revalidatePath('/');
     return next;
   } catch (err) {
@@ -149,9 +149,9 @@ export async function renameViewAction(input: RenameViewInput): Promise<SavedVie
  * dims before sending — this action does not re-validate so the
  * round-trip stays a simple list-replace.
  */
-export async function updateViewTagsAction(
-  input: UpdateViewTagsInput,
-): Promise<SavedView[]> {
+export async function updateTagPresetTagsAction(
+  input: UpdateTagPresetTagsInput,
+): Promise<RepoPreset[]> {
   await requirePermission(getUiVisibility(), 'canEditRepoTags');
   const parsed = UpdateViewTagsSchema.parse(input);
   try {
@@ -166,14 +166,14 @@ export async function updateViewTagsAction(
 const ReorderViewsSchema = z.object({
   orderedIds: z.array(z.string().min(1)).max(256),
 });
-export type ReorderViewsInput = z.infer<typeof ReorderViewsSchema>;
+export type ReorderTagPresetsInput = z.infer<typeof ReorderViewsSchema>;
 
 /** UC-05-04 优化升级 — persist a new order for the server (admin) views. */
-export async function reorderViewsAction(input: ReorderViewsInput): Promise<SavedView[]> {
+export async function reorderTagPresetsAction(input: ReorderTagPresetsInput): Promise<RepoPreset[]> {
   await requirePermission(getUiVisibility(), 'canEditRepoTags');
   const parsed = ReorderViewsSchema.parse(input);
   try {
-    const next = await reorderViews(parsed.orderedIds);
+    const next = await reorderTagPresets(parsed.orderedIds);
     revalidatePath('/');
     return next;
   } catch (err) {

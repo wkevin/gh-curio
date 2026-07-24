@@ -6,7 +6,7 @@ import { z } from 'zod';
  * The client twin of a not-yet-written server collection store (mirroring
  * the IF-04-13 / IF-04-05 pattern). Repo collections are an explicit list
  * of N repo slugs the user has manually curated; they sit **orthogonal** to
- * the tag-collection / saved-view concept (UC-05-04) — a collection doesn't
+ * the tag-collection / tag-preset concept (UC-05-04) — a collection doesn't
  * capture filter state, and a tag collection doesn't capture an explicit
  * instance list.
  *
@@ -20,16 +20,16 @@ import { z } from 'zod';
  *     per-collection key.
  */
 
-export const LOCAL_REPO_PRESETS_KEY = 'curio.repo-presets.local';
+export const LOCAL_TAG_PRESETS_KEY = 'curio.repo-presets.local';
 /**
  * Legacy key from before the UC-17-01 rename ("仓库集合" → "仓库集").
  * Kept readable so users don't lose persisted sets across the rename. New
  * writes go to the new key; the old key is only read by `readLocalRepoPresets`.
  */
-export const LEGACY_LOCAL_REPO_PRESETS_KEY = 'curio.collections.local';
+export const LEGACY_LOCAL_TAG_PRESETS_KEY = 'curio.collections.local';
 /**
  * Legacy key from before the UC-17-01 rename (read only on this side;
- * new writes go to LOCAL_REPO_PRESETS_KEY).
+ * new writes go to LOCAL_TAG_PRESETS_KEY).
  */
 
 /** Repo collection schema — explicit slug list (not derived from filters). */
@@ -72,8 +72,8 @@ export function readLocalRepoPresets(): RepoPreset[] {
   try {
     // UC-17-01 — try the new key first; fall back to the legacy key
     // from before the rename so users don't lose persisted sets.
-    raw = window.localStorage.getItem(LOCAL_REPO_PRESETS_KEY);
-    if (raw === null) raw = window.localStorage.getItem(LEGACY_LOCAL_REPO_PRESETS_KEY);
+    raw = window.localStorage.getItem(LOCAL_TAG_PRESETS_KEY);
+    if (raw === null) raw = window.localStorage.getItem(LEGACY_LOCAL_TAG_PRESETS_KEY);
   } catch {
     return [];
   }
@@ -113,7 +113,7 @@ export function writeLocalRepoPresets(collections: RepoPreset[]): boolean {
     // UC-17-01 — new writes go to the new key. The legacy
     // `curio.collections.local` key is only read (see `readLocalRepoPresets`)
     // so users don't lose persisted sets across the rename.
-    window.localStorage.setItem(LOCAL_REPO_PRESETS_KEY, JSON.stringify(collections));
+    window.localStorage.setItem(LOCAL_TAG_PRESETS_KEY, JSON.stringify(collections));
     return true;
   } catch {
     return false;
@@ -183,7 +183,7 @@ export function setLocalRepoPresetRepos(
 /**
  * Reorder `current` to match `orderedIds`. Ids not in `current` are
  * ignored; missing ids keep relative order and are appended. Mirrors
- * IF-04-13 `reorderLocalViews`.
+ * IF-04-13 `reorderLocalTagPresets`.
  */
 export function reorderLocalRepoPresets(
   current: RepoPreset[],
