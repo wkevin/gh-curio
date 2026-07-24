@@ -1,10 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Search, X } from 'lucide-react';
+import { Check, Download, Search, X } from 'lucide-react';
 import { RepoCard } from './repo-card';
 import { RepoListTable } from './repo-list-table';
 import { CompareBar } from './compare-bar';
+import { RepoExportDialog } from './repo-export-dialog';
 import { cn } from '@/lib/utils';
 import { useLocale } from '@/lib/i18n/locale-client';
 import type { RepoSummary, RepoSearchDoc } from '@/lib/repo-store';
@@ -135,6 +136,11 @@ export function RepoExplorer({
   const clearCompare = useCallback(() => persistCompare([]), [persistCompare]);
   const compareSet = useMemo(() => new Set(compareSlugs), [compareSlugs]);
 
+  // UC-19-01 — export dialog state. Open via the toolbar's Export
+  // button; on close the dialog unmounts and forgets its column /
+  // format selections (no persistence per IF-22-01).
+  const [exportOpen, setExportOpen] = useState(false);
+
   // UC-07-06 — locale is read by THIS component so its inner CardGrid /
   // RepoCard / TagChip chain re-renders on toggle without waiting for the
   // server round-trip. The `t()` helper is available too but the search
@@ -150,6 +156,8 @@ export function RepoExplorer({
         visibleCount={visible.length}
         totalCount={repos.length}
         inputRef={searchInputRef}
+        onExport={() => setExportOpen(true)}
+        canExport={visible.length > 0}
       />
 
       {visible.length === 0 ? (
@@ -176,6 +184,18 @@ export function RepoExplorer({
       )}
 
       <CompareBar slugs={compareSlugs} max={MAX_COMPARE} onClear={clearCompare} />
+
+      {/*
+        UC-19-01: the export dialog opens with the current `visible`
+        array as a snapshot. Closing the dialog discards column /
+        format selection — no persistence per IF-22-01.
+      */}
+      {exportOpen && (
+        <RepoExportDialog
+          repos={visible}
+          onClose={() => setExportOpen(false)}
+        />
+      )}
     </div>
   );
 }
@@ -194,12 +214,16 @@ function SearchBar({
   visibleCount,
   totalCount,
   inputRef,
+  onExport,
+  canExport,
 }: {
   query: string;
   onChange: (v: string) => void;
   visibleCount: number;
   totalCount: number;
   inputRef?: React.Ref<HTMLInputElement>;
+  onExport: () => void;
+  canExport: boolean;
 }) {
   return (
     <div className="mb-3 flex items-center gap-2">
@@ -238,6 +262,23 @@ function SearchBar({
           ? `${visibleCount} / ${totalCount}`
           : `共 ${totalCount} 个仓库`}
       </span>
+      {/*
+        UC-19-01 — Export button is always visible; disabled when
+        there's nothing to export (no repos match the current
+        filter). Same affordance surface as the rest of the search
+        bar so the user doesn't have to hunt for it.
+      */}
+      <button
+        type="button"
+        onClick={onExport}
+        disabled={!canExport}
+        className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1 text-xs hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none"
+        aria-label="导出当前结果"
+        title="导出当前结果为 md / csv / txt"
+      >
+        <Download className="h-3 w-3" />
+        导出
+      </button>
     </div>
   );
 }
