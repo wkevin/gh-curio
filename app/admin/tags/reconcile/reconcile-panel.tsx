@@ -99,25 +99,40 @@ export function ReconcilePanel({ initial }: { initial: OrphanDisplay }) {
   }
 
   function apply() {
-    // UC-16-01 优化升级 — expand each (slug, action) decision into
-    // one server decision per non-excluded repo. The server action
-    // already handles a flat per-repo decision list (IF-19-02 contract),
-    // so this stays a one-call apply.
+    // UC-16-01 优化升级 — for each orphan slug with a non-skip action:
+    //   - if `excludedRepos` is empty ⇒ send ONE server decision per
+    //     orphan slug (bulk path; server applies to every repo carrying
+    //     that slug).
+    //   - if the admin unchecked any repos ⇒ emit one server decision
+    //     per (orphanSlug, includedRepo) pair with `repoSlug` set so
+    //     the server scopes it to that one repo only.
+    //
+    // (`slug` in `ReconcileDecision` is the ORPHAN TAG SLUG, not the
+    // repo slug — making that explicit in the type doc fixed the silent
+    // skip-not-found failures the old shape produced.)
     const serverDecisions: Array<{
       slug: string;
       action: 'delete' | 'map' | 'resuggest';
       mapTo?: string;
+      repoSlug?: string;
     }> = [];
-    for (const slug of initial.orphanSlugs) {
-      const d = decisions[slug] ?? { action: 'skip' };
+    for (const orphanSlug of initial.orphanSlugs) {
+      const d = decisions[orphanSlug] ?? { action: 'skip' };
       const base = decisionToServer(d);
       if (!base) continue;
-      const excluded = new Set(d.excludedRepos ?? []);
-      const entry = initial.bySlug[slug];
+      const entry = initial.bySlug[orphanSlug];
       if (!entry) continue;
+      const excluded = new Set(d.excludedRepos ?? []);
+      const hasExclusion = excluded.size > 0;
+      if (!hasExclusion) {
+        // Bulk: server applies to all repos carrying this orphan slug.
+        serverDecisions.push({ ...base, slug: orphanSlug });
+        continue;
+      }
+      // Per-repo expansion: only non-excluded repos get scoped decisions.
       for (const repo of entry.repoSlugs) {
         if (excluded.has(repo)) continue;
-        serverDecisions.push({ ...base, slug: repo });
+        serverDecisions.push({ ...base, slug: orphanSlug, repoSlug: repo });
       }
     }
 

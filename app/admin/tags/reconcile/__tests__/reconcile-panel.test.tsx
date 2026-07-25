@@ -5,8 +5,12 @@
  *
  * Verifies the new "expand + per-repo checkbox" path: admins uncheck
  * repos to exclude them from a per-slug bulk operation. The
- * `reconcileTagsAction` should be called with one decision per
- * non-excluded repo, instead of one decision per slug.
+ * `reconcileTagsAction` is called with server `ReconcileDecision` rows
+ * where `slug` is the **orphan tag slug** and `repoSlug` (when
+ * per-repo exclusion is in effect) scopes the action to that one repo.
+ * The panel fixes the original bug where it had been emitting
+ * `slug: owner/name` and silently dropping every decision in the
+ * server's not-found check.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, act, fireEvent, cleanup, screen } from '@testing-library/react';
@@ -76,7 +80,7 @@ describe('ReconcilePanel bulk-edit (UC-16-01)', () => {
     expect(screen.getByText(/\(3\/3 含入\)/)).toBeTruthy();
   });
 
-  it('unchecking 2 repos + applying delete emits only 1 server decision (the 1 still-checked repo)', async () => {
+  it('unchecking 2 repos + applying delete emits 1 server decision scoped to the 1 still-checked repo', async () => {
     act(() => {
       render(<ReconcilePanel initial={initial} />);
     });
@@ -101,48 +105,52 @@ describe('ReconcilePanel bulk-edit (UC-16-01)', () => {
     const lastCall = reconcileTagsAction.mock.calls.at(-1)?.[0] as Array<{
       slug: string;
       action: string;
+      repoSlug?: string;
     }>;
-    // Exactly 1 server decision, for the one repo that stayed checked.
+    // Per-(slug, repo) scope: 1 decision per included repo, slug is the
+    // orphan tag (NOT the repo slug), repoSlug scopes it.
     expect(lastCall).toHaveLength(1);
-    expect(lastCall[0]).toEqual({ slug: 'op7418/guizang', action: 'delete' });
+    expect(lastCall[0]).toEqual({
+      slug: 'old-shape',
+      action: 'delete',
+      repoSlug: 'op7418/guizang',
+    });
   });
 
-  it('全选 button restores all repos to included; 全不选 zeros the server decision list', async () => {
+  it('全选 → bulk path: single decision per orphan slug (no repoSlug)', async () => {
     act(() => {
       render(<ReconcilePanel initial={initial} />);
     });
     act(() => fireEvent.click(screen.getByLabelText('展开 old-shape 详情')));
-    // Set to delete so decisions are non-skip.
     act(() => {
       const select = screen.getByDisplayValue('跳过') as HTMLSelectElement;
       fireEvent.change(select, { target: { value: 'delete' } });
     });
-    // Uncheck all via 全不选.
+    // Default state: no exclusions ⇒ bulk path (1 decision, scope = all repos).
+    act(() => fireEvent.click(screen.getByText('批量应用')));
+    const lastCall = reconcileTagsAction.mock.calls.at(-1)?.[0] as Array<{
+      slug: string;
+      action: string;
+      repoSlug?: string;
+    }>;
+    expect(lastCall).toHaveLength(1);
+    expect(lastCall[0]).toEqual({ slug: 'old-shape', action: 'delete' });
+    expect(lastCall[0].repoSlug).toBeUndefined();
+  });
+
+  it('全不选 → empty decision list (server gets a no-op call confirmation)', async () => {
+    act(() => {
+      render(<ReconcilePanel initial={initial} />);
+    });
+    act(() => fireEvent.click(screen.getByLabelText('展开 old-shape 详情')));
+    act(() => {
+      const select = screen.getByDisplayValue('跳过') as HTMLSelectElement;
+      fireEvent.change(select, { target: { value: 'delete' } });
+    });
     act(() => fireEvent.click(screen.getByText('全不选')));
     act(() => fireEvent.click(screen.getByText('批量应用')));
     expect(reconcileTagsAction).toHaveBeenCalledTimes(1);
-    // Even though decisions are non-skip, with 0 included repos the
-    // expanded server-decision list is empty — the panel still
-    // short-circuits (calls the action for "0 affected" confirmation).
     const lastCall = reconcileTagsAction.mock.calls.at(-1)?.[0] as unknown[];
     expect(lastCall).toEqual([]);
-
-    // Reset state by re-rendering: all-checked, then apply again.
-    cleanup();
-    reconcileTagsAction.mockClear();
-    act(() => {
-      render(<ReconcilePanel initial={initial} />);
-    });
-    act(() => fireEvent.click(screen.getByLabelText('展开 old-shape 详情')));
-    act(() => {
-      const select = screen.getByDisplayValue('跳过') as HTMLSelectElement;
-      fireEvent.change(select, { target: { value: 'delete' } });
-    });
-    act(() => fireEvent.click(screen.getByText('全选')));
-    act(() => fireEvent.click(screen.getByText('批量应用')));
-    const second = reconcileTagsAction.mock.calls.at(-1)?.[0] as Array<{
-      slug: string;
-    }>;
-    expect(second).toHaveLength(3);
   });
 });

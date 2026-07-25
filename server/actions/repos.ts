@@ -993,10 +993,21 @@ export async function batchAutoTagAction(): Promise<{ slugs: string[] }> {
 
 // Legacy (pre-flesh) bulk shape — kept exported so the existing UI / tests
 // keep their existing `ReconcileResult` / `ReconcileDecision` contract.
+//
+// `slug` is the **orphan tag slug** (e.g. `my-old-shape`), NOT the repo
+// slug. The server iterates the affected repos internally; if the caller
+// wants to apply to a single repo only (per-(slug, repo) exclusion used
+// by the panel), set `repoSlug` to that one repo's `owner/name`.
 export interface ReconcileDecision {
   slug: string;
   action: 'delete' | 'map' | 'resuggest';
   mapTo?: string;
+  /**
+   * Optional: scope this decision to ONE repo instead of all repos that
+   * carry `slug`. Used by the per-(slug, repo) exclusion flow in
+   * `reconcile-panel.tsx`; absent ⇒ apply to every repo (the bulk path).
+   */
+  repoSlug?: string;
 }
 export interface ReconcileFailedEntry {
   slug: string;
@@ -1278,13 +1289,24 @@ export async function reconcileTagsAction(
   for (const d of valid) {
     const entry = bySlug.get(d.slug);
     if (!entry) continue;
-    for (const repoSlug of entry.repoSlugs) {
+    // Per-(slug, repo) scope: when `d.repoSlug` is set, restrict the
+    // decision to that one repo only; the panel uses this for the
+    // expand-and-exclude flow (UC-16-01 优化升级). When absent, apply
+    // to every repo carrying `d.slug` (the bulk path).
+    const targetRepos = d.repoSlug ? [d.repoSlug] : entry.repoSlugs;
+    for (const repoSlug of targetRepos) {
       if (d.action === 'resuggest') {
         resuggestTargets.add(repoSlug);
         continue;
       }
       const repo = repos.find((r) => r.slug === repoSlug);
-      if (!repo) continue;
+      if (!repo) {
+        failed.push({
+          slug: repoSlug,
+          message: `repo 不存在: ${repoSlug}`,
+        });
+        continue;
+      }
       const existing = perRepoUpdates.get(repoSlug);
       const buckets: TagBuckets = existing ?? cloneBuckets(repo.tags as TagBuckets);
       if (d.action === 'delete') {
