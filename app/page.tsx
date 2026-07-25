@@ -27,7 +27,11 @@ import { getUiVisibility, isAdminRequest } from '@/lib/ui-visibility';
 import { loadTagPresets, getTagPreset } from '@/lib/tag-presets-store';
 import { serializeTagSelection, filterByCollection } from '@/lib/repo-filter';
 import { getCollection } from '@/lib/repo-presets-store';
-import { RepoCollectionsPanel } from '@/components/repo-presets-panel';
+// IF-20-01 / UC-17-01 优化 — repo collections are hidden from the UI but
+// the `?collection=<id>` URL + filterByCollection() intersect path stays
+// in place so existing bookmarks keep working. The `<RepoCollectionsPanel>`
+// used to render here; it's intentionally NOT imported now.
+
 
 type SearchParams = Promise<{
   tag?: string | string[];
@@ -195,7 +199,15 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
         <div className="flex flex-wrap items-center gap-2">
           {isAdmin && <AdminBatchAutoTagButton />}
           <ViewToggle current={view} cardHref={linkWith({ view: 'card' })} listHref={linkWith({ view: 'list' })} />
-          <RepoCollectionsPanel activeId={sp.collection ?? null} />
+          {/*
+            IF-20-01 / UC-17-01 优化 (2026-07-25 flesh): the "我的仓库集"
+            sidebar block + `+` button were retired. The underlying storage
+            (`lib/repo-presets-store.ts`, `lib/local-repo-presets.ts`,
+            `lib/use-local-repo-presets.ts`) + the server-side
+            `?collection=<id>` filterByCollection intersect stay in the
+            codebase so existing bookmarks keep working without breaking
+            `?saved=<id>` (UC-05-04) behavior.
+          */}
           {/*
             M13-T1: toolbar "添加 repo" CTA hidden when
             `canAddRepo=false`. The OnboardingBanner stays (it's a

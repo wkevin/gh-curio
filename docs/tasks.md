@@ -846,7 +846,7 @@
   - **实现建议**(可选): admin 集合走 server-stored(`lib/collection-store.ts` 新增,镜像 `lib/view-store.ts` 模式);user 集合走 localStorage(镜像 `lib/local-views.ts` 模式,扩展 IF-20-01);集合内含的 repo 列表以 slug[] 存(显式用户选择,而非派生筛结果);列表页 UI:每个 repo 行加 checkbox 选中状态可视化「在哪些集合里」;集合切换 URL `?collection=<id>` 与标签集合 `?saved=<id>` 正交可叠加(`?saved=X&collection=Y` 同时表达「筛 X + 范围 Y」);多选模式触发:admin 顶部出现「批量加入集合」下拉
   - **DOD**(必选): 1. user/admin 均可创建仓库集合,可在详情页/列表页多选 repo 加减;2. CRUD 操作完整(增/删/改/admin 共享 / user localStorage);3. URL `?collection=<id>` 切到只显示该集合的 repo;4. 新加 repo 不会自动加入既有集合(关键:显式闭合);5. 与 `?saved=<id>` 标签集合**正交可叠加**(交集逻辑清楚);6. tag 集合 polish 迁移不破坏该行为
   - **优化升级**:
-    - [ ] 仓库集合从界面隐退(2026-07-25 flesh):首期不暴露 UI 入口(用户调研发现 仓库集合 用处不大,与标签集合下拉入口存在认知负担);保留 ID 与 `[x]` 状态作为历史资产,IF-20-01 一并转入代码库存;未来真有需求时再 flesh 一个新 UC/IF,不要在本条 ID 上直接复活;现 ?collection=<id> URL 与 `lib/collection-store.ts` / `lib/local-collections.ts` 路径可保留在仓库但默认不渲染入口;不破坏 UC-05-04 与 ?saved=<id> 任何行为
+    - [x] 仓库集合从界面隐退(2026-07-25 flesh):首期不暴露 UI 入口(用户调研发现 仓库集合 用处不大,与标签集合下拉入口存在认知负担);保留 ID 与 `[x]` 状态作为历史资产,IF-20-01 一并转入代码库存;未来真有需求时再 flesh 一个新 UC/IF,不要在本条 ID 上直接复活;现 ?collection=<id> URL 与 `lib/collection-store.ts` / `lib/local-collections.ts` 路径可保留在仓库但默认不渲染入口;不破坏 UC-05-04 与 ?saved=<id> 任何行为
   - **关联 IF**: IF-20-01
 
 ### UC-18: 管理工作区分区导航(2026-07-23 flesh)
@@ -1562,7 +1562,7 @@
   - **实现建议**(可选): 纯函数 `readLocalCollections()` / `writeLocalCollections(collections)` 操作 localStorage key `curio.collections.local`;`useLocalCollections()` hook 提供 React-friendly API;SSR 安全(早期 `typeof window === 'undefined'` 早 return);跨页面持久化 + 跨设备 export/import;mirror IF-04-13 的 `useLocalViews` 接口以便复用组件
   - **DOD**(必选): 增删改查 + 跨页面导航持久化 + 浏览器关闭再开仍保留;hydration 不爆错;SSR 渲染时空集合返回空集(client effect 后填充);单测覆盖 localStorage 损坏 / 不可用(try/catch);与 IF-04-13 同样的 hydration 与 localStorage 健壮性
   - **优化升级**:
-    - [ ] 与 UC-17-01 一并转入代码库存(2026-07-25 flesh):首期不在 UI 暴露入口,`lib/local-collections.ts` 与 `useLocalCollections` hook 可保留(便于未来 flesh 复用),但默认不渲染 UI、不导出 `?collection=<id>` 默认入口;后续真有需求时新建 UC/IF,不在本条 ID 上直接复活
+    - [x] 与 UC-17-01 一并转入代码库存(2026-07-25 flesh):首期不在 UI 暴露入口,`lib/local-collections.ts` 与 `useLocalCollections` hook 可保留(便于未来 flesh 复用),但默认不渲染 UI、不导出 `?collection=<id>` 默认入口;后续真有需求时新建 UC/IF,不在本条 ID 上直接复活
   - **关联 UC**: UC-17-01
 
 ### IF-21: 管理工作区导航与路由重组(2026-07-23 flesh)
