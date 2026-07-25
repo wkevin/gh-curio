@@ -380,6 +380,7 @@
     - [x] 进度条/报告页 admin 可看历史回填记录(谁、几时、回填了 N 个、失败几个)
     - [x] admin 列表页(普通 UI 完全不暴露入口)实现「批量回填 4 dim 全空 repo」按钮,调用 IF-17-01 `batchAutoTagAction`;admin gated(走 middleware + server action 双重守卫);进度可观察(toast + 进度条);DOD:admin 登录后列表页可见按钮、点击触发后 N 个 4 dim 全空 repo 依次回填、失败可查;非 admin 入口与按钮均不渲染
     - [x] admin 列表页「批量回填」按钮点击后,弹可关闭遮罩窗口(progress overlay)显示全程进度 + 结果 + log;内容含但不限于:总数 N / 已完成 M / 失败 K / 当前操作步骤(prepare/ask/save 阶段 + 正在处理的 repo 名);窗口依据 IF-17-01 返回 `{ processed, failed, errors[] }` 渲染最终态;中途页面不刷新、不丢 panel 状态、可手动关闭;DOD(基础版):点按钮立即弹窗 + progress bar / spinner + 完成时摘要(processed/failed/errors list 展开)+ 关闭按钮工作;进阶(可选):per-repo name + LLM 阶段(prepare/ask/save)实时滚动(DOD 不强制 streaming 方案)
+    - [ ] 批量回填统一改称「**批量标注**」,并接入共用审核队列(2026-07-25 flesh):admin 一键进入后,改为**逐个惰性生成建议 + 写入前确认**,中途可暂停或跳过;重新标注默认读本地 `info.json` / `readme.md`,不主动刷 GitHub;队列不持久化(关闭即结束 session,未处理项下次重新扫描);术语从"批量回填"统一改为"批量标注",普通 UI 完全不暴露入口;DOD:按钮文案 / progress overlay 标题 / 审计 log action 名与 UC-16-01 批量纠错共用同一审核队列;每个 repo 先确认再落盘;中途退出或跳过不产生 LLM / GitHub 请求
   - **关联 IF**: IF-04-12 / IF-17-01
 
 ### UC-05: 搜索与筛选
@@ -423,19 +424,21 @@
 
 - [x] **UC-05-04** [P1]
   - **作为** 频繁切换 tag 组合的单用户
-  - **我希望** 在列表页顶部看到一组"**标签集合**"(展开式面板),每个集合保存我选中过的**多个 tag 条件**;可以保存、修改、删除自己的一套 tag 选择;第二次进入时点一下集合就能恢复那次的多 tag 筛选,不用每次都重新点多个 chip。admin 集合与我自己的集合**同级平铺**,颜色区分;user 集合存浏览器本地、admin 集合保留服务器(管理员共享)
-  - **以便** 1 秒找到目标标签组合,不用每次点开下拉,且 admin 共享与个人视觉不混淆;切换一次选多种 tag 不再疲惫
+  - **我希望** 筛标签区直接挂一个"**筛选标签**"下拉(取代顶部展开式面板 + 编辑按钮 + 导出三行),下拉聚合四件事:① 「保存当前为新集合」(已选 tag 时才真正落盘,无选中时提示「请先选 tag」)② 已保存集合列表(admin / user 双源,颜色区分)③ 点击某集合进入**编辑遮罩**(改 tag / mode / 名称 / 删除)④ 「导出当前集合」走 UC-19-01 链路;点集合直接恢复筛选并写 `?saved=<id>`
+  - **以便** 顶部三行消失,首次进入与高频切换都直接看清筛选 + 集合;集合的创建沿用「现在选了啥 → 存起来」,不用单独 `+` 号按钮
   - **方案参考**(必选):
-    - [add.md §6.1 列表 / 筛选 / 交互](./add.md) — 标签集合面板在列表页入口
+    - [add.md §6.1 列表 / 筛选 / 交互](./add.md) — 筛标签区下拉与编辑遮罩位置
     - [add.md §DA-XX 视图存储双源 ADR](./add.md) — admin server / user localStorage 分源决策(继承 2026-07-18 flesh)
     - [prd.md §4 用户场景 — 视图管理(admin + user 分离)](./prd.md) — 动机
-  - **实现建议**(可选): 默认全部平铺(无折叠区);admin 集合走 server-stored(`lib/view-store.ts`)+ 紫色 brand 色背景高亮(`bg-foreground/90 text-background` 一类);user 集合走 localStorage(`lib/local-views.ts`)+ default neutral 边框;两者 share 同一 `<TagsPanel>` 组件(由原 `<ViewsPanel>` 重命名),合并去重(按 id 唯一);CRUD(增/删/改)对两类都可用,但 user 集合仅本浏览器可见(写 localStorage);admin 集合可被其他 admin 账号看到(server);**新概念范围澄清(2026-07-22 flesh 拆分):标签集合只保存多 tag 选择 + 名称(与术语「仓库集合」+「单 repo 视图」正交,见 UC-17-01)**;不再支持保存 view-mode/card-list/sort(这些走独立机制或默认值)
-  - **DOD**(必选): 展开式**标签集合**面板取代下拉,默认全部可见;admin 集合紫色高亮 + user 集合 default 边框,**颜色区分明显**;user 集合 100% 走 localStorage,关浏览器再开仍保留;admin 集合服务器存储,多 admin 账号共享;CRUD 增删改可用;active 状态走 URL `?saved=<id>`(原机制兼容,可指定一个标签集合为当前生效);旧下拉 UI 完全去除无残留;**不**再保存 view-mode/sort(2026-07-22 拆分语义)
+    - [tasks.md UC-19-01 / IF-22-* 列表导出](./tasks.md) — 「导出当前集合」走现有导出链路
+  - **实现建议**(可选): 「筛选标签」下拉直接挂在 `components/tag-filter-bar.tsx` 头部(与 dim 切换并列),下拉内分四区(保存当前 / 集合列表 / 编辑遮罩入口 / 导出当前集合);admin 集合走 server-stored(`lib/view-store.ts`)+ 紫色 brand 色高亮;user 集合走 localStorage(`lib/local-views.ts`)+ default neutral 边框;两者 share 同一 `<TagCollectionsDropdown>` 组件(由原 `<TagsPanel>` 收敛);编辑走遮罩弹窗(取代原 panel 内联 edit mode);**概念范围澄清(2026-07-22 flesh 拆分):标签集合只保存多 tag 选择 + 名称,不再保存 view-mode/card-list/sort**;UC-17-01 仓库集合一并从界面隐退
+  - **DOD**(必选): 「筛选标签」下拉挂载在筛标签区,无「集合 panel 平铺」残留行;admin 集合紫色高亮 + user 集合 default 边框,**颜色区分明显**;user 集合 100% 走 localStorage,关浏览器再开仍保留;admin 集合服务器存储,多 admin 账号共享;「保存当前为新集合」只在有选中 tag 时真正落盘,空选时给明确提示;点击集合恢复筛选并写 `?saved=<id>`;编辑遮罩可改 tag / mode / 名称 / 删除;「导出当前集合」选项在有 active 集合时可用,走 UC-19-01 链路并仅导出该集合结果
   - **优化升级**:
     - [x] 视图拖拽排序
     - [x] 当 active saved view 关联的 tag(include/exclude 任一)/sort/view-set 与当前 URL/筛选 实际状态不一致时(主要场景:用户手动清掉 tags 后),active view 在 ViewsPanel 与列表页顶部「active 当前 view」提示里不再「亮亮选中」;`?saved=<id>` 保留在 URL(用户加回匹配 tag 后可一键重激活);DOD:清空全部 tags 后 active view 视觉态消失 + `?saved=<id>` 保留在 URL + 重新匹配 saved view 内容后 active 自动恢复 + 多个 saved view 同时判定不一致不互相干扰
     - [x] **拆分语义迁移**(2026-07-22 flesh):UC-05-04 术语「视图」→「标签集合」全面改名(component 名 `ViewsPanel` → `TagsPanel` 等);**当前 no-`-` bug 后续修**;向后写安全 — 旧 localStorage `curio.views.*` key 兼容读取一次性丢弃 view-mode/sort 字段;DOD:段文**优化升级**与别名匹配引用更新;旧 `curio.views.*` localStorage key 读时迁移为 `curio.tag-collections.*`(若 key 转换;或保持 key 名称只 slice view-mode/sort 字段),迁移期兼容读不爆栈
     - [x] TagsPanel 内的标签集合**编辑 mode**(2026-07-22 提):点某 collection tile → 展开「edit 模式」,显示该 collection 当前存的 tag 列表(带 include/exclude mode 可视化),可手动 + / - 某条 tag(下拉从 taxonomy 现有 tag 选,或输入 raw slug),保存后更新该 collection 的 `tags[]`,`?saved=<id>` URL 自动重写;create 模式继续从当前 `?tag=` URL 自动 capture 不变(向后兼容);DOD:点某 collection → 进 edit 模式 → 看到「该 collection 现有 tag 列表 + mode」→ 可 + / - 某条 → 保存后该 collection 内容更新 + URL 同步 + 再次点该 collection 可恢复新内容;**不**走 active view 状态(那是另一项 polish,active 状态独立);admin 集合(user 集合)都适用
+    - [ ] 迁移到「筛选标签」下拉(2026-07-25 flesh):合并顶部「标签集合平铺 + 编辑按钮 + 导出」三行为筛标签区一个下拉,下拉内含「保存当前 / 集合列表 / 编辑遮罩 / 导出当前集合」四件事;`+` 号独立按钮移除(创建走"保存当前为新集合",无选中时阻断);UC-17-01 仓库集合同期从界面隐退;`?saved=<id>` 与 `lib/view-store.ts` / `lib/local-views.ts` 双源机制不变;`TagsPanel` 平铺组件移除(被 `<TagCollectionsDropdown>` 取代);DOD:首屏顶部无「共 X 个集合 / 编辑 / 导出」三行;集合仅在下拉与编辑遮罩内可见;旧 `curio.tag-collections.*` / `curio.views.*` localStorage key 仍兼容读取
   - **关联 IF**: IF-04-05 / IF-04-13
 
 ### UC-06: 导入导出与同步
@@ -822,6 +825,7 @@
     - [x] admin nav 加链接到 /admin/tags/reconcile(2026-07-22 提):`/admin/page.tsx` 现有"查看审计日志"Link 旁新增"tag 体检 / orphan 标签"Link 直链,taxonomy 改/删 slug 后 admin 能直观发现 reconcile 面板而非需要直接 URL;DOD:admin 登录后 /admin/Page Header 出现"tag 体检" 按钮,与"审计日志"同级;非 admin 完全无入口;URL 唯一为 `/admin/tags/reconcile`(直链可用)
     - [x] 批量编辑含 orphan tag 的 repo(2026-07-22 提):当前 reconcile 面板(`/admin/tags/reconcile`)按 orphan slug 聚合,每 slug 选 删除/映射/re-suggest → 批量 apply;用户提需求「批量处理 repo 中的无效 tag(让用户删除或修改)」语义上**多选一批含 orphan 的 repo** → 对这批 repo 内的某个 orphan tag 一次性 删除/映射/re-suggest(per-orphan-slug across multi-repo batch);可走 reconcile 面板加「repo 列表多选 + per-orphan-slug 批量操作」 或新批处理面板,需 admin gated;DOD:admin 在 reconcile 面板可多选 N 个含 orphan 的 repo + 选择「删除此 orphan」/「映射到 X」/「re-suggest」 → 批量 apply 走 IF-19-02 reconcileTagsAction 复用(无需新 server action);失败回滚到 failed[] 不中断;不引 DB(沿用 file-store);**不**答「要不要 DB」 架构问题(那是另一条 ADR / 决策记录路径,本 polish 不绑)
     - [x] 管理导航拆页后将 tag 体检入口归位标签页(2026-07-23):登录后在「标签」页展示 admin-only 功能按钮组并保留「tag 体检」入口,点击继续进入 `/admin/tags/reconcile`;不把 tag 体检放进全局顶级管理 tab;DOD:桌面 / 移动端均可从标签页 1 次点击进入,未登录完全不渲染该按钮组,既有 reconcile 深链仍可用
+    - [ ] 新增「**批量纠错**」共用审核队列(2026-07-25 flesh):orphan / 错误 tag 不再一次性批量 apply,而是**逐个 repo 列出可执行动作**(删除失效 tag / 映射到现存 slug / 重新标注 / 跳过),由 admin 写入前确认;重新标注沿用 IF-17-01 的本地内容 + 显式 GitHub 刷新;队列不持久化,关闭即结束 session;与 UC-04-08 批量标注共用同一审核队列外壳,两个 server action 都接进同一逐个审核 UI;DOD:reconcile 面板按钮文案与"批量标注"对齐;每次只对当前 repo 生成 / 应用动作,写入前显式确认;中途跳过或关闭不产生多余 LLM / GitHub 请求
   - **关联 IF**: IF-19-01 / IF-19-02 / IF-17-01 / IF-21-01
 
 ### UC-17: 仓库集合(2026-07-22 flesh 拆分「视图」)
@@ -842,6 +846,7 @@
   - **实现建议**(可选): admin 集合走 server-stored(`lib/collection-store.ts` 新增,镜像 `lib/view-store.ts` 模式);user 集合走 localStorage(镜像 `lib/local-views.ts` 模式,扩展 IF-20-01);集合内含的 repo 列表以 slug[] 存(显式用户选择,而非派生筛结果);列表页 UI:每个 repo 行加 checkbox 选中状态可视化「在哪些集合里」;集合切换 URL `?collection=<id>` 与标签集合 `?saved=<id>` 正交可叠加(`?saved=X&collection=Y` 同时表达「筛 X + 范围 Y」);多选模式触发:admin 顶部出现「批量加入集合」下拉
   - **DOD**(必选): 1. user/admin 均可创建仓库集合,可在详情页/列表页多选 repo 加减;2. CRUD 操作完整(增/删/改/admin 共享 / user localStorage);3. URL `?collection=<id>` 切到只显示该集合的 repo;4. 新加 repo 不会自动加入既有集合(关键:显式闭合);5. 与 `?saved=<id>` 标签集合**正交可叠加**(交集逻辑清楚);6. tag 集合 polish 迁移不破坏该行为
   - **优化升级**:
+    - [ ] 仓库集合从界面隐退(2026-07-25 flesh):首期不暴露 UI 入口(用户调研发现 仓库集合 用处不大,与标签集合下拉入口存在认知负担);保留 ID 与 `[x]` 状态作为历史资产,IF-20-01 一并转入代码库存;未来真有需求时再 flesh 一个新 UC/IF,不要在本条 ID 上直接复活;现 ?collection=<id> URL 与 `lib/collection-store.ts` / `lib/local-collections.ts` 路径可保留在仓库但默认不渲染入口;不破坏 UC-05-04 与 ?saved=<id> 任何行为
   - **关联 IF**: IF-20-01
 
 ### UC-18: 管理工作区分区导航(2026-07-23 flesh)
@@ -1500,6 +1505,7 @@
     - [x] `batchAutoTagAction` 的客户端 UI 入口(挂在列表页 admin 可见区);admin gated(走 middleware + server action 双重守卫);与现有 service 接线 + 进度条 / toast 反馈;普通用户不可见;DOD:admin 列表页可见按钮,点击后 server action 触发,返回 `{ processed, failed, errors[] }` 在 UI 显示
     - [x] `batchAutoTagAction` 触发后,客户端弹 progress overlay(可关闭遮罩窗口)显示总进度 + 实时 log(总数 N / 已完成 M / 失败 K / 当前操作步骤 + 正在处理的 repo 名);中间无 page reload;OK:点按钮即弹窗 + progress bar + 完成时摘要 (processed/failed/errors[] 展开) + 可关闭;进阶(可选):per-repo name + LLM 阶段滚动 streaming 接入
     - [x] `reSuggestTagsAction` 修复 — 限 top-1(2026-07-22 提):目前实现把 LLM 返回的**所有** confidence > 0 的 tag 直接 push 进 `tags` 字段(导致 top2/top3 自动写入,与 IF-17-01 / UC-04-08 / UC-13-01 spec 明确写的"每个 dim 的 top-1"不符);覆盖 user 老 tags 仍按现有"overwrite 老 tags"语义保留;DOD:任 1 dim 收到 ≥2 个 confident tags 时,`patchRepo({ tags })` 后该 dim 仅保留 confidence 最高的 1 个 slug(等于复用 `applyLlmTop1(emptyBuckets)` 行为);单元测试覆盖 LLM 返 ≥2 confident 时只入 1 个;UC-13-01 详情页「重新建议」+ IF-17-01 批量回填两条路径走同一 server action 故一并修复
+    - [ ] 共用审核队列 + 惰性逐 repo 处理(2026-07-25 flesh):把现有"一键跑完整批"改为**共用审核队列**与 UC-16-01 批量纠错共享外壳;每次只为当前 repo 调一次 `reSuggestTagsAction` → `applyLlmTop1`,管理员确认或跳过才推进下一个;重新标注默认读本地 `info.json` / `readme.md`,仅当管理员显式点"刷新 GitHub 内容"才发起 GitHub 请求;队列不持久化,关闭即结束 session,未处理项下次重新扫描;DOD:`batchAutoTagAction` 由"一次跑完 N 个"改为"返回下一个待审项",队列状态由 client 维护;每个 repo 写盘前需 explicit confirm;不主动刷新 GitHub 内容;与 IF-19-02 的"重新标注"动作走同一 server action + 同一队列
   - **关联 UC**: UC-04-08
 
 ### IF-18: 配置覆盖合并读取(2026-07-20 flesh)
@@ -1541,6 +1547,7 @@
   - **实现建议**(可选): server action `await isAdminRequest()` 守门(非 admin 抛 `PermissionDeniedError`);聚合走 IF-19-01 `findOrphanTags`;删除/映射走 `patchRepo({ tags })` + `withFileLock` 串行(部分失败不中断);③ 重打标复用 `batchAutoTagAction` / `reSuggestTagsAction`(IF-17-01);跑完 `revalidatePath('/')`;面板入口仅 admin 登录后可见
   - **DOD**(必选): admin 面板列出 orphan slug + 各自 repo 数;三动作可批量 apply;部分失败累加 `failed[]` 不中断;跑完 orphan 清零;普通 UI 不暴露入口
   - **优化升级**:
+    - [ ] 接入批量纠错共用审核队列(2026-07-25 flesh):`reconcileTagsAction` 改为**逐个 repo 列出可执行动作**(删除 / 映射 / 重新标注 / 跳过),由 admin 写入前确认;重新标注复用 IF-17-01 `reSuggestTagsAction` 同一 server action,默认读本地内容,显式刷新才走 GitHub;与 UC-04-08 批量标注共用同一审核队列外壳,两路 server action 在 UI 上是同一逐个审核面板的不同来源;DOD:`reconcileTagsAction` 改为"返回下一个待审项",写入前需 confirm;不主动刷新 GitHub 内容;关闭 / 跳过后队列丢弃,未处理项下次重新扫描
   - **关联 UC**: UC-16-01
 
 ### IF-20: 仓库集合 client local storage(2026-07-22 flesh 拆分)
@@ -1555,6 +1562,7 @@
   - **实现建议**(可选): 纯函数 `readLocalCollections()` / `writeLocalCollections(collections)` 操作 localStorage key `curio.collections.local`;`useLocalCollections()` hook 提供 React-friendly API;SSR 安全(早期 `typeof window === 'undefined'` 早 return);跨页面持久化 + 跨设备 export/import;mirror IF-04-13 的 `useLocalViews` 接口以便复用组件
   - **DOD**(必选): 增删改查 + 跨页面导航持久化 + 浏览器关闭再开仍保留;hydration 不爆错;SSR 渲染时空集合返回空集(client effect 后填充);单测覆盖 localStorage 损坏 / 不可用(try/catch);与 IF-04-13 同样的 hydration 与 localStorage 健壮性
   - **优化升级**:
+    - [ ] 与 UC-17-01 一并转入代码库存(2026-07-25 flesh):首期不在 UI 暴露入口,`lib/local-collections.ts` 与 `useLocalCollections` hook 可保留(便于未来 flesh 复用),但默认不渲染 UI、不导出 `?collection=<id>` 默认入口;后续真有需求时新建 UC/IF,不在本条 ID 上直接复活
   - **关联 UC**: UC-17-01
 
 ### IF-21: 管理工作区导航与路由重组(2026-07-23 flesh)
@@ -1589,6 +1597,24 @@
   - **优化升级**:
   - **关联 IF**: IF-22-01 / IF-22-02 / IF-22-03
 
+### UC-20: 维度内 OR / AND 组合筛选(2026-07-25 flesh)
+
+> 让日常浏览者与 admin 管理者在不引入任意 boolean 表达式的前提下,按 taxonomy 维度复用更精确的 tag 组合筛选。
+
+- [ ] **UC-20-01** [P1]
+  - **作为** 需要重复使用精确 tag 组合的日常浏览者 / admin 管理者
+  - **我希望** 在侧边栏每个维度标题旁选择 OR / AND,并让筛选 URL 与标签集合完整保留该选择
+  - **以便** 不再受维度内固定 OR 限制,一次保存后即可快速恢复并分享同一组精确筛选条件
+  - **方案参考**(必选):
+    - [prd.md §2 G-3 / §4 用户场景 — 维度内 OR / AND 组合筛选](./prd.md) — 产品目标、用户路径与首期边界
+    - [add.md §6.1 日常浏览主流程](./add.md) — 侧边栏筛选入口与标签集合恢复链路
+    - [add.md §DA-31 维度内 OR / AND 组合筛选](./add.md) — operator map、兼容性与复杂度取舍
+    - [tasks.md UC-02-01 / UC-05-04](./tasks.md) — 既有多维筛选与标签集合能力
+  - **实现建议**(可选): 每个 taxonomy 维度作为一个条件组,维度标题旁放 OR / AND 开关;默认 OR,维度间固定 AND;开关只控制 include tag,exclude 继续按任一命中即排除;operator 随 URL 与 admin / user 两类标签集合 save / restore;同维度选 0 / 1 个 include tag 时 OR / AND 结果等价;不引入同维度多组、任意括号或 boolean DSL
+  - **DOD**(必选): 1. 侧边栏每个维度均可选择 OR / AND,未显式设置时默认 OR;2. OR 要求命中该维度任一 include tag,AND 要求命中该维度全部 include tag;3. 不同维度之间仍固定 AND;4. exclude 语义不变且不受维度 operator 影响;5. 刷新或分享 URL 后 operator 与筛选结果一致;6. UC-05-04 标签集合创建、编辑与恢复时完整保留 operator;7. 旧 URL / 旧标签集合缺少 operator 时按 OR 读取;8. 同维度多组与任意括号明确不支持;9. 1000+ repo 下筛选响应预算不退化
+  - **优化升级**:
+  - **关联 IF**: IF-23-01
+
 ### IF-22: Repo list 导出
 
 - [x] **IF-22-01** [P1]
@@ -1620,6 +1646,21 @@
   - **DOD**(必选): 复制成功有反馈;下载文件扩展名与格式一致;权限拒绝 / clipboard 不可用不白屏;末行准确包含导出时间;浏览器 API 相关路径有 jsdom / E2E 覆盖
   - **优化升级**:
   - **关联 UC**: UC-19-01
+
+### IF-23: 维度内 OR / AND 筛选契约
+
+> 支撑 UC-20-01 的 client-safe 筛选状态、URL round-trip、匹配语义与标签集合持久化。
+
+- [ ] **IF-23-01** [P1]
+  - **特性描述**: 扩展 `lib/repo-filter.ts` 的 `FilterState`,增加 per-dimension include operator map;`parseSelection`、现有序列化入口与 `matchesSelection` 共同维护默认 OR / 可选 AND 契约,并让 `components/tag-filter-bar.tsx`、`app/page.tsx` 与 UC-05-04 标签集合共享同一状态来源
+  - **方案参考**(必选):
+    - [add.md §DA-31 维度内 OR / AND 组合筛选](./add.md) — 数据契约、兼容规则与范围边界
+    - [add.md §6.1 日常浏览主流程](./add.md) — UI、URL 与标签集合调用链
+    - [tasks.md UC-20-01](./tasks.md) — 用户行为与验收标准
+  - **实现建议**(可选): operator map 缺省维度统一解释为 OR,URL 仅序列化非默认状态;维度内 AND 用全部 include slug 命中判断,OR 复用既有任一命中判断;exclude 保持独立 reject;复用 `lib/__tests__/repo-filter.test.ts` 增加匹配矩阵与 URL round-trip,并覆盖 admin / user 标签集合读写兼容
+  - **DOD**(必选): 1. `FilterState` 可表达每维度 OR / AND 且缺省为 OR;2. parse / serialize 对 operator round-trip 一致,旧 URL 缺少 operator 时行为不变;3. `matchesSelection` 覆盖同维度 OR / AND、跨维度 AND 与 exclude 独立排除;4. operator 随 UC-05-04 标签集合 save / edit / restore,旧集合按 OR 迁移读取;5. 单 tag 下 OR / AND 结果一致;6. `lib/__tests__/repo-filter.test.ts` 与标签集合相关测试覆盖上述矩阵
+  - **优化升级**:
+  - **关联 UC**: UC-20-01
 
 ## Backlog
 
