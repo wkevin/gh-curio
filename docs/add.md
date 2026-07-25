@@ -972,6 +972,7 @@ dependencies:
 - ✅ 审计 log 天然支持(走 `reSuggestTags` action 名,与"详情页 re-suggest"在 timeline 同一类)
 - ⚠️ 单次 N 大时可能超时:N ≤ 20 预计 ≤ 60s;超大库需分批(可在 v2 加进度续跑)
 - ⚠️ LLM 调用次数 = N(每个 repo 一次 suggestTags),预算告警(IF-03-08)可能触发:admin 操作前应预估
+- ⚠️ 一次性跑完整批仍会浪费 LLM 请求(GH 有 cache 也免不了 suggestTags):v1.1 升级为**批量标注** + 共用审核队列,逐个惰性生成、写入前确认(UC-04-08 + UC-16-01,2026-07-25 flesh)
 
 > **不选** 复用 `isAutoApplyTop1Tags` 开关 —— 隐式(每次 addRepo)与显式(一次回填 N 个)语义不同;混合会让用户难理解"何时生效"
 >
@@ -1259,6 +1260,7 @@ dependencies:
 - ✅ 复用 IF-17-01 LLM 管线,不新增 LLM 机制
 - ⚠️ 手动触发 = 用户得记得跑(靠 D 的加载期标记做提醒兜底)
 - ⚠️ 「映射」不持久化,同一 rename 反复出现需重复手工映射(接受:单用户低频)
+- ⚠️ 当前一次跑完整批可能写入与 LLM 误判同时放大:升级为**批量纠错** + 共用审核队列,逐个动作(删除 / 映射 / 重新标注 / 跳过)经管理员确认后再落盘(UC-16-01 + IF-19-02,2026-07-25 flesh)
 
 > **不选** B(taxonomy 内置 alias/renamedFrom 自动迁移)—— 声明式虽 rename-safe,但要长期维护映射条目;单用户 + 断骨重生哲学下 ROI 低
 > **不选** 保存 taxonomy 即自动 reconcile —— 破坏性动作自动化风险高,编辑中间态可能误删

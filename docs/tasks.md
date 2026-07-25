@@ -380,6 +380,7 @@
     - [x] 进度条/报告页 admin 可看历史回填记录(谁、几时、回填了 N 个、失败几个)
     - [x] admin 列表页(普通 UI 完全不暴露入口)实现「批量回填 4 dim 全空 repo」按钮,调用 IF-17-01 `batchAutoTagAction`;admin gated(走 middleware + server action 双重守卫);进度可观察(toast + 进度条);DOD:admin 登录后列表页可见按钮、点击触发后 N 个 4 dim 全空 repo 依次回填、失败可查;非 admin 入口与按钮均不渲染
     - [x] admin 列表页「批量回填」按钮点击后,弹可关闭遮罩窗口(progress overlay)显示全程进度 + 结果 + log;内容含但不限于:总数 N / 已完成 M / 失败 K / 当前操作步骤(prepare/ask/save 阶段 + 正在处理的 repo 名);窗口依据 IF-17-01 返回 `{ processed, failed, errors[] }` 渲染最终态;中途页面不刷新、不丢 panel 状态、可手动关闭;DOD(基础版):点按钮立即弹窗 + progress bar / spinner + 完成时摘要(processed/failed/errors list 展开)+ 关闭按钮工作;进阶(可选):per-repo name + LLM 阶段(prepare/ask/save)实时滚动(DOD 不强制 streaming 方案)
+    - [ ] 批量回填统一改称「**批量标注**」,并接入共用审核队列(2026-07-25 flesh):admin 一键进入后,改为**逐个惰性生成建议 + 写入前确认**,中途可暂停或跳过;重新标注默认读本地 `info.json` / `readme.md`,不主动刷 GitHub;队列不持久化(关闭即结束 session,未处理项下次重新扫描);术语从"批量回填"统一改为"批量标注",普通 UI 完全不暴露入口;DOD:按钮文案 / progress overlay 标题 / 审计 log action 名与 UC-16-01 批量纠错共用同一审核队列;每个 repo 先确认再落盘;中途退出或跳过不产生 LLM / GitHub 请求
   - **关联 IF**: IF-04-12 / IF-17-01
 
 ### UC-05: 搜索与筛选
@@ -822,6 +823,7 @@
     - [x] admin nav 加链接到 /admin/tags/reconcile(2026-07-22 提):`/admin/page.tsx` 现有"查看审计日志"Link 旁新增"tag 体检 / orphan 标签"Link 直链,taxonomy 改/删 slug 后 admin 能直观发现 reconcile 面板而非需要直接 URL;DOD:admin 登录后 /admin/Page Header 出现"tag 体检" 按钮,与"审计日志"同级;非 admin 完全无入口;URL 唯一为 `/admin/tags/reconcile`(直链可用)
     - [x] 批量编辑含 orphan tag 的 repo(2026-07-22 提):当前 reconcile 面板(`/admin/tags/reconcile`)按 orphan slug 聚合,每 slug 选 删除/映射/re-suggest → 批量 apply;用户提需求「批量处理 repo 中的无效 tag(让用户删除或修改)」语义上**多选一批含 orphan 的 repo** → 对这批 repo 内的某个 orphan tag 一次性 删除/映射/re-suggest(per-orphan-slug across multi-repo batch);可走 reconcile 面板加「repo 列表多选 + per-orphan-slug 批量操作」 或新批处理面板,需 admin gated;DOD:admin 在 reconcile 面板可多选 N 个含 orphan 的 repo + 选择「删除此 orphan」/「映射到 X」/「re-suggest」 → 批量 apply 走 IF-19-02 reconcileTagsAction 复用(无需新 server action);失败回滚到 failed[] 不中断;不引 DB(沿用 file-store);**不**答「要不要 DB」 架构问题(那是另一条 ADR / 决策记录路径,本 polish 不绑)
     - [x] 管理导航拆页后将 tag 体检入口归位标签页(2026-07-23):登录后在「标签」页展示 admin-only 功能按钮组并保留「tag 体检」入口,点击继续进入 `/admin/tags/reconcile`;不把 tag 体检放进全局顶级管理 tab;DOD:桌面 / 移动端均可从标签页 1 次点击进入,未登录完全不渲染该按钮组,既有 reconcile 深链仍可用
+    - [ ] 新增「**批量纠错**」共用审核队列(2026-07-25 flesh):orphan / 错误 tag 不再一次性批量 apply,而是**逐个 repo 列出可执行动作**(删除失效 tag / 映射到现存 slug / 重新标注 / 跳过),由 admin 写入前确认;重新标注沿用 IF-17-01 的本地内容 + 显式 GitHub 刷新;队列不持久化,关闭即结束 session;与 UC-04-08 批量标注共用同一审核队列外壳,两个 server action 都接进同一逐个审核 UI;DOD:reconcile 面板按钮文案与"批量标注"对齐;每次只对当前 repo 生成 / 应用动作,写入前显式确认;中途跳过或关闭不产生多余 LLM / GitHub 请求
   - **关联 IF**: IF-19-01 / IF-19-02 / IF-17-01 / IF-21-01
 
 ### UC-17: 仓库集合(2026-07-22 flesh 拆分「视图」)
@@ -1500,6 +1502,7 @@
     - [x] `batchAutoTagAction` 的客户端 UI 入口(挂在列表页 admin 可见区);admin gated(走 middleware + server action 双重守卫);与现有 service 接线 + 进度条 / toast 反馈;普通用户不可见;DOD:admin 列表页可见按钮,点击后 server action 触发,返回 `{ processed, failed, errors[] }` 在 UI 显示
     - [x] `batchAutoTagAction` 触发后,客户端弹 progress overlay(可关闭遮罩窗口)显示总进度 + 实时 log(总数 N / 已完成 M / 失败 K / 当前操作步骤 + 正在处理的 repo 名);中间无 page reload;OK:点按钮即弹窗 + progress bar + 完成时摘要 (processed/failed/errors[] 展开) + 可关闭;进阶(可选):per-repo name + LLM 阶段滚动 streaming 接入
     - [x] `reSuggestTagsAction` 修复 — 限 top-1(2026-07-22 提):目前实现把 LLM 返回的**所有** confidence > 0 的 tag 直接 push 进 `tags` 字段(导致 top2/top3 自动写入,与 IF-17-01 / UC-04-08 / UC-13-01 spec 明确写的"每个 dim 的 top-1"不符);覆盖 user 老 tags 仍按现有"overwrite 老 tags"语义保留;DOD:任 1 dim 收到 ≥2 个 confident tags 时,`patchRepo({ tags })` 后该 dim 仅保留 confidence 最高的 1 个 slug(等于复用 `applyLlmTop1(emptyBuckets)` 行为);单元测试覆盖 LLM 返 ≥2 confident 时只入 1 个;UC-13-01 详情页「重新建议」+ IF-17-01 批量回填两条路径走同一 server action 故一并修复
+    - [ ] 共用审核队列 + 惰性逐 repo 处理(2026-07-25 flesh):把现有"一键跑完整批"改为**共用审核队列**与 UC-16-01 批量纠错共享外壳;每次只为当前 repo 调一次 `reSuggestTagsAction` → `applyLlmTop1`,管理员确认或跳过才推进下一个;重新标注默认读本地 `info.json` / `readme.md`,仅当管理员显式点"刷新 GitHub 内容"才发起 GitHub 请求;队列不持久化,关闭即结束 session,未处理项下次重新扫描;DOD:`batchAutoTagAction` 由"一次跑完 N 个"改为"返回下一个待审项",队列状态由 client 维护;每个 repo 写盘前需 explicit confirm;不主动刷新 GitHub 内容;与 IF-19-02 的"重新标注"动作走同一 server action + 同一队列
   - **关联 UC**: UC-04-08
 
 ### IF-18: 配置覆盖合并读取(2026-07-20 flesh)
@@ -1541,6 +1544,7 @@
   - **实现建议**(可选): server action `await isAdminRequest()` 守门(非 admin 抛 `PermissionDeniedError`);聚合走 IF-19-01 `findOrphanTags`;删除/映射走 `patchRepo({ tags })` + `withFileLock` 串行(部分失败不中断);③ 重打标复用 `batchAutoTagAction` / `reSuggestTagsAction`(IF-17-01);跑完 `revalidatePath('/')`;面板入口仅 admin 登录后可见
   - **DOD**(必选): admin 面板列出 orphan slug + 各自 repo 数;三动作可批量 apply;部分失败累加 `failed[]` 不中断;跑完 orphan 清零;普通 UI 不暴露入口
   - **优化升级**:
+    - [ ] 接入批量纠错共用审核队列(2026-07-25 flesh):`reconcileTagsAction` 改为**逐个 repo 列出可执行动作**(删除 / 映射 / 重新标注 / 跳过),由 admin 写入前确认;重新标注复用 IF-17-01 `reSuggestTagsAction` 同一 server action,默认读本地内容,显式刷新才走 GitHub;与 UC-04-08 批量标注共用同一审核队列外壳,两路 server action 在 UI 上是同一逐个审核面板的不同来源;DOD:`reconcileTagsAction` 改为"返回下一个待审项",写入前需 confirm;不主动刷新 GitHub 内容;关闭 / 跳过后队列丢弃,未处理项下次重新扫描
   - **关联 UC**: UC-16-01
 
 ### IF-20: 仓库集合 client local storage(2026-07-22 flesh 拆分)
