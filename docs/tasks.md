@@ -424,19 +424,21 @@
 
 - [x] **UC-05-04** [P1]
   - **作为** 频繁切换 tag 组合的单用户
-  - **我希望** 在列表页顶部看到一组"**标签集合**"(展开式面板),每个集合保存我选中过的**多个 tag 条件**;可以保存、修改、删除自己的一套 tag 选择;第二次进入时点一下集合就能恢复那次的多 tag 筛选,不用每次都重新点多个 chip。admin 集合与我自己的集合**同级平铺**,颜色区分;user 集合存浏览器本地、admin 集合保留服务器(管理员共享)
-  - **以便** 1 秒找到目标标签组合,不用每次点开下拉,且 admin 共享与个人视觉不混淆;切换一次选多种 tag 不再疲惫
+  - **我希望** 筛标签区直接挂一个"**筛选标签**"下拉(取代顶部展开式面板 + 编辑按钮 + 导出三行),下拉聚合四件事:① 「保存当前为新集合」(已选 tag 时才真正落盘,无选中时提示「请先选 tag」)② 已保存集合列表(admin / user 双源,颜色区分)③ 点击某集合进入**编辑遮罩**(改 tag / mode / 名称 / 删除)④ 「导出当前集合」走 UC-19-01 链路;点集合直接恢复筛选并写 `?saved=<id>`
+  - **以便** 顶部三行消失,首次进入与高频切换都直接看清筛选 + 集合;集合的创建沿用「现在选了啥 → 存起来」,不用单独 `+` 号按钮
   - **方案参考**(必选):
-    - [add.md §6.1 列表 / 筛选 / 交互](./add.md) — 标签集合面板在列表页入口
+    - [add.md §6.1 列表 / 筛选 / 交互](./add.md) — 筛标签区下拉与编辑遮罩位置
     - [add.md §DA-XX 视图存储双源 ADR](./add.md) — admin server / user localStorage 分源决策(继承 2026-07-18 flesh)
     - [prd.md §4 用户场景 — 视图管理(admin + user 分离)](./prd.md) — 动机
-  - **实现建议**(可选): 默认全部平铺(无折叠区);admin 集合走 server-stored(`lib/view-store.ts`)+ 紫色 brand 色背景高亮(`bg-foreground/90 text-background` 一类);user 集合走 localStorage(`lib/local-views.ts`)+ default neutral 边框;两者 share 同一 `<TagsPanel>` 组件(由原 `<ViewsPanel>` 重命名),合并去重(按 id 唯一);CRUD(增/删/改)对两类都可用,但 user 集合仅本浏览器可见(写 localStorage);admin 集合可被其他 admin 账号看到(server);**新概念范围澄清(2026-07-22 flesh 拆分):标签集合只保存多 tag 选择 + 名称(与术语「仓库集合」+「单 repo 视图」正交,见 UC-17-01)**;不再支持保存 view-mode/card-list/sort(这些走独立机制或默认值)
-  - **DOD**(必选): 展开式**标签集合**面板取代下拉,默认全部可见;admin 集合紫色高亮 + user 集合 default 边框,**颜色区分明显**;user 集合 100% 走 localStorage,关浏览器再开仍保留;admin 集合服务器存储,多 admin 账号共享;CRUD 增删改可用;active 状态走 URL `?saved=<id>`(原机制兼容,可指定一个标签集合为当前生效);旧下拉 UI 完全去除无残留;**不**再保存 view-mode/sort(2026-07-22 拆分语义)
+    - [tasks.md UC-19-01 / IF-22-* 列表导出](./tasks.md) — 「导出当前集合」走现有导出链路
+  - **实现建议**(可选): 「筛选标签」下拉直接挂在 `components/tag-filter-bar.tsx` 头部(与 dim 切换并列),下拉内分四区(保存当前 / 集合列表 / 编辑遮罩入口 / 导出当前集合);admin 集合走 server-stored(`lib/view-store.ts`)+ 紫色 brand 色高亮;user 集合走 localStorage(`lib/local-views.ts`)+ default neutral 边框;两者 share 同一 `<TagCollectionsDropdown>` 组件(由原 `<TagsPanel>` 收敛);编辑走遮罩弹窗(取代原 panel 内联 edit mode);**概念范围澄清(2026-07-22 flesh 拆分):标签集合只保存多 tag 选择 + 名称,不再保存 view-mode/card-list/sort**;UC-17-01 仓库集合一并从界面隐退
+  - **DOD**(必选): 「筛选标签」下拉挂载在筛标签区,无「集合 panel 平铺」残留行;admin 集合紫色高亮 + user 集合 default 边框,**颜色区分明显**;user 集合 100% 走 localStorage,关浏览器再开仍保留;admin 集合服务器存储,多 admin 账号共享;「保存当前为新集合」只在有选中 tag 时真正落盘,空选时给明确提示;点击集合恢复筛选并写 `?saved=<id>`;编辑遮罩可改 tag / mode / 名称 / 删除;「导出当前集合」选项在有 active 集合时可用,走 UC-19-01 链路并仅导出该集合结果
   - **优化升级**:
     - [x] 视图拖拽排序
     - [x] 当 active saved view 关联的 tag(include/exclude 任一)/sort/view-set 与当前 URL/筛选 实际状态不一致时(主要场景:用户手动清掉 tags 后),active view 在 ViewsPanel 与列表页顶部「active 当前 view」提示里不再「亮亮选中」;`?saved=<id>` 保留在 URL(用户加回匹配 tag 后可一键重激活);DOD:清空全部 tags 后 active view 视觉态消失 + `?saved=<id>` 保留在 URL + 重新匹配 saved view 内容后 active 自动恢复 + 多个 saved view 同时判定不一致不互相干扰
     - [x] **拆分语义迁移**(2026-07-22 flesh):UC-05-04 术语「视图」→「标签集合」全面改名(component 名 `ViewsPanel` → `TagsPanel` 等);**当前 no-`-` bug 后续修**;向后写安全 — 旧 localStorage `curio.views.*` key 兼容读取一次性丢弃 view-mode/sort 字段;DOD:段文**优化升级**与别名匹配引用更新;旧 `curio.views.*` localStorage key 读时迁移为 `curio.tag-collections.*`(若 key 转换;或保持 key 名称只 slice view-mode/sort 字段),迁移期兼容读不爆栈
     - [x] TagsPanel 内的标签集合**编辑 mode**(2026-07-22 提):点某 collection tile → 展开「edit 模式」,显示该 collection 当前存的 tag 列表(带 include/exclude mode 可视化),可手动 + / - 某条 tag(下拉从 taxonomy 现有 tag 选,或输入 raw slug),保存后更新该 collection 的 `tags[]`,`?saved=<id>` URL 自动重写;create 模式继续从当前 `?tag=` URL 自动 capture 不变(向后兼容);DOD:点某 collection → 进 edit 模式 → 看到「该 collection 现有 tag 列表 + mode」→ 可 + / - 某条 → 保存后该 collection 内容更新 + URL 同步 + 再次点该 collection 可恢复新内容;**不**走 active view 状态(那是另一项 polish,active 状态独立);admin 集合(user 集合)都适用
+    - [ ] 迁移到「筛选标签」下拉(2026-07-25 flesh):合并顶部「标签集合平铺 + 编辑按钮 + 导出」三行为筛标签区一个下拉,下拉内含「保存当前 / 集合列表 / 编辑遮罩 / 导出当前集合」四件事;`+` 号独立按钮移除(创建走"保存当前为新集合",无选中时阻断);UC-17-01 仓库集合同期从界面隐退;`?saved=<id>` 与 `lib/view-store.ts` / `lib/local-views.ts` 双源机制不变;`TagsPanel` 平铺组件移除(被 `<TagCollectionsDropdown>` 取代);DOD:首屏顶部无「共 X 个集合 / 编辑 / 导出」三行;集合仅在下拉与编辑遮罩内可见;旧 `curio.tag-collections.*` / `curio.views.*` localStorage key 仍兼容读取
   - **关联 IF**: IF-04-05 / IF-04-13
 
 ### UC-06: 导入导出与同步
@@ -844,6 +846,7 @@
   - **实现建议**(可选): admin 集合走 server-stored(`lib/collection-store.ts` 新增,镜像 `lib/view-store.ts` 模式);user 集合走 localStorage(镜像 `lib/local-views.ts` 模式,扩展 IF-20-01);集合内含的 repo 列表以 slug[] 存(显式用户选择,而非派生筛结果);列表页 UI:每个 repo 行加 checkbox 选中状态可视化「在哪些集合里」;集合切换 URL `?collection=<id>` 与标签集合 `?saved=<id>` 正交可叠加(`?saved=X&collection=Y` 同时表达「筛 X + 范围 Y」);多选模式触发:admin 顶部出现「批量加入集合」下拉
   - **DOD**(必选): 1. user/admin 均可创建仓库集合,可在详情页/列表页多选 repo 加减;2. CRUD 操作完整(增/删/改/admin 共享 / user localStorage);3. URL `?collection=<id>` 切到只显示该集合的 repo;4. 新加 repo 不会自动加入既有集合(关键:显式闭合);5. 与 `?saved=<id>` 标签集合**正交可叠加**(交集逻辑清楚);6. tag 集合 polish 迁移不破坏该行为
   - **优化升级**:
+    - [ ] 仓库集合从界面隐退(2026-07-25 flesh):首期不暴露 UI 入口(用户调研发现 仓库集合 用处不大,与标签集合下拉入口存在认知负担);保留 ID 与 `[x]` 状态作为历史资产,IF-20-01 一并转入代码库存;未来真有需求时再 flesh 一个新 UC/IF,不要在本条 ID 上直接复活;现 ?collection=<id> URL 与 `lib/collection-store.ts` / `lib/local-collections.ts` 路径可保留在仓库但默认不渲染入口;不破坏 UC-05-04 与 ?saved=<id> 任何行为
   - **关联 IF**: IF-20-01
 
 ### UC-18: 管理工作区分区导航(2026-07-23 flesh)
@@ -1559,6 +1562,7 @@
   - **实现建议**(可选): 纯函数 `readLocalCollections()` / `writeLocalCollections(collections)` 操作 localStorage key `curio.collections.local`;`useLocalCollections()` hook 提供 React-friendly API;SSR 安全(早期 `typeof window === 'undefined'` 早 return);跨页面持久化 + 跨设备 export/import;mirror IF-04-13 的 `useLocalViews` 接口以便复用组件
   - **DOD**(必选): 增删改查 + 跨页面导航持久化 + 浏览器关闭再开仍保留;hydration 不爆错;SSR 渲染时空集合返回空集(client effect 后填充);单测覆盖 localStorage 损坏 / 不可用(try/catch);与 IF-04-13 同样的 hydration 与 localStorage 健壮性
   - **优化升级**:
+    - [ ] 与 UC-17-01 一并转入代码库存(2026-07-25 flesh):首期不在 UI 暴露入口,`lib/local-collections.ts` 与 `useLocalCollections` hook 可保留(便于未来 flesh 复用),但默认不渲染 UI、不导出 `?collection=<id>` 默认入口;后续真有需求时新建 UC/IF,不在本条 ID 上直接复活
   - **关联 UC**: UC-17-01
 
 ### IF-21: 管理工作区导航与路由重组(2026-07-23 flesh)

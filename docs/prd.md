@@ -72,7 +72,7 @@
 | G-7 | **P1** | **个人 taxonomy 持久化与可迁移** — 用户在 `$USER_ROOT/taxonomy.yml` 添加自己独有的 tag(如 shape=workflow/plugin/research)或禁用某些默认 dependency 规则,gh-curio 升级 / 多设备 clone 后自动加载;提交到自己的 git 仓库即可随身携带 |
 | G-8 | **P2** | **AI top-1 自动入库(admin 模式)** — admin 模式下,`addRepo` 后 LLM 返回的每个 dim 最高置信度 tag 自动写入 `tags`,跳过"应用 tag"点击;90% 选对,少数在详情页调整;老 repo 不被覆盖 |
 | G-9 | **P2** | **整页单滚动 + 派系 A layout** — 首页 list / 详情页 / 侧边栏统一按派系 A:整页 1 个浏览器原生滚动条,无内嵌 max-h + overflow-y-auto 双滚繁琐;侧边栏 sticky 不动,主区自然滚;1000+ repo 仓库 0 性能问题;不引虚拟滚动(优化升级项预留) |
-| G-10 | **P1** | **视图双源 + 展开式面板** — 视图频繁切换(预期 5-10 次/天),展开式面板(取代下拉)默认全部可见,1 秒找到目标;admin 视图与 user 视图**双源**(admin server-stored 共享 + user localStorage 私有),**颜色区分**(admin 紫色 brand 高亮 / user default neutral 边框)避免误用(详见 UC-05-04) |
+| G-10 | **P1** | **视图双源 + 筛标签区下拉** — 视图频繁切换(预期 5-10 次/天),在筛标签区直接挂「筛选标签」下拉(取代顶部展开式面板 + 编辑按钮 + 导出三行);admin 视图与 user 视图**双源**(admin server-stored 共享 + user localStorage 私有),**颜色区分**(admin 紫色 brand 高亮 / user default neutral 边框)避免误用(详见 UC-05-04) |
 | G-11 | **P1** | **管理态清晰 + 分区可达** — 未登录 / 已登录的盾牌状态一眼可辨;登录后「审计日志 / Settings」与仓库 / 标签 / 看板同级且 1 次点击可达;tag 专属维护入口留在标签页;点击激活盾牌 1 次即可退出并隐藏全部管理入口 |
 | G-12 | **P1** | **列表快照可导出** — 用户在当前筛选 / 排序结果上实时选择列,以 md / csv / txt 导出或复制快照;txt 数字列右对齐、文本列左对齐,所有格式末行含导出时间 |
 
@@ -153,16 +153,16 @@ LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher
 
 **UC-G 扩展(admin 一键回填历史空 tag,2026-07-18 flesh)** — DA-19 仅覆盖「新 repo 首次入库」,早期未打标的老 repo 无法借此回填。在 admin 模式下列表页加一个「一键回填无 tag」按钮,点击后串行调用 re-suggest 路径为所有 **4 dim 全空** 的 repo 自动打 tag,每个 repo 走 IF-04-12 applyLlmTop1(人优先 / hidden 跳过)且进度可观察(进度条 / toast);非 admin 看不到按钮 + server 端二次守门;审计日志天然记录每次 re-suggest
 
-### UC-H:视图管理(双源 + 展开式,UC-05-04,2026-07-18 flesh)
+### UC-H:视图管理(双源 + 筛标签区下拉,UC-05-04,2026-07-25 flesh)
 
 - **作为** 频繁切换 tag / sort / view 组合的单用户(预期每天 5-10 次视图切换)
-- **我希望** 在列表页顶部看到一个**展开式视图面板**——所有视图默认全部平铺,1 秒定位目标视图;admin 视图与个人视图**颜色区分明显**(admin 紫色 brand 高亮 / user default neutral 边框),我一眼区分共享与私有
-- **以便** 不需要每次点击下拉才能看到全部视图;同时明确知道哪些是 admin 共享、哪些是我自己的隐私
+- **我希望** 在筛标签区直接挂一个「**筛选标签**」下拉——下拉内聚合「保存当前为新集合 / 已保存集合列表 / 编辑遮罩 / 导出当前集合」四件事,取代原顶部「集合平铺 + 编辑按钮 + 导出」三行;admin 集合与个人集合仍**颜色区分明显**(admin 紫色 brand 高亮 / user default neutral 边框)
+- **以便** 顶部三行消失,首次进入与高频切换都直接看清筛选 + 集合;集合创建沿用「现在选了啥 → 存起来」,不用单独 `+` 号按钮
 
-**UC-H 扩展(双源存储)** — 当前 `lib/view-store.ts` 全部走 server-stored,所有视图被任何 admin 账号共享。改为:
+**UC-H 扩展(双源存储)** — `lib/view-store.ts` 与 `lib/local-views.ts` 双源机制不变(继承 2026-07-18 flesh):
 - **admin 视图**:保留 server-stored(`lib/view-store.ts`),admin 账号共享;紫色高亮;server action 增删改
-- **user 视图**:新增 localStorage(`lib/local-views.ts`),单浏览器私有;default 边框;纯 client CRUD,不上服务器
-- 两源合并去重(按 `SavedView.id` 唯一),同级平铺,共享同一 `<ViewsPanel>` 组件;旧下拉 `SavedViewsBar` 完全替换;CRUD 双源各自独立(增删 user 视图不影响 admin 视图,反之亦然)
+- **user 视图**:localStorage(`lib/local-views.ts`),单浏览器私有;default 边框;纯 client CRUD,不上服务器
+- 两源合并去重(按 `SavedView.id` 唯一),共用同一 `<TagCollectionsDropdown>` 组件(由 `<ViewsPanel>` / `<TagsPanel>` 收敛而来);旧顶部 `TagsPanel` 平铺组件移除;CRUD 双源各自独立;UC-17-01 仓库集合同期从界面隐退(`?collection=<id>` 与 `lib/collection-store.ts` / `lib/local-collections.ts` 可保留在代码库存,默认不渲染入口)
 
 ### UC-E:多 repo 对比
 
