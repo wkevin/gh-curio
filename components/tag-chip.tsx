@@ -61,6 +61,13 @@ interface TagChipProps {
    *  and lets the TagEditor's "current tags" row opt out of the
    *  mono font if needed. */
   showSlug?: boolean;
+  /** When true, drop the parent/ prefix and render only the leaf
+   *  segment of path-style slugs (e.g. `foo/bar/baz` → `baz`,
+   *  resolved through the slug's own `name_i18n`). Used by dense list
+   *  views like the repo-list table where the parent hierarchy is
+   *  implied by color / surrounding context — repeated parent names
+   *  eat horizontal budget without adding information. */
+  lastSegmentOnly?: boolean;
   /** UC-13-01 — explicit parent override. The chip's parent-resolution
    *  chain is, in order: this `parent` prop > derived from `slug.split('/')`
    *  first segment > `null`. Slug or `null` for top-level.
@@ -113,6 +120,7 @@ export function TagChip({
   suggested = false,
   rationale,
   showDim = true,
+  lastSegmentOnly = false,
   showSlug = true,
   parent: parentProp,
   tagMap,
@@ -171,9 +179,18 @@ export function TagChip({
   // displayName (zh by default; falls through to slug only when the
   // taxonomy lookup misses). The 2026-07-16 re-scope moved both
   // showSlug=true and showSlug=false modes onto the displayName path.
-  const pathLabel = hasParentPrefix
-    ? `${resolvedParentLabel}/${displayLabel ?? slug}`
-    : (displayLabel ?? slug);
+  //
+  // `lastSegmentOnly` opts the chip into "leaf-only" mode used by
+  // dense list views (parent hierarchy implied by color / context).
+  // The label is still the tag's own name_i18n (NOT a stripped
+  // slug) — the display was already single-segment for leaf tags,
+  // this just removes the parent/ prefix for nested ones.
+  const leafLabel = displayLabel ?? slug.split('/').pop() ?? slug;
+  const pathLabel = lastSegmentOnly
+    ? leafLabel
+    : hasParentPrefix
+      ? `${resolvedParentLabel}/${displayLabel ?? slug}`
+      : (displayLabel ?? slug);
   // Slug-form (locale-neutral) for screen readers / copy-paste.
   const ariaPath = hasParentPrefix ? `${resolvedParentSlug}/${slug}` : slug;
   const inner = (

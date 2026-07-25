@@ -90,24 +90,32 @@ const COLUMN_ALIGN: Record<ColumnKey, 'start' | 'end'> = {
 };
 
 /** Grid template — must mirror the header row exactly so columns line up.
- *  The title cell is fluid (`minmax(0, 1fr)`); other tracks are fixed-width. */
+ *  The title cell is fluid (shinks freely) but capped so wide viewports
+ *  don't waste horizontal space on a single line. Earlier rounds using
+ *  `min-content` for the min end proved too generous — monospace slugs
+ *  treat the whole string as one unbreakable token so min-content
+ *  tracks at 200-300px even for "narrow" names. Using `0` for the min
+ *  end + a tight fixed cap (16-20rem) gives the visual "hug-content up
+ *  to N" we want. Other tracks are fixed-width. */
 const GRID_CLASSES =
   'grid items-center gap-x-3 text-sm border-b border-border/40 last:border-b-0';
 const HEADER_GRID_CLASSES =
   'grid items-center gap-x-3 border-b border-border/60 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground';
 const RESPONSIVE_TRACKS =
-  // mobile: name + createdAt
+  // mobile: name + createdAt (1fr-fluid, no cap; viewport is narrow so it
+  // can't be greedy anyway)
   'grid-cols-[minmax(0,1fr)_5rem]' +
-  // sm: + stars
-  ' sm:grid-cols-[minmax(0,1fr)_4rem_5rem]' +
-  // md: + forks
-  ' md:grid-cols-[minmax(0,1fr)_4rem_4rem_5rem]' +
-  // lg: + license + tags (6 columns total). The tags track is 320px on
-  // purpose: with `showDim={false}` chips at typical 5-15-char slugs
-  // (~70-115px each), 3 chips + counter fit without clipping. Longer
-  // slugs overflow horizontally and the grid's outer `overflow-auto`
-  // surfaces a scrollbar instead of clipping.
-  ' lg:grid-cols-[minmax(0,1fr)_4rem_4rem_5rem_5rem_minmax(0,320px)]';
+  // sm: + stars (name capped at 16rem ≈ 256px)
+  ' sm:grid-cols-[minmax(0,16rem)_4rem_5rem]' +
+  // md: + forks (name capped at 20rem ≈ 320px)
+  ' md:grid-cols-[minmax(0,20rem)_4rem_4rem_5rem]' +
+  // lg: + license + tags (name capped at 22rem ≈ 352px). The tags track
+  // is 320px so 3 chips + counter fit. Total fixed tracks = 4+4+5+5+320
+  // ≈ 384+320 = ~544px, name caps at ~352px, gap 0.75rem*5 ≈ 60px —
+  // still gives ~150px of negative space that the grid distributes
+  // back into the gap (which the design tolerates; the alternative was
+  // empty right-edge whitespace).
+  ' lg:grid-cols-[minmax(0,22rem)_4rem_4rem_5rem_5rem_minmax(0,320px)]';
 
 /** Build the flat list of tag chips for a repo, dimension-stable order. */
 function tagsFor(repo: RepoSummary): { dim: Dimension; slug: string }[] {
@@ -250,7 +258,13 @@ export function RepoListTable({
           const owner = row.original.slug.split('/')[0] ?? '';
           const terms = highlightTermsBySlug?.get(row.original.slug);
           return (
-            <div className="flex min-w-0 items-center gap-2">
+            // Cell content double-capped: grid track at lg caps at
+            // 22rem (~352px); inner cell content cap of `max-w-md`
+            // (28rem) on top catches older browsers / edge cases
+            // where the grid track didn't honor the minmax cap. The
+            // wrap layout uses `flex flex-nowrap items-center` so a long
+            // owner/name has to truncate before it grows the column.
+            <div className="flex w-full min-w-0 max-w-md items-center gap-2 overflow-hidden">
               {row.original.needsReview && (
                 <AlertCircle
                   className="h-3.5 w-3.5 shrink-0 text-amber-500"
@@ -773,18 +787,28 @@ export function RepoListTable({
                       </div>
                     );
                   })}
-                  {/* Tags cell — not a TanStack column (multi-value). The
-                       cell is `flex-nowrap` (default for `flex`) so chips
-                       never wrap to a second row — wrapping inside
-                       `ROW_HEIGHT_PX=36` was the root cause of the "chip
-                       overlap" symptom (the wrapped row visually bled into
-                       the next row). Each chip is `shrink-0 whitespace-nowrap`
-                       so it keeps intrinsic width and its slug never breaks.
-                       The 320px column at lg comfortably holds 3 chips at
-                       typical slugs; pathological long-slug repos overflow
-                       horizontally and the grid's `overflow-auto` shows a
-                       scrollbar instead of clipping them. `title` exposes
-                       the full set for hover / keyboard users. */}
+                  {/* Tags cell — not a TanStack column (multi-value).
+                       Layout (2026-07-25 polish):
+                       - LEFT-aligned (`justify-start`) so the eye reads
+                         labels first when scanning vertically.
+                       - `overflow-hidden` + `min-w-0` clips chips that
+                         exceed the 320px lg track; the column itself
+                         doesn't grow, no horizontal scroll on the row.
+                         Each chip is `shrink-0` so it keeps intrinsic
+                         width instead of being squashed by flex shrink;
+                         what can't fit gets clipped at the cell edge
+                         (with the trailing `+N` indicator showing the
+                         hidden count).
+                       - `lastSegmentOnly` on every chip drops the
+                         `parent/label` path — dense list view shows
+                         only the leaf segment + displayName
+                         (`foo/bar/baz` → `baz` after name_i18n lookup).
+                         Parent hierarchy is implied by color.
+                       ROW_HEIGHT_PX=36 still holds because chips are
+                       single-line (`flex-nowrap`); the cell does NOT
+                       wrap to a 2nd row (which previously bled into
+                       the next row). `title` exposes the full set for
+                       hover / keyboard users. */}
                   <div
                     role="gridcell"
                     aria-colindex={COLUMN_IDS.length + 1}
@@ -795,7 +819,7 @@ export function RepoListTable({
                     onFocus={() => onCellFocus(rIdx + 1, COLUMN_IDS.length)}
                     onClick={() => router.push(`/repos/${repo.slug}`)}
                     title={allTags.map((t) => `${t.dim}:${t.slug}`).join(', ')}
-                    className="hidden min-w-0 cursor-pointer items-center justify-end gap-1 whitespace-nowrap focus:bg-accent focus:outline-none lg:flex"
+                    className="hidden min-w-0 cursor-pointer items-center justify-start gap-1 overflow-hidden text-ellipsis whitespace-nowrap focus:bg-accent focus:outline-none lg:flex"
                   >
                     {allTags.slice(0, 4).map((t) => (
                       <TagChip
@@ -803,24 +827,26 @@ export function RepoListTable({
                         dimension={t.dim}
                         slug={t.slug}
                         tagMap={tagMap}
-                        // UC-07-06 — forwarded so the chip displayName
-                        // re-renders immediately on locale toggle.
                         locale={locale}
-                        // List view: drop the `dim:` prefix — chip color
-                        // already conveys the dimension, and the prefix
-                        // doubled each chip's text width in the 200px column.
                         showDim={false}
-                        // `shrink-0 + whitespace-nowrap` keeps each chip at
-                        // intrinsic width and prevents the slug from breaking
-                        // mid-text. The 320px lg column holds 4 chips; rare
-                        // long-slug overflows are clipped by the parent's
-                        // horizontal scrollbar, not by `overflow-hidden`
-                        // here (which would hide chips from the user).
+                        // 2026-07-25 polish: leaf-only. The repo-list table
+                        // is dense; parent hierarchy is implied by color +
+                        // the surrounding context (the parent taxonomy is
+                        // shown when the user clicks into the detail page).
+                        lastSegmentOnly
+                        // `shrink-0` keeps each chip at intrinsic width
+                        // (so the cell doesn't squash labels). The container's
+                        // overflow-hidden + text-ellipsis + nowrap
+                        // handles horizontal clipping — chips that exceed
+                        // the 320px column get truncated with `…`.
                         className="shrink-0 whitespace-nowrap"
                       />
                     ))}
                     {allTags.length > 4 && (
-                      <span className="shrink-0 self-center text-[10px] text-muted-foreground">
+                      <span
+                        className="shrink-0 self-center rounded-md bg-muted px-1 font-mono text-[10px] text-muted-foreground"
+                        title={allTags.slice(4).map((t) => `${t.dim}:${t.slug}`).join(', ')}
+                      >
                         +{allTags.length - 4}
                       </span>
                     )}
