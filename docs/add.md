@@ -519,6 +519,7 @@ graph TB
 - `/admin` 只作兼容入口,鉴权通过后重定向 `/admin/settings`;不再维护一份重复的管理首页。
 - 「审计日志 / Settings」仅在有效 admin cookie 下进入全局顶级导航;未登录时不渲染,而不是显示 disabled 项。
 - tag 体检等领域专属维护入口归所属页面的 admin-only 功能按钮组,不扩张为全局 tab;既有维护路由与 server action 不变。
+- 标签页本身是**交互式管理工作台**(而非只读 list):浏览 taxonomy 与调整结构在同一页完成 —— 主区可直接拖拽 tag 改父子、inline 新增 / 编辑 tag,admin 的 tag 体检入口从页面底部上移到首屏显眼处。以上均为呈现层重构,复用既有 `addTag` / `moveTag` / reconcile server action,不新增存储或写接口。
 - 盾牌是登录 / 登出的唯一常驻入口,不再单独渲染「登出」按钮;桌面与移动端共享同一状态语义。
 
 ### 6.5 软删除 + 恢复

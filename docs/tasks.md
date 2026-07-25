@@ -189,6 +189,7 @@
   - **实现建议**(可选): server action `addTag` / `deleteTag` 受 uiVisibility 矩阵守卫(非 admin 不暴露 button + server 端二次鉴权);delete 跨 repo 清理由 server action 保证(避免前段漏改)
   - **DOD**(必选): 非 admin 看不到"添加 tag"按钮 + 即使篡改请求 server 拒绝;`deleteTag` 后所有 repo 该 tag 引用一并移除;`addTag` 触发已有 taxonomy 自动刷新 + 提示
   - **优化升级**:
+    - [ ] 新增/编辑/删除 tag 从深抽屉表单重构为 inline 顺手体验(2026-07-25 flesh):现新增 tag 走「管理标签」抽屉内 `AddTagForm`,层级深、难发现难用;目标:在标签工作台内**就地** inline 新增(填 slug/维度/父级/i18n 名)与就地编辑改名/删除,消除「先开抽屉 → 找表单」的额外步数;DOD:admin 在标签页 1-2 步内完成新增 tag(非 admin 不暴露入口 + server 端二次鉴权,沿用本 UC 既有 DOD);改名触发子级 slug 同步、删除跨 repo 清理引用行为不变;不约束 dev 具体表单形态 / 组件选型
   - **关联 IF**: IF-07-04 / IF-13-01
 
 - [x] **UC-02-05** [P2]
@@ -201,6 +202,7 @@
   - **实现建议**(可选): path-style slug(单源父子关系,DA-21);拖拽改 parent 走 server action + 循环引用检测(`a → b → a`);i18n `name_i18n: { zh, en }` 至少含 zh 兜底;拖拽 UX 走 `@dnd-kit/core` 异步持久化
   - **DOD**(必选): 拖拽后端到端 200ms 反馈;循环引用被服务端 reject + UI 红色提示;缺 zh 兜底语言时回落到 en;rename 触发子级 slug 同步更新(`a/b/c` → `a/new/c`)
   - **优化升级**:
+    - [ ] 标签页主区从只读 list 重构为交互式管理工作台(2026-07-25 flesh):现 `/tags` 主区是纯只读缩进 list(`renderNode`),拖拽改父子能力埋在「管理标签」抽屉(`TaxonomyManager`,HTML5 原生拖拽),用户在主页面看不到也用不到拖拽;目标:把拖拽改父子 **surface 到主页面**直接可拖,同时整体布局 / 观感按当前主流形态(卡片 / 分栏 / 可折叠面板)重构,让「浏览 taxonomy」与「调整结构」在同一工作台完成,不必先开抽屉;DOD:主页面可直接拖拽 tag 改父子(端到端反馈快、循环引用被 server reject + 红色提示,沿用本 UC 既有 DOD);4 维结构清晰可折叠、移动端不塌;不约束 dev 选 @dnd-kit / 保留 HTML5 原生 / 具体布局组件任一实现路径
   - **关联 IF**: IF-13-01 / IF-07-04
 
 - [~] **UC-02-06** [P2]
@@ -864,6 +866,7 @@
   - **实现建议**(可选): 复用现有 HMAC cookie、audit / reconcile 路由、uiVisibility 配置与 actions;只重组导航和页面承载,不新增配置 schema、存储或写接口
   - **DOD**(必选): 1. 未登录仅显示默认色盾牌,点击进入登录,「审计日志 / Settings」不渲染;2. 登录后盾牌明显变色,两项 admin-only tab 与仓库 / 标签 / 看板同级且桌面 / 移动端均可达;3. `/admin` 重定向 `/admin/settings`,Settings 按「权限 / 功能开关」分组且只展示真实已有配置;4. 标签页显示 admin-only 功能按钮组并可进入既有 tag 体检路由,全局 nav 不出现 tag 体检;5. 点击激活盾牌立即登出并回仓库页,管理 tab 同步消失,页面不再提供独立登出按钮
   - **优化升级**:
+    - [ ] tag 体检入口从标签页底部上移到首屏显眼处(2026-07-25 flesh):现「tag 体检 / orphan 标签」按钮在 `/tags` 页最底部 amber 条(`TagsAdminActions`),admin 登录后仍要滚到最底才发现,与「标签专属入口留在标签页」的初衷相符但发现性差;目标:admin 登录后该入口出现在标签页**首屏显眼区**(标题行 / 维度旁),1 屏内可见,不再埋底部;DOD:admin 登录后标签页首屏即见 tag 体检入口(桌面 / 移动端均可 1 次点击进入 `/admin/tags/reconcile`);未登录完全不渲染;既有 reconcile 深链不变;入口仍留标签页、不进全局顶级 nav(符合 G-11)
   - **关联 IF**: IF-21-01
 
 ## Inner Feature
