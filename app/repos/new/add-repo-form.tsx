@@ -337,7 +337,7 @@ export function AddRepoForm() {
                 type="button"
                 onClick={applyAndGo}
                 disabled={isApplying}
-                className="inline-flex items-center gap-2 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background hover:opacity-90 focus:outline-none disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-md bg-muted-foreground px-4 py-2 text-sm font-medium text-background hover:opacity-90 focus:outline-none disabled:opacity-50"
               >
                 {isApplying ? (
                   <>
@@ -472,7 +472,7 @@ export function AddRepoForm() {
             {added.length > 0 && (
               <Link
                 href="/"
-                className="inline-flex items-center gap-1 rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90"
+                className="inline-flex items-center gap-1 rounded-md bg-muted-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90"
               >
                 返回列表
               </Link>
@@ -496,7 +496,7 @@ export function AddRepoForm() {
           onClick={() => setMode('single')}
           className={
             mode === 'single'
-              ? 'rounded bg-foreground px-3 py-1 text-background'
+              ? 'rounded bg-muted-foreground px-3 py-1 text-background'
               : 'rounded px-3 py-1 text-muted-foreground hover:text-foreground'
           }
         >
@@ -508,7 +508,7 @@ export function AddRepoForm() {
           onClick={() => setMode('multi')}
           className={
             mode === 'multi'
-              ? 'rounded bg-foreground px-3 py-1 text-background'
+              ? 'rounded bg-muted-foreground px-3 py-1 text-background'
               : 'rounded px-3 py-1 text-muted-foreground hover:text-foreground'
           }
         >
@@ -584,7 +584,7 @@ export function AddRepoForm() {
           isPending ||
           (mode === 'single' ? !url : liveParse.repos.length === 0)
         }
-        className="inline-flex items-center gap-2 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background hover:opacity-90 focus:outline-none disabled:opacity-50"
+        className="inline-flex items-center gap-2 rounded-md bg-muted-foreground px-4 py-2 text-sm font-medium text-background hover:opacity-90 focus:outline-none disabled:opacity-50"
       >
         {isPending ? (
           <>

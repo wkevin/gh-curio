@@ -252,7 +252,7 @@ export function NoteEditor({
                 className={
                   'inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium focus:outline-none ' +
                   (previewMode === 'markdown'
-                    ? 'bg-foreground text-background'
+                    ? 'bg-muted-foreground text-background'
                     : 'text-muted-foreground hover:text-foreground')
                 }
               >
@@ -268,7 +268,7 @@ export function NoteEditor({
                 className={
                   'inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium focus:outline-none ' +
                   (previewMode === 'mindmap'
-                    ? 'bg-foreground text-background'
+                    ? 'bg-muted-foreground text-background'
                     : 'text-muted-foreground hover:text-foreground')
                 }
               >

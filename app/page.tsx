@@ -222,7 +222,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
           {ui.canAddRepo && (
             <Link
               href="/repos/new"
-              className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none"
+              className="inline-flex items-center gap-1.5 rounded-md bg-muted-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none"
             >
               <Sparkles className="h-4 w-4" />
               添加 repo
@@ -303,7 +303,7 @@ function EmptyState() {
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
         <Link
           href="/repos/new"
-          className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background hover:opacity-90 focus:outline-none"
+          className="inline-flex items-center gap-1.5 rounded-md bg-muted-foreground px-4 py-2 text-sm font-medium text-background hover:opacity-90 focus:outline-none"
         >
           <Sparkles className="h-4 w-4" />
           添加第一个 repo

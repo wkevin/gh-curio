@@ -79,7 +79,7 @@ export default function RouteError({
           <button
             type="button"
             onClick={reset}
-            className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background hover:opacity-90"
+            className="inline-flex items-center gap-1.5 rounded-md bg-muted-foreground px-4 py-2 text-sm font-medium text-background hover:opacity-90"
           >
             <RotateCw className="h-4 w-4" />
             Retry

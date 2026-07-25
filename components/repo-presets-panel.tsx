@@ -269,7 +269,7 @@ function CollectionTile({
       className={
         'group inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs transition-colors ' +
         (active
-          ? 'border-transparent bg-foreground/90 text-background'
+          ? 'border-transparent bg-muted-foreground text-background'
           : 'border-border bg-card text-foreground hover:bg-muted')
       }
     >

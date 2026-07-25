@@ -356,8 +356,8 @@ function CardGrid({
               className={cn(
                 'absolute right-3 top-3 z-10 flex h-5 w-5 items-center justify-center rounded border transition-colors focus:outline-none',
                 isSelected
-                  ? 'border-foreground bg-foreground text-background'
-                  : 'border-muted-foreground/40 bg-background/80 hover:border-foreground',
+                  ? 'border-muted-foreground bg-muted-foreground text-background'
+                  : 'border-muted-foreground/40 bg-background/80 hover:border-muted-foreground',
                 disabled && 'cursor-not-allowed opacity-40',
               )}
             >

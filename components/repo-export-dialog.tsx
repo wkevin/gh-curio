@@ -249,7 +249,7 @@ export function RepoExportDialog({ repos, onClose }: RepoExportDialogProps) {
                   type="button"
                   onClick={handleDownload}
                   disabled={emptySelection || emptyRepos}
-                  className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-muted-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none"
                 >
                   <Download className="h-3.5 w-3.5" />
                   下载文件

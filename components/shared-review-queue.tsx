@@ -242,7 +242,7 @@ export function ReviewQueueShell<TItem extends ReviewQueueItem>(
                       <button
                         type="button"
                         onClick={next}
-                        className="inline-flex w-full items-center justify-center gap-1 rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none"
+                        className="inline-flex w-full items-center justify-center gap-1 rounded-md bg-muted-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none"
                       >
                         下一个 →
                       </button>
@@ -252,7 +252,7 @@ export function ReviewQueueShell<TItem extends ReviewQueueItem>(
                           type="button"
                           onClick={() => apply(false)}
                           disabled={pending}
-                          className="inline-flex items-center gap-1 rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-md bg-muted-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none disabled:opacity-50"
                         >
                           {pending ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />

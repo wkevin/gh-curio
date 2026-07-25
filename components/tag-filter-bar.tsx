@@ -494,7 +494,7 @@ function DimHeader({
           className={cn(
             'rounded-l-md px-1.5 py-0.5 focus:outline-none',
             orActive
-              ? 'bg-foreground text-background'
+              ? 'bg-muted-foreground text-background'
               : 'text-muted-foreground hover:text-foreground',
           )}
         >
@@ -508,7 +508,7 @@ function DimHeader({
           className={cn(
             'rounded-r-md px-1.5 py-0.5 focus:outline-none',
             andActive
-              ? 'bg-foreground text-background'
+              ? 'bg-muted-foreground text-background'
               : 'text-muted-foreground hover:text-foreground',
           )}
         >

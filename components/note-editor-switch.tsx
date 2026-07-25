@@ -40,7 +40,7 @@ export function NoteEditorSwitch() {
         aria-pressed={current === 'plain'}
         className={cn(
           'rounded px-2 py-1 focus:outline-none',
-          current === 'plain' ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground',
+          current === 'plain' ? 'bg-muted-foreground text-background' : 'text-muted-foreground hover:text-foreground',
         )}
       >
         Plain
@@ -51,7 +51,7 @@ export function NoteEditorSwitch() {
         aria-pressed={current === 'rich'}
         className={cn(
           'rounded px-2 py-1 focus:outline-none',
-          current === 'rich' ? 'bg-foreground text-background' : 'text-muted-foreground hover:text-foreground',
+          current === 'rich' ? 'bg-muted-foreground text-background' : 'text-muted-foreground hover:text-foreground',
         )}
       >
         Rich

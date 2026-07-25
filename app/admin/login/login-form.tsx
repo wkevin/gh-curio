@@ -133,7 +133,7 @@ export function LoginForm({
       <button
         type="submit"
         disabled={isPending || error.kind === 'cooldown' || token.length === 0}
-        className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-foreground px-4 py-2 text-sm font-medium text-background hover:opacity-90 focus:outline-none transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+        className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-muted-foreground px-4 py-2 text-sm font-medium text-background hover:opacity-90 focus:outline-none transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
       >
         <ShieldCheck className="h-4 w-4" />
         {isPending ? '验证中…' : '登录'}

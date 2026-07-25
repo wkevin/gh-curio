@@ -69,7 +69,7 @@ export function ViewToggle({
         className={cn(
           'inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors focus:outline-none',
           current === 'card'
-            ? 'bg-foreground text-background'
+            ? 'bg-muted-foreground text-background'
             : 'text-muted-foreground hover:text-foreground',
         )}
         title={t('view.toggle.cardTitle')}
@@ -85,7 +85,7 @@ export function ViewToggle({
         className={cn(
           'inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium transition-colors focus:outline-none',
           current === 'list'
-            ? 'bg-foreground text-background'
+            ? 'bg-muted-foreground text-background'
             : 'text-muted-foreground hover:text-foreground',
         )}
         title={t('view.toggle.listTitle')}

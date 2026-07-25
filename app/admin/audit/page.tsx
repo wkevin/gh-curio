@@ -108,7 +108,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
         </label>
         <button
           type="submit"
-          className="rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none"
+          className="rounded-md bg-muted-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none"
         >
           筛选
         </button>

@@ -272,7 +272,7 @@ function QueueOverlay({
                   <button
                     type="button"
                     onClick={onNext}
-                    className="inline-flex w-full items-center justify-center gap-1 rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none"
+                    className="inline-flex w-full items-center justify-center gap-1 rounded-md bg-muted-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none"
                   >
                     下一个 →
                   </button>
@@ -282,7 +282,7 @@ function QueueOverlay({
                       type="button"
                       onClick={() => onApply(false)}
                       disabled={pending}
-                      className="inline-flex items-center gap-1 rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none disabled:opacity-50"
+                      className="inline-flex items-center gap-1 rounded-md bg-muted-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none disabled:opacity-50"
                     >
                       {pending ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />

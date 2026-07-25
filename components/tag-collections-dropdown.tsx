@@ -319,7 +319,7 @@ export function TagCollectionsDropdown({
         className={cn(
           'inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs focus:outline-none',
           open || activeId
-            ? 'border-foreground/30 bg-foreground/5 text-foreground'
+            ? 'border-muted-foreground/30 bg-foreground/5 text-foreground'
             : 'border-dashed border-border bg-card text-muted-foreground hover:text-foreground',
         )}
         title={t('view.bar.label')}
@@ -327,7 +327,7 @@ export function TagCollectionsDropdown({
         <ListChecks className="h-3.5 w-3.5" />
         <span>{t('view.bar.label')}</span>
         {activeId && !isStale && (
-          <span className="ml-1 rounded bg-foreground px-1 text-[10px] leading-none text-background">
+          <span className="ml-1 rounded bg-muted-foreground px-1 text-[10px] leading-none text-background">
             ●
           </span>
         )}
@@ -426,7 +426,7 @@ export function TagCollectionsDropdown({
                       className={cn(
                         'group inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs transition-colors',
                         isAdminView
-                          ? 'border-transparent bg-foreground/90 text-background hover:bg-foreground'
+                          ? 'border-transparent bg-muted-foreground text-background hover:bg-muted-foreground'
                           : 'border-border bg-card text-foreground hover:bg-muted',
                         active && 'ring-2 ring-ring ring-offset-1 ring-offset-background',
                         isStaleMatch &&
@@ -740,7 +740,7 @@ function TagEditForm({
                   onClick={() => toggleOp(dim)}
                   className={cn(
                     'rounded-l px-1.5 py-0.5 text-[10px] focus:outline-none',
-                    op === 'OR' ? 'bg-foreground text-background' : 'hover:text-foreground',
+                    op === 'OR' ? 'bg-muted-foreground text-background' : 'hover:text-foreground',
                   )}
                 >
                   OR
@@ -751,7 +751,7 @@ function TagEditForm({
                   onClick={() => toggleOp(dim)}
                   className={cn(
                     'rounded-r px-1.5 py-0.5 text-[10px] focus:outline-none',
-                    op === 'AND' ? 'bg-foreground text-background' : 'hover:text-foreground',
+                    op === 'AND' ? 'bg-muted-foreground text-background' : 'hover:text-foreground',
                   )}
                 >
                   AND
@@ -770,7 +770,7 @@ function TagEditForm({
             JSON.stringify(tags) === JSON.stringify(view.tags) &&
             JSON.stringify(operators) === JSON.stringify((view.operators ?? {}) as Operators)
           }
-          className="inline-flex items-center gap-1 rounded bg-foreground px-2 py-0.5 text-background hover:opacity-90 disabled:opacity-30 focus:outline-none"
+          className="inline-flex items-center gap-1 rounded bg-muted-foreground px-2 py-0.5 text-background hover:opacity-90 disabled:opacity-30 focus:outline-none"
         >
           <Check className="h-3 w-3" />
           保存

@@ -41,7 +41,7 @@ export function CompareBar({
         {canCompare ? (
           <Link
             href={href}
-            className="inline-flex items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none"
+            className="inline-flex items-center gap-1.5 rounded-md bg-muted-foreground px-3 py-1.5 text-sm font-medium text-background hover:opacity-90 focus:outline-none"
           >
             <GitCompare className="h-4 w-4" />
             对比
