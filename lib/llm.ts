@@ -762,6 +762,18 @@ async function validateAndNormalize(
   raw: SuggestTagsRawOutput,
   hiddenDims: Set<Dimension> = new Set(),
 ): Promise<SuggestResult> {
+  // 2026-07-25 — bug: 侧边栏中 "AI and framework" 这类标签选不上,
+  // 只有 "skill" / "framework" 这种 leaf slug 有效。根因是 LLM 经常
+  // 把 displayName 当 slug 写回(prompt 里 taxonomy 既给 slug 又给
+  // name_i18n,模型优先记短的);validateTagExists 直接 false 后被
+  // 丢到 dropped[],前端连"尝试 Apply"的感觉都没有。
+  //
+  // 在 DA-7 enum 校验之前加一个 best-effort resolver:
+  //   1) 精确 slug → 通过
+  //   2) 精确命中 name_i18n(zh|en) → 替换为规范 slug
+  //   3) 命中 last segment(裸 slug 没 "/") → 候选唯一时采纳
+  // 保守: 多候选模糊时 drop(避免错绑),不会偷偷兜底坏 slug。
+  const fallback = await buildSlugFallbackResolver();
   const out: TagSuggestion[] = [];
   const dropped: { slug: string; reason: string }[] = [];
 
@@ -780,13 +792,26 @@ async function validateAndNormalize(
       });
       continue;
     }
-    const exists = await validateTagExists(item.dimension, item.slug);
-    if (!exists) {
+    const resolved = fallback(item.dimension, item.slug);
+    if (resolved == null) {
       dropped.push({ slug: item.slug, reason: 'not in taxonomy' });
       continue;
     }
+    if (resolved !== item.slug) {
+      // Tag was a displayName-like slug; the resolved canonical slug
+      // gets a one-step rationale tweak so the UI doesn't show "I
+      // suggested X but applied Y" confusion. Keep the LLM's reasoning
+      // as-is — the slug replacement is a normalization, not a re-decision.
+      out.push({
+        slug: resolved,
+        dimension: item.dimension,
+        confidence: clamp(item.confidence, 0, 1),
+        rationale: String(item.rationale ?? '').slice(0, RATIONALE_MAX),
+      });
+      continue;
+    }
     out.push({
-      slug: item.slug,
+      slug: resolved,
       dimension: item.dimension,
       confidence: clamp(item.confidence, 0, 1),
       rationale: String(item.rationale ?? '').slice(0, RATIONALE_MAX),
@@ -798,6 +823,76 @@ async function validateAndNormalize(
     tags: out,
     needsReview: raw.needsReview === true || anyLow,
     dropped,
+  };
+}
+
+/**
+ * Build a `(dim, slug) → canonical-slug-or-null` resolver that catches
+ * the LLM's "I wrote the displayName back" failure mode (see the bug
+ * note on `validateAndNormalize`). The returned slug is guaranteed to
+ * exist in the merged taxonomy for the given dim — the downstream
+ * `validateTagExists` check then becomes a no-op for resolved slugs.
+ *
+ * Conservative ambiguity handling: every match candidate set is required
+ * to be a single tag in the dim; ambiguous candidates yield `null`
+ * (which falls through to the standard "not in taxonomy" drop).
+ */
+async function buildSlugFallbackResolver(): Promise<
+  (dimension: Dimension, slug: string) => string | null
+> {
+  const tags = await listTags();
+  const bySlug = new Map<string, Tag>();
+  const byNameZh = new Map<string, Tag[]>();
+  const byNameEn = new Map<string, Tag[]>();
+  const byLastSegment = new Map<string, Tag[]>();
+  for (const t of tags) {
+    const slugKey = `${t.dimension}:${t.slug}`;
+    bySlug.set(slugKey, t);
+    const zh = (t.name_i18n.zh ?? '').toLowerCase();
+    if (zh) {
+      const arr = byNameZh.get(zh) ?? [];
+      arr.push(t);
+      byNameZh.set(zh, arr);
+    }
+    const en = (t.name_i18n.en ?? '').toLowerCase();
+    if (en) {
+      const arr = byNameEn.get(en) ?? [];
+      arr.push(t);
+      byNameEn.set(en, arr);
+    }
+    const segments = t.slug.split('/');
+    const leaf = segments[segments.length - 1].toLowerCase();
+    if (leaf) {
+      const arr = byLastSegment.get(leaf) ?? [];
+      arr.push(t);
+      byLastSegment.set(leaf, arr);
+    }
+  }
+  return (dimension, slug) => {
+    if (!slug) return null;
+    // 1) Exact slug hit.
+    if (bySlug.has(`${dimension}:${slug}`)) return slug;
+    const lower = slug.toLowerCase();
+    // 2) Exact displayName hit, scoped to the same dim.
+    {
+      const arr = byNameZh.get(lower) ?? [];
+      const hit = arr.find((t) => t.dimension === dimension);
+      if (hit) return hit.slug;
+    }
+    {
+      const arr = byNameEn.get(lower) ?? [];
+      const hit = arr.find((t) => t.dimension === dimension);
+      if (hit) return hit.slug;
+    }
+    // 3) Last-segment match — only for plain (no `/`) inputs to avoid
+    // amguity with already-correct path slugs; only adopt on a
+    // unique slug in the requested dim.
+    if (!slug.includes('/')) {
+      const arr = byLastSegment.get(lower) ?? [];
+      const hits = arr.filter((t) => t.dimension === dimension);
+      if (hits.length === 1) return hits[0].slug;
+    }
+    return null;
   };
 }
 

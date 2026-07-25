@@ -129,43 +129,38 @@ describe('parseSelection (basic — no taxonomy)', () => {
   });
 });
 
-describe('parseSelection (with taxonomy → children expansion)', () => {
-  it('expands include mode with descendants of the tag', () => {
+describe('parseSelection (with taxonomy: user-selections-only, descendant-aware match)', () => {
+  // 2026-07-25 fix — pre-flattening `+task/generation` →
+  // `[generation, generation/image-generation, ...]` made the AND
+  // branch require every child to be present, which is impossible
+  // for any real repo. `parseSelection` now stores USER SELECTIONS
+  // verbatim (no flattening). Descendant-aware matching is handled
+  // at match-time via `slugMatchesRepo`, which keeps AND meaningful
+  // even for path-style parents.
+  it('include mode: stores only the user selection, no children', () => {
     const out = parseSelection('+task/generation', SAMPLE_TAXONOMY);
-    expect(out.state.include.task).toEqual(
-      expect.arrayContaining(['generation', 'generation/image-generation', 'generation/video-generation', 'generation/code-generation']),
-    );
-    expect(out.state.include.task).toHaveLength(4);
+    expect(out.state.include.task).toEqual(['generation']);
   });
 
-  it('expands exclude mode with descendants of the tag', () => {
+  it('exclude mode: stores only the user selection', () => {
     const out = parseSelection('-task/generation', SAMPLE_TAXONOMY);
-    expect(out.state.exclude.task).toEqual(
-      expect.arrayContaining(['generation', 'generation/image-generation', 'generation/video-generation', 'generation/code-generation']),
-    );
+    expect(out.state.exclude.task).toEqual(['generation']);
   });
 
-  it('migrates legacy `=` to include, which now DOES expand (UC-13-03)', () => {
+  it('migrates legacy `=` to include (single slug, no flatten)', () => {
     const out = parseSelection('=task/generation', SAMPLE_TAXONOMY);
     expect(out.tags).toEqual([{ dim: 'task', slug: 'generation', mode: 'include' }]);
-    expect(out.state.include.task).toEqual(
-      expect.arrayContaining(['generation', 'generation/image-generation', 'generation/video-generation', 'generation/code-generation']),
-    );
-    expect(out.state.include.task).toHaveLength(4);
+    expect(out.state.include.task).toEqual(['generation']);
   });
 
-  it('a leaf tag has no expansion (just itself)', () => {
+  it('a leaf tag is its own single entry', () => {
     const out = parseSelection('+task/ocr', SAMPLE_TAXONOMY);
     expect(out.state.include.task).toEqual(['ocr']);
   });
 
-  it('mixes expanded and non-expanded entries in the same dim', () => {
+  it('keeps multiple user selections as multiple entries (no merging)', () => {
     const out = parseSelection(['+task/generation', '=task/ocr'], SAMPLE_TAXONOMY);
-    // include.task should contain generation + its 3 children + ocr.
-    expect(out.state.include.task).toEqual(
-      expect.arrayContaining(['generation', 'generation/image-generation', 'generation/video-generation', 'generation/code-generation', 'ocr']),
-    );
-    expect(out.state.include.task).toHaveLength(5);
+    expect(out.state.include.task).toEqual(['generation', 'ocr']);
   });
 
   it('without taxonomy, all modes go in verbatim (no expansion)', () => {
@@ -242,14 +237,21 @@ describe('matchesSelection (children expansion via pre-expanded state)', () => {
     expect(matchesSelection(repo, state)).toBe(true);
   });
 
-  it('only-this: does NOT match a child of the selected parent', () => {
-    // '=task/generation' is just ['generation'] in the include set.
+  it('parent filter matches a child slug in the repo (descendant-aware)', () => {
+    // IF-23-01 / 2026-07-25 fix — selecting parent `generation`
+    // (the include bag for task dim contains just the parent slug
+    // when the caller passes it in directly) must still match a repo
+    // tagged with the leaf `generation/image-generation`. Before the
+    // fix this required every flat slug to hit; the parent-only entry
+    // short-circuited the AND path. The fix routes matching through
+    // `slugMatchesRepo`, which recognizes that a filter parent slug is
+    // satisfied by any descendant in the repo.
     const repo = makeRepo({
       tags: { shape: [], modality: [], task: ['generation/image-generation'], 'domain': [] },
     });
     expect(
       matchesSelection(repo, { include: { task: ['generation'] }, exclude: {} }),
-    ).toBe(false);
+    ).toBe(true);
   });
 });
 
@@ -433,17 +435,14 @@ describe('parseSelection / serialize round-trip', () => {
     expect(state.operators).toEqual({});
   });
 
-  it('serializeTagSelection → parseSelection(state) expands include with children when taxonomy is provided', () => {
-    // +task/generation on the wire should expand to all descendants in the
-    // include set when taxonomy is passed in.
+  it('serializeTagSelection → parseSelection(state) preserves the user selection (no flatten at parse time)', () => {
+    // 2026-07-25 fix — the wire keeps just the slug the user picked,
+    // and `matchesSelection` defers descendant recognition to match
+    // time (via `slugMatchesRepo`). Here we only pin the bag shape.
     const params = serializeTagSelection([{ dim: 'task', slug: 'generation', mode: 'include' }]);
     const { state } = parseSelection(params, SAMPLE_TAXONOMY);
-    expect(state.include.task).toEqual(
-      expect.arrayContaining(['generation', 'generation/image-generation', 'generation/video-generation', 'generation/code-generation']),
-    );
+    expect(state.include.task).toEqual(['generation']);
   });
-});
-
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  IF-23-01 / UC-20-01 — per-dim include operator (OR / AND)                  */
 /* ────────────────────────────────────────────────────────────────────────── */
@@ -925,21 +924,22 @@ describe('M11-T5: default-include with path-style slugs', () => {
     expect(out.tags).toEqual([{ dim: 'shape', slug: 'foo', mode: 'include' }]);
   });
 
-  it('default include mode expands a path-style parent to self + descendants', () => {
-    // No prefix on the URL → mode is `include` → `foo` matches `foo`,
-    // `foo/bar`, and `foo/bar/baz` (the whole subtree).
+  it('default include mode stores the user selection only (no flatten at parse)', () => {
+    // 2026-07-25 fix — descendants used to be flattened into the
+    // include bag; that broke AND when the parent was selected
+    // (every child had to hit). Match-time `slugMatchesRepo` handles
+    // descendants now; the bag stays the user-picked slug.
     const out = parseSelection('shape/foo', PATH_STYLE_TAXONOMY);
-    expect(out.state.include.shape).toEqual(
-      expect.arrayContaining(['foo', 'foo/bar', 'foo/bar/baz']),
-    );
-    expect(out.state.include.shape).toHaveLength(3);
+    expect(out.state.include.shape).toEqual(['foo']);
     // Sibling `leaf` must NOT be pulled in.
     expect(out.state.include.shape).not.toContain('leaf');
   });
 
-  it('default include mode matches repos tagged `foo` AND `foo/bar`', () => {
-    // End-to-end: filter via the default include form and verify both
-    // nested repos pass.
+  it('default include mode matches repos tagged `foo` AND `foo/bar` (descendant-aware)', () => {
+    // End-to-end: filter via the default include form and verify the
+    // match-time descendant branch accepts parent-tagged + leaf-tagged
+    // repos alike. This used to require the bag to contain expanded
+    // children; the new code lets `slugMatchesRepo` recognize them.
     const { state } = parseSelection('shape/foo', PATH_STYLE_TAXONOMY);
     const parentRepo = makeRepo({
       tags: { shape: ['foo'], modality: [], task: [], 'domain': [] },
@@ -957,7 +957,8 @@ describe('M11-T5: default-include with path-style slugs', () => {
 
   it('default include mode rejects siblings of the selected parent', () => {
     // `shape/foo` should NOT match a repo tagged `shape/leaf` — only the
-    // subtree rooted at `foo` is in scope.
+    // subtree rooted at `foo` is in scope (siblings of the path-style root
+    // are not inside `foo/`).
     const { state } = parseSelection('shape/foo', PATH_STYLE_TAXONOMY);
     const sibling = makeRepo({
       tags: { shape: ['leaf'], modality: [], task: [], 'domain': [] },
@@ -965,16 +966,18 @@ describe('M11-T5: default-include with path-style slugs', () => {
     expect(matchesSelection(sibling, state)).toBe(false);
   });
 
-  it('migrates a legacy `=` path-style parent to include (now expands) — UC-13-03', () => {
+  it('migrates a legacy `=` path-style parent to include (no flatten) — UC-13-03', () => {
     const out = parseSelection('=shape/foo', PATH_STYLE_TAXONOMY);
     expect(out.tags).toEqual([{ dim: 'shape', slug: 'foo', mode: 'include' }]);
-    // Migrated to include → now expands with descendants.
-    expect(out.state.include.shape).toEqual(
-      expect.arrayContaining(['foo', 'foo/bar', 'foo/bar/baz']),
-    );
+    // 2026-07-25 fix: `=` migrates to include but the bag stays at the
+    // user-picked slug. Descendant recognition happens at match time
+    // (see the `default include mode matches repos tagged foo AND foo/bar`
+    // test above).
+    expect(out.state.include.shape).toEqual(['foo']);
   });
 
   it('migrated `=` include matches a repo tagged `foo` AND `foo/bar`', () => {
+    // Same descendant-aware path as `default include mode matches ...`.
     const { state } = parseSelection('=shape/foo', PATH_STYLE_TAXONOMY);
     const parentRepo = makeRepo({
       tags: { shape: ['foo'], modality: [], task: [], 'domain': [] },
@@ -983,13 +986,12 @@ describe('M11-T5: default-include with path-style slugs', () => {
       tags: { shape: ['foo/bar'], modality: [], task: [], 'domain': [] },
     });
     expect(matchesSelection(parentRepo, state)).toBe(true);
-    // Now the child matches too (include expands, unlike the old `only`).
     expect(matchesSelection(childRepo, state)).toBe(true);
   });
 
   it('default include on a path-style slug round-trips through serializeTagSelection', () => {
     // serializeTagSelection should preserve the `include` mode (not silently
-    // rewrite it to `only` or drop the expansion expectation).
+    // rewrite it to `only` or drop the user selection).
     const original: import('../repo-filter').TagSelection = [
       { dim: 'shape', slug: 'foo', mode: 'include' },
     ];
@@ -998,9 +1000,7 @@ describe('M11-T5: default-include with path-style slugs', () => {
 
     const { tags, state } = parseSelection(params, PATH_STYLE_TAXONOMY);
     expect(tags).toEqual(original);
-    expect(state.include.shape).toEqual(
-      expect.arrayContaining(['foo', 'foo/bar', 'foo/bar/baz']),
-    );
+    expect(state.include.shape).toEqual(['foo']);
   });
 
   it('a legacy `=` path-style URL migrates to include and round-trips as `+` (UC-13-03)', () => {
@@ -1010,10 +1010,7 @@ describe('M11-T5: default-include with path-style slugs', () => {
     const { tags, state } = parseSelection(params, PATH_STYLE_TAXONOMY);
     expect(tags).toEqual([{ dim: 'shape', slug: 'foo', mode: 'include' }]);
     expect(serializeTagSelection(tags)).toEqual(['+shape/foo']);
-    // include now expands with descendants.
-    expect(state.include.shape).toEqual(
-      expect.arrayContaining(['foo', 'foo/bar', 'foo/bar/baz']),
-    );
+    expect(state.include.shape).toEqual(['foo']);
   });
 });
 
@@ -1038,4 +1035,5 @@ describe('filterByCollection (UC-17-01)', () => {
   it('returns [] when no repo slug matches the collection', () => {
     expect(filterByCollection(repos, ['nope/nada'])).toEqual([]);
   });
+});
 });

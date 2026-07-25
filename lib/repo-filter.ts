@@ -325,16 +325,17 @@ export function parseSelection(
 
     for (const dim of targetDims) {
       tags.push({ dim, slug, mode });
-
-      // Both include and exclude expand with descendants (the legacy
-      // no-expansion `only` mode was removed in UC-13-03 and migrated to
-      // include).
-      const expanded =
-        taxonomy != null
-          ? collectDescendants(taxonomy, dim, slug)
-          : [slug];
+      // 2026-07-25 fix — DO NOT flatten children into the include bag.
+      // Earlier rounds pre-flattened `+shape/ai` → `[ai, ai/01-agent, ai/02-skill, ...]`
+      // and then asked AND against the whole bag, which required a single repo
+      // to carry every ai child to match — impossible. Storing the raw user
+      // selection (+shape/ai) keeps AND semantically meaningful ("selected
+      // parent OR any of its leaves satisfies the entry"); `matchesSelection`
+      // does the descendant-aware match via `slugMatchesRepo`. The taxonomy
+      // is intentionally not consumed here — it's only consulted at match time.
       const bag = mode === 'exclude' ? exclude : include;
-      for (const s of expanded) (bag[dim] ??= []).push(s);
+      const list = (bag[dim] ??= []);
+      if (!list.includes(slug)) list.push(slug);
     }
   }
 
@@ -466,6 +467,28 @@ export function tagSelectionsEqual(a: TagSelection, b: TagSelection): boolean {
 /*  Matching                                                                  */
 /* ────────────────────────────────────────────────────────────────────────── */
 
+/**
+ * Does the `filterSlug` selection match any tag in `repoSlugs`?
+ *
+ * The bag-of-slugs we keep on `state.include[dim]` is a flat list of
+ * ancestor-and-leaf entries collected at parse time (e.g. picking `ai`
+ * yields `[ai, ai/01-agent, ai/02-skill, ...]`). When the AND per-dim
+ * operator is on, comparing that flat bag against a leaf-only repo
+ * (one that has `ai/02-skill` but NOT `ai` directly) would never
+ * match — `repoSlugs.includes('ai')` fails — so the entire AND
+ * short-circuits. To preserve the user's intent ("this dim picks
+ * `ai`") we treat parent and leaf as equivalent: a filter slug X
+ * matches if `repoSlugs` contains X OR any tag whose slug starts with
+ * `X/`. The same applies to OR (consistent semantics across both
+ * branches; OR cases were already passing because the leaf was in
+ * the flat bag, but the helper makes the algorithm uniform).
+ */
+function slugMatchesRepo(filterSlug: string, repoSlugs: string[]): boolean {
+  if (repoSlugs.includes(filterSlug)) return true;
+  const prefix = `${filterSlug}/`;
+  return repoSlugs.some((t) => t.startsWith(prefix));
+}
+
 /** Returns true if `repo` satisfies the FilterState. */
 export function matchesSelection(repo: RepoSummary, state: FilterState): boolean {
   // Operators is optional on the FilterState literal — missing → all OR
@@ -473,20 +496,19 @@ export function matchesSelection(repo: RepoSummary, state: FilterState): boolean
   // persisted presets). The `parseSelection` path always populates it.
   const operators = state.operators ?? {};
   // Include: for every dim in `include`, the repo must satisfy that dim's
-  // operator (default OR: any hit; AND: every selected slug hits). Single-
-  // slug OR/AND are equivalent (no observable difference), so we keep the
-  // same `some` branch for both when length <= 1.
+  // operator (default OR: any hit; AND: every selected slug hits via
+  // `slugMatchesRepo` — which honors the parent-vs-leaf distinction so an
+  // AND-filtered repo "with at least one ai/*" still matches even though
+  // we flattened the parent slug itself into the include bag).
   for (const [dimKey, slugs] of Object.entries(state.include)) {
     if (!slugs || slugs.length === 0) continue;
     const dim = dimKey as Dimension;
     const repoSlugs = repo.tags[dim] ?? [];
     const op = operators[dim] === 'AND' && slugs.length > 1 ? 'AND' : 'OR';
-    let ok: boolean;
-    if (op === 'AND') {
-      ok = slugs.every((slug) => repoSlugs.includes(slug));
-    } else {
-      ok = slugs.some((slug) => repoSlugs.includes(slug));
-    }
+    const ok =
+      op === 'AND'
+        ? slugs.every((slug) => slugMatchesRepo(slug, repoSlugs))
+        : slugs.some((slug) => slugMatchesRepo(slug, repoSlugs));
     if (!ok) return false;
   }
   // Exclude: for every dim in `exclude`, the repo must have 0 of the slugs.
@@ -494,7 +516,7 @@ export function matchesSelection(repo: RepoSummary, state: FilterState): boolean
   for (const [dim, slugs] of Object.entries(state.exclude)) {
     if (!slugs || slugs.length === 0) continue;
     const repoSlugs = repo.tags[dim as Dimension] ?? [];
-    const ok = slugs.some((slug) => repoSlugs.includes(slug));
+    const ok = slugs.some((slug) => slugMatchesRepo(slug, repoSlugs));
     if (ok) return false;
   }
   return true;
