@@ -380,7 +380,7 @@
     - [x] 进度条/报告页 admin 可看历史回填记录(谁、几时、回填了 N 个、失败几个)
     - [x] admin 列表页(普通 UI 完全不暴露入口)实现「批量回填 4 dim 全空 repo」按钮,调用 IF-17-01 `batchAutoTagAction`;admin gated(走 middleware + server action 双重守卫);进度可观察(toast + 进度条);DOD:admin 登录后列表页可见按钮、点击触发后 N 个 4 dim 全空 repo 依次回填、失败可查;非 admin 入口与按钮均不渲染
     - [x] admin 列表页「批量回填」按钮点击后,弹可关闭遮罩窗口(progress overlay)显示全程进度 + 结果 + log;内容含但不限于:总数 N / 已完成 M / 失败 K / 当前操作步骤(prepare/ask/save 阶段 + 正在处理的 repo 名);窗口依据 IF-17-01 返回 `{ processed, failed, errors[] }` 渲染最终态;中途页面不刷新、不丢 panel 状态、可手动关闭;DOD(基础版):点按钮立即弹窗 + progress bar / spinner + 完成时摘要(processed/failed/errors list 展开)+ 关闭按钮工作;进阶(可选):per-repo name + LLM 阶段(prepare/ask/save)实时滚动(DOD 不强制 streaming 方案)
-    - [ ] 批量回填统一改称「**批量标注**」,并接入共用审核队列(2026-07-25 flesh):admin 一键进入后,改为**逐个惰性生成建议 + 写入前确认**,中途可暂停或跳过;重新标注默认读本地 `info.json` / `readme.md`,不主动刷 GitHub;队列不持久化(关闭即结束 session,未处理项下次重新扫描);术语从"批量回填"统一改为"批量标注",普通 UI 完全不暴露入口;DOD:按钮文案 / progress overlay 标题 / 审计 log action 名与 UC-16-01 批量纠错共用同一审核队列;每个 repo 先确认再落盘;中途退出或跳过不产生 LLM / GitHub 请求
+    - [x] 批量回填统一改称「**批量标注**」,并接入共用审核队列(2026-07-25 flesh):admin 一键进入后,改为**逐个惰性生成建议 + 写入前确认**,中途可暂停或跳过;重新标注默认读本地 `info.json` / `readme.md`,不主动刷 GitHub;队列不持久化(关闭即结束 session,未处理项下次重新扫描);术语从"批量回填"统一改为"批量标注",普通 UI 完全不暴露入口;DOD:按钮文案 / progress overlay 标题 / 审计 log action 名与 UC-16-01 批量纠错共用同一审核队列;每个 repo 先确认再落盘;中途退出或跳过不产生 LLM / GitHub 请求
   - **关联 IF**: IF-04-12 / IF-17-01
 
 ### UC-05: 搜索与筛选
