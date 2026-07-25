@@ -71,30 +71,28 @@ export default async function ReconcilePage() {
         </p>
       </header>
 
+      {/*
+        UC-16-01 优化升级 #5 (2026-07-25 flesh): 「批量纠错」共用审核队列
+        入口 always visible(与 UC-04-08 批量标注 admin 工具栏对称)。
+        0 个 orphan 时点击只会显示「队列结束 / 没有待审项」,不报错;
+        任何数量 orphan 都可进入 + 写盘前 confirm。
+      */}
+      <div className="mb-4 rounded-md border bg-muted/40 p-3">
+        <p className="text-xs text-muted-foreground">
+          队列路径逐个 repo 写入前 confirm(默认本地 LLM,
+          显式点「重读 GitHub」才拉)。下方按钮开新弹窗。
+        </p>
+        <div className="mt-2">
+          <ReconcileQueue />
+        </div>
+      </div>
+
       {orphanSlugs.length === 0 ? (
         <div className="rounded-md border border-green-300 bg-green-50 p-4 text-sm text-green-900 dark:border-green-800 dark:bg-green-950/40 dark:text-green-200">
-          ✅ 当前没有 orphan tag,无需对账。
+          ✅ 当前没有 orphan tag,无需对账(批量纠错队列已就绪,点上方按钮随时进入)。
         </div>
       ) : (
-        <>
-          {/*
-            UC-16-01 优化升级 #5 (2026-07-25 flesh): 新的「批量纠错」共用
-            审核队列外壳入口(next to the legacy bulk ReconcilePanel)。
-            队列路径逐个 repo 写入前确认,与 UC-04-08 批量标注共用外壳;
-            老 bulk panel 保留 for 当下「整页一次性 review + 决定」的 UX
-            (M13 admin 工作流)。
-          */}
-          <div className="mb-4 rounded-md border bg-muted/40 p-3">
-            <p className="text-xs text-muted-foreground">
-              两个入口共用同一审核队列外壳 — 逐个 repo 写入前 confirm(默认本地 LLM,
-              显式点「重读 GitHub」才拉)。下方按钮开新弹窗
-            </p>
-            <div className="mt-2">
-              <ReconcileQueue />
-            </div>
-          </div>
-          <ReconcilePanel initial={display} />
-        </>
+        <ReconcilePanel initial={display} />
       )}
     </div>
   );
