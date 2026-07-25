@@ -991,20 +991,17 @@ export async function batchAutoTagAction(): Promise<{ slugs: string[] }> {
 /*  IF-19-02 — reconcileTagsAction (UC-16-01 admin reconcile actions)         */
 /* ────────────────────────────────────────────────────────────────────────── */
 
+// Legacy (pre-flesh) bulk shape — kept exported so the existing UI / tests
+// keep their existing `ReconcileResult` / `ReconcileDecision` contract.
 export interface ReconcileDecision {
-  /** The orphan slug to act on. Must be in the discovered orphan set;
-   *  otherwise the decision is recorded into `failed[]`. */
   slug: string;
   action: 'delete' | 'map' | 'resuggest';
-  /** Required when action === 'map' — must exist in merged taxonomy. */
   mapTo?: string;
 }
-
 export interface ReconcileFailedEntry {
   slug: string;
   message: string;
 }
-
 export interface ReconcileResult {
   scanned: number;
   orphanSlugs: string[];
@@ -1012,18 +1009,196 @@ export interface ReconcileResult {
   failed: ReconcileFailedEntry[];
 }
 
-/** IF-19-02 / UC-16-01 — Admin tag reconciliation (delete / map / resuggest).
- *
- *  - **admin only** — non-admin throws `PermissionDeniedError` (does not
- *    silently return empty);
- *  - **serial** — respects file-lock contention + LLM rate limits;
- *  - **non-fatal per item** — invalid decisions / per-repo failures land
- *    in `failed[]` and the batch continues;
- *  - audit row written via the existing `'batchAutoTag'` slot (admin
- *    gated bulk repo maintenance); the `fields` array carries the
- *    `reconcile:` prefix so the audit timeline distinguishes the two
- *    flows.
- */
+// 2026-07-25 flesh split — for the 共用审核队列外壳:
+// - listReconcileTargetsAction() returns per-repo pending items (each is
+//   one repo with at least one orphan tag, plus mapping candidates).
+// - reconcileStepAction applies ONE decision to ONE repo. Reuses
+//   `reSuggestTagsAction(slug, { refresh })` for the `resuggest` action
+//   so the 「默认本地、显式刷新」 contract is shared with batchAutoTag.
+
+/** Per-repo pending item surfaced by `listReconcileTargetsAction`. */
+export interface ReconcileQueueItem {
+  repoSlug: string;
+  /** Dim → list of orphan slugs that landed in this repo (drive the
+   *  deletion / mapping UI). */
+  orphanByDim: Partial<Record<'shape' | 'modality' | 'task' | 'domain', string[]>>;
+  /** Mapping candidates (already-known slugs in the same dim) so the
+   *  drop-down for 「映射到现存 slug」 is populated without a second
+   *  server round-trip. */
+  candidatesByDim: Record<'shape' | 'modality' | 'task' | 'domain', string[]>;
+}
+
+/** What the queue UI hands the server on each step. `resuggest.refresh`
+ *  opts into a fresh GitHub pull (same contract as `batchAutoTagStepAction`);
+ *  the `mappings` payload lets the admin map specific orphan slugs to
+ *  specific known slugs within this repo on the same step. */
+export interface ReconcileStepDecision {
+  action: 'skip' | 'delete' | 'resuggest' | { kind: 'map'; mappings: Array<{ from: string; to: string }> };
+  refresh?: boolean;
+}
+
+export interface ReconcileStepResult {
+  repoSlug: string;
+  applied: boolean;
+  /** True when the decision mutated the on-disk repo (delete / map /
+   *  resuggest). Skip → false. */
+  mutated: boolean;
+  /** Set when the step hard-failed — the queue UI marks the row as
+   *  failed but advances the cursor anyway so the rest of the queue
+   *  is not stranded. */
+  message?: string;
+}
+
+/** IF-19-02 优化升级 #6 — admin-read scan: return per-repo queue items.
+ *  Pure read (no LLM / no fs write); queue UI drives one step at a time. */
+export async function listReconcileTargetsAction(): Promise<{
+  items: ReconcileQueueItem[];
+}> {
+  if (!(await isAdminRequest())) {
+    throw new PermissionDeniedError('canEditRepoTags', 'tag 对账清理仅管理员可用');
+  }
+  const [repos, taxonomy] = await Promise.all([listReposStore(), loadTaxonomy()]);
+  const knownSet = new Set(taxonomy.tags.map((t) => t.slug));
+  const knownByDim: Record<'shape' | 'modality' | 'task' | 'domain', string[]> = {
+    shape: [],
+    modality: [],
+    task: [],
+    'domain': [],
+  };
+  for (const t of taxonomy.tags) {
+    if (isDim(t.dimension)) knownByDim[t.dimension].push(t.slug);
+  }
+
+  type Dim = 'shape' | 'modality' | 'task' | 'domain';
+  function isDim(s: string): s is Dim {
+    return s === 'shape' || s === 'modality' || s === 'task' || s === 'domain';
+  }
+  const items: ReconcileQueueItem[] = [];
+  for (const r of repos) {
+    const tags = r.tags as TagBuckets;
+    const orphanByDim: ReconcileQueueItem['orphanByDim'] = {};
+    let hasAny = false;
+    for (const dim of ['shape', 'modality', 'task', 'domain'] as Dim[]) {
+      const orphans: string[] = [];
+      for (const slug of tags[dim]) {
+        if (!knownSet.has(slug)) orphans.push(slug);
+      }
+      if (orphans.length > 0) {
+        orphanByDim[dim] = orphans;
+        hasAny = true;
+      }
+    }
+    if (hasAny) {
+      items.push({ repoSlug: r.slug, orphanByDim, candidatesByDim: knownByDim });
+    }
+  }
+  return { items };
+}
+
+/** Single-repo step — applies ONE decision. Returns the result so the
+ *  queue UI can mark the row + advance cursor. Soft LLM failure surfaces
+ *  in `message` (no throw), hard write failures also surface there. */
+export async function reconcileStepAction(
+  repoSlug: string,
+  decision: ReconcileStepDecision,
+): Promise<ReconcileStepResult> {
+  if (!(await isAdminRequest())) {
+    throw new PermissionDeniedError('canEditRepoTags', 'tag 对账清理仅管理员可用');
+  }
+  expectSlug(repoSlug);
+
+  if (decision.action === 'skip') {
+    return { repoSlug, applied: false, mutated: false };
+  }
+
+  if (decision.action === 'resuggest') {
+    try {
+      const res = await reSuggestTagsAction(repoSlug, {
+        refresh: decision.refresh ?? false,
+      });
+      if (res.llmError) {
+        return {
+          repoSlug,
+          applied: false,
+          mutated: false,
+          message: res.llmError.message,
+        };
+      }
+      return { repoSlug, applied: true, mutated: true };
+    } catch (e) {
+      return {
+        repoSlug,
+        applied: false,
+        mutated: false,
+        message: e instanceof Error ? e.message : String(e),
+      };
+    }
+  }
+
+  // delete / map — mutate the repo's tag buckets.
+  type Dim = 'shape' | 'modality' | 'task' | 'domain';
+  const dims: Dim[] = ['shape', 'modality', 'task', 'domain'];
+
+  // Reuse the same per-repo scan to know which slugs are orphan → so the
+  // admin's "delete" doesn't strip known slugs in the same dim.
+  const { items } = await listReconcileTargetsAction();
+  const item = items.find((i) => i.repoSlug === repoSlug);
+  const orphanSlugs = new Set<string>();
+  if (item) {
+    for (const dim of dims) {
+      for (const slug of item.orphanByDim[dim] ?? []) orphanSlugs.add(slug);
+    }
+  }
+
+  const doc = await getRepoStore(repoSlug);
+  if (!doc) {
+    return { repoSlug, applied: false, mutated: false, message: `repo 不存在: ${repoSlug}` };
+  }
+  const buckets: TagBuckets = {
+    shape: [...doc.tags.shape],
+    modality: [...doc.tags.modality],
+    task: [...doc.tags.task],
+    'domain': [...doc.tags['domain']],
+  };
+
+  if (decision.action === 'delete') {
+    for (const dim of dims) {
+      buckets[dim] = buckets[dim].filter((slug) => !orphanSlugs.has(slug));
+    }
+  } else {
+    // map: apply per-orphan mappings.
+    const knownSetLocal = new Set(item ? item.candidatesByDim.shape.flatMap(() => []) : []); // typed closure below
+    void knownSetLocal;
+    for (const m of decision.action.mappings) {
+      if (m.from === m.to) continue;
+      for (const dim of dims) {
+        if (buckets[dim].includes(m.from)) {
+          buckets[dim] = Array.from(
+            new Set(buckets[dim].map((s) => (s === m.from ? m.to : s))),
+          );
+        }
+      }
+    }
+  }
+
+  try {
+    await patchRepo(repoSlug, { tags: buckets });
+    return { repoSlug, applied: true, mutated: true };
+  } catch (e) {
+    return {
+      repoSlug,
+      applied: false,
+      mutated: false,
+      message: e instanceof Error ? e.message : String(e),
+    };
+  }
+}
+
+/** Legacy bulk action — kept exported so existing `reconcile-panel` UI +
+ *  tests can keep working. UC-16-01 优化升级 splits the new UI onto
+ *  `listReconcileTargetsAction` + `reconcileStepAction`; the bulk path
+ *  is for callers that want one server round-trip (it does the same
+ *  scan-then-apply flow internally, but isn't on the queue shell). */
 export async function reconcileTagsAction(
   decisions: ReconcileDecision[],
 ): Promise<ReconcileResult> {
@@ -1031,43 +1206,34 @@ export async function reconcileTagsAction(
     throw new PermissionDeniedError('canEditRepoTags', 'tag 对账清理仅管理员可用');
   }
 
-  // ── 1. Scan repos + derive merged-known slug set ──
   const [repos, taxonomy] = await Promise.all([listReposStore(), loadTaxonomy()]);
   const known = new Set(taxonomy.tags.map((t) => t.slug));
 
-  // ── 2. Inline orphan aggregation (no helper export) ──
-  type Bucket = { dim: typeof ALL_DIMS_LOC[number]; repoSlugs: string[] };
-  // Mirror the exact `Dimension` union from lib/tag-types via local alias.
-  const ALL_DIMS_LOC = ['shape', 'modality', 'task', 'domain'] as const;
-  type Dim = (typeof ALL_DIMS_LOC)[number];
+  type Bucket = { dim: 'shape' | 'modality' | 'task' | 'domain'; repoSlugs: string[] };
   const bySlug = new Map<string, Bucket>();
   for (const r of repos) {
     const tags = r.tags as TagBuckets;
-    for (const dim of ALL_DIMS_LOC) {
-      for (const slug of (tags as Record<Dim, string[]>)[dim]) {
+    for (const dim of ['shape', 'modality', 'task', 'domain'] as const) {
+      for (const slug of tags[dim]) {
         if (known.has(slug)) continue;
         const existing = bySlug.get(slug);
         if (existing && existing.dim === dim) {
-          if (!existing.repoSlugs.includes(r.slug)) {
-            existing.repoSlugs.push(r.slug);
-          }
+          if (!existing.repoSlugs.includes(r.slug)) existing.repoSlugs.push(r.slug);
         } else if (!existing) {
           bySlug.set(slug, { dim, repoSlugs: [r.slug] });
         }
-        // else: cross-dim slug collision — pick first seen, ignore rest.
       }
     }
   }
   const orphanSet = new Set(bySlug.keys());
 
-  // ── 3. Validate decisions ──
   const failed: ReconcileFailedEntry[] = [];
   const valid: ReconcileDecision[] = [];
   for (const d of decisions) {
     if (!orphanSet.has(d.slug)) {
       failed.push({
         slug: d.slug,
-        message: `${d.slug} 不是当前失效 slug(可能在你浏览 UI 时已修复),已跳过`,
+        message: `${d.slug} 不是当前失效 slug,已跳过`,
       });
       continue;
     }
@@ -1091,7 +1257,6 @@ export async function reconcileTagsAction(
     valid.push(d);
   }
 
-  // ── 4a. Apply delete + map (per-repo bucket mutation, then patchRepo once per repo) ──
   type BucketClone = TagBuckets;
   const perRepoUpdates = new Map<string, BucketClone>();
   const resuggestTargets = new Set<string>();
@@ -1100,7 +1265,7 @@ export async function reconcileTagsAction(
     shape: [...b.shape],
     modality: [...b.modality],
     task: [...b.task],
-    'domain': [...(b as TagBuckets)['domain']],
+    'domain': [...b['domain']],
   });
 
   for (const d of valid) {
@@ -1123,7 +1288,6 @@ export async function reconcileTagsAction(
         const substituted = (buckets[entry.dim] as readonly string[]).map((s) =>
           s === d.slug ? d.mapTo! : s,
         );
-        // Dedupe — naive substitute would duplicate if mapTo already there.
         buckets[entry.dim] = Array.from(new Set(substituted));
       }
       perRepoUpdates.set(repoSlug, buckets);
@@ -1136,14 +1300,10 @@ export async function reconcileTagsAction(
       await patchRepo(slug, { tags });
       affected += 1;
     } catch (e) {
-      failed.push({
-        slug,
-        message: e instanceof Error ? e.message : String(e),
-      });
+      failed.push({ slug, message: e instanceof Error ? e.message : String(e) });
     }
   }
 
-  // ── 4b. Apply resuggest per repo (real reSuggestTagsAction handles its own write) ──
   for (const repoSlug of resuggestTargets) {
     try {
       const res = await reSuggestTagsAction(repoSlug);
@@ -1153,17 +1313,10 @@ export async function reconcileTagsAction(
         affected += 1;
       }
     } catch (e) {
-      failed.push({
-        slug: repoSlug,
-        message: e instanceof Error ? e.message : String(e),
-      });
+      failed.push({ slug: repoSlug, message: e instanceof Error ? e.message : String(e) });
     }
   }
 
-  // ── 5. Audit + revalidate ──
-  // Reuse the existing 'batchAutoTag' audit slot — semantically closest
-  // (admin gated bulk repo maintenance). The 'reconcile:' field prefix
-  // keeps the two flows distinguishable on /admin/audit.
   recordAudit('batchAutoTag', {
     fields: [
       `reconcile:scanned:${repos.length}`,
