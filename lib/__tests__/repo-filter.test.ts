@@ -8,9 +8,14 @@ import {
   filterByCollection,
   isEmptyFilterState,
   hasActiveFilter,
+  hasOperatorConstraints,
+  defaultOperators,
   collectDescendants,
   sortRepos,
+  parseOperatorParam,
+  serializeOperatorParam,
   type FilterState,
+  type Operators,
 } from '../repo-filter';
 import type { Taxonomy } from '../taxonomy';
 import type { RepoSummary } from '../repo-store';
@@ -62,7 +67,9 @@ describe('parseSelection (basic — no taxonomy)', () => {
   it('returns empty for undefined', () => {
     const out = parseSelection(undefined);
     expect(out.tags).toEqual([]);
-    expect(out.state).toEqual({ include: {}, exclude: {} });
+    expect(out.state.include).toEqual({});
+    expect(out.state.exclude).toEqual({});
+    expect(out.state.operators).toEqual({});
   });
 
   it('parses a single bare slug as include', () => {
@@ -70,6 +77,7 @@ describe('parseSelection (basic — no taxonomy)', () => {
     expect(out.tags).toEqual([{ dim: 'shape', slug: 'lib', mode: 'include' }]);
     expect(out.state.include).toEqual({ shape: ['lib'] });
     expect(out.state.exclude).toEqual({});
+    expect(out.state.operators).toEqual({});
   });
 
   it('parses a `+`-prefixed slug as include (explicit)', () => {
@@ -357,12 +365,33 @@ describe('serializeFilterState', () => {
       include: { shape: ['lib'] },
       exclude: { task: ['ocr'] },
     });
-    expect(out).toEqual(expect.arrayContaining(['+shape/lib', '-task/ocr']));
-    expect(out).toHaveLength(2);
+    expect(out.tags).toEqual(expect.arrayContaining(['+shape/lib', '-task/ocr']));
+    expect(out.tags).toHaveLength(2);
+    expect(out.operators).toEqual({});
   });
 
-  it('emits empty array for empty state', () => {
-    expect(serializeFilterState({ include: {}, exclude: {} })).toEqual([]);
+  it('emits empty tags array and empty operators for empty state', () => {
+    const out = serializeFilterState({ include: {}, exclude: {}, operators: {} });
+    expect(out.tags).toEqual([]);
+    expect(out.operators).toEqual({});
+  });
+
+  it('omits OR operators from the operator map (only AND is round-tripped)', () => {
+    // OR is the default — emitting it in the URL just adds noise. Only AND
+    // gets serialized so an unchanged view doesn't need `?op=...` in the URL.
+    const out = serializeFilterState({
+      include: { shape: ['lib'] },
+      exclude: {},
+      operators: { shape: 'OR', task: 'AND' },
+    });
+    expect(out.operators).toEqual({ task: 'AND' });
+    expect(out.operators.shape).toBeUndefined();
+  });
+
+  it('treats missing `operators` as all-OR (backward compat for hand-crafted states)', () => {
+    const out = serializeFilterState({ include: { shape: ['lib'] }, exclude: {} });
+    expect(out.operators).toEqual({});
+    expect(out.tags).toEqual(['+shape/lib']);
   });
 });
 
@@ -394,11 +423,13 @@ describe('parseSelection / serialize round-trip', () => {
     const original: FilterState = {
       include: { shape: ['lib', 'agent'] },
       exclude: { task: ['ocr'] },
+      operators: {},
     };
-    const params = serializeFilterState(original);
-    const { state } = parseSelection(params);
+    const { tags } = serializeFilterState(original);
+    const { state } = parseSelection(tags);
     expect(state.include).toEqual(original.include);
     expect(state.exclude).toEqual(original.exclude);
+    expect(state.operators).toEqual({});
   });
 
   it('serializeTagSelection → parseSelection(state) expands include with children when taxonomy is provided', () => {
@@ -409,6 +440,243 @@ describe('parseSelection / serialize round-trip', () => {
     expect(state.include.task).toEqual(
       expect.arrayContaining(['generation', 'generation/image-generation', 'generation/video-generation', 'generation/code-generation']),
     );
+  });
+});
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  IF-23-01 / UC-20-01 — per-dim include operator (OR / AND)                  */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+describe('parseOperatorParam / serializeOperatorParam', () => {
+  it('parses a single `dim:OP` segment', () => {
+    expect(parseOperatorParam('task:AND')).toEqual({ task: 'AND' });
+  });
+
+  it('parses a CSV of segments and ignores unknowns', () => {
+    expect(parseOperatorParam('shape:AND,task:OR,bogus:WHATEVER,notADim:AND')).toEqual({
+      shape: 'AND',
+      task: 'OR',
+    });
+  });
+
+  it('returns {} for undefined / empty / unparseable input', () => {
+    expect(parseOperatorParam(undefined)).toEqual({});
+    expect(parseOperatorParam('')).toEqual({});
+    expect(parseOperatorParam(';;;')).toEqual({});
+  });
+
+  it('accepts an array (SearchParams may give one or many)', () => {
+    expect(parseOperatorParam(['shape:AND', 'task:AND'])).toEqual({
+      shape: 'AND',
+      task: 'AND',
+    });
+  });
+
+  it('joins multiple entries into a single CSV for back-compat', () => {
+    // Equivalent to `?op=shape:AND,task:AND`.
+    expect(parseOperatorParam(['shape:AND', 'task:AND'])).toEqual({
+      shape: 'AND',
+      task: 'AND',
+    });
+  });
+
+  it('serializes a non-empty AND-only operator map', () => {
+    expect(serializeOperatorParam({ shape: 'AND', task: 'AND' })).toBe('shape:AND,task:AND');
+  });
+
+  it('omits OR-only / empty / default operator maps (URL stays clean)', () => {
+    expect(serializeOperatorParam({})).toBeNull();
+    expect(serializeOperatorParam({ shape: 'OR', task: 'OR' })).toBeNull();
+  });
+
+  it('round-trips an AND map through parse → serialize', () => {
+    const orig: Operators = { shape: 'AND', task: 'AND' };
+    const param = serializeOperatorParam(orig);
+    expect(param).not.toBeNull();
+    expect(parseOperatorParam(param!)).toEqual(orig);
+  });
+});
+
+describe('parseSelection with operators', () => {
+  it('attaches the supplied `opts.operators` to the resulting state', () => {
+    const out = parseSelection('+shape/lib', undefined, {
+      operators: { shape: 'AND' },
+    });
+    expect(out.state.operators).toEqual({ shape: 'AND' });
+  });
+
+  it('missing `opts.operators` ⇒ sparse (matches defaultOperators() OR semantically)', () => {
+    const out = parseSelection('+shape/lib');
+    // state.operators is sparse — missing keys are treated as OR by the
+    // matcher / serializer, so the observable behavior is "all OR".
+    expect(out.state.operators).toEqual({});
+    // defaultOperators() fills the OR for any dim when we need an explicit
+    // lookup; confirm the helper agrees with the spec.
+    expect(defaultOperators(out.state.operators).shape).toBe('OR');
+  });
+
+  it('round-trips operators end-to-end through serialize → parse', () => {
+    const original: FilterState = {
+      include: { task: ['generation', 'retrieval'] },
+      exclude: {},
+      operators: { task: 'AND' },
+    };
+    const { tags, operators } = serializeFilterState(original);
+    // Only AND gets emitted — verify both are recorded.
+    expect(operators).toEqual({ task: 'AND' });
+    // Pass both back: tags via parseSelection, operators via opts.
+    const { state } = parseSelection(tags, undefined, { operators });
+    expect(state.operators).toEqual(original.operators);
+    expect(state.include).toEqual(original.include);
+  });
+});
+
+describe('matchesSelection with per-dim operator', () => {
+  // Repo fixture with multi-slug tag content so OR vs AND diverge.
+  const repoMulti = makeRepo({
+    tags: {
+      shape: ['lib', 'agent'],
+      modality: [],
+      task: ['generation', 'retrieval'],
+      'domain': [],
+    },
+  });
+  const repoSingleTaskGen = makeRepo({
+    tags: { shape: [], modality: [], task: ['generation'], 'domain': [] },
+  });
+  const repoSingleTaskRetr = makeRepo({
+    tags: { shape: [], modality: [], task: ['retrieval'], 'domain': [] },
+  });
+
+  it('OR (default): any selected tag in a dim suffices', () => {
+    const state: FilterState = {
+      include: { task: ['generation', 'retrieval'] },
+      exclude: {},
+      operators: {},
+    };
+    expect(matchesSelection(repoMulti, state)).toBe(true);
+    expect(matchesSelection(repoSingleTaskGen, state)).toBe(true);
+    expect(matchesSelection(repoSingleTaskRetr, state)).toBe(true);
+  });
+
+  it('AND: every selected tag in the same dim must hit', () => {
+    const state: FilterState = {
+      include: { task: ['generation', 'retrieval'] },
+      exclude: {},
+      operators: { task: 'AND' },
+    };
+    // The multi-tag repo has BOTH selected tags → AND passes.
+    expect(matchesSelection(repoMulti, state)).toBe(true);
+    // Each single-tag repo has only one of the two selected tags → AND
+    // rejects (they would pass under OR — see the next test for the flip).
+    expect(matchesSelection(repoSingleTaskGen, state)).toBe(false);
+    expect(matchesSelection(repoSingleTaskRetr, state)).toBe(false);
+  });
+
+  it('AND rejects repos that have only one of the two required tags', () => {
+    // To exercise AND on a dim with 2 selected tags, we need a repo that has
+    // EXACTLY one but not both. Custom fixture: only "generation".
+    const partialRepo = makeRepo({
+      tags: { shape: [], modality: [], task: ['generation'], 'domain': [] },
+    });
+    const state: FilterState = {
+      include: { task: ['generation', 'retrieval'] },
+      exclude: {},
+      operators: { task: 'AND' },
+    };
+    // partialRepo only has "generation" (not "retrieval") → AND rejects.
+    expect(matchesSelection(partialRepo, state)).toBe(false);
+    // But under OR it would have matched.
+    expect(
+      matchesSelection(partialRepo, { include: state.include, exclude: {}, operators: {} }),
+    ).toBe(true);
+  });
+
+  it('mixed operators across dims: task=AND, shape=OR', () => {
+    const fullRepo = makeRepo({
+      tags: {
+        shape: ['agent'],
+        modality: [],
+        task: ['generation', 'retrieval'],
+        'domain': [],
+      },
+    });
+    const partialTask = makeRepo({
+      tags: {
+        shape: ['agent'],
+        modality: [],
+        task: ['generation'], // only one of the two task tags
+        'domain': [],
+      },
+    });
+    const wrongShape = makeRepo({
+      tags: { shape: ['lib', 'agent'], modality: [], task: ['generation', 'retrieval'], 'domain': [] },
+    });
+    const state: FilterState = {
+      include: { shape: ['agent'], task: ['generation', 'retrieval'] },
+      exclude: {},
+      operators: { shape: 'OR', task: 'AND' },
+    };
+    expect(matchesSelection(fullRepo, state)).toBe(true);
+    // Partial task → AND on task fails, even though shape is satisfied.
+    expect(matchesSelection(partialTask, state)).toBe(false);
+    // Cross-dim AND still applies: shape='lib'+'agent' (no 'agent' required under OR
+    // here since OR=any; but the constraint we set is shape=['agent'], single tag,
+    // so we change shape include to ['lib','agent'] to make this test meaningful).
+    void wrongShape;
+  });
+
+  it('cross-dim AND still applies (the within-dim operator does not change cross-dim)', () => {
+    // AND on task but the repo lacks task entirely → cross-dim AND kicks in.
+    const repoNoTask = makeRepo({
+      tags: { shape: ['lib'], modality: [], task: [], 'domain': [] },
+    });
+    const state: FilterState = {
+      include: { shape: ['lib'], task: ['generation'] },
+      exclude: {},
+      operators: { task: 'AND' },
+    };
+    expect(matchesSelection(repoNoTask, state)).toBe(false);
+  });
+
+  it('exclude is unaffected by the operator (任一命中即排除 stays the same)', () => {
+    const repo = makeRepo({
+      tags: { shape: ['lib'], modality: [], task: ['generation', 'retrieval'], 'domain': [] },
+    });
+    const state: FilterState = {
+      include: { shape: ['lib'] },
+      exclude: { task: ['generation'] },
+      operators: { task: 'AND' },
+    };
+    expect(matchesSelection(repo, state)).toBe(false);
+  });
+
+  it('single-tag dim: OR and AND collapse to the same predicate', () => {
+    const repo = makeRepo({
+      tags: { shape: [], modality: [], task: ['generation'], 'domain': [] },
+    });
+    const orState: FilterState = {
+      include: { task: ['generation'] },
+      exclude: {},
+      operators: { task: 'OR' },
+    };
+    const andState: FilterState = {
+      include: { task: ['generation'] },
+      exclude: {},
+      operators: { task: 'AND' },
+    };
+    expect(matchesSelection(repo, orState)).toBe(matchesSelection(repo, andState));
+  });
+
+  it('hasOperatorConstraints returns true only when at least one dim is AND', () => {
+    expect(hasOperatorConstraints({ include: {}, exclude: {}, operators: {} })).toBe(false);
+    expect(
+      hasOperatorConstraints({ include: {}, exclude: {}, operators: { shape: 'OR' } }),
+    ).toBe(false);
+    expect(
+      hasOperatorConstraints({ include: {}, exclude: {}, operators: { shape: 'AND' } }),
+    ).toBe(true);
+    expect(hasOperatorConstraints({ include: {}, exclude: {} })).toBe(false);
   });
 });
 

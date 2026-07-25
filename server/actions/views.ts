@@ -30,6 +30,7 @@ import { getUiVisibility } from '@/lib/ui-visibility';
 
 const DIMENSIONS = ['shape', 'modality', 'task', 'domain'] as const;
 const TAG_MODES = ['include', 'only', 'exclude'] as const;
+const DIM_OPERATORS = ['OR', 'AND'] as const;
 const VIEW_MODES = ['card', 'list'] as const;
 const SORT_FIELDS = [
   'fetchedAt',
@@ -62,6 +63,9 @@ const AddViewSchema = z.object({
     by: z.enum(SORT_FIELDS),
     order: z.enum(SORT_ORDERS),
   }),
+  // IF-23-01 / UC-20-01 — optional per-dim include operator; missing ⇒
+  // all-OR (the historical default).
+  operators: z.record(z.enum(DIMENSIONS), z.enum(DIM_OPERATORS)).optional(),
 });
 
 const DeleteViewSchema = z.object({

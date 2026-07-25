@@ -1651,7 +1651,7 @@
 
 > 支撑 UC-20-01 的 client-safe 筛选状态、URL round-trip、匹配语义与标签集合持久化。
 
-- [ ] **IF-23-01** [P1]
+- [x] **IF-23-01** [P1]
   - **特性描述**: 扩展 `lib/repo-filter.ts` 的 `FilterState`,增加 per-dimension include operator map;`parseSelection`、现有序列化入口与 `matchesSelection` 共同维护默认 OR / 可选 AND 契约,并让 `components/tag-filter-bar.tsx`、`app/page.tsx` 与 UC-05-04 标签集合共享同一状态来源
   - **方案参考**(必选):
     - [add.md §DA-31 维度内 OR / AND 组合筛选](./add.md) — 数据契约、兼容规则与范围边界

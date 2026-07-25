@@ -21,6 +21,10 @@ const DIMENSIONS = ['shape', 'modality', 'task', 'domain'] as const;
 // UC-13-03 — the `only` mode was removed. We still ACCEPT it in persisted
 // views for backward compatibility, migrating it to `include` on read.
 const TAG_MODES = ['include', 'only', 'exclude'] as const;
+// IF-23-01 / UC-20-01 — per-dim include operator. Missing or empty in the
+// persisted preset means "all OR" (the historical default), so old presets
+// load unchanged.
+const DIM_OPERATORS = ['OR', 'AND'] as const;
 const VIEW_MODES = ['card', 'list'] as const;
 const SORT_FIELDS = [
   'fetchedAt',
@@ -58,6 +62,15 @@ export const RepoPresetSchema = z.object({
     order: z.enum(SORT_ORDERS),
   }),
   createdAt: z.number().int(),
+  /**
+   * IF-23-01 / UC-20-01 — per-dim include operator. Optional so old presets
+   * (saved before the feature) round-trip without a schema bump; missing
+   * ⇒ all OR (the historical default). Sparse map: only dims set to
+   * non-default (`AND`) need to be present.
+   */
+  operators: z
+    .record(z.enum(DIMENSIONS), z.enum(DIM_OPERATORS))
+    .optional(),
 });
 
 export const RepoPresetsFileSchema = z.object({
@@ -66,3 +79,5 @@ export const RepoPresetsFileSchema = z.object({
 
 export type RepoPreset = z.infer<typeof RepoPresetSchema>;
 export type TagEntry = z.infer<typeof TagEntrySchema>;
+/** IF-23-01 / UC-20-01 — the literal operator type used by `RepoPreset.operators`. */
+export type PresetOperator = 'OR' | 'AND';
