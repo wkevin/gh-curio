@@ -62,14 +62,14 @@ export function ShieldButton({ isAdminAuthed }: ShieldButtonProps) {
     <form action={shieldLogoutAction}>
       <button
         type="submit"
-        // UC-09-01 优化升级 — solid filled background + contrasting
-        // text so the authed state is visible at a glance. The old
-        // `bg-primary/10 text-primary` looked identical to the
-        // muted state at small sizes / low brightness. Hover deepens
-        // the fill (transition between two solid colors, not the
-        // softer `bg-primary/10 → bg-primary/20` that visually
-        // disappears against many backgrounds).
-        className="rounded-md p-2 bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 focus:outline-none transition-colors"
+        // UC-09-01 优化升级 — when logged in, the shield ICON itself
+        // turns emerald-600 ("系统认出了你" / pass 语义绿) by relying
+        // on `<Shield fill-current />` so the icon inherits the
+        // parent's text color. No green background box; the surrounding
+        // chrome stays the same (hover/focus use a subtle emerald ring
+        // + a tinted hover background so the click target is still
+        // distinguishable without flattening the nav bar).
+        className="rounded-md p-2 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:ring-offset-1 dark:hover:bg-emerald-950/30 transition-colors"
         aria-label="管理（已登录，点击登出）"
         title="管理（已登录 · 点击登出）"
       >
