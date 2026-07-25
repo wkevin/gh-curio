@@ -21,7 +21,12 @@ import { RepoExplorer } from '@/components/repo-explorer';
 import { TagFilterBar } from '@/components/tag-filter-bar';
 import { OnboardingBanner } from '@/components/onboarding-banner';
 import { ViewToggle } from '@/components/view-toggle';
-import { TagsPanel } from '@/components/tag-presets-panel';
+// UC-05-04 优化升级 #5 (2026-07-25 flesh) — `<TagsPanel>` (flat inline
+// tiles) has been replaced by `<TagCollectionsDropdown>` (single trigger
+// button + popover containing all the actions). The dual-source mechanism
+// (`lib/tag-presets-store.ts` admin + `lib/local-tag-presets.ts` user)
+// is unchanged; only the UI moves.
+import { TagCollectionsDropdown } from '@/components/tag-collections-dropdown';
 import { AdminBatchAutoTagButton } from '@/components/admin-batch-auto-tag-button';
 import { getUiVisibility, isAdminRequest } from '@/lib/ui-visibility';
 import { loadTagPresets, getTagPreset } from '@/lib/tag-presets-store';
@@ -252,12 +257,14 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
               so the page keeps a single native scrollbar. Sticky depends on
               no ancestor having overflow: hidden. */}
           <aside className="lg:sticky lg:top-16 lg:self-start lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto space-y-3">
-            <TagsPanel
-              serverViews={allViews}
-              activeId={sp.saved ?? null}
-              isAdmin={isAdmin}
-              isStale={isActiveViewStale}
-            />
+            <div className="rounded-xl border bg-card p-4 space-y-3" aria-label="标签集合">
+              <TagCollectionsDropdown
+                serverViews={allViews}
+                activeId={sp.saved ?? null}
+                isAdmin={isAdmin}
+                isStale={isActiveViewStale}
+              />
+            </div>
             <TagFilterBar
               tags={taxonomy.tags}
               selection={tagSelection}
