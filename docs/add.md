@@ -410,7 +410,9 @@ graph TB
 
 ```
 [User] → 首页（卡片/列表视图，j/k 键导航，M12）
-       → sidebar 选 tag 筛选(UC-02-01 三态: include / only / exclude;v0.7 起改二态 include / exclude,详见 UC-14-03,旧 `=` 前缀主动迁移到 `+`)
+       → sidebar 选 tag 筛选(UC-02-01;点击按 UC-13-03 在 off / include / exclude 间循环,旧 `=` 前缀主动迁移到 `+`)
+       → 每个维度标题旁选择 OR / AND(UC-20-01;默认 OR,维度间固定 AND,exclude 不受开关影响)
+       → 运算符随筛选 URL + UC-05-04 标签集合保存 / 恢复
        → 点 repo card → 详情页
        → 看 README 渲染 + tag 列表 + 笔记（tag-editor 内联 UC-04-07 / v0.5 落 taxonomy 覆盖）
        → Esc 退出(输入框 Esc UC-12-02 修)
@@ -591,6 +593,7 @@ graph TB
 | DA-25 | 用户级 config override(UC-15-01,2026-07-20 flesh) | `data/config.json` 作 shipped default + `$USER_ROOT/config.json` 作 override;admin 写切到 USER_ROOT;读链 USER_ROOT → ROOT → DEFAULT | 用户修改不被 `git pull` 打翻 vs `data/config.json` 单源(升级丢用户改动);复用 IF-10-07 现成 USER_ROOT 模式 vs 重写一套 | 已存在 `lib/user-config.ts` + `lib/path.ts:userConfigAbsolutePath()` 同款模式,本 ADR 等同于「AppConfig 走 UserConfig 同款 USER_ROOT 覆盖」 | 🟢 已决(本 flesh) |
 
 | DA-30 | 列表导出格式与边界(UC-19-01,2026-07-23 flesh) | 客户端复用当前筛选 / 排序结果;导出时临时选择列与 md / csv / txt;txt column 数字右对齐、文本左对齐;md 表达对齐;csv 正确转义;复制 / 下载均客户端完成并末行附 ISO 时间 | 不新增 server action / 存储,保持导出即时且不污染 admin 配置 vs 持久化模板更省重复选择但增加配置复杂度与双源问题 | 纯格式化函数易测试;浏览器 API 失败可 fallback;导出只表达当前视图快照 | 🟢 已决(本 flesh) |
+| DA-31 | 维度内 OR / AND 组合筛选(UC-20-01,2026-07-25 flesh) | 每个 taxonomy 维度作为一个条件组,include 运算符可选 OR / AND 且默认 OR;维度之间固定 AND;per-dimension operator map 进入 `FilterState`、筛选 URL 与 UC-05-04 标签集合;exclude 仍按任一命中即排除 | 复用现有维度模型 + 有限 operator map,保持旧 URL 向后兼容 vs 通用 boolean AST / DSL 可表达任意括号但 UI、序列化与编辑复杂度过高 | URL 仅需表达非默认状态,具体 query 编码沿现有 tag 参数惯例实现;明确不支持同维度多组或任意括号 | 🟢 已决(本 flesh) |
 
 ### 7.2 关键 ADR 详解
 

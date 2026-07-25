@@ -1589,6 +1589,24 @@
   - **优化升级**:
   - **关联 IF**: IF-22-01 / IF-22-02 / IF-22-03
 
+### UC-20: 维度内 OR / AND 组合筛选(2026-07-25 flesh)
+
+> 让日常浏览者与 admin 管理者在不引入任意 boolean 表达式的前提下,按 taxonomy 维度复用更精确的 tag 组合筛选。
+
+- [ ] **UC-20-01** [P1]
+  - **作为** 需要重复使用精确 tag 组合的日常浏览者 / admin 管理者
+  - **我希望** 在侧边栏每个维度标题旁选择 OR / AND,并让筛选 URL 与标签集合完整保留该选择
+  - **以便** 不再受维度内固定 OR 限制,一次保存后即可快速恢复并分享同一组精确筛选条件
+  - **方案参考**(必选):
+    - [prd.md §2 G-3 / §4 用户场景 — 维度内 OR / AND 组合筛选](./prd.md) — 产品目标、用户路径与首期边界
+    - [add.md §6.1 日常浏览主流程](./add.md) — 侧边栏筛选入口与标签集合恢复链路
+    - [add.md §DA-31 维度内 OR / AND 组合筛选](./add.md) — operator map、兼容性与复杂度取舍
+    - [tasks.md UC-02-01 / UC-05-04](./tasks.md) — 既有多维筛选与标签集合能力
+  - **实现建议**(可选): 每个 taxonomy 维度作为一个条件组,维度标题旁放 OR / AND 开关;默认 OR,维度间固定 AND;开关只控制 include tag,exclude 继续按任一命中即排除;operator 随 URL 与 admin / user 两类标签集合 save / restore;同维度选 0 / 1 个 include tag 时 OR / AND 结果等价;不引入同维度多组、任意括号或 boolean DSL
+  - **DOD**(必选): 1. 侧边栏每个维度均可选择 OR / AND,未显式设置时默认 OR;2. OR 要求命中该维度任一 include tag,AND 要求命中该维度全部 include tag;3. 不同维度之间仍固定 AND;4. exclude 语义不变且不受维度 operator 影响;5. 刷新或分享 URL 后 operator 与筛选结果一致;6. UC-05-04 标签集合创建、编辑与恢复时完整保留 operator;7. 旧 URL / 旧标签集合缺少 operator 时按 OR 读取;8. 同维度多组与任意括号明确不支持;9. 1000+ repo 下筛选响应预算不退化
+  - **优化升级**:
+  - **关联 IF**: IF-23-01
+
 ### IF-22: Repo list 导出
 
 - [x] **IF-22-01** [P1]
@@ -1620,6 +1638,21 @@
   - **DOD**(必选): 复制成功有反馈;下载文件扩展名与格式一致;权限拒绝 / clipboard 不可用不白屏;末行准确包含导出时间;浏览器 API 相关路径有 jsdom / E2E 覆盖
   - **优化升级**:
   - **关联 UC**: UC-19-01
+
+### IF-23: 维度内 OR / AND 筛选契约
+
+> 支撑 UC-20-01 的 client-safe 筛选状态、URL round-trip、匹配语义与标签集合持久化。
+
+- [ ] **IF-23-01** [P1]
+  - **特性描述**: 扩展 `lib/repo-filter.ts` 的 `FilterState`,增加 per-dimension include operator map;`parseSelection`、现有序列化入口与 `matchesSelection` 共同维护默认 OR / 可选 AND 契约,并让 `components/tag-filter-bar.tsx`、`app/page.tsx` 与 UC-05-04 标签集合共享同一状态来源
+  - **方案参考**(必选):
+    - [add.md §DA-31 维度内 OR / AND 组合筛选](./add.md) — 数据契约、兼容规则与范围边界
+    - [add.md §6.1 日常浏览主流程](./add.md) — UI、URL 与标签集合调用链
+    - [tasks.md UC-20-01](./tasks.md) — 用户行为与验收标准
+  - **实现建议**(可选): operator map 缺省维度统一解释为 OR,URL 仅序列化非默认状态;维度内 AND 用全部 include slug 命中判断,OR 复用既有任一命中判断;exclude 保持独立 reject;复用 `lib/__tests__/repo-filter.test.ts` 增加匹配矩阵与 URL round-trip,并覆盖 admin / user 标签集合读写兼容
+  - **DOD**(必选): 1. `FilterState` 可表达每维度 OR / AND 且缺省为 OR;2. parse / serialize 对 operator round-trip 一致,旧 URL 缺少 operator 时行为不变;3. `matchesSelection` 覆盖同维度 OR / AND、跨维度 AND 与 exclude 独立排除;4. operator 随 UC-05-04 标签集合 save / edit / restore,旧集合按 OR 迁移读取;5. 单 tag 下 OR / AND 结果一致;6. `lib/__tests__/repo-filter.test.ts` 与标签集合相关测试覆盖上述矩阵
+  - **优化升级**:
+  - **关联 UC**: UC-20-01
 
 ## Backlog
 
