@@ -7,7 +7,8 @@ import {
   deleteTagPreset,
   renameTagPreset,
   reorderTagPresets,
-  updateViewTags,
+  updateTagPresetTags,
+  updateTagPresetTagsAndOperators,
   type RepoPreset,
   type TagEntry,
 } from '@/lib/tag-presets-store';
@@ -94,6 +95,13 @@ const UpdateViewTagsSchema = z.object({
       }),
     )
     .max(64),
+  /**
+   * IF-23-01 / UC-20-01 — optional per-dim include operator. Missing
+   * ⇒ keep whatever the preset already had (the server updates only the
+   * fields the caller sends). Taglist edit + operator flip usually go
+   * together; the form keeps them coupled.
+   */
+  operators: z.record(z.enum(DIMENSIONS), z.enum(DIM_OPERATORS)).optional(),
 });
 export type UpdateTagPresetTagsInput = z.infer<typeof UpdateViewTagsSchema>;
 
@@ -152,6 +160,12 @@ export async function renameTagPresetAction(input: RenameTagPresetInput): Promis
  * filtering the tag list against taxonomy / dependency-rule hidden
  * dims before sending — this action does not re-validate so the
  * round-trip stays a simple list-replace.
+ *
+ * IF-23-01 / UC-20-01 — also accepts an optional `operators` map;
+ * when supplied, both `tags` and `operators` are replaced atomically via
+ * `updateTagPresetTagsAndOperators`. Omitting `operators` keeps the
+ * preset's stored operator map unchanged (so old edit-only flows still
+ * work).
  */
 export async function updateTagPresetTagsAction(
   input: UpdateTagPresetTagsInput,
@@ -159,7 +173,11 @@ export async function updateTagPresetTagsAction(
   await requirePermission(getUiVisibility(), 'canEditRepoTags');
   const parsed = UpdateViewTagsSchema.parse(input);
   try {
-    const next = await updateViewTags(parsed.id, parsed.tags);
+    const next = await updateTagPresetTagsAndOperators(
+      parsed.id,
+      parsed.tags,
+      parsed.operators,
+    );
     revalidatePath('/');
     return next;
   } catch (err) {

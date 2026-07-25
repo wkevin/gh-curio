@@ -14,6 +14,7 @@ import {
   sortRepos,
   parseOperatorParam,
   serializeOperatorParam,
+  operatorsEqual,
   type FilterState,
   type Operators,
 } from '../repo-filter';
@@ -677,6 +678,19 @@ describe('matchesSelection with per-dim operator', () => {
       hasOperatorConstraints({ include: {}, exclude: {}, operators: { shape: 'AND' } }),
     ).toBe(true);
     expect(hasOperatorConstraints({ include: {}, exclude: {} })).toBe(false);
+  });
+
+  it('operatorsEqual treats missing keys as OR (both maps default to OR)', () => {
+    expect(operatorsEqual({}, {})).toBe(true);
+    expect(operatorsEqual({ shape: 'OR' }, {})).toBe(true);
+    expect(operatorsEqual({}, { shape: 'OR' })).toBe(true);
+  });
+
+  it('operatorsEqual diverges when at least one dim is set to AND on either side', () => {
+    expect(operatorsEqual({ task: 'AND' }, {})).toBe(false);
+    expect(operatorsEqual({}, { task: 'AND' })).toBe(false);
+    expect(operatorsEqual({ task: 'AND' }, { task: 'AND' })).toBe(true);
+    expect(operatorsEqual({ task: 'AND' }, { task: 'OR' })).toBe(false);
   });
 });
 

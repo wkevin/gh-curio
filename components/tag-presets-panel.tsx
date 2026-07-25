@@ -15,6 +15,7 @@ import {
 } from '@/server/actions/views';
 import type { RepoPreset } from '@/lib/tag-presets-schema';
 import { useLocalTagPresets } from '@/lib/use-local-tag-presets';
+import { parseOperatorParam, serializeOperatorParam, type Operators } from '@/lib/repo-filter';
 
 /**
  * UC-05-04 — expandable views panel (replaces the old dropdown bar).
@@ -108,6 +109,10 @@ export function TagsPanel({
         by: (by as AddTagPresetInput['sort']['by']) ?? 'fetchedAt',
         order: (order as 'asc' | 'desc') ?? 'desc',
       },
+      // IF-23-01 / UC-20-01 — capture the per-dim include operator too.
+      // `?op=` is the URL-form, so re-parse the live param to keep the
+      // round-trip canonical; we never invent operators from stale UI state.
+      operators: parseOperatorParam(sp.get('op') ?? undefined),
     };
   };
 
@@ -254,11 +259,21 @@ export function TagsPanel({
     setEditingId(null);
   };
 
-  const commitEditTags = (view: PanelView, nextTags: RepoPreset['tags']) => {
+  /**
+   * Persist edits to a saved tag preset — both the tag list AND the
+   * per-dim include operator (UC-20-01 / IF-23-01). For admin presets
+   * the server action `updateTagPresetTagsAction` accepts the operator
+   * block alongside the tags; local presets use a new `setPresetOps`
+   * helper that mirrors the same shape.
+   */
+  const commitEditTags = (
+    view: PanelView,
+    next: { tags: RepoPreset['tags']; operators: Operators },
+  ) => {
     if (view.source === 'admin') {
       startTransition(async () => {
         try {
-          await updateTagPresetTagsAction({ id: view.id, tags: nextTags });
+          await updateTagPresetTagsAction({ id: view.id, tags: next.tags, operators: next.operators });
           setEditingId(null);
           router.refresh();
         } catch (err) {
@@ -267,7 +282,8 @@ export function TagsPanel({
       });
     } else {
       try {
-        local.setPresetTags(view.id, nextTags);
+        local.setPresetTags(view.id, next.tags);
+        local.setPresetOps(view.id, next.operators);
         setEditingId(null);
       } catch (err) {
         window.alert(err instanceof Error ? err.message : String(err));
@@ -478,13 +494,36 @@ function TagEditForm({
   onCancel,
 }: {
   view: PanelView;
-  onSave: (tags: RepoPreset['tags']) => void;
+  /**
+   * Save handler receives BOTH the new tag list and the per-dim include
+   * operator (UC-20-01 / IF-23-01). The parent's `commitEditTags` passes
+   * both through to the store update path.
+   */
+  onSave: (next: { tags: RepoPreset['tags']; operators: Operators }) => void;
   onCancel: () => void;
 }) {
   const [tags, setTags] = useState<RepoPreset['tags']>(() => view.tags.map((t) => ({ ...t })));
+  // IF-23-01 / UC-20-01 — when editing, surface the existing preset's
+  // operators so the user can flip them. OR is the default; missing dim
+  // means OR. The form's "save" passes them through unchanged unless the
+  // user explicitly toggled one.
+  const initialOps: Operators = view.operators ?? {};
+  const [operators, setOperators] = useState<Operators>(() => ({ ...initialOps }));
   const [newDim, setNewDim] = useState<'shape' | 'modality' | 'task' | 'domain'>('shape');
   const [newSlug, setNewSlug] = useState('');
   const [dupWarn, setDupWarn] = useState(false);
+
+  // IF-23-01 / UC-20-01 — flip a dim's include operator in the in-flight
+  // edit form. Used by the buttons rendered below per dim. Removes the dim
+  // key on flip-to-OR so the round-tripped map stays sparse.
+  function toggleOp(dim: 'shape' | 'modality' | 'task' | 'domain') {
+    setOperators((cur) => {
+      const next = { ...cur };
+      if (next[dim] === 'AND') delete next[dim];
+      else next[dim] = 'AND';
+      return next;
+    });
+  }
 
   function addTag() {
     const slug = newSlug.trim();
@@ -591,16 +630,71 @@ function TagEditForm({
         </button>
         {dupWarn && <span className="text-xs text-amber-700 dark:text-amber-400">同 dim 已有此 slug</span>}
       </div>
+
+      {/*
+        IF-23-01 / UC-20-01 — per-dim operator strip (Or/And). Only dims
+        that have at least one include tag in the edited set appear here;
+        dims with no tags have no observable match rule so showing them
+        would be misleading. Mirrors the sidebar's segmented control so
+        editing + the bar agree at a glance.
+      */}
+      {(['shape', 'modality', 'task', 'domain'] as const).some((d) =>
+        tags.some((t) => t.dim === d && t.mode === 'include'),
+      ) && (
+        <div className="flex flex-wrap items-center gap-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">
+          <span>维度内:</span>
+          {(['shape', 'modality', 'task', 'domain'] as const).map((dim) => {
+            const hasInclude = tags.some((t) => t.dim === dim && t.mode === 'include');
+            if (!hasInclude) return null;
+            const op = operators[dim] ?? 'OR';
+            return (
+              <div
+                key={dim}
+                role="group"
+                aria-label={`${dim} 内部组合`}
+                className="inline-flex rounded border border-dashed"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <span className="self-center px-1 text-[10px]">{dim}</span>
+                <button
+                  type="button"
+                  aria-pressed={op === 'OR'}
+                  onClick={() => toggleOp(dim)}
+                  className={cn(
+                    'rounded-l px-1.5 py-0.5 text-[10px] focus:outline-none',
+                    op === 'OR' ? 'bg-foreground text-background' : 'hover:text-foreground',
+                  )}
+                >
+                  OR
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={op === 'AND'}
+                  onClick={() => toggleOp(dim)}
+                  className={cn(
+                    'rounded-r px-1.5 py-0.5 text-[10px] focus:outline-none',
+                    op === 'AND' ? 'bg-foreground text-background' : 'hover:text-foreground',
+                  )}
+                >
+                  AND
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       <div className="flex items-center gap-1 text-xs">
         <button
           type="button"
-          onClick={() => onSave(tags)}
+          onClick={() => onSave({ tags, operators })}
           disabled={
-            // Disable if no change vs view.tags OR
-            // (changed but dim has duplicate slugs) — the dup warn above
-            // already signals; the button-stay-enabled gives the user a
-            // chance to save anyway (server validates).
-            JSON.stringify(tags) === JSON.stringify(view.tags)
+            // Disable if no change vs view.tags / view.operators — the
+            // button-stay-enabled would just churn the store for no
+            // observable effect.
+            JSON.stringify(tags) === JSON.stringify(view.tags) &&
+            JSON.stringify(operators) ===
+              JSON.stringify((view.operators ?? {}) as Operators)
           }
           className="inline-flex items-center gap-1 rounded bg-foreground px-2 py-0.5 text-background hover:opacity-90 disabled:opacity-30 focus:outline-none"
         >
@@ -629,7 +723,12 @@ function TagEditForm({
  * `id` is always set here so the recalled view shows as active.
  */
 function buildApplyUrl(
-  view: { tags: RepoPreset['tags']; view: 'card' | 'list'; sort: RepoPreset['sort'] },
+  view: {
+    tags: RepoPreset['tags'];
+    view: 'card' | 'list';
+    sort: RepoPreset['sort'];
+    operators?: Operators;
+  },
   id: string,
 ): string {
   const params = new URLSearchParams();
@@ -641,6 +740,12 @@ function buildApplyUrl(
   if (view.sort.by !== 'fetchedAt' || view.sort.order !== 'desc') {
     params.set('sort', `${view.sort.by}:${view.sort.order}`);
   }
+  // IF-23-01 / UC-20-01 — round-trip the per-dim include operator alongside
+  // the tag list so restoring a saved set with AND on a dim lands the bar
+  // back in the right state. OR-only / empty operator maps drop the param
+  // entirely (so the URL stays clean).
+  const opParam = serializeOperatorParam(view.operators ?? {});
+  if (opParam) params.set('op', opParam);
   params.set('saved', id);
   const qs = params.toString();
   return qs ? `/?${qs}` : '/';

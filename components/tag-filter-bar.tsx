@@ -9,7 +9,11 @@ import {
   type TagMode,
   type TagSelection,
   type FilterState,
+  type Operators,
+  type DimOperator,
   serializeTagSelection,
+  parseOperatorParam,
+  serializeOperatorParam,
   hasActiveFilter,
 } from '@/lib/repo-filter';
 import type { ClientTag as Tag } from '@/lib/taxonomy-schema';
@@ -41,6 +45,12 @@ interface TagFilterBarProps {
    * Default `[]` → no rules → all dims shown (v1 backward compatible).
    */
   dependencies?: DependencyRule[];
+  /**
+   * UC-20-01 / IF-23-01 — per-dimension include operator (sparse map; missing
+   * dims default to OR). When the parent page derives this from a saved view
+   * (`view.operators`), the bar reflects and persists the saved choice.
+   */
+  operators?: Operators;
 }
 
 /**
@@ -69,7 +79,7 @@ interface TagFilterBarProps {
  *   - `XCircle`     exclude
  *   - (nothing)     off
  */
-export function TagFilterBar({ tags, selection, dependencies = [] }: TagFilterBarProps) {
+export function TagFilterBar({ tags, selection, dependencies = [], operators }: TagFilterBarProps) {
   const router = useRouter();
   const params = useSearchParams();
   const [isPending, startTransition] = useTransition();
@@ -77,6 +87,20 @@ export function TagFilterBar({ tags, selection, dependencies = [] }: TagFilterBa
   // UC-07-06 — read the live locale so the TagChip displayName re-renders
   // immediately on toggle without waiting for a server round-trip.
   const { locale } = useLocale();
+
+  // UC-20-01 / IF-23-01 — the prop is the source of truth when supplied
+  // (page derives it from the saved view, so the bar reflects `view.operators`
+  // even though the URL may not yet have `?op=...` on a fresh navigation).
+  // When the prop is absent, fall back to the live `?op=...` so direct URL
+  // edits stay in sync. This keeps the saved-view round-trip coherent without
+  // duplicating parsing logic in two places.
+  // `params.get(...)` returns `string | null`; `parseOperatorParam` accepts
+  // `undefined` so `null` collapses to the same "no operator map" path.
+  const urlOperators = useMemo(
+    () => parseOperatorParam(params?.get('op') ?? undefined),
+    [params],
+  );
+  const activeOperators: Operators = operators ?? urlOperators;
 
   // UC-02-01 (优化升级) — each dimension section collapses independently.
   // Default is FOLDED (all closed) so the sidebar stays short and the page
@@ -134,17 +158,28 @@ export function TagFilterBar({ tags, selection, dependencies = [] }: TagFilterBa
     return map;
   }, [selection]);
 
+  /**
+   * Push the current tag selection (and possibly operator map) to the URL.
+   * The operator map is only re-serialized when supplied; passing
+   * `undefined` keeps whatever operators are currently active. The
+   * `?op=` query param is omitted when no dim is set to AND (so an OR-only
+   * view doesn't pollute the URL).
+   */
   const updateUrl = useCallback(
-    (next: TagSelection) => {
+    (next: TagSelection, nextOps?: Operators) => {
       const sp = new URLSearchParams(params.toString());
       sp.delete('tag');
       for (const t of serializeTagSelection(next)) sp.append('tag', t);
+      const ops = nextOps ?? activeOperators;
+      const opParam = serializeOperatorParam(ops);
+      if (opParam) sp.set('op', opParam);
+      else sp.delete('op');
       const qs = sp.toString();
       startTransition(() => {
         router.replace(qs ? `/?${qs}` : '/', { scroll: false });
       });
     },
-    [params, router],
+    [params, router, activeOperators],
   );
 
   const cycle = useCallback(
@@ -161,7 +196,26 @@ export function TagFilterBar({ tags, selection, dependencies = [] }: TagFilterBa
     [modeByKey, selection, updateUrl],
   );
 
-  const clear = useCallback(() => updateUrl([]), [updateUrl]);
+  /**
+   * UC-20-01 — flip one dimension's include operator between OR and AND.
+   * Cyclic: OR → AND → OR. Selection is unchanged. We persist via the
+   * dedicated `updateUrl(next, ops)` path so the URL stays canonical
+   * regardless of which dim triggered the change.
+   */
+  const setDimOperator = useCallback(
+    (dim: Dimension, op: DimOperator) => {
+      const nextOps: Operators = { ...activeOperators };
+      if (op === 'OR') {
+        delete nextOps[dim];
+      } else {
+        nextOps[dim] = 'AND';
+      }
+      updateUrl(selection, nextOps);
+    },
+    [activeOperators, selection, updateUrl],
+  );
+
+  const clear = useCallback(() => updateUrl([], {}), [updateUrl]);
 
   // M12-T1: keyboard-shortcut integration. The global listener dispatches
   // `kbd:shortcut` CustomEvents on `window`; we translate `focus-filter`
@@ -313,6 +367,8 @@ export function TagFilterBar({ tags, selection, dependencies = [] }: TagFilterBa
                 dim={dim}
                 open={query.trim() ? true : (openDims[dim] ?? false)}
                 onToggle={() => toggleDim(dim)}
+                operator={activeOperators[dim] ?? 'OR'}
+                onOperatorToggle={(op) => setDimOperator(dim, op)}
               />
               {(query.trim() ? true : (openDims[dim] ?? false)) && (
                 <div className="space-y-1">
@@ -382,29 +438,84 @@ export function TagFilterBar({ tags, selection, dependencies = [] }: TagFilterBa
 /*  Sub-components                                                             */
 /* ────────────────────────────────────────────────────────────────────────── */
 
-/** Collapsible dimension header. Clicking toggles the section open/closed.
- *  UC-02-01 (优化升级) — folding keeps the sidebar short so the page holds a
- *  single scrollbar (IF-01-07). */
+/**
+ * Collapsible dimension header. Clicking the chevron / label toggles the
+ * section open/closed (UC-02-01 优化升级 — folding keeps the sidebar short
+ * so the page holds a single scrollbar per IF-01-07). The dim title row
+ * also hosts the UC-20-01 OR / AND toggle on the right.
+ */
 function DimHeader({
   dim,
   open,
   onToggle,
+  operator,
+  onOperatorToggle,
 }: {
   dim: Dimension;
   open: boolean;
   onToggle: () => void;
+  /** UC-20-01 — current include operator for this dim. */
+  operator: DimOperator;
+  /** UC-20-01 — flip OR ↔ AND and persist via the parent's URL updater. */
+  onOperatorToggle: (next: DimOperator) => void;
 }) {
   const Icon = open ? ChevronDown : ChevronRight;
+  const orActive = operator === 'OR';
+  const andActive = operator === 'AND';
   return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-expanded={open}
-      className="flex w-full items-center gap-1 rounded-md text-xs font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground focus:outline-none"
-    >
-      <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
-      <span>{dim}</span>
-    </button>
+    <div className="flex w-full items-center justify-between gap-1">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="flex flex-1 items-center gap-1 rounded-md text-xs font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground focus:outline-none"
+      >
+        <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
+        <span>{dim}</span>
+      </button>
+      {/*
+        UC-20-01 / IF-23-01 — per-dim OR / AND segmented control. Cycles OR ↔
+        AND on click. Compact 2-button so the dim title stays the visual
+        anchor; the current operator uses the same brand-tinted background
+        as an active tag chip for visual consistency. The inner click is
+        stop-propagated so it doesn't also trigger the dim toggle.
+      */}
+      <div
+        role="group"
+        aria-label={`${dim} 内部组合方式`}
+        className="inline-flex shrink-0 rounded-md border border-dashed text-[10px] font-medium uppercase"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          aria-pressed={orActive}
+          aria-label={`${dim} 维度内 OR（任一命中）`}
+          onClick={() => onOperatorToggle('OR')}
+          className={cn(
+            'rounded-l-md px-1.5 py-0.5 focus:outline-none',
+            orActive
+              ? 'bg-foreground text-background'
+              : 'text-muted-foreground hover:text-foreground',
+          )}
+        >
+          OR
+        </button>
+        <button
+          type="button"
+          aria-pressed={andActive}
+          aria-label={`${dim} 维度内 AND（全部命中）`}
+          onClick={() => onOperatorToggle('AND')}
+          className={cn(
+            'rounded-r-md px-1.5 py-0.5 focus:outline-none',
+            andActive
+              ? 'bg-foreground text-background'
+              : 'text-muted-foreground hover:text-foreground',
+          )}
+        >
+          AND
+        </button>
+      </div>
+    </div>
   );
 }
 

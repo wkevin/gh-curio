@@ -150,6 +150,23 @@ export function setLocalTagPresetTags(
 }
 
 /**
+ * IF-23-01 / UC-20-01 — replace a preset's per-dim include operator map.
+ * Mirrors `setLocalTagPresetTags` so the `useLocalTagPresets` hook can offer
+ * a parallel `.setPresetOps(id, ops)` API.
+ */
+export function setLocalTagPresetOperators(
+  current: RepoPreset[],
+  id: string,
+  operators: RepoPreset['operators'],
+): RepoPreset[] {
+  const idx = current.findIndex((p) => p.id === id);
+  if (idx === -1) throw new Error(`Tag preset not found: ${id}`);
+  const next = current.slice();
+  next[idx] = { ...next[idx], operators };
+  return next;
+}
+
+/**
  * Reorder `current` to match `orderedIds`. Ids not in `current` are
  * ignored; missing ids keep relative order and are appended.
  */

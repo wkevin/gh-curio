@@ -523,6 +523,22 @@ export function hasOperatorConstraints(state: FilterState): boolean {
   return false;
 }
 
+/**
+ * UC-20-01 / IF-23-01 — order-insensitive (dim-keyed) set-equality for two
+ * `Operators` maps. Mirrors `tagSelectionsEqual`'s style so `isActiveViewStale`
+ * can call both with the same vocabulary. Two maps are equal if every dim
+ * has the same operator; missing keys are OR (the default), so two missing
+ * maps are equal and a sparse `{}` matches a fully populated all-OR map.
+ */
+export function operatorsEqual(a: Operators, b: Operators): boolean {
+  for (const dim of ALL_DIMS) {
+    const aOp = a?.[dim] ?? 'OR';
+    const bOp = b?.[dim] ?? 'OR';
+    if (aOp !== bOp) return false;
+  }
+  return true;
+}
+
 /** True if the FilterState has any constraint (include or exclude). */
 export function hasActiveFilter(state: FilterState): boolean {
   return !isEmptyFilterState(state);

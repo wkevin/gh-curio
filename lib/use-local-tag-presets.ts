@@ -28,6 +28,7 @@ import {
   readLocalTagPresets,
   renameLocalTagPreset,
   reorderLocalTagPresets,
+  setLocalTagPresetOperators,
   setLocalTagPresetTags,
   writeLocalTagPresets,
   LEGACY_LOCAL_TAG_PRESETS_KEY,
@@ -41,6 +42,8 @@ export interface UseLocalTagPresets {
   deletePreset: (id: string) => void;
   renamePreset: (id: string, name: string) => void;
   setPresetTags: (id: string, tags: RepoPreset['tags']) => void;
+  /** IF-23-01 / UC-20-01 — set the per-dim include operator map. */
+  setPresetOps: (id: string, operators: RepoPreset['operators']) => void;
   reorderPresets: (orderedIds: string[]) => void;
   exportPresets: () => string;
   importPresets: (json: string) => { added: number; skipped: number };
@@ -99,6 +102,15 @@ export function useLocalTagPresets(): UseLocalTagPresets {
       }),
     [],
   );
+  const setPresetOps = useCallback(
+    (id: string, operators: RepoPreset['operators']) =>
+      setPresets((cur) => {
+        const next = setLocalTagPresetOperators(cur, id, operators);
+        writeLocalTagPresets(next);
+        return next;
+      }),
+    [],
+  );
   const reorderPresets = useCallback(
     (orderedIds: string[]) =>
       setPresets((cur) => {
@@ -122,6 +134,7 @@ export function useLocalTagPresets(): UseLocalTagPresets {
     deletePreset,
     renamePreset,
     setPresetTags,
+    setPresetOps,
     reorderPresets,
     exportPresets,
     importPresets,

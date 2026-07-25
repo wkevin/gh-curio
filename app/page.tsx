@@ -8,9 +8,12 @@ import {
   filterRepos,
   parseSelection,
   parseSort,
+  parseOperatorParam,
   tagSelectionsEqual,
+  operatorsEqual,
   type FilterState,
   type TagSelection,
+  type Operators,
   type SortBy,
   type SortOrder,
 } from '@/lib/repo-filter';
@@ -32,6 +35,7 @@ type SearchParams = Promise<{
   sort?: string;
   saved?: string;
   collection?: string;
+  op?: string | string[];
 }>;
 type ViewMode = 'card' | 'list';
 
@@ -71,6 +75,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
   const activeCollection = sp.collection ? await getCollection(sp.collection) ?? null : null;
 
   const effectiveTags = activeView?.tags ?? null;
+  const effectiveOperators: Operators = activeView?.operators ?? parseOperatorParam(sp.op);
   const effectiveViewMode = activeView?.view ?? null;
   const effectiveSort = activeView?.sort ?? null;
 
@@ -93,7 +98,16 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
     ? serializeTagSelection(effectiveTags as TagSelection)
     : sp.tag;
 
-  const { tags: tagSelection, state: filterState } = parseSelection(rawTagsForParse, taxonomy);
+  // Operators flow through the same priority: saved view (when active) >
+  // `?op=` URL — so the sidebar reflects the saved set's per-dim choice
+  // even before the URL gets round-tripped.
+  const operatorsForParse: Operators = effectiveOperators ?? parseOperatorParam(sp.op);
+
+  const { tags: tagSelection, state: filterState } = parseSelection(
+    rawTagsForParse,
+    taxonomy,
+    { operators: operatorsForParse },
+  );
   const filtered = filterRepos(repos, filterState);
 
   // UC-17-01 — orthogonal collection intersect after tag filter. Pure repo-filter
@@ -130,14 +144,20 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
   // ignored) because the `effectiveTags/effectiveSort/effectiveViewMode`
   // always wins for the filter pipeline — the only thing the user can
   // perceive drift in is the URL.
+  //
+  // UC-20-01 also accounts for `?op=` — flipping a dim's OR/AND without
+  // touching the chip selection still counts as drift (and the saved
+  // view's restored state no longer matches the URL).
   const urlOnlyTags: TagSelection = sp.tag
     ? parseSelection(Array.isArray(sp.tag) ? sp.tag : [sp.tag], taxonomy).tags
     : [];
   const urlOnlySort = parseSort(sp.sort);
   const urlOnlyViewMode: 'card' | 'list' = sp.view === 'list' ? 'list' : 'card';
+  const urlOnlyOperators = parseOperatorParam(sp.op);
   const isActiveViewStale =
     !!activeView &&
     (!tagSelectionsEqual(urlOnlyTags, activeView.tags) ||
+      !operatorsEqual(urlOnlyOperators, activeView.operators ?? {}) ||
       activeView.sort.by !== urlOnlySort.by ||
       activeView.sort.order !== urlOnlySort.order ||
       (activeView.view ?? 'card') !== urlOnlyViewMode);
@@ -230,6 +250,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
               tags={taxonomy.tags}
               selection={tagSelection}
               dependencies={taxonomy.dependencies ?? []}
+              operators={effectiveOperators}
             />
           </aside>
 

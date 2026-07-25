@@ -173,11 +173,29 @@ export async function updateTagPresetTags(
   id: string,
   tags: RepoPreset['tags'],
 ): Promise<RepoPreset[]> {
+  return updateTagPresetTagsAndOperators(id, tags, undefined);
+}
+
+/**
+ * IF-23-01 / UC-20-01 — atomic update of BOTH `tags[]` and `operators`.
+ * Pass `operators = undefined` to leave the operator map untouched.
+ * Used by the TagsPanel edit form when the user flips an OR/AND switch
+ * alongside add/remove tag operations.
+ */
+export async function updateTagPresetTagsAndOperators(
+  id: string,
+  tags: RepoPreset['tags'],
+  operators: RepoPreset['operators'],
+): Promise<RepoPreset[]> {
   const current = await loadTagPresets();
   const idx = current.findIndex((v) => v.id === id);
   if (idx === -1) throw new Error(`View not found: ${id}`);
   const next = current.slice();
-  next[idx] = { ...current[idx], tags };
+  next[idx] = {
+    ...current[idx],
+    tags,
+    ...(operators != null ? { operators } : {}),
+  };
   await saveTagPresets(next);
   return next;
 }
