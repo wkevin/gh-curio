@@ -1,17 +1,20 @@
 /**
- * IF-17-01 — tests for `batchAutoTagAction`.
+ * IF-17-01 — tests for the lazy batch-auto-tag pair (`listBatchAutoTagTargets`
+ * + `batchAutoTagStepAction`). The pre-flesh one-shot `batchAutoTagAction`
+ * has been replaced by a client-side queue shell — see 2026-07-25 flesh
+ * notes in `server/actions/repos.ts`.
  *
- * Covers the four DOD cases:
- *   - permission denied (non-admin) → THROWS PermissionDeniedError (not an
- *     empty result);
- *   - N=0 (no empty repos) → ok, nothing processed;
- *   - partial (some repos already tagged) → only 4-dim-empty repos processed,
- *     tagged ones skipped (never overwritten);
- *   - all-empty → every empty repo processed; a per-repo LLM soft-failure is
- *     recorded in errors[] without aborting the rest.
- *
- * Mirrors the mock harness in `permissions.test.ts` so importing the action
- * module doesn't pull in `next/cache` / real LLM / fs.
+ * Covers:
+ *   - permission denied (non-admin) on BOTH the scan and the step →
+ *     `PermissionDeniedError` (no silent empty results);
+ *   - list scan only returns 4-dim-empty slugs (skips repos already tagged)
+ *   - N=0 on list → empty `slugs`, no LLM work;
+ *   - step applies top-1 via `reSuggestTagsAction` and records a single
+ *     audit row (per-confirmed-step, not per-batch);
+ *   - step with `{ refresh: true }` triggers an extra GitHub pull;
+ *   - step soft-failure (LLM down) returns `applied: false` + `llmError`,
+ *     no throw — the queue can advance to the next item without losing
+ *     the queue state.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
@@ -55,57 +58,70 @@ vi.mock('@/lib/llm', () => ({
   },
 }));
 
-const { listRepos, getRepo, patchRepo } = vi.hoisted(() => ({
+const { listRepos, getRepo, patchRepo, refreshMeta } = vi.hoisted(() => ({
   listRepos: vi.fn(),
   getRepo: vi.fn(),
-  patchRepo: vi.fn().mockResolvedValue(undefined),
-}));
-
-vi.mock('@/lib/repo-store', () => ({
-  upsertRepo: vi.fn(),
-  patchRepo,
-  deleteRepo: vi.fn(),
-  getRepo,
-  listRepos,
-  listTrashedRepos: vi.fn().mockResolvedValue([]),
-  restoreRepo: vi.fn(),
-  purgeTrashedRepo: vi.fn(),
+  patchRepo: vi.fn(),
   refreshMeta: vi.fn(),
-  writeRepoReadme: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('@/lib/cache', () => ({
-  getCachedRepoMeta: vi.fn().mockResolvedValue(null),
-}));
+vi.mock('@/lib/repo-store', async (importOriginal) => {
+  const actual = (await importOriginal()) as Record<string, unknown>;
+  return {
+    ...actual,
+    listRepos,
+    getRepo,
+    patchRepo,
+    refreshMeta,
+  };
+});
 
 const { isAdminRequest } = vi.hoisted(() => ({ isAdminRequest: vi.fn() }));
-
-const { recordAudit } = vi.hoisted(() => ({ recordAudit: vi.fn() }));
-vi.mock('@/lib/audit-log', () => ({ recordAudit }));
-
 vi.mock('@/lib/ui-visibility', () => ({
   isAdminRequest,
-  getUiVisibility: vi.fn(async () => ({
+  getUiVisibility: vi.fn().mockResolvedValue({
     canAddRepo: true,
-    canDeleteRepo: true,
+    canDeleteRepo: false,
     canEditRepoTags: true,
     canEditRepoNotes: true,
-    canAddTag: true,
-    canDeleteTag: true,
-    canManageTaxonomy: true,
+    canAddTag: false,
+    canDeleteTag: false,
+    canManageTaxonomy: false,
     canViewTrash: true,
-    canEmptyTrash: true,
-  })),
-  DEFAULT_UI_VISIBILITY: {},
+    canEmptyTrash: false,
+  }),
 }));
 
-import { batchAutoTagAction } from '../repos';
-import { PermissionDeniedError } from '@/lib/permissions';
+const { PermissionDeniedError } = vi.hoisted(() => ({
+  PermissionDeniedError: class PermissionDeniedError extends Error {
+    constructor(_perm: string, message: string) {
+      super(message);
+      this.name = 'PermissionDeniedError';
+    }
+  },
+}));
+
+vi.mock('@/lib/permissions', () => ({
+  PermissionDeniedError,
+  requirePermission: vi.fn(),
+  hasPermission: vi.fn(() => true),
+  getUiVisibility: vi.fn().mockResolvedValue({}),
+}));
+
+const { recordAudit } = vi.hoisted(() => ({ recordAudit: vi.fn() }));
+vi.mock('@/lib/audit-log', () => ({
+  recordAudit,
+}));
+
+import {
+  listBatchAutoTagTargetsAction,
+  batchAutoTagStepAction,
+} from '../repos';
 
 type Tags = { shape: string[]; modality: string[]; task: string[]; domain: string[] };
 const EMPTY_TAGS: Tags = { shape: [], modality: [], task: [], domain: [] };
 const OK_SUGGEST = {
-  tags: [{ dimension: 'shape', slug: 'library', confidence: 0.9 }],
+  tags: [{ dimension: 'shape' as const, slug: 'library', confidence: 0.9 }],
   needsReview: false,
   dropped: [],
   skipped: false,
@@ -121,61 +137,89 @@ beforeEach(() => {
   suggestTags.mockResolvedValue(OK_SUGGEST);
   getRepo.mockImplementation(async (slug: string) => ({ slug, tags: { ...EMPTY_TAGS } }));
   patchRepo.mockResolvedValue(undefined);
+  refreshMeta.mockResolvedValue({ changed: false, meta: {} as never });
 });
 
-describe('batchAutoTagAction (IF-17-01)', () => {
+describe('listBatchAutoTagTargetsAction (IF-17-01 优化升级 #6)', () => {
   it('throws PermissionDeniedError for a non-admin (does not return empty)', async () => {
     isAdminRequest.mockResolvedValue(false);
     listRepos.mockResolvedValue([summary('a/b')]);
-    await expect(batchAutoTagAction()).rejects.toBeInstanceOf(PermissionDeniedError);
+    await expect(listBatchAutoTagTargetsAction()).rejects.toBeInstanceOf(
+      PermissionDeniedError,
+    );
     // Guard runs BEFORE any LLM work.
     expect(suggestTags).not.toHaveBeenCalled();
   });
 
-  it('returns ok with nothing processed when there are no repos (N=0)', async () => {
+  it('returns empty slugs when there are no repos', async () => {
     listRepos.mockResolvedValue([]);
-    expect(await batchAutoTagAction()).toEqual({ processed: 0, failed: 0, errors: [] });
+    expect(await listBatchAutoTagTargetsAction()).toEqual({ slugs: [] });
     expect(suggestTags).not.toHaveBeenCalled();
   });
 
-  it('skips repos that already have tags — only 4-dim-empty repos processed', async () => {
+  it('skips repos that already have tags — only 4-dim-empty repos returned', async () => {
     listRepos.mockResolvedValue([
       summary('has/tags', { ...EMPTY_TAGS, shape: ['cli'] }),
       summary('empty/repo'),
+      summary('another/empty'),
     ]);
-    const res = await batchAutoTagAction();
-    expect(res.processed).toBe(1);
-    expect(res.failed).toBe(0);
-    // suggestTags called once, only for the empty repo.
+    const res = await listBatchAutoTagTargetsAction();
+    expect(res.slugs.sort()).toEqual(['another/empty', 'empty/repo']);
+    expect(suggestTags).not.toHaveBeenCalled();
+  });
+});
+
+describe('batchAutoTagStepAction (IF-17-01 优化升级 #6)', () => {
+  it('throws PermissionDeniedError for a non-admin step', async () => {
+    isAdminRequest.mockResolvedValue(false);
+    await expect(batchAutoTagStepAction('a/b')).rejects.toBeInstanceOf(
+      PermissionDeniedError,
+    );
+    expect(suggestTags).not.toHaveBeenCalled();
+  });
+
+  it('applies top-1 via reSuggestTagsAction + records a per-step audit row', async () => {
+    listRepos.mockResolvedValue([]);
+    const res = await batchAutoTagStepAction('empty/repo');
+    expect(res.applied).toBe(true);
+    expect(res.slug).toBe('empty/repo');
+    expect(res.refreshed).toBe(false);
+    expect(res.llmError).toBeUndefined();
     expect(suggestTags).toHaveBeenCalledTimes(1);
-  });
-
-  it('processes all empty repos; a per-repo LLM failure is recorded, not fatal', async () => {
-    listRepos.mockResolvedValue([summary('a/1'), summary('a/2'), summary('a/3')]);
-    // Second repo's LLM call fails (soft) — reSuggestTagsAction turns the
-    // thrown error into an llmError, which batch counts as failed.
-    suggestTags
-      .mockResolvedValueOnce(OK_SUGGEST)
-      .mockRejectedValueOnce(new Error('rate limited'))
-      .mockResolvedValueOnce(OK_SUGGEST);
-
-    const res = await batchAutoTagAction();
-    expect(res.processed).toBe(2);
-    expect(res.failed).toBe(1);
-    expect(res.errors).toHaveLength(1);
-    expect(res.errors[0].slug).toBe('a/2');
-    // All three were attempted despite the middle failure.
-    expect(suggestTags).toHaveBeenCalledTimes(3);
-  });
-
-  it('records a batchAutoTag audit entry with scan/processed/failed counts', async () => {
-    listRepos.mockResolvedValue([summary('a/1'), summary('a/2')]);
-    suggestTags.mockResolvedValueOnce(OK_SUGGEST).mockRejectedValueOnce(new Error('boom'));
-    await batchAutoTagAction();
     expect(recordAudit).toHaveBeenCalledTimes(1);
     const [action, extra] = recordAudit.mock.calls[0];
     expect(action).toBe('batchAutoTag');
-    expect(extra.fields).toEqual(['scanned:2', 'processed:1', 'failed:1']);
+    expect(extra.fields?.[0]).toBe('local'); // refresh=false → 'local'
+  });
+
+  it('with refresh:true, runs refreshMetaStore first (extra GitHub pull)', async () => {
+    listRepos.mockResolvedValue([]);
+    const res = await batchAutoTagStepAction('empty/repo', { refresh: true });
+    expect(res.refreshed).toBe(true);
+    expect(refreshMeta).toHaveBeenCalledTimes(1);
+    expect(refreshMeta.mock.calls[0][0]).toBe('empty/repo');
+    const [, extra] = recordAudit.mock.calls[0];
+    expect(extra.fields?.[0]).toBe('refresh');
+  });
+
+  it('soft LLM failure returns applied=false + llmError, no throw', async () => {
+    suggestTags.mockRejectedValue(new Error('rate limited'));
+    const res = await batchAutoTagStepAction('a/b');
+    expect(res.applied).toBe(false);
+    expect(res.llmError).toBeDefined();
+    // Per flesh spec: queue can advance to the next repo instead of
+    // throwing — recordAudit still runs but with result='error'.
+    expect(recordAudit).toHaveBeenCalledTimes(1);
+    const [, extra] = recordAudit.mock.calls[0];
     expect(extra.result).toBe('error');
+  });
+
+  it('refreshMetaStore failure does not abort the LLM step (audit warns, continue)', async () => {
+    refreshMeta.mockRejectedValue(new Error('github 404'));
+    const res = await batchAutoTagStepAction('empty/repo', { refresh: true });
+    // The LLM is still called against the on-disk cache, despite the
+    // GitHub pull failing.
+    expect(suggestTags).toHaveBeenCalledTimes(1);
+    expect(res.applied).toBe(true);
   });
 });

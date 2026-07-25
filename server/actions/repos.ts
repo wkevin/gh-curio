@@ -772,10 +772,33 @@ export interface ReSuggestResult {
   llmError?: LlmUserError;
 }
 
-export async function reSuggestTagsAction(slug: string): Promise<ReSuggestResult> {
+export async function reSuggestTagsAction(
+  slug: string,
+  /** IF-17-01 优化升级 #6: 共用审核队列 opts.refresh 控制是否先拉 GitHub。
+   *  默认 `false` —— 复用 on-disk `readme.md` + `info.json`(免无故 GitHub
+   *  请求),只有管理员在 queue UI 显式点「重读 GitHub」才 `true`,这时走
+   *  scraper 拉最新 meta(刷 `readme.md` + `info.json`)再喂给 LLM。 */
+  options: { refresh?: boolean } = {},
+): Promise<ReSuggestResult> {
   expectSlug(slug);
   const doc = await getRepoStore(slug);
   if (!doc) throw new Error(`Repo not found: ${slug}`);
+
+  // IF-17-01 优化升级 #6: 显式 refresh 时先拉 GitHub;默认走盘上 cache
+  // (免无故 GitHub 请求 — 共用审核队列的「默认本地、显式刷新」约定)。
+  // Pull 失败不阻塞 LLM 流程(走 actionLog.warn,继续用盘上版本)。
+  // refreshMetaStore 已经无条件刷 readme + info.json(7d TTL 走
+  // refreshRepoAction,这层 server action 直接 ingest 即可)。
+  if (options.refresh) {
+    try {
+      await refreshMetaStore(slug);
+    } catch (e) {
+      actionLog.warn(
+        { slug, err: (e as Error).message },
+        'reSuggestTagsAction: refreshMetaStore failed; continuing with on-disk cache',
+      );
+    }
+  }
 
   // LLM failures are SOFT — return them as `llmError` so the UI can render
   // a friendly message and let the user retry. Slug + repo-existence errors
@@ -836,82 +859,131 @@ function expectSlug(s: string): void {
 }
 
 /* ────────────────────────────────────────────────────────────────────────── */
-/*  IF-17-01 — admin batch auto-tag backfill                                  */
+/*  IF-17-01 — admin batch auto-tag (2026-07-25 flesh: 共用审核队列外壳)       */
 /* ────────────────────────────────────────────────────────────────────────── */
 
-export interface BatchAutoTagResult {
-  /** Repos that were re-suggested + tagged successfully. */
-  processed: number;
-  /** Repos whose LLM call soft-failed (left untagged). */
-  failed: number;
-  /** Per-repo failure detail so the UI can render a report without aborting. */
-  errors: { slug: string; message: string }[];
-}
-
 /**
- * IF-17-01 — admin-gated batch backfill (supports UC-04-08's upgrade path).
+ * Flesh 2026-07-25 split the old one-shot `batchAutoTagAction()` into two
+ * server actions driven by a client-side queue. UC-04-08 § "批量标注"
+ * (this PR rename) and UC-16-01 § "批量纠错" share the same queue shell;
+ * both call `reSuggestTagsAction(slug, { refresh })` to handle a single
+ * repo at a time, with admin gating + an audit row per confirmed step.
  *
- * Scans every repo whose 4 tag dimensions are ALL empty and runs each one
- * serially through `reSuggestTagsAction` (which re-invokes the LLM and
- * overwrites the empty buckets — see UC-14-01). Serial (not parallel) on
- * purpose: it respects LLM rate limits and avoids file-lock contention.
+ *   - listBatchAutoTagTargetsAction() — admin read, returns the slugs
+ *     of every repo whose 4 tag dimensions are still all empty. No
+ *     network calls, no audit record (pure scan).
+ *   - batchAutoTagStepAction(slug, opts) — admin write, performs
+ *     one re-suggest (+ opt-in GitHub refresh) and records an audit
+ *     row per *confirmed* step. Soft-failures surface in the return
+ *     shape so the queue UI can show the LLM error in-line without
+ *     abandoning the rest.
  *
- * Contract:
- *   - **admin only** — throws `PermissionDeniedError` for non-admins (does
- *     NOT silently return an empty result, so the UI can't mistake "denied"
- *     for "nothing to do").
- *   - **人优先** — only 4-dim-empty repos are selected, so repos the user has
- *     already tagged are never overwritten.
- *   - **non-fatal per repo** — an LLM soft-failure on one repo is recorded in
- *     `errors[]` and the loop continues with the rest.
- *   - N=0 → returns `{ processed: 0, failed: 0, errors: [] }` (ok).
- *
- * Not gated on `isAutoApplyTop1Tags` — that flag governs the implicit
- * new-repo apply in `addRepoAction`; this batch is an EXPLICIT admin action
- * and is decoupled from it.
+ * The client (`<BatchAutoTagQueue>`) maintains queue state in
+ * `useState` (not persisted), per flesh spec 「关闭即结束 session,
+ * 未处理项下次重新扫描」. Skip = no call; Apply = step with default
+ * (local cache) refresh=false; Re-read GitHub = step with refresh=true.
  */
-export async function batchAutoTagAction(): Promise<BatchAutoTagResult> {
-  // Explicit admin gate. Batch backfill is not tied to a single uiVisibility
-  // flag — it's an admin-only maintenance action.
-  if (!(await isAdminRequest())) {
-    throw new PermissionDeniedError('canEditRepoTags', 'batchAutoTag 仅管理员可用');
-  }
 
+/** Admin-read scan — pure, no IO beyond listing repos. */
+export async function listBatchAutoTagTargetsAction(): Promise<{ slugs: string[] }> {
+  if (!(await isAdminRequest())) {
+    throw new PermissionDeniedError(
+      'canEditRepoTags',
+      'listBatchAutoTagTargetsAction 仅管理员可用',
+    );
+  }
   const repos = await listReposStore();
   const isEmpty = (t: TagBuckets): boolean =>
     t.shape.length === 0 &&
     t.modality.length === 0 &&
     t.task.length === 0 &&
     t.domain.length === 0;
-  const empty = repos.filter((r) => isEmpty(r.tags));
+  return { slugs: repos.filter((r) => isEmpty(r.tags)).map((r) => r.slug) };
+}
 
-  const errors: { slug: string; message: string }[] = [];
-  let processed = 0;
+export interface BatchAutoTagStepResult {
+  /** Slug actually processed. */
+  slug: string;
+  /** True when the LLM was reached AND top-1 was applied; false on skip
+   *  (e.g. soft LLM failure). UI uses this to drive its progress count. */
+  applied: boolean;
+  /** Number of dim the LLM top-1 fill hit (0 when nothing was applied). */
+  dimsApplied: number;
+  /** Set when the LLM call soft-failed; the queue UI shows a friendly
+   *  message inline so the admin can retry (without losing the rest of
+   *  the queue). */
+  llmError?: LlmUserError;
+  /** True if `opts.refresh` led to a fresh GitHub fetch. */
+  refreshed: boolean;
+}
 
-  for (const repo of empty) {
-    try {
-      const res = await reSuggestTagsAction(repo.slug);
-      if (res.llmError) {
-        errors.push({ slug: repo.slug, message: res.llmError.message });
-      } else {
-        processed += 1;
+/**
+ * Admin-write — run a single re-suggest. The client queue advances only
+ * after this returns (whether successful or soft-failed). Hard errors
+ * throw so the queue can mark the row as failed in its summary.
+ */
+export async function batchAutoTagStepAction(
+  slug: string,
+  /** `refresh=true` re-pulls GitHub metadata before prompting the LLM;
+   *  default false reads the on-disk `readme.md` + `info.json`. */
+  options: { refresh?: boolean } = {},
+): Promise<BatchAutoTagStepResult> {
+  if (!(await isAdminRequest())) {
+    throw new PermissionDeniedError('canEditRepoTags', 'batchAutoTag 仅管理员可用');
+  }
+  expectSlug(slug);
+
+  let appliedTags = 0;
+  let llmError: LlmUserError | undefined;
+  try {
+    const result = await reSuggestTagsAction(slug, { refresh: options.refresh ?? false });
+    if (result.llmError) {
+      llmError = result.llmError;
+      appliedTags = 0;
+    } else {
+      // Count dims with at least one applied slug (re-deriving from the
+      // freshly-persisted doc rather than from the result payload, so a
+      // partial apply (e.g. hidden dim) is captured correctly).
+      const doc = await getRepoStore(slug);
+      if (doc) {
+        appliedTags = [
+          doc.tags.shape,
+          doc.tags.modality,
+          doc.tags.task,
+          doc.tags['domain'],
+        ].filter((arr) => Array.isArray(arr) && arr.length > 0).length;
       }
-    } catch (e) {
-      // Hard failure (repo vanished mid-run, etc.) — record + keep going.
-      errors.push({ slug: repo.slug, message: e instanceof Error ? e.message : String(e) });
     }
+  } catch (e) {
+    // Hard failure — re-throw so the queue UI marks the row as failed.
+    throw e;
   }
 
   revalidatePath('/');
   revalidatePath('/repos');
-  // UC-04-08 优化升级 — record the backfill run so admins can review the
-  // history (when, how many tagged, how many failed) on /admin/audit.
+  revalidatePath(`/repos/${slug}`);
+  // UC-04-08 优化升级 — per-confirmed-step audit row so admins can
+  // review the history in /admin/audit (apply vs refresh opt).
   recordAudit('batchAutoTag', {
-    fields: [`scanned:${empty.length}`, `processed:${processed}`, `failed:${errors.length}`],
-    result: errors.length > 0 ? 'error' : 'ok',
-    ...(errors.length > 0 ? { error: `${errors.length} 个 repo 回填失败` } : {}),
+    fields: [options.refresh ? 'refresh' : 'local', `slug:${slug}`, `applied:${appliedTags}`],
+    result: llmError ? 'error' : 'ok',
+    ...(llmError ? { error: llmError.message } : {}),
   });
-  return { processed, failed: errors.length, errors };
+  return {
+    slug,
+    applied: !llmError,
+    dimsApplied: appliedTags,
+    ...(llmError ? { llmError } : {}),
+    refreshed: options.refresh ?? false,
+  };
+}
+
+/** @deprecated kept as an alias for `listBatchAutoTagTargetsAction` —
+ *  pre-flesh callers (and tests) that expected the one-shot shape can
+ *  no longer rely on this; the queue UI drives `step()` per repo. Use
+ *  the new pair explicitly. */
+export async function batchAutoTagAction(): Promise<{ slugs: string[] }> {
+  return listBatchAutoTagTargetsAction();
 }
 
 
