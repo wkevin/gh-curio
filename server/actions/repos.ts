@@ -1018,6 +1018,8 @@ export interface ReconcileResult {
 
 /** Per-repo pending item surfaced by `listReconcileTargetsAction`. */
 export interface ReconcileQueueItem {
+  /** Stable identifier for the queue shell (slug). */
+  id: string;
   repoSlug: string;
   /** Dim → list of orphan slugs that landed in this repo (drive the
    *  deletion / mapping UI). */
@@ -1089,7 +1091,12 @@ export async function listReconcileTargetsAction(): Promise<{
       }
     }
     if (hasAny) {
-      items.push({ repoSlug: r.slug, orphanByDim, candidatesByDim: knownByDim });
+      items.push({
+        id: r.slug,
+        repoSlug: r.slug,
+        orphanByDim,
+        candidatesByDim: knownByDim,
+      });
     }
   }
   return { items };

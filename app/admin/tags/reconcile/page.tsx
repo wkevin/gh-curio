@@ -19,6 +19,7 @@ import {
   ReconcilePanel,
   type OrphanDisplay,
 } from './reconcile-panel';
+import { ReconcileQueue } from './reconcile-queue';
 
 export const dynamic = 'force-dynamic';
 
@@ -75,7 +76,25 @@ export default async function ReconcilePage() {
           ✅ 当前没有 orphan tag,无需对账。
         </div>
       ) : (
-        <ReconcilePanel initial={display} />
+        <>
+          {/*
+            UC-16-01 优化升级 #5 (2026-07-25 flesh): 新的「批量纠错」共用
+            审核队列外壳入口(next to the legacy bulk ReconcilePanel)。
+            队列路径逐个 repo 写入前确认,与 UC-04-08 批量标注共用外壳;
+            老 bulk panel 保留 for 当下「整页一次性 review + 决定」的 UX
+            (M13 admin 工作流)。
+          */}
+          <div className="mb-4 rounded-md border bg-muted/40 p-3">
+            <p className="text-xs text-muted-foreground">
+              两个入口共用同一审核队列外壳 — 逐个 repo 写入前 confirm(默认本地 LLM,
+              显式点「重读 GitHub」才拉)。下方按钮开新弹窗
+            </p>
+            <div className="mt-2">
+              <ReconcileQueue />
+            </div>
+          </div>
+          <ReconcilePanel initial={display} />
+        </>
       )}
     </div>
   );
