@@ -132,14 +132,20 @@ const ROW_HEIGHT_PX = 36;
  * IF-01-07 / UC-01-02 优化升级 — window virtualization.
  *
  * Below the threshold every row stays in the DOM (byte-identical to the old
- * behaviour — zero regression risk for the common case). At/above it, only a
- * scroll-derived window of rows renders, with top/bottom spacer divs holding
- * the full scroll height so the PAGE keeps its single native scrollbar
- * (派系 A / DA-23). Keyboard nav still works because the render window is
- * unioned with the focused row (see the render body), so the focused cell is
- * always mounted and reachable.
+ * behaviour — zero regression risk for the common case). At/above it, only
+ * a scroll-derived window of rows renders, with top/bottom spacer divs
+ * holding the full scroll height so the PAGE keeps its single native
+ * scrollbar (派系 A / DA-23). Keyboard nav still works because the render
+ * window is unioned with the focused row (see the render body), so the
+ * focused cell is always mounted and reachable.
+ *
+ * Threshold is intentionally low (50) so the optimization kicks in for
+ * realistic early-stage collections (a fresh user can land here with 60+ repos
+ * after a single "import starred list" session). The window keeps at most
+ * ~40 + overscan rows mounted regardless of total list size, so a 5,000-repo
+ * collection renders the same DOM cost as a 60-repo one.
  */
-const VIRTUALIZE_THRESHOLD = 150;
+const VIRTUALIZE_THRESHOLD = 50;
 const OVERSCAN_ROWS = 8;
 /** Approx sticky-header height in doc coords for the first-visible-row calc. */
 const HEADER_H_PX = ROW_HEIGHT_PX;
@@ -361,10 +367,11 @@ export function RepoListTable({
   /* ── Scroll container ref (single page scroll — IF-01-07 / DA-23) ─── */
   // The grid no longer scrolls internally: the whole page owns the single
   // native scrollbar (派系 A). We keep the ref only to resolve cell
-  // elements for the roving-tabindex keyboard nav. All rows are rendered
-  // — element-level virtualization was dropped along with the inner
-  // scroll container (DA-23 "不选 C 虚拟滚动"; the >1000-row perf path is
-  // the deferred IF-01-07 优化升级 item).
+  // elements for the roving-tabindex keyboard nav AND to seed the
+  // window-virtualization math with the grid's document top. Above
+  // VIRTUALIZE_THRESHOLD the rendered window is `rows.slice(startIdx,
+  // endIdx)` with top/bottom spacers preserving the full scroll height;
+  // below the threshold every row stays in the DOM.
   const scrollRef = useRef<HTMLDivElement>(null);
 
   /* ── Window virtualization (IF-01-07 / UC-01-02 优化升级) ─────────────── */
