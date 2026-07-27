@@ -828,6 +828,7 @@
     - [x] 批量编辑含 orphan tag 的 repo(2026-07-22 提):当前 reconcile 面板(`/admin/tags/reconcile`)按 orphan slug 聚合,每 slug 选 删除/映射/re-suggest → 批量 apply;用户提需求「批量处理 repo 中的无效 tag(让用户删除或修改)」语义上**多选一批含 orphan 的 repo** → 对这批 repo 内的某个 orphan tag 一次性 删除/映射/re-suggest(per-orphan-slug across multi-repo batch);可走 reconcile 面板加「repo 列表多选 + per-orphan-slug 批量操作」 或新批处理面板,需 admin gated;DOD:admin 在 reconcile 面板可多选 N 个含 orphan 的 repo + 选择「删除此 orphan」/「映射到 X」/「re-suggest」 → 批量 apply 走 IF-19-02 reconcileTagsAction 复用(无需新 server action);失败回滚到 failed[] 不中断;不引 DB(沿用 file-store);**不**答「要不要 DB」 架构问题(那是另一条 ADR / 决策记录路径,本 polish 不绑)
     - [x] 管理导航拆页后将 tag 体检入口归位标签页(2026-07-23):登录后在「标签」页展示 admin-only 功能按钮组并保留「tag 体检」入口,点击继续进入 `/admin/tags/reconcile`;不把 tag 体检放进全局顶级管理 tab;DOD:桌面 / 移动端均可从标签页 1 次点击进入,未登录完全不渲染该按钮组,既有 reconcile 深链仍可用
     - [x] 新增「**批量纠错**」共用审核队列(2026-07-25 flesh):orphan / 错误 tag 不再一次性批量 apply,而是**逐个 repo 列出可执行动作**(删除失效 tag / 映射到现存 slug / 重新标注 / 跳过),由 admin 写入前确认;重新标注沿用 IF-17-01 的本地内容 + 显式 GitHub 刷新;队列不持久化,关闭即结束 session;与 UC-04-08 批量标注共用同一审核队列外壳,两个 server action 都接进同一逐个审核 UI;DOD:reconcile 面板按钮文案与"批量标注"对齐;每次只对当前 repo 生成 / 应用动作,写入前显式确认;中途跳过或关闭不产生多余 LLM / GitHub 请求
+    - [ ] 在批量纠错基础上增加「**批量复核**」(2026-07-27 flesh):把 `reviewStatus` 待复核、`llmNeedsReview`、orphan / 错误 tag 三类信号作为共用审核队列的第三来源,按 repo slug 去重并在当前项聚合展示全部命中原因;admin 可确认通过、进入现有纠错动作或跳过;确认通过将 `reviewStatus` 设为已复核并清除 `llmNeedsReview`,但存在标签异常时必须先纠错,不能直接通过;DOD:同一 repo 多信号只入队一次且原因完整可见;确认通过原子更新两个复核字段并推进下一项;标签异常阻止直接通过;进入纠错复用 IF-19-02;跳过 / 关闭零写入且下次扫描仍出现;普通 UI 不暴露入口
   - **关联 IF**: IF-19-01 / IF-19-02 / IF-17-01 / IF-21-01
 
 ### UC-17: 仓库集合(2026-07-22 flesh 拆分「视图」)
@@ -1551,6 +1552,7 @@
   - **DOD**(必选): admin 面板列出 orphan slug + 各自 repo 数;三动作可批量 apply;部分失败累加 `failed[]` 不中断;跑完 orphan 清零;普通 UI 不暴露入口
   - **优化升级**:
     - [x] 接入批量纠错共用审核队列(2026-07-25 flesh):`reconcileTagsAction` 改为**逐个 repo 列出可执行动作**(删除 / 映射 / 重新标注 / 跳过),由 admin 写入前确认;重新标注复用 IF-17-01 `reSuggestTagsAction` 同一 server action,默认读本地内容,显式刷新才走 GitHub;与 UC-04-08 批量标注共用同一审核队列外壳,两路 server action 在 UI 上是同一逐个审核面板的不同来源;DOD:`reconcileTagsAction` 改为"返回下一个待审项",写入前需 confirm;不主动刷新 GitHub 内容;关闭 / 跳过后队列丢弃,未处理项下次重新扫描
+    - [ ] 支撑批量复核第三来源(2026-07-27 flesh):新增 repo 级候选聚合,合并 `reviewStatus` 待复核、`llmNeedsReview` 与 IF-19-01 标签异常结果,按 slug 去重并返回 `reasons[]`;审核队列复用既有逐项 UI 与 IF-19-02 纠错动作;确认通过通过既有写路径原子设置已复核状态并清除 `llmNeedsReview`,检测到标签异常时拒绝直接通过;DOD:候选聚合覆盖单信号 / 多信号 / 无信号并保证稳定去重;确认、纠错、跳过三路径有 server action 权限守卫与单测;部分失败不污染下一项;不新增 DB 或持久化队列
   - **关联 UC**: UC-16-01
 
 ### IF-20: 仓库集合 client local storage(2026-07-22 flesh 拆分)
