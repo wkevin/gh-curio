@@ -682,6 +682,7 @@
   - **实现建议**(可选): `addRepoBatchAction` 串行复用 `addRepoAction`(避免 GH API 限流 + 锁竞争);`addRepoAction` 加 `{ skipLlm: true }`,内部 LLM 步骤挪到 `void Promise.resolve().then(...)`;单条失败累计到 errors[] 不中断;前端进度条逐行显示;详情页 LLM 未就绪时显示"生成中"
   - **DOD**(可选): 提交 N=10 个,2s 内 toast"已添加 10 个";每条进度 ✅ / ⏳ / ❌;LLM 后台完成详情页自动出现;失败 retry 单条
   - **优化升级**:
+    - [ ] 批量添加表单底部增加当前提交的进度 log(2026-07-27 flesh):所有用户提交多个 repo 后,在现有逐项进度下方持续展示当前 repo / 阶段、成功 / 跳过 / 失败明细与耗时,固定高度可滚动并自动跟随最新项;新一轮提交先清空,刷新或离页后不保留;日志只显示结构化安全摘要与友好错误,不暴露 token、堆栈或原始服务端响应;DOD:N≥2 时每个 repo 至少产生开始与结束可观察状态,当前项与累计成功 / 失败数一致;失败原因可定位到 repo;自动滚动不妨碍用户手动回看;单 URL 行为不退化
   - **关联 IF**: IF-12-01 / IF-12-02 / IF-12-03
 
 ### UC-13: AI 智能打标 + sidebar 抛光 (2026-07-16 flesh)
@@ -1447,6 +1448,7 @@
   - **实现建议**(可选): `addRepoBatchAction(text)` server action:① `parseRepoUrls` 解析 ② 串行 `addRepoAction({llmDetach: true})` ③ 累加 `added/failed/skipped` ④ `revalidatePath`;串行(避免 GH API 限流 + 锁争用 + 进度可观察)
   - **DOD**(必选): N 条批量 ≤ 2s 返回;部分失败不中断;failed[] 累加可观察
   - **优化升级**:
+    - [ ] 为批量添加进度 log 提供逐 repo 结构化结果(2026-07-27 flesh):复用 `addRepoBatchAction` 现有顺序处理与 `added/failed/skipped` 汇总,让客户端可按项追加时间、repo、阶段、状态、耗时与友好 message;日志状态仅存在当前表单提交周期,不新增服务端原始日志流、SSE 通道或持久化存储;DOD:成功 / 跳过 / 失败均可映射为稳定事件;错误经过既有 friendly-error / sanitizer 边界;部分失败继续后续 repo;事件顺序与串行处理顺序一致;单测覆盖混合结果与敏感错误不透传
   - **关联 UC**: UC-12-02
 
 ### IF-13: 标签显示

@@ -468,6 +468,10 @@ graph TB
              - 通过 fs-watcher / SSE 推到详情页(复用现有 app/api/events)
           4. return { added: N, failed: [{url, reason}, ...] }
        → 前端:进度列表,逐个显示 added / failed
+       → 表单底部:固定高度可滚动的结构化 log 面板
+          - 客户端按 IF-12-03 逐 repo 结果追加 `{ time, repo, stage, status, duration, message }`
+          - 自动滚到最新项;仅保留当前提交,新提交先清空
+          - message 只用友好错误映射后的安全摘要,不展示 token / stack / 原始响应
        → 失败的 repo 允许 retry-only 那一条
 ```
 
@@ -475,6 +479,7 @@ graph TB
 - LLM 调用走 fire-and-forget,不阻塞 addRepoBatchAction 返回(详见 §7.X ADR-DA-17)
 - 顺序写避免 GitHub API 限流 + `withFileLock` 争用
 - 错误用错误数组收集,不让单条失败中断整个 batch
+- 批量进度 log 是**客户端当前提交态**,从 IF-12-03 结构化逐项结果派生并追加,不传输或渲染服务端原始日志;固定高度滚动区自动跟随最新事件,刷新 / 离页 / 新提交即丢弃,不新增 SSE、持久化存储或 ADR
 
 ### 6.3 复习老 repo + 重新打标
 
