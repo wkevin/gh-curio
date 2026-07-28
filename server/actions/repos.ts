@@ -1219,6 +1219,68 @@ export async function listReconcileTargetsAction(): Promise<{
   return { items };
 }
 
+/**
+ * UC-16-01 优化升级 (2026-07-28): 「批量复核」第三来源确认通过。
+ *
+ * 校验 `repoSlug` 当前 `reasons` 是否有 orphan 异常 — 有则
+ * 拒绝直接通过(必须先纠错,IF-19-02 的 delete / map / resuggest
+ * 路径);否则原子写 reviewStatus='digested' + 清除 llmNeedsReview。
+ */
+export interface ReviewStepResult {
+  repoSlug: string;
+  applied: boolean;
+  mutated: boolean;
+  /** 当存在 orphan 时,此字段携带拒绝原因。 */
+  message?: string;
+}
+
+export async function reviewStepAction(
+  repoSlug: string,
+): Promise<ReviewStepResult> {
+  if (!(await isAdminRequest())) {
+    throw new PermissionDeniedError('canEditRepoTags', '批量复核仅管理员可用');
+  }
+  expectSlug(repoSlug);
+
+  // Re-scan to check current reasons. The reasons may have changed since
+  // the queue was loaded (admin might have run other actions meanwhile),
+  // so we re-read live rather than trusting a stale queue snapshot.
+  const { items } = await listReconcileTargetsAction();
+  const item = items.find((i) => i.repoSlug === repoSlug);
+  if (!item) {
+    return {
+      repoSlug,
+      applied: false,
+      mutated: false,
+      message: 'repo 已无复核信号,无需确认',
+    };
+  }
+  // UC-16-01 DOD: 存在标签异常时必须先纠错,不能直接通过
+  const hasOrphan = item.reasons.some((r) => r.kind === 'orphan');
+  if (hasOrphan) {
+    return {
+      repoSlug,
+      applied: false,
+      mutated: false,
+      message: '该 repo 存在 orphan tag,请先进入纠错(删除 / 映射 / re-suggest)再确认通过',
+    };
+  }
+  // 原子写 reviewStatus='digested' + 清除 llmNeedsReview
+  try {
+    await patchRepo(repoSlug, { reviewStatus: 'digested', llmNeedsReview: false });
+    revalidatePath('/');
+    revalidatePath(`/repos/${repoSlug}`);
+    return { repoSlug, applied: true, mutated: true };
+  } catch (e) {
+    return {
+      repoSlug,
+      applied: false,
+      mutated: false,
+      message: e instanceof Error ? e.message : String(e),
+    };
+  }
+}
+
 /** Single-repo step — applies ONE decision. Returns the result so the
  *  queue UI can mark the row + advance cursor. Soft LLM failure surfaces
  *  in `message` (no throw), hard write failures also surface there. */
