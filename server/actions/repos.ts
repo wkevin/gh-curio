@@ -1117,7 +1117,18 @@ export interface ReconcileQueueItem {
    *  drop-down for 「映射到现存 slug」 is populated without a second
    *  server round-trip. */
   candidatesByDim: Record<'shape' | 'modality' | 'task' | 'domain', string[]>;
+  /**
+   * IF-19-02 优化升级 #6 (2026-07-28): 第三来源信号 reasons[]。
+   * 聚合 `reviewStatus` 待复核 / `llmNeedsReview` / orphan 异常三类
+   * 信号,按 slug 去重。UI 用此判断: 若有 'orphan' 阻止直接通过,
+   * 其余可走「确认通过」原子写。 */
+  reasons: ReconcileQueueReason[];
 }
+
+export type ReconcileQueueReason =
+  | { kind: 'reviewStatus'; status: 'reading' | 'to-try' }
+  | { kind: 'llmNeedsReview' }
+  | { kind: 'orphan'; dim: Dimension; slug: string };
 
 /** What the queue UI hands the server on each step. `resuggest.refresh`
  *  opts into a fresh GitHub pull (same contract as `batchAutoTagStepAction`);
@@ -1169,7 +1180,19 @@ export async function listReconcileTargetsAction(): Promise<{
   for (const r of repos) {
     const tags = r.tags as TagBuckets;
     const orphanByDim: ReconcileQueueItem['orphanByDim'] = {};
+    const reasons: ReconcileQueueReason[] = [];
     let hasAny = false;
+    // IF-19-02 优化升级 #6: 第三来源 — 聚合 reviewStatus 待复核 / llmNeedsReview / orphan
+    // reviewStatus 'reading' / 'to-try' → 待复核信号
+    if (r.reviewStatus === 'reading' || r.reviewStatus === 'to-try') {
+      reasons.push({ kind: 'reviewStatus', status: r.reviewStatus });
+      hasAny = true;
+    }
+    // llmNeedsReview 单独也算信号
+    if (r.llmNeedsReview) {
+      reasons.push({ kind: 'llmNeedsReview' });
+      hasAny = true;
+    }
     for (const dim of ['shape', 'modality', 'task', 'domain'] as Dim[]) {
       const orphans: string[] = [];
       for (const slug of tags[dim]) {
@@ -1177,6 +1200,9 @@ export async function listReconcileTargetsAction(): Promise<{
       }
       if (orphans.length > 0) {
         orphanByDim[dim] = orphans;
+        for (const slug of orphans) {
+          reasons.push({ kind: 'orphan', dim, slug });
+        }
         hasAny = true;
       }
     }
@@ -1186,6 +1212,7 @@ export async function listReconcileTargetsAction(): Promise<{
         repoSlug: r.slug,
         orphanByDim,
         candidatesByDim: knownByDim,
+        reasons,
       });
     }
   }

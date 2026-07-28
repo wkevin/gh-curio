@@ -1607,7 +1607,7 @@
   - **DOD**(必选): admin 面板列出 orphan slug + 各自 repo 数;三动作可批量 apply;部分失败累加 `failed[]` 不中断;跑完 orphan 清零;普通 UI 不暴露入口
   - **优化升级**:
     - [x] 接入批量纠错共用审核队列(2026-07-25 flesh):`reconcileTagsAction` 改为**逐个 repo 列出可执行动作**(删除 / 映射 / 重新标注 / 跳过),由 admin 写入前确认;重新标注复用 IF-17-01 `reSuggestTagsAction` 同一 server action,默认读本地内容,显式刷新才走 GitHub;与 UC-04-08 批量标注共用同一审核队列外壳,两路 server action 在 UI 上是同一逐个审核面板的不同来源;DOD:`reconcileTagsAction` 改为"返回下一个待审项",写入前需 confirm;不主动刷新 GitHub 内容;关闭 / 跳过后队列丢弃,未处理项下次重新扫描
-    - [ ] 支撑批量复核第三来源(2026-07-27 flesh):新增 repo 级候选聚合,合并 `reviewStatus` 待复核、`llmNeedsReview` 与 IF-19-01 标签异常结果,按 slug 去重并返回 `reasons[]`;审核队列复用既有逐项 UI 与 IF-19-02 纠错动作;确认通过通过既有写路径原子设置已复核状态并清除 `llmNeedsReview`,检测到标签异常时拒绝直接通过;DOD:候选聚合覆盖单信号 / 多信号 / 无信号并保证稳定去重;确认、纠错、跳过三路径有 server action 权限守卫与单测;部分失败不污染下一项;不新增 DB 或持久化队列
+    - [x] 支撑批量复核第三来源(2026-07-27 flesh, 2026-07-28 implement):新增 repo 级候选聚合,合并 `reviewStatus` 待复核、`llmNeedsReview` 与 IF-19-01 标签异常结果,按 slug 去重并返回 `reasons[]`;审核队列复用既有逐项 UI 与 IF-19-02 纠错动作;确认通过通过既有写路径原子设置已复核状态并清除 `llmNeedsReview`,检测到标签异常时拒绝直接通过;DOD:候选聚合覆盖单信号 / 多信号 / 无信号并保证稳定去重;确认、纠错、跳过三路径有 server action 权限守卫与单测;部分失败不污染下一项;不新增 DB 或持久化队列 — `ReconcileQueueItem` 新增 `reasons: ReconcileQueueReason[]`,kind ∈ {reviewStatus('reading'|'to-try'), llmNeedsReview, orphan(dim, slug)};`listReconcileTargetsAction` 聚合三类信号;UC-16-01 优化升级在 UI 层消费此 reasons
   - **关联 UC**: UC-16-01
 
 ### IF-20: 仓库集合 client local storage(2026-07-22 flesh 拆分)
