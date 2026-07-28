@@ -298,6 +298,21 @@ export interface AddRepoBatchFailure {
   retryable?: boolean;
 }
 
+/**
+ * IF-12-03 (2026-07-27 flesh): 逐 repo 步骤记录 — 给批量添加的
+ * 进度 log 提供结构化数据。`status` 是终态(`added` / `failed` /
+ * `skipped` / `duplicate`);`reason` 仅在非 added 时有值。
+ * `processedAt` 是 ISO 时间戳,UI 可基于此做 elapsed 显示。
+ */
+export interface AddRepoBatchStep {
+  owner: string;
+  name: string;
+  status: 'added' | 'failed' | 'skipped' | 'duplicate';
+  reason?: string;
+  retryable?: boolean;
+  processedAt: string;
+}
+
 export interface AddRepoBatchResult {
   /** Successfully added (or already-existing) slugs, in input order. */
   added: string[];
@@ -308,6 +323,9 @@ export interface AddRepoBatchResult {
   /** Duplicate `owner/name` occurrences (first one wins; the rest are
    *  listed here for the UI to show "已跳过 N 个重复项"). */
   duplicates: string[];
+  /** IF-12-03 优化升级: 逐 repo 步骤记录 — 进度 log 消费。顺序与
+   *  输入对齐(parser 解析顺序);每条都带 `processedAt` 时间戳。 */
+  steps: AddRepoBatchStep[];
 }
 
 /**
@@ -336,9 +354,18 @@ export async function addRepoBatchAction(
   // Tokens the parser couldn't even resolve → goes straight to `skipped`,
   // not `failed` (no per-row action was attempted).
   const skipped: AddRepoBatchResult['skipped'] = [...parsed.errors];
+  // IF-12-03 优化升级: 逐 repo 步骤记录(进度 log 消费)
+  const steps: AddRepoBatchStep[] = parsed.errors.map((e) => ({
+    owner: '',
+    name: e.raw,
+    status: 'skipped' as const,
+    reason: e.reason,
+    processedAt: new Date().toISOString(),
+  }));
 
   for (const repo of parsed.repos) {
     const url = `https://github.com/${repo.owner}/${repo.name}`;
+    const processedAt = new Date().toISOString();
     try {
       const r = await addRepoAction({ url, llmDetach: true });
       if (r.githubError) {
@@ -352,8 +379,22 @@ export async function addRepoBatchAction(
           reason: r.githubError.message,
           retryable: r.githubError.retryable,
         });
+        steps.push({
+          owner: repo.owner,
+          name: repo.name,
+          status: 'failed',
+          reason: r.githubError.message,
+          retryable: r.githubError.retryable,
+          processedAt,
+        });
       } else {
         added.push(r.slug);
+        steps.push({
+          owner: repo.owner,
+          name: repo.name,
+          status: 'added',
+          processedAt,
+        });
       }
     } catch (e) {
       // Hard failure (invalid url, permission denied, lock timeout). These
@@ -361,6 +402,13 @@ export async function addRepoBatchAction(
       // to zh-ify if the message is recognizable.
       const reason = friendlyActionError(e);
       failed.push({ owner: repo.owner, name: repo.name, reason });
+      steps.push({
+        owner: repo.owner,
+        name: repo.name,
+        status: 'failed',
+        reason,
+        processedAt,
+      });
     }
   }
 
@@ -371,7 +419,7 @@ export async function addRepoBatchAction(
   revalidatePath('/repos');
   revalidatePath('/repos/new');
 
-  return { added, failed, skipped, duplicates: parsed.duplicates };
+  return { added, failed, skipped, duplicates: parsed.duplicates, steps };
 }
 
 export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promise<AddRepoResult> {

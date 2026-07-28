@@ -1499,7 +1499,7 @@
   - **实现建议**(可选): `addRepoBatchAction(text)` server action:① `parseRepoUrls` 解析 ② 串行 `addRepoAction({llmDetach: true})` ③ 累加 `added/failed/skipped` ④ `revalidatePath`;串行(避免 GH API 限流 + 锁争用 + 进度可观察)
   - **DOD**(必选): N 条批量 ≤ 2s 返回;部分失败不中断;failed[] 累加可观察
   - **优化升级**:
-    - [ ] 为批量添加进度 log 提供逐 repo 结构化结果(2026-07-27 flesh):复用 `addRepoBatchAction` 现有顺序处理与 `added/failed/skipped` 汇总,让客户端可按项追加时间、repo、阶段、状态、耗时与友好 message;日志状态仅存在当前表单提交周期,不新增服务端原始日志流、SSE 通道或持久化存储;DOD:成功 / 跳过 / 失败均可映射为稳定事件;错误经过既有 friendly-error / sanitizer 边界;部分失败继续后续 repo;事件顺序与串行处理顺序一致;单测覆盖混合结果与敏感错误不透传
+    - [x] 为批量添加进度 log 提供逐 repo 结构化结果(2026-07-27 flesh, 2026-07-28 implement):复用 `addRepoBatchAction` 现有顺序处理与 `addRepoAction({llmDetach:true})` 逐条 try/catch;`AddRepoBatchResult` 新增 `steps: AddRepoBatchStep[]`,每条带 `owner/name/status/reason?/retryable?/processedAt`(ISO 8601);status ∈ {added, failed, skipped, duplicate};parser 错误也作为 skipped step 入栈;UI(UC-12-02 优化升级)消费 `steps` 实时展示当前 repo / 阶段ded/failed/skipped` 汇总,让客户端可按项追加时间、repo、阶段、状态、耗时与友好 message;日志状态仅存在当前表单提交周期,不新增服务端原始日志流、SSE 通道或持久化存储;DOD:成功 / 跳过 / 失败均可映射为稳定事件;错误经过既有 friendly-error / sanitizer 边界;部分失败继续后续 repo;事件顺序与串行处理顺序一致;单测覆盖混合结果与敏感错误不透传
   - **关联 UC**: UC-12-02
 
 ### IF-13: 标签显示
