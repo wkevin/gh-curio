@@ -106,7 +106,7 @@ describe('InfoSchema', () => {
       url: 'https://github.com/a/b',
       title: 'a/b',
       // These are NOT in the schema; they should be silently dropped.
-      tags: { shape: ['lib'], modality: [], task: [], 'domain': [] },
+      tags: { shape: ['lib'], modality: [], task: [], 'domain': [], industry: [] },
       personalRating: 5,
       llmSuggestedTags: [],
       body: 'this should not be persisted',

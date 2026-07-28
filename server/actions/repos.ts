@@ -34,6 +34,7 @@ import { parseRepoUrls } from '@/lib/repo-input-parser';
 import { loadUserConfig, DEFAULT_USER_CONFIG } from '@/lib/user-config';
 import { loadDependencies, getHiddenDims } from '@/lib/tag-dependencies';
 import { loadTaxonomy } from '@/lib/taxonomy';
+import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
 import type { TagBuckets } from '@/lib/frontmatter';
 import { friendlyActionError } from '@/lib/friendly-error';
 import {
@@ -588,6 +589,7 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
           modality: [],
           task: [],
           'domain': [],
+          industry: [],
         };
         const next = applyLlmTop1(suggestions, emptyBuckets, {
           hiddenDims,
@@ -822,7 +824,7 @@ export async function reSuggestTagsAction(
     // 起)保证 top-1 语义 —— 之前手 push 把所有 confidence > 0 的 LLM 建议
     // 全写进 tags,会引入 top2+ 的违规行为;改为只入每个 dim 的最高
     // confidence 1 个 slug,与 spec (IF-17-01 / UC-04-08 / UC-13-01) 一致。
-    const emptyBuckets: TagBuckets = { shape: [], modality: [], task: [], 'domain': [] };
+    const emptyBuckets: TagBuckets = { shape: [], modality: [], task: [], 'domain': [], industry: [] };
     const hiddenDims = new Set(
       getHiddenDims(
         // UC-13-01 优化升级 — same deps lookup as addRepoAction;shape-only
@@ -897,7 +899,8 @@ export async function listBatchAutoTagTargetsAction(): Promise<{ slugs: string[]
     t.shape.length === 0 &&
     t.modality.length === 0 &&
     t.task.length === 0 &&
-    t.domain.length === 0;
+    t.domain.length === 0 &&
+    t.industry.length === 0;
   return { slugs: repos.filter((r) => isEmpty(r.tags)).map((r) => r.slug) };
 }
 
@@ -1034,7 +1037,7 @@ export interface ReconcileQueueItem {
   repoSlug: string;
   /** Dim → list of orphan slugs that landed in this repo (drive the
    *  deletion / mapping UI). */
-  orphanByDim: Partial<Record<'shape' | 'modality' | 'task' | 'domain', string[]>>;
+  orphanByDim: Partial<Record<'shape' | 'modality' | 'task' | 'domain' | 'industry', string[]>>;
   /** Mapping candidates (already-known slugs in the same dim) so the
    *  drop-down for 「映射到现存 slug」 is populated without a second
    *  server round-trip. */
@@ -1072,19 +1075,20 @@ export async function listReconcileTargetsAction(): Promise<{
   }
   const [repos, taxonomy] = await Promise.all([listReposStore(), loadTaxonomy()]);
   const knownSet = new Set(taxonomy.tags.map((t) => t.slug));
-  const knownByDim: Record<'shape' | 'modality' | 'task' | 'domain', string[]> = {
+  const knownByDim: Record<Dimension, string[]> = {
     shape: [],
     modality: [],
     task: [],
     'domain': [],
+    industry: [],
   };
   for (const t of taxonomy.tags) {
     if (isDim(t.dimension)) knownByDim[t.dimension].push(t.slug);
   }
 
-  type Dim = 'shape' | 'modality' | 'task' | 'domain';
+  type Dim = Dimension;
   function isDim(s: string): s is Dim {
-    return s === 'shape' || s === 'modality' || s === 'task' || s === 'domain';
+    return (ALL_DIMS as readonly string[]).includes(s);
   }
   const items: ReconcileQueueItem[] = [];
   for (const r of repos) {
@@ -1177,6 +1181,7 @@ export async function reconcileStepAction(
     modality: [...doc.tags.modality],
     task: [...doc.tags.task],
     'domain': [...doc.tags['domain']],
+    industry: [...(doc.tags.industry ?? [])],
   };
 
   if (decision.action === 'delete') {
@@ -1284,6 +1289,7 @@ export async function reconcileTagsAction(
     modality: [...b.modality],
     task: [...b.task],
     'domain': [...b['domain']],
+    industry: [...(b.industry ?? [])],
   });
 
   for (const d of valid) {
@@ -1379,6 +1385,7 @@ const TagBucketsSchema = z.object({
   modality: z.array(z.string()).default([]),
   task: z.array(z.string()).default([]),
   'domain': z.array(z.string()).default([]),
+  industry: z.array(z.string()).default([]),
 });
 
 const UpdateTagsInput = z.object({

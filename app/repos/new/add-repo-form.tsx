@@ -46,7 +46,7 @@ function bucketsForSelection(
   selected: ReadonlySet<string>,
   enriched: readonly EnrichedTagSuggestion[],
 ): TagBuckets {
-  const out: TagBuckets = { shape: [], modality: [], task: [], 'domain': [] };
+  const out: TagBuckets = { shape: [], modality: [], task: [], 'domain': [], industry: [] };
   for (const s of enriched) {
     if (selected.has(suggestionKey(s))) {
       out[s.dimension].push(s.slug);

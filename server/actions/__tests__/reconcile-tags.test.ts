@@ -90,7 +90,7 @@ import type { TagBuckets } from '@/lib/frontmatter';
 type Tags = TagBuckets;
 function summary(
   slug: string,
-  tags: Tags = { shape: [], modality: [], task: [], 'domain': [] },
+  tags: Tags = { shape: [], modality: [], task: [], 'domain': [], industry: [] },
 ) {
   return {
     slug,
@@ -122,12 +122,13 @@ const KNOWN_TAGS = [
   { slug: 'multimodal', dimension: 'modality' as const, name_i18n: { zh: 'mm' }, description: '' },
 ];
 
-const TAGS_LIB_CLI: TagBuckets = { shape: ['lib', 'cli'], modality: [], task: [], 'domain': [] };
+const TAGS_LIB_CLI: TagBuckets = { shape: ['lib', 'cli'], modality: [], task: [], 'domain': [], industry: [] };
 const TAGS_LIB_CLI_DEVTOOLS: TagBuckets = {
   shape: ['lib', 'cli'],
   modality: [],
   task: [],
   'domain': ['devtools'],
+  industry: [],
 };
 
 beforeEach(() => {
@@ -169,20 +170,20 @@ describe('reconcileTagsAction — delete action', () => {
   it('scrubs orphan slug from affected repo bucket + writes via patchRepo', async () => {
     // 'old-shape' is orphan in shape, 'lib' is known; repo also has 'cli' in shape
     listRepos.mockResolvedValue([
-      summary('a/repo', { shape: ['lib', 'old-shape', 'cli'], modality: [], task: [], 'domain': [] }),
+      summary('a/repo', { shape: ['lib', 'old-shape', 'cli'], modality: [], task: [], 'domain': [], industry: [] }),
     ]);
     const res = await reconcileTagsAction([{ slug: 'old-shape', action: 'delete' }]);
     expect(res.affected).toBe(1);
     expect(res.failed).toEqual([]);
     expect(patchRepo).toHaveBeenCalledTimes(1);
     expect(patchRepo).toHaveBeenCalledWith('a/repo', {
-      tags: { shape: ['lib', 'cli'], modality: [], task: [], 'domain': [] },
+      tags: { shape: ['lib', 'cli'], modality: [], task: [], 'domain': [], industry: [] },
     });
   });
 
   it('composes multiple orphan-slug decisions into ONE patchRepo per repo', async () => {
     listRepos.mockResolvedValue([
-      summary('a/repo', { shape: ['lib', 'old-shape'], modality: ['old-mm'], task: [], 'domain': [] }),
+      summary('a/repo', { shape: ['lib', 'old-shape'], modality: ['old-mm'], task: [], 'domain': [], industry: [] }),
     ]);
     const res = await reconcileTagsAction([
       { slug: 'old-shape', action: 'delete' },
@@ -190,7 +191,7 @@ describe('reconcileTagsAction — delete action', () => {
     ]);
     expect(patchRepo).toHaveBeenCalledTimes(1);
     expect(patchRepo).toHaveBeenCalledWith('a/repo', {
-      tags: { shape: ['lib'], modality: [], task: [], 'domain': [] },
+      tags: { shape: ['lib'], modality: [], task: [], 'domain': [], industry: [] },
     });
     expect(res.affected).toBe(1);
   });
@@ -200,7 +201,7 @@ describe('reconcileTagsAction — map action', () => {
   it('replaces orphan slug with mapTo + dedupes if mapTo already in bucket', async () => {
     listRepos.mockResolvedValue([
       // 'old-shape' → 'cli' ('cli' already there; after substitute only one 'cli')
-      summary('a/repo', { shape: ['lib', 'old-shape', 'cli'], modality: [], task: [], 'domain': [] }),
+      summary('a/repo', { shape: ['lib', 'old-shape', 'cli'], modality: [], task: [], 'domain': [], industry: [] }),
     ]);
     const res = await reconcileTagsAction([{ slug: 'old-shape', action: 'map', mapTo: 'cli' }]);
     expect(res.affected).toBe(1);
@@ -209,7 +210,7 @@ describe('reconcileTagsAction — map action', () => {
   });
 
   it('refuses invalid mapTo (not in known taxonomy) → in failed[]', async () => {
-    listRepos.mockResolvedValue([summary('a/repo', { shape: ['old-shape'], modality: [], task: [], 'domain': [] })]);
+    listRepos.mockResolvedValue([summary('a/repo', { shape: ['old-shape'], modality: [], task: [], 'domain': [], industry: [] })]);
     const res = await reconcileTagsAction([{ slug: 'old-shape', action: 'map', mapTo: 'nope-not-real' }]);
     expect(res.affected).toBe(0);
     expect(res.failed).toEqual([
@@ -219,14 +220,14 @@ describe('reconcileTagsAction — map action', () => {
   });
 
   it('refuses mapTo === orphan slug → in failed[]', async () => {
-    listRepos.mockResolvedValue([summary('a/repo', { shape: ['old-shape'], modality: [], task: [], 'domain': [] })]);
+    listRepos.mockResolvedValue([summary('a/repo', { shape: ['old-shape'], modality: [], task: [], 'domain': [], industry: [] })]);
     const res = await reconcileTagsAction([{ slug: 'old-shape', action: 'map', mapTo: 'old-shape' }]);
     expect(res.affected).toBe(0);
     expect(res.failed.length).toBe(1);
   });
 
   it('refuses map without mapTo → in failed[]', async () => {
-    listRepos.mockResolvedValue([summary('a/repo', { shape: ['old-shape'], modality: [], task: [], 'domain': [] })]);
+    listRepos.mockResolvedValue([summary('a/repo', { shape: ['old-shape'], modality: [], task: [], 'domain': [], industry: [] })]);
     const res = await reconcileTagsAction([{ slug: 'old-shape', action: 'map' }]);
     expect(res.affected).toBe(0);
     expect(res.failed.length).toBe(1);
@@ -247,11 +248,11 @@ describe('reconcileTagsAction — resuggest action', () => {
     // write (that path is owned by reSuggestTagsAction's own tests).
     const { getRepo } = await import('@/lib/repo-store');
     listRepos.mockResolvedValue([
-      summary('a/repo', { shape: ['old-shape'], modality: [], task: [], 'domain': [] }),
+      summary('a/repo', { shape: ['old-shape'], modality: [], task: [], 'domain': [], industry: [] }),
     ]);
     (getRepo as ReturnType<typeof vi.fn>).mockImplementation(async (slug: string) => ({
       slug,
-      tags: { shape: [], modality: [], task: [], 'domain': [] },
+      tags: { shape: [], modality: [], task: [], 'domain': [], industry: [] },
       url: `https://github.com/${slug}`,
       title: slug,
       description: '',
@@ -282,11 +283,11 @@ describe('reconcileTagsAction — resuggest action', () => {
     // dispatch (but failed[] reflects anything that throws along the way)
     const { getRepo } = await import('@/lib/repo-store');
     listRepos.mockResolvedValue([
-      summary('a/repo', { shape: ['old-shape'], modality: ['old-mmo'], task: [], 'domain': [] }),
+      summary('a/repo', { shape: ['old-shape'], modality: ['old-mmo'], task: [], 'domain': [], industry: [] }),
     ]);
     (getRepo as ReturnType<typeof vi.fn>).mockImplementation(async (slug: string) => ({
       slug,
-      tags: { shape: [], modality: [], task: [], 'domain': [] },
+      tags: { shape: [], modality: [], task: [], 'domain': [], industry: [] },
       url: `https://github.com/${slug}`,
       title: slug,
       description: '',
@@ -323,7 +324,7 @@ describe('reconcileTagsAction — resuggest action', () => {
 describe('reconcileTagsAction — return shape + audit', () => {
   it('returns scanned/orphanSlugs/affected/failed', async () => {
     listRepos.mockResolvedValue([
-      summary('a/repo', { shape: ['old-shape'], modality: [], task: [], 'domain': ['old-domain'] }),
+      summary('a/repo', { shape: ['old-shape'], modality: [], task: [], 'domain': ['old-domain'], industry: [] }),
     ]);
     const res = await reconcileTagsAction([{ slug: 'old-shape', action: 'delete' }]);
     expect(res.scanned).toBe(1);
@@ -358,8 +359,8 @@ describe('reconcileTagsAction — return shape + audit', () => {
     // 两个 repo 都含 orphan 'old-shape',所以 patchRepo 必被调两次;
     // 第二个 reject → failed[1] 应该记录 'b/bad'
     listRepos.mockResolvedValue([
-      summary('a/good', { shape: ['old-shape'], modality: [], task: [], 'domain': [] }),
-      summary('b/bad', { shape: ['old-shape'], modality: [], task: [], 'domain': [] }),
+      summary('a/good', { shape: ['old-shape'], modality: [], task: [], 'domain': [], industry: [] }),
+      summary('b/bad', { shape: ['old-shape'], modality: [], task: [], 'domain': [], industry: [] }),
     ]);
     patchRepo
       .mockResolvedValueOnce(undefined) // a/good: 成功
@@ -382,7 +383,8 @@ describe('reconcileTagsAction — partial-failure does not abort batch', () => {
         shape: ['old-shape-a', 'old-shape-b'],
         modality: [],
         task: [],
-        'domain': [],
+        'domain': ['old-domain-a', 'old-domain-b'],
+        industry: [],
       }),
     ]);
     const res = await reconcileTagsAction([

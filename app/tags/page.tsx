@@ -26,6 +26,7 @@ export default async function TagsPage() {
     modality: displayDimensionName(dimensions.find((d) => d.id === 'modality') ?? { id: 'modality' }, 'zh'),
     task: displayDimensionName(dimensions.find((d) => d.id === 'task') ?? { id: 'task' }, 'zh'),
     'domain': displayDimensionName(dimensions.find((d) => d.id === 'domain') ?? { id: 'domain' }, 'zh'),
+    industry: displayDimensionName(dimensions.find((d) => d.id === 'industry') ?? { id: 'industry' }, 'zh'),
   };
 
   // Build one tree per dimension so each section shows that dim's tags

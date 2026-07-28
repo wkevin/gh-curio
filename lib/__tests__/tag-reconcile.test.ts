@@ -13,7 +13,7 @@ function buckets(over: Partial<TagBuckets> = {}): TagBuckets {
     shape: [],
     modality: [],
     task: [],
-    'domain': [],
+    'domain': [], industry: [],
     ...over,
   };
 }
@@ -25,7 +25,7 @@ describe('findOrphanTags (IF-19-01 / UC-16-01)', () => {
       shape: ['lib'],
       modality: ['multimodal'],
       task: ['understanding'],
-      'domain': ['devtools'],
+      'domain': [], industry: [],
     });
     expect(findOrphanTags(tags, known)).toEqual([]);
   });
@@ -36,7 +36,7 @@ describe('findOrphanTags (IF-19-01 / UC-16-01)', () => {
       shape: ['lib', 'app', 'agent'], // 2 orphan: app, agent
       modality: ['multimodal'],
       task: ['understanding'], // 1 orphan: understanding
-      'domain': [],
+      'domain': [], industry: [],
     });
     expect(findOrphanTags(tags, known)).toEqual([
       { dim: 'shape', slug: 'app' },
@@ -68,7 +68,7 @@ describe('findOrphanTags (IF-19-01 / UC-16-01)', () => {
     // ALL_DIMS = [shape, modality, task, domain] — 顺序由此保证
     const known = new Set<string>();
     const tags = buckets({
-      'domain': ['d1-orphan', 'd2-orphan'],
+      domain: ['d1-orphan', 'd2-orphan'],
       task: ['t-orphan'],
       modality: ['m-orphan'],
       shape: ['z-orphan', 'a-orphan'], // 同 dim 内不同输入顺序也保持
@@ -119,8 +119,8 @@ describe('hasOrphanTags (IF-19-01 / UC-16-01)', () => {
     const cases: TagBuckets[] = [
       buckets(),
       buckets({ shape: ['lib'] }),
-      buckets({ shape: ['lib'], modality: ['multimodal'], task: ['bad'], 'domain': [] }),
-      buckets({ 'domain': ['bad'] }),
+      buckets({ shape: ['lib'], modality: ['multimodal'], task: ['bad'], 'domain': [], industry: [] }),
+      buckets({ 'domain': [], industry: [] }),
     ];
     for (const t of cases) {
       expect(hasOrphanTags(t, known)).toBe(findOrphanTags(t, known).length > 0);

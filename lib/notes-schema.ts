@@ -71,12 +71,13 @@ const TagBucketsSchema = z.preprocess(
     modality: z.array(z.string()).default([]),
     task: z.array(z.string()).default([]),
     domain: z.array(z.string()).default([]),
+    industry: z.array(z.string()).default([]),
   }),
 );
 
 const LlmSuggestedTagSchema = z.object({
   slug: z.string(),
-  dimension: z.enum(['shape', 'modality', 'task', 'domain']) satisfies z.ZodType<Dimension>,
+  dimension: z.enum(['shape', 'modality', 'task', 'domain', 'industry']) satisfies z.ZodType<Dimension>,
   confidence: z.number(),
   rationale: z.string(),
 });
@@ -94,7 +95,7 @@ export type Confidence = z.infer<typeof Confidence>;
 
 export const NotesSchema = z.object({
   // User-owned (and LLM-suggested for the `tags` set) tags.
-  tags: TagBucketsSchema.default({ shape: [], modality: [], task: [], domain: [] }),
+  tags: TagBucketsSchema.default({ shape: [], modality: [], task: [], domain: [], industry: [] }),
   // LLM-suggested tags — kept separately so the user can see Claude's full
   // pick even after cherry-picking a subset into `tags`.
   llmSuggestedTags: z

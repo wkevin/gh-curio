@@ -118,8 +118,8 @@ import {
   batchAutoTagStepAction,
 } from '../repos';
 
-type Tags = { shape: string[]; modality: string[]; task: string[]; domain: string[] };
-const EMPTY_TAGS: Tags = { shape: [], modality: [], task: [], domain: [] };
+type Tags = { shape: string[]; modality: string[]; task: string[]; domain: string[]; industry: string[] };
+const EMPTY_TAGS: Tags = { shape: [], modality: [], task: [], domain: [], industry: [] };
 const OK_SUGGEST = {
   tags: [{ dimension: 'shape' as const, slug: 'library', confidence: 0.9 }],
   needsReview: false,

@@ -29,7 +29,7 @@ function repo(overrides: Partial<RepoSummary> = {}): RepoSummary {
     stars: 200_000,
     forks: 40_000,
     language: 'JavaScript',
-    tags: { shape: [], modality: [], task: [], domain: [] },
+    tags: { shape: [], modality: [], task: [], domain: [], industry: [] },
     reviewStatus: 'new',
     priority: 'P1',
     confidence: 'medium',
@@ -139,6 +139,7 @@ describe('joinTags', () => {
         modality: ['react', 'vue'],
         task: ['ui'],
         domain: [],
+        industry: [],
       }),
     ).toBe('react, vue, ui');
   });
@@ -150,6 +151,7 @@ describe('joinTags', () => {
         modality: [],
         task: [],
         domain: [],
+        industry: [],
       }),
     ).toBe('');
   });
@@ -161,6 +163,7 @@ describe('joinTags', () => {
         modality: [],
         task: [],
         domain: [],
+        industry: [],
       }),
     ).toBe('lib');
   });

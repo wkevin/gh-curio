@@ -51,7 +51,7 @@ const tldraw: RepoSummary = {
     shape: ['ai/02-skill', 'artifact/framework'],
     modality: [],
     task: [],
-    'domain': [],
+    'domain': [], industry: [],
   },
   reviewStatus: 'new',
   priority: 'P2',
@@ -63,14 +63,14 @@ const tldraw: RepoSummary = {
 const frameworkOnly: RepoSummary = {
   ...tldraw,
   slug: 'framework-only',
-  tags: { shape: ['artifact/framework'], modality: [], task: [], 'domain': [] },
+  tags: { shape: ['artifact/framework'], modality: [], task: [], 'domain': [], industry: [] },
 };
 
 const aiParentOnly: RepoSummary = {
   ...tldraw,
   slug: 'ai-parent-only',
   // Repo with just the bare parent slug (no children).
-  tags: { shape: ['ai'], modality: [], task: [], 'domain': [] },
+  tags: { shape: ['ai'], modality: [], task: [], 'domain': [], industry: [] },
 };
 
 describe('matchesSelection descendant-aware (2026-07-25 bug fix)', () => {

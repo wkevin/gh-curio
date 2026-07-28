@@ -15,6 +15,15 @@ dimensions:
     name_i18n:
       zh: 应用领域
       en: Domain
+  - id: industry
+    name_i18n:
+      zh: 行业
+      en: Industry
+    description: |
+      repo 服务 / 隶属的业务行业(fintech / healthtech / edtech / govtech /
+      gamedev / ecommerce 等)。与 `domain` 语义独立:domain 表达软件应用
+      领域(devtools / cloud / ML),industry 表达为哪个行业服务。
+      初始为空列表,沿用 UC-04-07 用户 taxonomy 覆盖机制由用户或 LLM 扩充。
 tags:
   # ─── shape: 软件发布/运行形态 ───
   - slug: s-artifact

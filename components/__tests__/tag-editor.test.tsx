@@ -49,7 +49,7 @@ function makeTag(slug: string, dimension: Tag['dimension'], name = slug): Tag {
   return { slug, dimension, name_i18n: { zh: name, en: name } };
 }
 
-const EMPTY: TagBuckets = { shape: [], modality: [], task: [], 'domain': [] };
+const EMPTY: TagBuckets = { shape: [], modality: [], task: [], 'domain': [], industry: [] };
 
 const TAXONOMY: Tag[] = [
   makeTag('cli', 'shape', 'CLI'),

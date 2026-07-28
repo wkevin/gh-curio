@@ -30,7 +30,7 @@ export type OrphanDisplay = {
   bySlug: Record<
     string,
     {
-      dim: 'shape' | 'modality' | 'task' | 'domain';
+      dim: import('@/lib/tag-types').Dimension;
       repoSlugs: string[];
     }
   >;

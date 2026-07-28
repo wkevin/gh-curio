@@ -17,7 +17,7 @@ import { z } from 'zod';
 // Enums
 // ────────────────────────────────────────────────────────────────────────────
 
-const DIMENSIONS = ['shape', 'modality', 'task', 'domain'] as const;
+const DIMENSIONS = ['shape', 'modality', 'task', 'domain', 'industry'] as const;
 // UC-13-03 — the `only` mode was removed. We still ACCEPT it in persisted
 // views for backward compatibility, migrating it to `include` on read.
 const TAG_MODES = ['include', 'only', 'exclude'] as const;

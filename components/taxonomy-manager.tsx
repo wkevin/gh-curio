@@ -483,6 +483,7 @@ function TagList({ tags, setTags, dimensionNames, onAfterChange }: ListProps) {
       modality: [],
       task: [],
       "domain": [],
+      industry: [],
     };
     for (const t of tags) out[t.dimension].push(t);
     for (const dim of ALL_DIMS) {

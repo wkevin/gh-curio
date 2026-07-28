@@ -304,10 +304,10 @@ describe('updateRepoTagsAction ⇄ canEditRepoTags', () => {
     setVisibility({ canEditRepoTags: true });
     await updateRepoTagsAction({
       slug: 'facebook/react',
-      tags: { shape: ['lib'], modality: [], task: [], 'domain': [] },
+      tags: { shape: ['lib'], modality: [], task: [], 'domain': [], industry: [] },
     });
     expect(repoStore.patchRepo).toHaveBeenCalledWith('facebook/react', {
-      tags: { shape: ['lib'], modality: [], task: [], 'domain': [] },
+      tags: { shape: ['lib'], modality: [], task: [], 'domain': [], industry: [] },
       // The action also clears `llmNeedsReview` so the "需要复核" badge
       // drops as soon as the user touches the tags. See
       // server/actions/__tests__/repos.test.ts for the dedicated
@@ -321,7 +321,7 @@ describe('updateRepoTagsAction ⇄ canEditRepoTags', () => {
     await expect(
       updateRepoTagsAction({
         slug: 'facebook/react',
-        tags: { shape: [], modality: [], task: [], 'domain': [] },
+        tags: { shape: [], modality: [], task: [], 'domain': [], industry: [] },
       }),
     ).rejects.toBeInstanceOf(PermissionDeniedError);
     expect(repoStore.patchRepo).not.toHaveBeenCalled();
@@ -443,7 +443,7 @@ describe('PermissionDeniedError contract', () => {
         run: () =>
           updateRepoTagsAction({
             slug: 'x/y',
-            tags: { shape: [], modality: [], task: [], 'domain': [] },
+            tags: { shape: [], modality: [], task: [], 'domain': [], industry: [] },
           }),
         permission: 'canEditRepoTags',
       },

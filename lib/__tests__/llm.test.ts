@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import { setRoot, repoDirPath, repoInfoPath, repoReadmePath } from '../path';
+import { type Dimension } from '../tag-types';
 import { clearTaxonomyCache } from '../taxonomy';
 
 // Mock the Anthropic SDK BEFORE importing llm
@@ -573,7 +574,7 @@ describe('suggestTags', () => {
     // taxonomy.yml with this content (setRoot() in beforeEach has already
     // pointed the loader at the tmp dir, so the live taxonomy reads from
     // here).
-    const dims = ['shape', 'modality', 'task', 'domain'] as const;
+    const dims = ['shape', 'modality', 'task', 'domain', 'industry'] as const;
     const tags = [];
     for (const dim of dims) {
       for (let i = 0; i < 25; i++) {
@@ -711,7 +712,7 @@ ${tags
    * cache so the next `listTags()` sees the new file.
    */
   async function writeTaxonomy(
-    counts: Record<'shape' | 'modality' | 'task' | 'domain', number>,
+    counts: Record<'shape' | 'modality' | 'task' | 'domain' | 'industry', number>,
   ): Promise<void> {
     const dims = Object.keys(counts) as Array<keyof typeof counts>;
     const tagLines: string[] = [];
@@ -778,7 +779,7 @@ ${tagLines.join('\n')}
   it('passes through a small taxonomy (< 80 tags) without sampling', async () => {
     // 4 tags total — one per dimension. The whole taxonomy should land in the
     // prompt verbatim (no sampling, no quota math).
-    await writeTaxonomy({ shape: 1, modality: 1, task: 1, 'domain': 1 });
+    await writeTaxonomy({ shape: 1, modality: 1, task: 1, 'domain': 1, industry: 0 });
     stubSuccessfulLlm();
 
     await suggestTags({ readme: 'r', topics: [], language: 'TS', description: 'd' });
@@ -793,7 +794,7 @@ ${tagLines.join('\n')}
   it('passes through 79 tags (just under threshold) without sampling', async () => {
     // 79 = MAX_TAGS_IN_PROMPT - 1. The `<= MAX_TAGS_IN_PROMPT` branch should
     // hand every tag to the prompt unchanged.
-    await writeTaxonomy({ shape: 20, modality: 20, task: 20, 'domain': 19 });
+    await writeTaxonomy({ shape: 20, modality: 20, task: 20, 'domain': 19, industry: 0 });
     stubSuccessfulLlm();
 
     await suggestTags({ readme: 'r', topics: [], language: 'TS', description: 'd' });
@@ -811,7 +812,7 @@ ${tagLines.join('\n')}
   it('does not sample at exactly 80 tags (boundary inclusive)', async () => {
     // The branch is `if (total <= MAX_TAGS_IN_PROMPT)`, so 80 is a pass-through.
     // Pin this down so a future off-by-one (e.g. `<` instead of `<=`) shows up.
-    await writeTaxonomy({ shape: 20, modality: 20, task: 20, 'domain': 20 });
+    await writeTaxonomy({ shape: 20, modality: 20, task: 20, 'domain': 20, industry: 0 });
     stubSuccessfulLlm();
 
     await suggestTags({ readme: 'r', topics: [], language: 'TS', description: 'd' });
@@ -829,7 +830,7 @@ ${tagLines.join('\n')}
   it('samples to <= 80 for 81 tags (just over threshold)', async () => {
     // 81 triggers the sampling path. Per-dim quotas are computed via
     // `floor((dim_size / total) * 80)` then leftover is distributed.
-    await writeTaxonomy({ shape: 21, modality: 20, task: 20, 'domain': 20 });
+    await writeTaxonomy({ shape: 21, modality: 20, task: 20, 'domain': 20, industry: 0 });
     stubSuccessfulLlm();
 
     await suggestTags({ readme: 'r', topics: [], language: 'TS', description: 'd' });
@@ -848,7 +849,7 @@ ${tagLines.join('\n')}
     expect(total).toBeLessThanOrEqual(80);
     // No dim swallows the budget alone (the "minimum 1" rule combined with the
     // share-based initial quota keeps the per-dim slice bounded).
-    for (const dim of ['shape', 'modality', 'task', 'domain'] as const) {
+    for (const dim of ['shape', 'modality', 'task', 'domain', 'industry'] as const) {
       expect(countDimSlugs(block, dim)).toBeLessThanOrEqual(80);
     }
   });
@@ -857,7 +858,7 @@ ${tagLines.join('\n')}
     // shape has 0 tags. The nonEmpty filter must drop it before quota math
     // runs, so its section is never rendered (renderTaxonomySections returns
     // `null` for empty dim lists and `filter(Boolean)` drops them).
-    await writeTaxonomy({ shape: 0, modality: 30, task: 30, 'domain': 30 });
+    await writeTaxonomy({ shape: 0, modality: 30, task: 30, 'domain': 30, industry: 0 });
     stubSuccessfulLlm();
 
     await suggestTags({ readme: 'r', topics: [], language: 'TS', description: 'd' });
@@ -886,7 +887,7 @@ ${tagLines.join('\n')}
     // sampling must keep the cap (≤ 70 — its own source size) and the global
     // cap (≤ 80). All four dims must still be represented so the model has
     // coverage across the taxonomy.
-    await writeTaxonomy({ shape: 70, modality: 10, task: 5, 'domain': 5 });
+    await writeTaxonomy({ shape: 70, modality: 10, task: 5, 'domain': 5, industry: 0 });
     stubSuccessfulLlm();
 
     await suggestTags({ readme: 'r', topics: [], language: 'TS', description: 'd' });
@@ -895,11 +896,12 @@ ${tagLines.join('\n')}
     const userText: string = mockCreate.mock.calls[0][0].messages[0].content;
     const block = extractTaxonomyBlock(userText);
 
-    const perDim = {
+    const perDim: Record<Dimension, number> = {
       shape: countDimSlugs(block, 'shape'),
       modality: countDimSlugs(block, 'modality'),
       task: countDimSlugs(block, 'task'),
       'domain': countDimSlugs(block, 'domain'),
+      industry: countDimSlugs(block, 'industry'),
     };
 
     // shape is dominant in source (70/90 ≈ 78%) so it must dominate the prompt

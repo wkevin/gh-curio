@@ -317,7 +317,7 @@ function makeFrontmatter(overrides: Partial<RepoFrontmatter> = {}): RepoFrontmat
     sizeKB: 102_400,
     topics: ['javascript', 'ui'],
     readme: '# React\nA library for building UIs',
-    tags: { shape: ['lib'], modality: [], task: ['generation'], 'domain': [] },
+    tags: { shape: ['lib'], modality: [], task: ['generation'], 'domain': [], industry: [] },
     reviewStatus: 'reading',
     priority: 'P1',
     confidence: 'medium',

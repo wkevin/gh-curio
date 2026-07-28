@@ -74,7 +74,7 @@ vi.mock('@/lib/llm', () => ({
         shape: [],
         modality: [],
         task: [],
-        'domain': [],
+        'domain': [], industry: [],
       };
       for (const dim of Object.keys(out)) {
         const cands = result.tags.filter(
@@ -213,7 +213,7 @@ function makeDoc(overrides: Record<string, unknown> = {}): any {
     stars: 1000,
     forks: 200,
     language: 'JavaScript',
-    tags: { shape: [], modality: [], task: [], 'domain': [] },
+    tags: { shape: [], modality: [], task: [], 'domain': [], industry: [] },
     reviewStatus: 'new',
     priority: 'P2',
     confidence: 'low',
@@ -570,7 +570,7 @@ describe('updateRepoTagsAction', () => {
         shape: ['lib'],
         modality: [],
         task: [],
-        'domain': [],
+        'domain': [], industry: [],
       },
     });
     expect(repoStore.patchRepo).toHaveBeenCalledWith('facebook/react', {
@@ -578,7 +578,7 @@ describe('updateRepoTagsAction', () => {
         shape: ['lib'],
         modality: [],
         task: [],
-        'domain': [],
+        'domain': [], industry: [],
       },
       // The action explicitly clears `llmNeedsReview` so that any prior
       // "需要复核" badge is dropped as soon as the user touches the tags.
@@ -596,7 +596,7 @@ describe('updateRepoTagsAction', () => {
     // doesn't silently re-introduce the asymmetry.
     await updateRepoTagsAction({
       slug: 'facebook/react',
-      tags: { shape: ['lib'], modality: [], task: [], 'domain': [] },
+      tags: { shape: ['lib'], modality: [], task: [], 'domain': [], industry: [] },
     });
     const call = vi.mocked(repoStore.patchRepo).mock.calls.at(-1);
     expect(call?.[1]).toMatchObject({ llmNeedsReview: false });
@@ -606,7 +606,7 @@ describe('updateRepoTagsAction', () => {
     await expect(
       updateRepoTagsAction({
         slug: '',
-        tags: { shape: [], modality: [], task: [], 'domain': [] },
+        tags: { shape: [], modality: [], task: [], 'domain': [], industry: [] },
       }),
     ).rejects.toThrow();
   });
@@ -619,7 +619,7 @@ describe('updateRepoTagsAction', () => {
     await expect(
       updateRepoTagsAction({
         slug: 'facebook/react',
-        tags: { shape: [], modality: [], task: [], 'domain': [] },
+        tags: { shape: [], modality: [], task: [], 'domain': [], industry: [] },
       }),
     ).rejects.toBeInstanceOf(LockBusyError);
   });
@@ -766,7 +766,7 @@ describe('reSuggestTagsAction', () => {
     expect(repoStore.patchRepo).toHaveBeenCalledWith(
       'facebook/react',
       expect.objectContaining({
-        tags: { shape: ['lib'], modality: [], task: [], 'domain': [] },
+        tags: { shape: ['lib'], modality: [], task: [], 'domain': [], industry: [] },
       }),
     );
   });
@@ -843,7 +843,7 @@ describe('revalidatePath integration', () => {
     vi.mocked(repoStore.patchRepo).mockResolvedValue(undefined);
     await updateRepoTagsAction({
       slug: 'facebook/react',
-      tags: { shape: [], modality: [], task: [], 'domain': [] },
+      tags: { shape: [], modality: [], task: [], 'domain': [], industry: [] },
     });
     expect(revalidatePath).toHaveBeenCalled();
   });

@@ -22,6 +22,7 @@ export const DIMENSION_IDS: readonly Dimension[] = [
   'modality',
   'task',
   'domain',
+  'industry',
 ] as const;
 
 /**
@@ -149,6 +150,7 @@ export function bucketsToSelected(
     modality: buckets.modality ?? [],
     task: buckets.task ?? [],
     domain: buckets.domain ?? [],
+    industry: buckets.industry ?? [],
   };
 }
 

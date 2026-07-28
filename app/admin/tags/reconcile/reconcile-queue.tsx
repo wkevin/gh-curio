@@ -22,6 +22,7 @@ import {
   type ReconcileStepDecision,
 } from '@/server/actions/repos';
 import { ReviewQueueShell } from '@/components/shared-review-queue';
+import { ALL_DIMS } from '@/lib/tag-types';
 
 export function ReconcileQueue() {
   const router = useRouter();
@@ -50,7 +51,7 @@ export function ReconcileQueue() {
       }}
       renderItemBody={(item) => {
         const orphans: Array<{ dim: string; slug: string }> = [];
-        for (const dim of ['shape', 'modality', 'task', 'domain'] as const) {
+        for (const dim of ALL_DIMS) {
           for (const slug of item.orphanByDim[dim] ?? []) {
             orphans.push({ dim, slug });
           }

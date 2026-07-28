@@ -86,7 +86,7 @@ async function maybeAutoApplyTop1(
     const deps = await loadDependencies();
     const shapeSlugs = result.tags.filter((t) => t.dimension === 'shape').map((t) => t.slug);
     const hiddenDims = new Set(getHiddenDims(deps, { shape: shapeSlugs }));
-    const emptyBuckets: TagBuckets = { shape: [], modality: [], task: [], domain: [] };
+    const emptyBuckets: TagBuckets = { shape: [], modality: [], task: [], domain: [], industry: [] };
     const next = applyLlmTop1(result, emptyBuckets, { hiddenDims });
     if (llmTop1Changed(emptyBuckets, next)) {
       await patchRepo(slug, { tags: next });

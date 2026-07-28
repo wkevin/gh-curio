@@ -10,6 +10,7 @@ vi.mock('../llm', () => ({
       modality: [...base.modality],
       task: [...base.task],
       domain: [...base.domain],
+      industry: [...(base.industry ?? [])],
     } as Record<string, string[]>;
     for (const t of result.tags) {
       if (next[t.dimension] && next[t.dimension].length === 0) next[t.dimension].push(t.slug);
@@ -43,7 +44,7 @@ import {
 } from '../llm-background';
 
 const input = { readme: '# x', topics: [], language: 'ts', description: 'x' };
-const EMPTY = { shape: [], modality: [], task: [], domain: [] };
+const EMPTY = { shape: [], modality: [], task: [], domain: [], industry: [] };
 
 describe('llm-background (IF-12-02)', () => {
   beforeEach(() => {
