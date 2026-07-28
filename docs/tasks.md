@@ -468,6 +468,38 @@
   - **优化升级**:
   - **关联 IF**: IF-02-04
 
+- [x] **UC-06-03** [P1]
+  - **作为** 长期积累数百个 repo + 自定义 taxonomy + 笔记全文 + 回收站条目的单用户
+  - **我希望** 在 admin 面板一键下载一个 .tar.gz,里面是 `$USER_ROOT` 完整目录的原生形态(`repos/<slug>/{info.json,notes.md,readme.md}` + `taxonomy.yml` + `config.json` + `.trash/<slug>/`)
+  - **以便** 硬盘坏 / 换机器 / 升级前手动存档时,**所有用户自有数据**(note body / readme 全文 / 个人 taxonomy / UI 配置 / 可恢复的回收站项)都能跟着走,而不是只剩 metadata 骨架;解压回 `$USER_ROOT` 直接顶替,无需 import 脚本
+  - **方案参考**(必选):
+    - [prd.md §2 G-13 / §4 UC-M 数据备份](./prd.md) — 产品目标与用户路径
+    - [add.md §6.6 知识库全量备份(UC-06-03)](./add.md) — 主流程
+    - [add.md §DA-32 全量备份边界](./add.md) — 与 `/api/export` 关系 + 权限 + zip-slip
+  - **实现建议**(可选): `lib/backup.ts` 流式 tar 生成(纯 Node,手写 stream,避免引入 tar 库);每个 entry path 相对 `$USER_ROOT`,首 entry 为 `MANIFEST.json`(含生成时间、host gh-curio 版本、`$USER_ROOT` 绝对路径、entry 计数 + 总字节);Content-Disposition `attachment; filename="gh-curio-backup-YYYY-MM-DD.tar.gz"`;admin middleware 复用 IF-08-05;不带 `.audit-log.jsonl`(可能很大 + 隐私敏感,显式 opt-in)
+  - **DOD**(必选): 1. 下载得到的 .tar.gz 解压后能 1:1 还原 `repos/` + `tags/` + `taxonomy.yml` + `config.json` + `.trash/` + `.locks/`(空锁目录)目录树;2. `notes.md` body / `readme.md` 全文完整保留(与 `/api/export` 的"不带 note body"差异);3. 文件权限位(mtime / mode)保留;4. 首 entry `MANIFEST.json` 含版本与生成时间;5. 仅 admin 可访问(未登录返 401/302 到 login);6. 流式生成,1000+ repo 知识库下不爆内存;7. `.audit-log.jsonl` 默认不含,有明确 opt-in 入口
+  - **优化升级**:
+    - [ ] 加入 `.audit-log.jsonl` 选项(export 时勾选"包含审计日志",zip 顶层加 flag)
+    - [ ] 备份前自动生成 SHA-256 清单,恢复时校验
+    - [ ] 备份文件分卷(超大时切 1GB/卷)
+  - **关联 IF**: IF-24-01 / IF-08-05
+
+- [x] **UC-06-04** [P1]
+  - **作为** 拿到一份 gh-curio 全量备份 .tar.gz(可能来自旧机器、可能来自历史快照、可能是朋友备份)的单用户 admin
+  - **我希望** 在 admin 面板上传该 .tar.gz,经**显式二次确认**(键入"RESTORE"或类似确认词)后解压到 `$USER_ROOT` 临时目录,校验 entry path 不逃逸(zip-slip 防御),再 atomic move 覆盖
+  - **以便** 换机后用同款 gh-curio 直接接管整库,无需手 cp -r + 修权限;或回滚到上次备份的某个时间点
+  - **方案参考**(必选):
+    - [prd.md §2 G-13 / §4 UC-M 数据恢复](./prd.md) — 产品目标与用户路径
+    - [add.md §6.6 知识库全量恢复(UC-06-04)](./add.md) — 主流程
+    - [add.md §DA-32 全量备份边界](./add.md) — destructive 操作 + 二次确认 + zip-slip
+  - **实现建议**(可选): 上传 multipart/form-data,server 先解压到 `$USER_ROOT/.restore-staging/<uuid>/`,逐 entry 校验 path(`..` / 绝对路径 / symlink 跳出 `$USER_ROOT` 一律拒收并 abort),校验和通过后**先把当前 `$USER_ROOT` 内容 mv 到 `.restore-staging/.pre-restore-<ts>/` 作为"上一次保险"**(30 天后自动清理,与 `.trash` 同一回收周期),再把 staging 内容 atomic move 回 `$USER_ROOT`;UI 必须有"键入 RESTORE 才解锁"按钮 + 目标版本号(来自 `MANIFEST.json`)回显;无 admin token 一律 401
+  - **DOD**(必选): 1. 仅 admin 可触发(未登录返 401/302 到 login);2. 上传 .tar.gz 后必须显式键入 "RESTORE" 才能继续,UI 显示 `MANIFEST.json` 中的源 host / 时间 / entry 数;3. 任何 entry path 含 `..` / 绝对路径 / symlink 逃逸 → 整次 abort + 删除 staging + 报 zip-slip 错误;4. 恢复成功后 `$USER_ROOT` 内容与 tar 解压结果 1:1 一致(包括 `info.json` / `notes.md` / `readme.md` / `taxonomy.yml` / `config.json` / `.trash/`);5. 恢复前把旧内容搬入 `.restore-staging/.pre-restore-<ts>/`,30 天后随 trash 周期清理;6. 失败(中途断电 / 校验失败 / abort)后 `$USER_ROOT` 保留旧内容不变,不进入半恢复态;7. 恢复成功后自动调用 fs-watcher 触发一次刷新,SSE 推到前端
+  - **优化升级**:
+    - [ ] 恢复前预览差异(列出 tar 中将被覆盖的文件清单)
+    - [ ] 选 restore-staging 保留时长(7 / 30 / 90 天)
+    - [ ] 校验 MANIFEST.json 版本兼容性,跨大版本恢复给警告
+  - **关联 IF**: IF-24-02 / IF-08-05 / IF-01-01
+
 ### UC-07: 主题与可访问性
 
 - [x] **UC-07-01** [P1]
@@ -1669,6 +1701,38 @@
   - **优化升级**:
   - **关联 UC**: UC-20-01
 
+### IF-24: 知识库全量备份与恢复(2026-07-28 flesh)
+
+> 支撑 UC-06-03 / UC-06-04 的服务端流式 tar 打包、zip-slip 安全解压、atomic move、pre-restore 兜底快照;admin middleware + file lock + atomicWrite 全部复用,不重造。
+
+- [x] **IF-24-01** [P1]
+  - **特性描述**: `$USER_ROOT` 全量目录的流式 tar.gz 生成器(`lib/backup.ts`),无第三方 tar 库依赖;遍历 `repos/` + `tags/` + 根级 `taxonomy.yml` / `config.json` + `.trash/` + 空 `.locks/` 目录,首 entry 写 `MANIFEST.json`,路径相对 `$USER_ROOT`,mode + mtime 保留;默认排除 `.audit-log.jsonl`(.audit-log/)除非 opt-in
+  - **方案参考**(必选):
+    - [add.md §DA-32 全量备份边界](./add.md) — 与 `/api/export` 的边界 + 排除清单
+    - [add.md §6.6 知识库全量备份(UC-06-03)](./add.md) — 调用入口与响应头
+    - [tasks.md UC-06-03](./tasks.md) — 用户行为与验收标准
+  - **实现建议**(可选): 纯 Node `zlib.createGzip()` + 手写 tar header(512 字节固定头 + 路径 padding + mode/mtime/size 字段);每写完一个 entry 立即 flush,避免 `repos/<slug>/readme.md` 大文件堆积在内存;`MANIFEST.json` 含 `version`(取 `package.json`)、`generatedAt`(ISO)、`userRoot`(绝对路径)、`entryCount`、`totalBytes`、`includesAuditLog`(bool);`app/api/backup/route.ts` GET 直接 `new Response(readable, { headers: { 'Content-Type': 'application/gzip', 'Content-Disposition': 'attachment; filename="gh-curio-backup-YYYY-MM-DD.tar.gz"', 'Cache-Control': 'no-store' } })`;admin middleware(IF-08-05)复用
+  - **DOD**(必选): 1. 输出合法 tar.gz(`tar tzf` / `tar xzf` 均通过);2. 解压后目录树与 `$USER_ROOT` 一致(`diff -r` 为空,`.audit-log.jsonl` 除外);3. `notes.md` body + `readme.md` 全文完整保留;4. mtime / mode 字节级一致;5. `MANIFEST.json` 含 5 个核心字段;6. 1000+ repo 知识库下不爆 Node 堆(实测 < 200MB);7. 单元测试覆盖空 `$USER_ROOT` / 单 repo / 含 readme / 含 trash / 含自定义 taxonomy
+  - **优化升级**:
+    - [ ] 并行 zip 多个 readme 大文件(`zlib.createGzip()` 的 `level` 调到 4 平衡速度/压缩率)
+    - [ ] 备份进度条(长任务 SSE 推送)
+    - [ ] 自动跳过 `.locks/` 临时文件目录(写时拿锁,备份时不应阻塞)
+  - **关联 UC**: UC-06-03
+
+- [x] **IF-24-02** [P1]
+  - **特性描述**: tar.gz 流式解压到 `$USER_ROOT/.restore-staging/<uuid>/`,逐 entry zip-slip 校验,校验和通过后 pre-restore 兜底快照 + atomic move;失败保留旧 `$USER_ROOT` 不动
+  - **方案参考**(必选):
+    - [add.md §DA-32 全量备份边界](./add.md) — zip-slip + 二次确认 + destructive 兜底
+    - [add.md §6.6 知识库全量恢复(UC-06-04)](./add.md) — 调用入口与回显
+    - [tasks.md UC-06-04](./tasks.md) — 用户行为与验收标准
+  - **实现建议**(可选): `app/api/backup/route.ts` POST 接收 multipart/form-data,`lib/backup.ts:extractTarGz(stream, destDir)` 边读边解压,每 entry 校验 `path.normalize(entry.path)` 必须以 `${userRootRelative}/` 开头,否则 abort + 删 staging + 抛 `ZipSlipError`;`.audit-log.jsonl` 解压时直接拒绝(若 tar 含 audit-log,提示用户 opt-in 后再传一次);解压完毕读 `MANIFEST.json` 校验必填字段;server action `restoreFromStaging(stagingId, confirmPhrase)` 接 admin 二次确认 + atomic mv(`rename` staging → `$USER_ROOT` 同时 `rename` `$USER_ROOT` → `.restore-staging/.pre-restore-<ts>/`),失败时反向回滚;reboot fs-watcher 触发 SSE
+  - **DOD**(必选): 1. 上传后返回 stagingId + MANIFEST 内容(不含 sensitive 字段),UI 显示供二次确认;2. zip-slip 测试用例(恶意 entry `../../etc/passwd` / 绝对路径 `/tmp/x` / symlink 跳出)全部 abort;3. pre-restore 兜底快照存在 `.restore-staging/.pre-restore-<ts>/` 且 `.trash/` 周期(30 天)自动清理;4. atomic move 用 `fs.rename` 单调用,失败时回滚 mv 回去;5. 单元测试覆盖正常恢复 / zip-slip 拒绝 / 中途失败 / 空 tar / 无 MANIFEST;6. 恢复成功后 `lib/repo-store.ts:listRepoDirs()` 看到新数据 + fs-watcher 推送 SSE
+  - **优化升级**:
+    - [ ] pre-restore 兜底快照与 `.trash` 共用清理逻辑(避免双份 cron)
+    - [ ] 恢复前 diff 预览(列出将被覆盖的文件清单 + size)
+    - [ ] 大库下 staging 不放 `$USER_ROOT` 内(放 `$USER_ROOT/../.restore-staging/`,避免半恢复态看不到 staging)
+  - **关联 UC**: UC-06-04 / IF-01-01
+
 ## Backlog
 
 > Backlog 的来源：
@@ -1683,7 +1747,7 @@
 - 向量检索 — pgvector / Qdrant / MiniSearch 候选对比 → flesh 时拆 IF
 - 多用户协作 — 需先重构文件锁为 OT/CRDT → flesh 时拆 UC + 配套 IF
 - 插件 / 扩展 API — 需先定契约 → flesh 时拆 IF
-- 从 Notion / Obsidian 导入现有笔记(§1.2 UC-06-04 已定义)
+- 从 Notion / Obsidian 导入现有笔记(原挂"UC-06-04",已被 2026-07-28 flesh 占用为知识库恢复;该 idea 暂搁置,后续 flesh 时另开新 ID,如 UC-06-05)
 - OAuth 登录 GitHub 同步 star 列表(§1.2 UC-09-04 已定义)
 - LLM 流式输出(实时显示建议生成过程) → flesh 时拆 UC
 - 数据 schema 加 `updatedAt` + 软删除字段(IF-01-07)

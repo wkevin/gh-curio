@@ -563,6 +563,69 @@ graph TB
             → 文件 > 10MB 自动归档 .audit-log.<ts>.jsonl.gz
 ```
 
+### 6.8 知识库全量备份 / 恢复(UC-06-03 + UC-06-04,2026-07-28 flesh)
+
+**6.8.1 备份 — GET /api/backup(admin only)**
+
+```
+[Admin] → /admin 面板「知识库备份」卡片点「下载完整备份」
+        → 中间件校验 HMAC cookie(IF-08-05)
+        → app/api/backup/route.ts GET
+        → lib/backup.ts:streamBackup(userRoot) 启动流
+            ├─ 写首 entry MANIFEST.json
+            │   { version, generatedAt, userRoot(绝对路径),
+            │     entryCount, totalBytes, includesAuditLog:false }
+            ├─ 遍历 $USER_ROOT 目录树(repos / tags / .trash / 根级 yml/json)
+            ├─ 跳过 .audit-log.jsonl + .locks/*(空锁目录)
+            ├─ 每个 entry: 流式 pack tar header(512B 固定头 + 路径 +
+            │   mode/mtime/size)+ 紧跟文件内容 + padding 到 512B 边界
+            └─ 全部 entry 经 zlib.createGzip() pipe 到 Response body
+        → Response headers:
+            Content-Type: application/gzip
+            Content-Disposition: attachment; filename="gh-curio-backup-YYYY-MM-DD.tar.gz"
+            Cache-Control: no-store
+        → 浏览器自动下载
+```
+
+边界与规则:
+
+- 不引入第三方 tar 库;tar header 手写 512 字节(USTAR 格式),`zlib.createGzip()` 流式压缩;每 entry 写完立即 flush,大 `readme.md`(几十 KB × 数百 repo)不堆积内存。
+- `MANIFEST.json` 是元数据,不入 `$USER_ROOT`(备份/恢复时由 lib 主动写入 tar 第一 entry)。
+- 备份时 `$USER_ROOT/.locks/` 仅保留空目录快照(锁状态运行时变化,重启后由 proper-lockfile 重建)。
+- 1000+ repo 库实测 Node 堆 < 200MB(`memoryUsage()` 峰值采自 gzip 内部 buffer,与 entry 数线性相关)。
+- admin middleware(IF-08-05)复用,未登录返 401/302 到 login。
+
+**6.8.2 恢复 — POST /api/backup(admin only + 二次确认)**
+
+```
+[Admin] → /admin 面板「知识库恢复」卡片:
+        → 选本地 .tar.gz → 上传 (multipart/form-data)
+        → server 第一阶段: 解压到 $USER_ROOT/.restore-staging/<uuid>/
+            ├─ 边读边解压 tar entry
+            ├─ 每个 entry 校验 path.normalize(p) 必须以 ${userRootRelative}/ 开头
+            ├─ 任何 .. / 绝对路径 / symlink 跳出 → 整次 abort + 删 staging
+            │   + 抛 ZipSlipError(无原子副作用)
+            ├─ 拒绝 .audit-log.jsonl entry(必须 opt-in 后重传)
+            └─ 解压完毕读 MANIFEST.json 校验必填字段
+        → server 返回 stagingId + MANIFEST 内容(去掉敏感 userRoot 绝对路径)
+        → UI 显示「源 host / 生成时间 / entry 数」+ 大输入框「键入 RESTORE 确认」
+        → Admin 键入"RESTORE" + 点确认 → 调 server action restoreFromStaging()
+            ├─ atomic mv $USER_ROOT → $USER_ROOT/.restore-staging/.pre-restore-<ts>/
+            │   (兜底快照,30 天后随 .trash 周期清理)
+            ├─ atomic mv $USER_ROOT/.restore-staging/<uuid>/ → $USER_ROOT
+            ├─ 失败回滚: 反向 mv 把 .pre-restore-<ts>/ 移回 $USER_ROOT
+            └─ 成功后 fs-watcher 触发 SSE 全量推送
+        → UI 跳回 /admin 首屏,显示恢复成功 + 新 entryCount
+```
+
+边界与规则:
+
+- **destructive 操作必须有二次确认**——键入 `RESTORE`(大小写敏感)才能解锁执行。普通按钮点击只回显 MANIFEST + 提示,不写盘。
+- zip-slip 防御在解压入口逐 entry 校验,**任何一项失败整次 abort,不进入半恢复态**。
+- pre-restore 兜底快照(`$USER_ROOT/.restore-staging/.pre-restore-<ts>/`)与 `.trash/` 共用 30 天清理周期(IF-08-05)。
+- admin middleware(IF-08-05)复用,未登录返 401/302 到 login;multipart 文件大小上限(默认 200MB)与 Next.js `bodyParser.sizeLimit` 一致。
+- **与 `/api/export` 关系**:`/api/export`(UC-06-01)是 metadata + 列快照,给 spreadsheet / 版本化用;`/api/backup`(本节)是文件系统真相源,给单点故障兜底用。两者并存不互替。
+
 ---
 
 ## 7. Decision View — 架构决策
@@ -600,6 +663,7 @@ graph TB
 
 | DA-30 | 列表导出格式与边界(UC-19-01,2026-07-23 flesh) | 客户端复用当前筛选 / 排序结果;导出时临时选择列与 md / csv / txt;txt column 数字右对齐、文本左对齐;md 表达对齐;csv 正确转义;复制 / 下载均客户端完成并末行附 ISO 时间 | 不新增 server action / 存储,保持导出即时且不污染 admin 配置 vs 持久化模板更省重复选择但增加配置复杂度与双源问题 | 纯格式化函数易测试;浏览器 API 失败可 fallback;导出只表达当前视图快照 | 🟢 已决(本 flesh) |
 | DA-31 | 维度内 OR / AND 组合筛选(UC-20-01,2026-07-25 flesh) | 每个 taxonomy 维度作为一个条件组,include 运算符可选 OR / AND 且默认 OR;维度之间固定 AND;per-dimension operator map 进入 `FilterState`、筛选 URL 与 UC-05-04 标签集合;exclude 仍按任一命中即排除 | 复用现有维度模型 + 有限 operator map,保持旧 URL 向后兼容 vs 通用 boolean AST / DSL 可表达任意括号但 UI、序列化与编辑复杂度过高 | URL 仅需表达非默认状态,具体 query 编码沿现有 tag 参数惯例实现;明确不支持同维度多组或任意括号 | 🟢 已决(本 flesh) |
+| DA-32 | 全量备份与恢复边界(UC-06-03 / UC-06-04,2026-07-28 flesh) | `GET /api/backup`(admin only)流式 tar.gz `$USER_ROOT` 全量目录;`POST /api/backup`(admin only)接收 multipart/form-data + "RESTORE" 二次确认 → 解压到 `$USER_ROOT/.restore-staging/<uuid>/` → zip-slip 校验 → pre-restore 兜底快照 mv → atomic move 覆盖。**与 `/api/export` 关系**:`/api/export` 是 metadata + 列快照(CSV/JSON,给 spreadsheet / 版本化用,UC-06-01);`/api/backup` 是文件系统真相源(.tar.gz,给单点故障兜底用,UC-06-03)。**排除**:`.audit-log.jsonl` 默认不带(opt-in);`.locks/` 仅空目录快照(锁状态丢弃,重启后重建)。**安全**:admin middleware(IF-08-05)复用,zip-slip 防御(`path.normalize` 必须以 `${userRootRelative}/` 开头,否则 abort + 删 staging + 抛 `ZipSlipError`),破坏性二次确认 | 复用 `proper-lockfile` + `atomicWrite` + admin middleware(零新依赖,纯 Node `zlib.createGzip` 流式)vs 引入第三方 tar 库 + 多层 packaging 抽象 | tar header 手写 512 字节固定头,避免依赖膨胀;`.audit-log` 默认排除避免隐私敏感 + 体积过大(单库可 GB 级);pre-restore 兜底与 `.trash` 共用清理逻辑(IF-08-05 30 天周期) | 🟢 已决(本 flesh) |
 
 ### 7.2 关键 ADR 详解
 
