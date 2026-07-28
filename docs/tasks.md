@@ -919,7 +919,7 @@
   - **实现建议**(可选): 复用现有 HMAC cookie、audit / reconcile 路由、uiVisibility 配置与 actions;只重组导航和页面承载,不新增配置 schema、存储或写接口
   - **DOD**(必选): 1. 未登录仅显示默认色盾牌,点击进入登录,「审计日志 / Settings」不渲染;2. 登录后盾牌明显变色,两项 admin-only tab 与仓库 / 标签 / 看板同级且桌面 / 移动端均可达;3. `/admin` 重定向 `/admin/settings`,Settings 按「权限 / 功能开关」分组且只展示真实已有配置;4. 标签页显示 admin-only 功能按钮组并可进入既有 tag 体检路由,全局 nav 不出现 tag 体检;5. 点击激活盾牌立即登出并回仓库页,管理 tab 同步消失,页面不再提供独立登出按钮
   - **优化升级**:
-    - [ ] tag 体检入口从标签页底部上移到首屏显眼处(2026-07-25 flesh):现「tag 体检 / orphan 标签」按钮在 `/tags` 页最底部 amber 条(`TagsAdminActions`),admin 登录后仍要滚到最底才发现,与「标签专属入口留在标签页」的初衷相符但发现性差;目标:admin 登录后该入口出现在标签页**首屏显眼区**(标题行 / 维度旁),1 屏内可见,不再埋底部;DOD:admin 登录后标签页首屏即见 tag 体检入口(桌面 / 移动端均可 1 次点击进入 `/admin/tags/reconcile`);未登录完全不渲染;既有 reconcile 深链不变;入口仍留标签页、不进全局顶级 nav(符合 G-11)
+    - [x] tag 体检入口从标签页底部上移到首屏显眼处(2026-07-25 flesh, 2026-07-28 implement):现「tag 体检 / orphan 标签」按钮在 `/tags` 页最底部 amber 条(`TagsAdminActions`),admin 登录后仍要滚到最底才发现,与「标签专属入口留在标签页」的初衷相符但发现性差;目标:admin 登录后该入口出现在标签页**首屏显眼区**(标题行 / 维度旁),1 屏内可见,不再埋底部;DOD:admin 登录后标签页首屏即见 tag 体检入口(桌面 / 移动端均可 1 次点击进入 `/admin/tags/reconcile`);未登录完全不渲染;既有 reconcile 深链不变;入口仍留标签页、不进全局顶级 nav(符合 G-11) — `app/tags/page.tsx` 把 Inbox link 移到首屏头部(admin 登录后),与「管理标签」按钮并列;`TagsAdminActions` 留作未来扩展位(目前传 `isAdminAuthed={false}` 0 渲染)
   - **关联 IF**: IF-21-01
 
 ## Inner Feature

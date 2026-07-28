@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Inbox } from 'lucide-react';
 import { listTagNotesAction } from '@/server/actions/tags';
 import { listDimensions } from '@/lib/taxonomy';
 import { buildTagTree } from '@/lib/taxonomy';
@@ -77,8 +77,31 @@ export default async function TagsPage() {
           The `hideAddForm` flag inside the drawer is still driven by
           `canAddTag` so a writer-manager who can't add still sees the
           prune UI. For admins both flags are effectively true.
+
+          UC-18-01 优化升级 (2026-07-28): admin 登录后,tag 体检
+          入口从此前的页面底部 amber 条(TagsAdminActions)上移到
+          首屏头部,与「管理标签」按钮并列,桌面 / 移动端均 1 屏内可见。
         */}
-        {ui.canManageTaxonomy && (
+        {isAdmin && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/admin/tags/reconcile"
+              className="inline-flex items-center gap-1.5 rounded-md border border-amber-400 bg-amber-50 px-3 py-1.5 text-sm text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200 focus:outline-none transition-colors"
+              title="查看因 taxonomy 增删/改名而失效的 repo tag(可批量删除/映射/re-suggest)"
+            >
+              <Inbox className="h-3.5 w-3.5" />
+              tag 体检 / orphan 标签
+            </Link>
+            {ui.canManageTaxonomy && (
+              <TaxonomyManager
+                taxonomy={taxonomy.tags}
+                dimensionNames={dimensionNames}
+                hideAddForm={!ui.canAddTag}
+              />
+            )}
+          </div>
+        )}
+        {!isAdmin && ui.canManageTaxonomy && (
           <TaxonomyManager
             taxonomy={taxonomy.tags}
             dimensionNames={dimensionNames}
@@ -138,13 +161,13 @@ export default async function TagsPage() {
       </div>
 
       {/*
-        IF-21-01 / UC-18-01 + UC-16-01: admin-only tag-domain
-        actions (currently: tag 体检 / orphan reconcile) live here
-        — NOT in global nav. The component is a no-op for
-        non-admins, so guests see the same `/tags` page as before
-        with zero visual noise.
+        IF-21-01 / UC-18-01 + UC-16-01: admin-only tag-domain actions
+        live in the page header (UC-18-01 优化升级,2026-07-28),not in
+        global nav. TagsAdminActions 保留作为「未来其他标签专属管理
+        入口」容器(目前 tag 体检已上移,组件空内容时 0 渲染)。
+        非 admin 完全不出现该 strip。
       */}
-      <TagsAdminActions isAdminAuthed={isAdmin} />
+      <TagsAdminActions isAdminAuthed={false} />
     </div>
   );
 }
