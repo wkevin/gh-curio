@@ -17,109 +17,99 @@ dimensions:
       en: Domain
 tags:
   # ─── shape: 软件发布/运行形态 ───
-  - slug: artifact
+  - slug: s-artifact
     dimension: shape
     name_i18n:
       zh: 制品
       en: Artifact
-    description: |
-      repo 存在的制品形式。
-  - slug: artifact/app
+    description: repo 编译后的交付物的形式，按照 jira、harbor、nexus 等制品库的定义，有：app,cli,framework,lib,sdk...
+  - slug: s-artifact/app
     dimension: shape
     name_i18n:
       zh: 应用
       en: Application
     description: |
-      可独立运行的 GUI 应用 / Web 服务 / 后端服务(进程常驻)。区别于
-      cli (shell invocation / terminal UI) 与 lib (被 import)。
-  - slug: artifact/lib
-    dimension: shape
-    name_i18n:
-      zh: 库
-      en: Library
-    description: |
-      可被 import / install 集成的库包 —— 有 package.json / setup.py / go.mod,
-      被其他项目作为依赖引入,有版本号与 API 稳定性承诺。区别于
-      framework (提供范式) 与 tutorial (代码仅作示例)。
-  - slug: artifact/cli
+      可独立运行的 GUI 应用 / Web 服务 / 后端服务(进程常驻)。如 Docker 镜像、WAR 文件、RPM 包等，包含部署应用所需的所有组件
+  - slug: s-artifact/cli
     dimension: shape
     name_i18n:
       zh: 命令行工具
       en: CLI
     description: |
-      可独立运行的命令行工具 —— shell invocation / terminal UI;
-      常见有 man page / --help / 单二进制发布。区别于
-      app (GUI / 常驻服务) 与 lib (被 install)。
-  - slug: artifact/framework
+      可独立运行的命令行工具 —— shell invocation / terminal UI; 常见有 man page / --help / 单二进制发布。
+  - slug: s-artifact/lib
+    dimension: shape
+    name_i18n:
+      zh: 库
+      en: Library
+    description: |
+      可被 import / install 集成的库包 —— 有 package.json / setup.py / go.mod, 被其他项目作为依赖引入,有版本号与 API 稳定性承诺。
+  - slug: s-artifact/framework
     dimension: shape
     name_i18n:
       zh: 框架
       en: Framework
     description: |
-      提供开发范式与扩展点的框架 —— 用户在框架约定下写代码被框架调用,
-      README 多见 "a framework for X" / "plugin system" 等措辞。区别于
-      lib(被 import 集成) 与 skill(被 agent 加载)。
-  - slug: artifact/sdk
+      提供开发范式与扩展点的框架 —— 用户在框架约定下写代码被框架调用,README 多见 "a framework for X" / "plugin system" 等措辞。
+  - slug: s-artifact/sdk
     dimension: shape
     name_i18n:
       zh: SDK
       en: SDK
     description: |
       软件开发包，software develop kit
-  - slug: artifact/tutorial
+  - slug: s-artifact/doc
     dimension: shape
     name_i18n:
-      zh: 教程
-      en: Tutorial
+      zh: 文档
+      en: Doc
     description: |
-      教学 / 教程型 repo —— README 以"如何做"为主线,代码仅作示例,
-      通常显式说"仅供学习参考 / 不会持续更新 / 不维护"。区别于
-      skill(被 agent 加载) 和 lib(被 install 集成)。
+      文档，包括：Spce, 教程，说明文件……
 
-  - slug: stack
+  - slug: s-stack
     dimension: shape
     name_i18n:
       zh: 技术栈
       en: Stack
     description: 技术栈
-  - slug: stack/01-fe
+  - slug: s-stack/01-fe
     dimension: shape
     name_i18n:
       zh: 前端
       en: FrontEnd
     description: 前端
-  - slug: stack/02-be
+  - slug: s-stack/02-be
     dimension: shape
     name_i18n:
       zh: 后端
       en: BackEnd
     description: 后端
-  - slug: stack/10-os
+  - slug: s-stack/10-os
     dimension: shape
     name_i18n:
       zh: 操作系统
       en: OS
     description: 操作系统，如：Windows,Linux,macOS,angroid,iOS等
-  - slug: stack/20-driver
+  - slug: s-stack/20-driver
     dimension: shape
     name_i18n:
       zh: 驱动
       en: Driver
     description: 驱动，BSP 等
-  - slug: stack/30-net
+  - slug: s-stack/30-net
     dimension: shape
     name_i18n:
       zh: 网络
       en: Network
     description: ISO，TCP/IP, Wifi, 3GPP2 …… 通信和网络技术栈
 
-  - slug: ai
+  - slug: s-ai
     dimension: shape
     name_i18n:
       zh: AI
       en: AI
     description: AI(人工智能)
-  - slug: ai/01-agent
+  - slug: s-ai/01-agent
     dimension: shape
     name_i18n:
       zh: Agent
@@ -127,7 +117,7 @@ tags:
     description: |
       可自主规划 / 调用工具的 LLM 智能体 —— 自身用 LLM 做决策循环。区别于
       skill (skill 是被 agent 调用的"能力单元"而非 agent 本体)。
-  - slug: ai/02-skill
+  - slug: s-ai/02-skill
     dimension: shape
     name_i18n:
       zh: Skill
@@ -139,7 +129,7 @@ tags:
       SKILL.md / 自己的 README / 自己被调用的触发条件);agent 在合适场景
       下"加载并调用"而非 install 到依赖。区别于 lib (被 npm/pip install
       静态集成) 与 tutorial (仅作学习示例)。
-  - slug: ai/03-mcp
+  - slug: s-ai/03-mcp
     dimension: shape
     name_i18n:
       zh: MCP
@@ -150,7 +140,7 @@ tags:
       mcp.json / tools 目录 / 暴露 stdio 或 HTTP 端点;被 Claude Code
       / Cursor 等 agent 静态注册后调用。区别于 skill(通用动态加载)
       与 lib (被 import 集成)。
-  - slug: ai/10-model
+  - slug: s-ai/10-model
     dimension: shape
     name_i18n:
       zh: Model
@@ -158,7 +148,7 @@ tags:
     description: |
       模型权重仓库 (huggingface / HF mirror / Civitai 等)。
       区别于 lib (代码库) 与 framework (提供训练/推理范式)。
-  - slug: ai/11-dataset
+  - slug: s-ai/11-dataset
     dimension: shape
     name_i18n:
       zh: Dataset
@@ -168,7 +158,7 @@ tags:
       与 model (权重而非训练数据)。
 
   # ─── modality: LLM / Model / Dataset 数据形态 ───
-  - slug: vision
+  - slug: m-vision
     dimension: modality
     name_i18n:
       zh: 视觉
@@ -176,7 +166,7 @@ tags:
     description: |
       处理视觉输入/输出 —— 涵盖图像 + 视频感知(广义 CV)。
       区别于 image(纯图像数据)。
-  - slug: image
+  - slug: m-image
     dimension: modality
     name_i18n:
       zh: 图像
@@ -184,26 +174,26 @@ tags:
     description: |
       纯图像数据(非视频)—— image generation / image classification / CLIP 等。
       区别于 vision(广义视觉) 与 video(时序数据)。
-  - slug: text
+  - slug: m-text
     dimension: modality
     name_i18n:
       zh: 文本
       en: Text
     description: |
       通用文本数据。区别于 text/code(编程语言文本) 与 text/chat(对话轮次)。
-  - slug: audio
+  - slug: m-audio
     dimension: modality
     name_i18n:
       zh: 音频
       en: Audio
     description: 音频数据(语音/音乐/音效)。区别于 text(文本)。
-  - slug: video
+  - slug: m-video
     dimension: modality
     name_i18n:
       zh: 视频
       en: Video
     description: 视频数据(时序图像)。区别于 image(静态图像) 与 vision(广义视觉)。
-  - slug: multimodal
+  - slug: m-multimodal
     dimension: modality
     name_i18n:
       zh: 多模态
@@ -211,7 +201,7 @@ tags:
     description: |
       ≥ 2 种其他模态组合(例 vision+text 的 VLM, audio+text 的语音模型)。
       必须搭配至少一个单模态使用 —— 不能与单模态重复。
-  - slug: text/code
+  - slug: m-text/code
     dimension: modality
     name_i18n:
       zh: 代码 LLM
@@ -219,7 +209,7 @@ tags:
     description: |
       代码 LLM 的"text/code"复合模态 —— Codex / Copilot / CodeLlama 等。
       独立 enum slug(`parent: null`),非父子层级;path-style 表达"X 类型 Y"复合语义。
-  - slug: text/chat
+  - slug: m-text/chat
     dimension: modality
     name_i18n:
       zh: 对话 LLM
@@ -233,58 +223,166 @@ tags:
   # image/video/audio 等由 modality 表达,task 不再重复细分。
   # 旧 model/* 全部下沉:model/embedding|retrieval → knowledge;model/finetuning|inference|eval → mlops;
   #   model/understanding|generation|transformation|ocr → content;旧 task 标失效靠 IF-19 对账清理重打。
-  - slug: content
+
+  - slug: t-11-llm
     dimension: task
     name_i18n:
-      zh: 内容处理
-      en: Content
-    description: |
-      对内容的处理、分析、生成、转换、识别。子级见 content/*。
-      对应"工具功能" —— 文章分析、办公文档、跨格式转换等。
-  - slug: content/understanding
+      zh: LLM
+      en: LLM
+    description: 大模型相关的 task：训练、微调、嵌入、推理（理解、生成、转换、识别）。
+  - slug: t-11-llm/01-train
     dimension: task
     name_i18n:
-      zh: 理解
-      en: Understanding
+      zh: 训练
+      en: Train
     description: 感知/理解/分析输入(分类/检测/分割等;细粒度靠 modality + 描述表达)。
-  - slug: content/generation
+  - slug: t-11-llm/02-finetunning
     dimension: task
     name_i18n:
-      zh: 内容生成
-      en: Generation
-    description: 生成新内容(图像/视频/代码/音频由 modality 区分)。
-  - slug: content/transformation
+      zh: 微调
+      en: Finetuning
+    description: 对已有的 Model 进行微调、后训练。
+  - slug: t-11-llm/03-embedding
     dimension: task
     name_i18n:
-      zh: 格式转换
-      en: Transformation
-    description: 跨格式/语言/模态转换(翻译/转录/TTS/摘要/字幕)。
-  - slug: content/ocr
+      zh: 嵌入
+      en: Embedding
+    description: 把数据转为向量表示。
+  - slug: t-11-llm/04-inference
+    dimension: task
+    name_i18n:
+      zh: 推理
+      en: Inference
+    description: 感知/理解/分析输入(分类/检测/分割等;细粒度靠 modality + 描述表达)。
+  - slug: t-11-llm/05-eval
+    dimension: task
+    name_i18n:
+      zh: 模型评测
+      en: Evaluation
+    description: 模型/系统评估(benchmark / metric / human eval)。
+
+  - slug: t-12-vision
+    dimension: task
+    name_i18n:
+      zh: 视觉
+      en: Vision
+    description: 视觉相关的 task：OCR等
+  - slug: t-12-vision/ocr
     dimension: task
     name_i18n:
       zh: OCR
       en: OCR
     description: 从图像提取文字(场景文字识别 / 文档结构化智能)。
-  - slug: content/document
+
+  - slug: t-13-audio
+    dimension: task
+    name_i18n:
+      zh: 音频
+      en: Audio
+    description: Audio 相关的 task：tts, stt 等
+  - slug: t-13-audio/tts
+    dimension: task
+    name_i18n:
+      zh: TTS
+      en: TTS
+    description: TTS, Text to Speech, 文字转音频
+  - slug: t-13-audio/stt
+    dimension: task
+    name_i18n:
+      zh: STT
+      en: STT
+    description: STT, Speech to Text, 或者 ASR, 音频识别。 跨格式/语言/模态转换(翻译/转录/TTS/摘要/字幕)。
+
+  - slug: t-21-project
+    dimension: task
+    name_i18n:
+      zh: 项目开发
+      en: Project
+    description: 项目开发生命周期中的所有task：需求、方案设计、开发实现、测试验证、CI/CD.
+  - slug: t-21-project/01-requirements
+    dimension: task
+    name_i18n:
+      zh: 需求
+      en: Require
+    description: 需求：需求分析、需求澄清、需求拆分、实例化需求……。
+  - slug: t-21-project/02-design
+    dimension: task
+    name_i18n:
+      zh: 设计
+      en: Design
+    description: 设计 ——  UI 设计(Figma/设计系统/组件库)、原型/线框图工具、技术架构设计……
+  - slug: t-21-project/03-dev
+    dimension: task
+    name_i18n:
+      zh: 开发
+      en: Dev
+    description: 软硬件开发：开发工具，Toolchain, DevOPS、软件工程等。
+  - slug: t-21-project/04-test
+    dimension: task
+    name_i18n:
+      zh: 测试
+      en: Test
+    description: 测试相关的任务：测试用例开发，测试用例设计，测试执行，测试Checklis……
+  - slug: t-21-project/05-deploy
+    dimension: task
+    name_i18n:
+      zh: 部署
+      en: Deploy
+    description: 部署：CI/CD, DevOPS
+
+  - slug: t-22-sdk
+    dimension: task
+    name_i18n:
+      zh: SDK
+      en: SDK
+    description: Software Develop Kit 开发包级别相关 task：工作流、编排器、脚手架……
+  - slug: t-22-sdk/workflow
+    dimension: task
+    name_i18n:
+      zh: 工作流
+      en: Workflow
+    description: |
+      agent 自主规划/决策循环/多智能体编排。
+      工作流自动化/流程编排(pipeline / DAG / 任务调度)。
+  - slug: t-22-sdk/runtime
+    dimension: task
+    name_i18n:
+      zh: 运行时
+      en: Runtime
+    description: Runtime
+  - slug: t-22-sdk/scaffold
+    dimension: task
+    name_i18n:
+      zh: 脚手架
+      en: Scaffold
+    description: 开发脚手架
+
+  - slug: t-31-office
+    dimension: task
+    name_i18n:
+      zh: 办公
+      en: Office
+    description: 日常办公相关 task
+  - slug: t-31-office/document
     dimension: task
     name_i18n:
       zh: 办公文档
       en: Document
     description: 办公文档生成(PPT / Word / PDF / Keynote);原 office/slides 归此。
-  - slug: content/analysis
+  - slug: t-31-office/illustration
     dimension: task
     name_i18n:
-      zh: 文章分析
-      en: Analysis
-    description: 文章/文档分析、总结、抽取(信息点/实体/三元组)。
+      zh: 文档插图
+      en: Illustration
+    description: 插图的绘制、生成……
 
-  - slug: knowledge
+  - slug: t-32-knowledge
     dimension: task
     name_i18n:
       zh: 信息与知识
       en: Knowledge
     description: 检索/表征/信息收集。子级见 knowledge/*。
-  - slug: knowledge/collection
+  - slug: t-32-knowledge/collection
     dimension: task
     name_i18n:
       zh: 信息收集
@@ -292,169 +390,75 @@ tags:
     description: |
       信息收集 —— 网络爬取/抓取/聚合。
       信息收集型 skill / 工具的落点(如"信息收集 skill")。
-  - slug: knowledge/search
-    dimension: task
-    name_i18n:
-      zh: 搜索
-      en: Search
-    description: 站内/网络搜索能力(query → 结果)。区别于 knowledge/retrieval(文档召回排序)。
-  - slug: knowledge/retrieval
+      站内/网络搜索能力(query → 结果)。
+  - slug: t-32-knowledge/retrieval
     dimension: task
     name_i18n:
       zh: 检索
       en: Retrieval
     description: 找/排序相关文档(向量/关键词检索,含 RAG 检索增强)。
-  - slug: knowledge/embedding
-    dimension: task
-    name_i18n:
-      zh: 嵌入
-      en: Embedding
-    description: 把数据转为向量表示。
-
-  - slug: mlops
-    dimension: task
-    name_i18n:
-      zh: 模型运维
-      en: MLOps
-    description: 模型训练/部署/服务化/监控/评测。子级见 mlops/*。
-  - slug: mlops/finetuning
-    dimension: task
-    name_i18n:
-      zh: 微调
-      en: Finetuning
-    description: 在已有模型上微调(LoRA / 全参 / SFT / DPO 等)。
-  - slug: mlops/inference
-    dimension: task
-    name_i18n:
-      zh: 推理部署
-      en: Inference
-    description: 模型部署/服务化(vLLM / Triton / TGI / BentoML 等)。区别于 knowledge/reasoning(逻辑推理)。
-  - slug: mlops/eval
-    dimension: task
-    name_i18n:
-      zh: 模型评测
-      en: Evaluation
-    description: 模型/系统评估(benchmark / metric / human eval)。
-  - slug: mlops/monitoring
-    dimension: task
-    name_i18n:
-      zh: 监控
-      en: Monitoring
-    description: 模型运行时监控(drift / latency / accuracy / 自定义 metric)。
-
-  - slug: automation
-    dimension: task
-    name_i18n:
-      zh: 自动化编排
-      en: Automation
-    description: agent 编排/工作流/工具调用 —— 工具型 repo(agent/skill/cli/mcp)的功能落点。子级见 automation/*。
-  - slug: automation/agentic
-    dimension: task
-    name_i18n:
-      zh: 智能体编排
-      en: Agentic
-    description: agent 自主规划/决策循环/多智能体编排。
-  - slug: automation/workflow
-    dimension: task
-    name_i18n:
-      zh: 工作流
-      en: Workflow
-    description: 工作流自动化/流程编排(pipeline / DAG / 任务调度)。
-  - slug: automation/tool-use
-    dimension: task
-    name_i18n:
-      zh: 工具调用
-      en: Tool use
-    description: 工具调用/函数调用能力(function calling / MCP tools / plugin)。
 
   # ─── domain: 应用领域 (15 大类;小类颗粒度移至用户 $USER_ROOT/taxonomy.yml,IF-04-10) ───
-  - slug: finance
+  - slug: d-finance
     dimension: domain
     name_i18n:
       zh: 金融
       en: Finance
     description: 金融领域 —— 银行/证券/保险/支付/区块链金融等。
 
-  - slug: healthcare
+  - slug: d-healthcare
     dimension: domain
     name_i18n:
       zh: 医疗
       en: Healthcare
     description: 医疗领域 —— 临床/影像/基因组/药物/可穿戴等。
 
-  - slug: education
+  - slug: d-education
     dimension: domain
     name_i18n:
       zh: 教育
       en: Education
     description: 教育领域 —— K-12 / 高等教育 / 在线学习 / MOOC 等。
 
-  - slug: legal
+  - slug: d-legal
     dimension: domain
     name_i18n:
       zh: 法律
       en: Legal
     description: 法律科技 —— 合同/合规/判例/知识产权等。
 
-  - slug: sw-dev
-    dimension: domain
-    name_i18n:
-      zh: 软件开发
-      en: SoftwareDev
-    description: 软件开发领域的所有内容：开发工具，Toolchain, DevOPS、软件工程等。
-  - slug: sw-dev/devtools
-    dimension: domain
-    name_i18n:
-      zh: 开发工具
-      en: Dev tools
-    description: 开发者工具 —— IDE/CI/测试/版本控制/调试等。
-
-  - slug: security
+  - slug: d-security
     dimension: domain
     name_i18n:
       zh: 安全
       en: Security
     description: 网络安全 —— 密码学/漏洞扫描/渗透/防火墙等。
 
-  - slug: data
+  - slug: d-data
     dimension: domain
     name_i18n:
       zh: 数据
       en: Data
     description: 数据基础设施 —— ETL/数仓/数据治理。
 
-  - slug: cloud
-    dimension: domain
-    name_i18n:
-      zh: 云基础设施
-      en: Cloud infrastructure
-    description: 云原生基础设施 —— K8s/Docker/IaC/Serverless。
-
-  - slug: gaming
+  - slug: d-gaming
     dimension: domain
     name_i18n:
       zh: 游戏
       en: Gaming
     description: 游戏开发 —— 引擎/资源/服务器/MOD。
 
-  - slug: design
-    dimension: domain
-    name_i18n:
-      zh: 设计
-      en: Design
-    description: 设计 —— UI/UX/品牌/视觉。
-
-  - slug: robotics
+  - slug: d-robotics
     dimension: domain
     name_i18n:
       zh: 机器人
       en: Robotics
     description: 机器人 —— 自动驾驶/无人机/操控/感知。
 
-  - slug: scientific
+  - slug: d-scientific
     dimension: domain
     name_i18n:
-      zh: 科学研究
+      zh: 科研
       en: Scientific research
     description: 科学研究 —— 物理/化学/生物/天文/材料。
 
