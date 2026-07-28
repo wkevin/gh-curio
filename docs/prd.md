@@ -75,6 +75,9 @@
 | G-10 | **P1** | **视图双源 + 筛标签区下拉** — 视图频繁切换(预期 5-10 次/天),在筛标签区直接挂「筛选标签」下拉(取代顶部展开式面板 + 编辑按钮 + 导出三行);admin 视图与 user 视图**双源**(admin server-stored 共享 + user localStorage 私有),**颜色区分**(admin 紫色 brand 高亮 / user default neutral 边框)避免误用(详见 UC-05-04) |
 | G-11 | **P1** | **管理态清晰 + 分区可达** — 未登录 / 已登录的盾牌状态一眼可辨;登录后「审计日志 / Settings」与仓库 / 标签 / 看板同级且 1 次点击可达;tag 专属维护入口留在标签页;点击激活盾牌 1 次即可退出并隐藏全部管理入口 |
 | G-12 | **P1** | **列表快照可导出** — 用户在当前筛选 / 排序结果上实时选择列,以 md / csv / txt 导出或复制快照;txt 数字列右对齐、文本列左对齐,所有格式末行含导出时间 |
+| G-13 | **P1** | **知识库全量备份 / 恢复** — admin 手动下载 .tar.gz(含 `notes.md` body / `readme.md` 全文 / `taxonomy.yml` / `config.json` / `.trash/` 全套用户自有数据,而非只剩 metadata 骨架);换机后上传同一 tar.gz + 二次确认可 1:1 接管整库,无需手工 cp -r(详见 UC-06-03 / UC-06-04) |
+| G-14 | **P2** | **筛选 URL 可读** — `?tag=...` 等 URL 参数不被浏览器二次编码成 `%2B` / `%2F` 不可读字符;采用 `:` 作为 dim / slug / 路径统一分隔符(RFC 3986 unreserved,无需编码),典型 URL 形如 `?tag=+shape:s-ai:02-skill` 而非 `?tag=%2Bshape%2Fs-ai%2F02-skill`,分享 / 书签 / 复制一目了然;read 兼容旧 `/` 格式保证历史 URL 不爆(详见 UC-02-01 优化升级) |
+| G-15 | **P1** | **5 维 taxonomy:加 industry** — 从 4 维扩到 5 维,新增 `industry` 维度表达"repo 服务 / 隶属的业务行业"(fintech / healthtech / edtech 等),与 `domain`(软件应用领域)语义独立不重叠;初始 taxonomy 空 list + description 占位,沿用 UC-04-07 用户 taxonomy 覆盖机制扩充;现有 repo 全部 `industry=[]` 不回填,用户手动后填或 LLM 批量补(详见 UC-14-06) |
 
 > **非目标(明确不做)**:多用户协作 / 云端 SaaS / 关系数据库 / Tauri 桌面打包 / LLM 自动定时重打标 / 真正的鉴权系统 / GitHub Issues 管理。详见 [§3 非目标](#3-非目标) + [§6 范围外](#6-范围外-v1-不做)。
 
@@ -122,9 +125,9 @@
 - **我希望** 复制 URL → 粘贴到 `/repos/new` 表单 → 30 秒内进入详情页(GitHub 元数据 + LLM 建议 tag 已填好)
 - **以便** 在忘记前捕获这个发现,不用手填 10 个字段
 
-**UC-B 扩展(批量添加 + AI 不阻塞)** — 在 `/repos/new` 除了单个 URL,还支持一次性粘贴多个
+**UC-B 扩展(批量添加 + AI 不阻塞 + 进度日志)** — 在 `/repos/new` 除了单个 URL,还支持一次性粘贴多个
 GitHub URL(`a/b \ c/d` / `a/b, c/d` / `a/b; c/d` / 空格 / 换行等多种分隔符)一次添加多个;
-LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher 通道把结果推到详情页。
+LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher 通道把结果推到详情页。批量提交期间,表单底部固定展示当前 repo / 处理阶段、逐项成功失败与耗时的安全摘要日志,让用户能判断流程仍在推进并定位失败项;日志仅保留当前提交,不暴露 token、堆栈或原始服务端响应。
 完整 UC/IF 见 [tasks.md](./tasks.md) UC-12 / IF-12。
 
 ### UC-C:复习老 repo + 重新打标
@@ -194,15 +197,15 @@ LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher
 
 **WHY 现有痛点** — repo tag 存为纯字符串数组、不校验 taxonomy,slug 一旦被移除/改名就静默失效并残留;当前无检测更无修复。详见 add.md §DA-27 对账清理机制。
 
-### UC-L:批量标注 / 批量纠错 — admin 逐个审核(UC-04-08 + UC-16-01,2026-07-25 flesh)
+### UC-L:批量标注 / 批量纠错 / 批量复核 — admin 逐个审核(UC-04-08 + UC-16-01,2026-07-27 flesh)
 
 - **作为** 长期积累 repo 的单用户 admin
-- **我希望** admin 一键进入后,**共用一个逐个审核队列**:批量标注为 4 dim 全空的 repo 生成新建议,批量纠错为含 orphan / 错误 tag 的 repo 给出删除 / 映射 / 重新标注 / 跳过四种动作,逐个 LLM 请求、按确认或跳过推进到下一个
-- **以便** 不再“一键跑完整批 + 静默写入”,既能显著减少无意义的 GitHub 抓取与 LLM 请求(降低封 IP / 配额压力),又能在每一次写入前由我亲自把关,既省费用也提高准确性
+- **我希望** admin 一键进入后,**共用一个逐个审核队列**:批量标注为 4 dim 全空的 repo 生成新建议;批量纠错为含 orphan / 错误 tag 的 repo 给出删除 / 映射 / 重新标注 / 跳过动作;批量复核扫描 `reviewStatus` 待复核、`llmNeedsReview` 或标签异常的 repo,按 repo 去重并聚合展示命中原因,逐个确认通过、进入纠错或跳过
+- **以便** 不再“一键跑完整批 + 静默写入”,也不用逐页寻找需要人工把关的 repo;既能显著减少无意义的 GitHub 抓取与 LLM 请求(降低封 IP / 配额压力),又能在每一次写入前由我亲自把关,既省费用也提高准确性
 
-**UC-L 行为约束** — 重新标注默认读取本地 `info.json` / `readme.md`,**不主动刷 GitHub**;只有当管理员显式点“刷新 GitHub 内容”才发起 GitHub 请求;队列不持久化,关闭审核窗口即结束本次 session,未处理项下次重新扫描。批量纠错继承 UC-16-01 / IF-19-02 既有删除 / 映射能力,新增“重新标注”入口需经同款审核队列确认。
+**UC-L 行为约束** — 三种来源共用同一个 repo 级审核队列外壳,同一 repo 同时命中多个原因时只出现一次;重新标注默认读取本地 `info.json` / `readme.md`,**不主动刷 GitHub**;只有当管理员显式点“刷新 GitHub 内容”才发起 GitHub 请求;队列不持久化,关闭审核窗口即结束本次 session,未处理项下次重新扫描。批量纠错继承 UC-16-01 / IF-19-02 既有删除 / 映射能力;批量复核“确认通过”将 `reviewStatus` 设为已复核并清除 `llmNeedsReview`,但存在标签异常时必须先进入纠错,不能靠确认通过掩盖异常。
 
-**WHY 现有痛点** — 现有批量回填一旦开启即一次性跑完,既会扫到大批陈旧 / 已稳定的 repo 浪费 LLM 配额,也存在管理员意外写错 tag 的风险;orphan tag 对账动作齐全但同样缺交互层;GitHub / LLM 请求频率与准确性都需要管理员的人工节流。
+**WHY 现有痛点** — 现有批量回填一旦开启即一次性跑完,既会扫到大批陈旧 / 已稳定的 repo 浪费 LLM 配额,也存在管理员意外写错 tag 的风险;orphan tag 对账动作齐全但同样缺交互层;`reviewStatus` / `llmNeedsReview` / 标签异常又分散成多个复核信号,管理员缺少统一入口。GitHub / LLM 请求频率、复核覆盖率与准确性都需要管理员的人工节流。
 
 ### UC-K:管理工作区分区导航
 
@@ -211,6 +214,30 @@ LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher
 - **以便** 不把所有管理功能挤在一个页面里,也不用猜自己是否已登录或到处寻找管理入口
 
 **UC-K 扩展(盾牌即管理态开关)** — 未登录时盾牌保持默认色,点击进入登录;已登录时盾牌明显变色,点击即退出并回仓库页,同时隐藏管理态 tab;不再设置独立登出按钮。桌面端与移动端均沿用同一套导航语义。
+
+### UC-M:知识库全量备份 / 恢复(UC-06-03 + UC-06-04,2026-07-28 flesh)
+
+- **作为** 在 gh-curio 里累积了数百个 repo + 大量笔记全文 + 个人 taxonomy + 自定义 UI 配置 + 回收站条目的单用户 admin
+- **我希望** 在 admin 面板一键下载一个 .tar.gz,里面是 `$USER_ROOT` 目录树的原生形态;换机器后(或升级前存档)再上传同一 tar.gz,经**显式二次确认**(键入"RESTORE")后 1:1 接管整库
+- **以便** 单点故障(硬盘坏 / 误删 / 换机)不再让我丢数据,且**不是只把骨架搬走**(笔记全文 / readme / 个人 taxonomy / 回收站全部跟着走);解压回 `$USER_ROOT` 直接顶替,无需 import 脚本
+
+**WHY 现有痛点** — 当前 `/api/export`(`UC-06-01` + `IF-02-04`)只导 `info.json` 元数据 + tag frontmatter,**不包含 `notes.md` body / `readme.md` 全文 / `taxonomy.yml` / `config.json` / `.trash/`**(DOD 明文写"不带 note body,太大")。DOD 456 行也明确这是已知妥协。结果:用户以为"我备份了",实际只备份了 30% 字段。备份/恢复链路断了。本 UC 走**原生目录 tarball** 路径,绕开 metadata-only 假设。详见 add.md §DA-32 全量备份边界(与 `/api/export` 关系)。
+
+### UC-N:筛选 URL 可读性 polish(UC-02-01 升级,2026-07-28 flesh)
+
+- **作为** 经常把筛选 URL 复制到剪贴板分享给同事 / 同步到手机 / 加书签的开发者
+- **我希望** `?tag=+shape:s-ai:02-skill` 这种"一眼能读"的 URL,而非当前浏览器二次编码后的 `?tag=%2Bshape%2Fs-ai%2F02-skill`(其中 `%2B` 是被编码的 `+`,`%2F` 是被编码的 `/`)
+- **以便** 分享 / 书签 / 复制 URL 的体验质变;书签栏一眼看出"哦这是我筛 multimodal 的";不必为"URL 长什么样"做认知切换
+
+**WHY 现有痛点** — 当前 `lib/repo-filter.ts:serializeFilterState` 第 360 行硬编码 `+${dim}/${slug}` 作为 wire format,`/` 在 query string 里被 RFC 3986 当 sub-delim 二次编码为 `%2F`;`+` 在某些编码路径下也变 `%2B`。结果:筛选 URL 长得像密文,不可读、不好复制、不好记。`:` 在 query string 里是 RFC 3986 unreserved(不被编码),且 taxonomy slug 全用 `-` 不含 `:`,所以 `:` 是天然分隔符。详见 add.md §DA-33 URL 编码协议。
+
+### UC-O:5 维 taxonomy — 新增 industry 维度(UC-14-06,2026-07-28 flesh)
+
+- **作为** 收藏跨多个行业 repo 的单用户(金融工具 / 医疗 AI / 教育平台 / 电商后端 / 游戏引擎)
+- **我希望** 4 维扩成 5 维,新增 `industry` 维度专门表达"repo 服务 / 隶属的业务行业"(fintech / healthtech / edtech / govtech / gamedev / ecommerce ...);`industry` 与 `domain` 边界清晰(`domain` 表达"软件应用领域"如 devtools / cloud / ML,`industry` 表达"为哪个行业服务");`industry` 初始 taxonomy 为空 list + description 占位,我按需手动加或 LLM 批量补
+- **以便** 不再把"金融量化交易框架"这种 repo 塞到 `domain=finance` 的双层结构里(语义被强行混入"应用领域"语义);行业归属一目了然,可单独筛 `industry=fintech` 不混到 `domain`
+
+**WHY 现有痛点** — 当前 4 维 taxonomy 没有"行业"概念。`domain` 维度虽然有个 `finance` tag,但语义混杂(同时承担"应用领域 / 软件形态 / 业务行业"三种含义),用户和 LLM 都无法稳定预测"该打 `domain=finance` 还是 `domain=fintech`"。一个量化交易框架既是 `domain=fintech`(软件应用场景)又是 `industry=finance`(服务行业),硬要把两层语义压到一个维度,导致 tag 选择困难 + LLM 误判。详见 add.md §DA-34 industry 维度锚定 + 与 domain 边界。
 
 > **更多场景**:详见 tasks.md(完整 UC catalog)。
 

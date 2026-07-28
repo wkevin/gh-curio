@@ -437,6 +437,37 @@ graph TB
 - 剪切板与下载都在客户端完成；浏览器能力不可用时显示可理解的 fallback 错误，不白屏。
 - 导出时间在导出动作发生时生成，避免格式化纯函数依赖运行时环境。
 
+### 6.1.2 筛选 URL 编码协议(UC-02-01 升级,2026-07-28 flesh)
+
+**旧 wire format → 新 wire format**:
+
+| 旧(浏览器二次编码后)           | 新(浏览器不编码)         | 含义                     |
+| ------------------------------ | ------------------------ | ------------------------ |
+| `?tag=%2Bshape%2Flib`          | `?tag=+shape:lib`        | include shape=lib        |
+| `?tag=%2Bshape%2Fs-ai%2F02-skill` | `?tag=+shape:s-ai:02-skill` | include shape=s-ai/02-skill (path) |
+| `?tag=-task%2Fgeneration`      | `?tag=-task:generation`  | exclude task=generation  |
+| `?tag=%2Bmodality%2Ftext%2B+task%2Fgeneration` | `?tag=+modality:text+task:generation` | include modality=text + include task=generation |
+
+**协议规则**:
+
+- **分隔符**:`:` 统一替代 `/` 作 dim / slug / 路径分隔符(RFC 3986 sub-delim,浏览器不编码)
+- **mode prefix**:`+` include / `-` exclude / `=` legacy-only(同旧,不被编码)
+- **dim 名称**:`shape` / `modality` / `task` / `domain`,全是单词不含 `:`,可安全作前缀
+- **slug 内 path**:层级用 `:` 拼(原 `/`);`s-ai:02-skill` 内部 normalize 为 `s-ai/02-skill` 后再去 taxonomy 查
+- **read 兼容**:`lib/repo-filter.ts:parseOneTag` 同时识别 `:` 与 `/`;用户手敲 `?tag=+shape/lib` 仍能工作,旧书签不爆
+- **write 仅新**:`serializeFilterState` 写出的所有 `?tag=` value 都用 `:` 分隔;老格式 `?tag=%2F...` 不再被产生
+
+**影响范围**:
+
+- `lib/repo-filter.ts:parseOneTag` / `serializeFilterState` 主路径(UC-02-01 + IF-23-01)
+- `lib/repo-filter.ts:serializeOperatorParam` 不受影响(`?op=` 内容是 `shape:AND` 之类,不需改)
+- `lib/repo-filter.ts:serializeSort` 不受影响(`?sort=` 内容是 `stars-desc` 之类)
+- `components/compare-bar.tsx:25` 的 `?slug=` 单独审查(repo slug 不含 `:`,但若未来 taxonomy 演进含 `:` 需要 revisit)
+- `?view=` / `?saved=` / `?collection=` 都是 UUID 编码,不涉及
+- 旧 URL `?tag=%2Bshape%2Fs-ai%2F02-skill` 仍能正常打开(read 兼容)
+
+**为什么不用 `_`**:`_` 与 taxonomy slug 用的 `-` 视觉上粘连,`:` 是更明显的层级分隔;`_` 在 taxonomy 演进后可能成合法字符,避开未来冲突。
+
 ```
 [User] → /repos/new
        → 粘贴 URL（owner/name 或 https://github.com/...）
@@ -468,6 +499,10 @@ graph TB
              - 通过 fs-watcher / SSE 推到详情页(复用现有 app/api/events)
           4. return { added: N, failed: [{url, reason}, ...] }
        → 前端:进度列表,逐个显示 added / failed
+       → 表单底部:固定高度可滚动的结构化 log 面板
+          - 客户端按 IF-12-03 逐 repo 结果追加 `{ time, repo, stage, status, duration, message }`
+          - 自动滚到最新项;仅保留当前提交,新提交先清空
+          - message 只用友好错误映射后的安全摘要,不展示 token / stack / 原始响应
        → 失败的 repo 允许 retry-only 那一条
 ```
 
@@ -475,6 +510,7 @@ graph TB
 - LLM 调用走 fire-and-forget,不阻塞 addRepoBatchAction 返回(详见 §7.X ADR-DA-17)
 - 顺序写避免 GitHub API 限流 + `withFileLock` 争用
 - 错误用错误数组收集,不让单条失败中断整个 batch
+- 批量进度 log 是**客户端当前提交态**,从 IF-12-03 结构化逐项结果派生并追加,不传输或渲染服务端原始日志;固定高度滚动区自动跟随最新事件,刷新 / 离页 / 新提交即丢弃,不新增 SSE、持久化存储或 ADR
 
 ### 6.3 复习老 repo + 重新打标
 
@@ -519,6 +555,7 @@ graph TB
 - `/admin` 只作兼容入口,鉴权通过后重定向 `/admin/settings`;不再维护一份重复的管理首页。
 - 「审计日志 / Settings」仅在有效 admin cookie 下进入全局顶级导航;未登录时不渲染,而不是显示 disabled 项。
 - tag 体检等领域专属维护入口归所属页面的 admin-only 功能按钮组,不扩张为全局 tab;既有维护路由与 server action 不变。
+- 标签页本身是**交互式管理工作台**(而非只读 list):浏览 taxonomy 与调整结构在同一页完成 —— 主区可直接拖拽 tag 改父子、inline 新增 / 编辑 tag,admin 的 tag 体检入口从页面底部上移到首屏显眼处。以上均为呈现层重构,复用既有 `addTag` / `moveTag` / reconcile server action,不新增存储或写接口。
 - 盾牌是登录 / 登出的唯一常驻入口,不再单独渲染「登出」按钮;桌面与移动端共享同一状态语义。
 
 ### 6.5 软删除 + 恢复
@@ -557,6 +594,69 @@ graph TB
             → 文件 > 10MB 自动归档 .audit-log.<ts>.jsonl.gz
 ```
 
+### 6.8 知识库全量备份 / 恢复(UC-06-03 + UC-06-04,2026-07-28 flesh)
+
+**6.8.1 备份 — GET /api/backup(admin only)**
+
+```
+[Admin] → /admin 面板「知识库备份」卡片点「下载完整备份」
+        → 中间件校验 HMAC cookie(IF-08-05)
+        → app/api/backup/route.ts GET
+        → lib/backup.ts:streamBackup(userRoot) 启动流
+            ├─ 写首 entry MANIFEST.json
+            │   { version, generatedAt, userRoot(绝对路径),
+            │     entryCount, totalBytes, includesAuditLog:false }
+            ├─ 遍历 $USER_ROOT 目录树(repos / tags / .trash / 根级 yml/json)
+            ├─ 跳过 .audit-log.jsonl + .locks/*(空锁目录)
+            ├─ 每个 entry: 流式 pack tar header(512B 固定头 + 路径 +
+            │   mode/mtime/size)+ 紧跟文件内容 + padding 到 512B 边界
+            └─ 全部 entry 经 zlib.createGzip() pipe 到 Response body
+        → Response headers:
+            Content-Type: application/gzip
+            Content-Disposition: attachment; filename="gh-curio-backup-YYYY-MM-DD.tar.gz"
+            Cache-Control: no-store
+        → 浏览器自动下载
+```
+
+边界与规则:
+
+- 不引入第三方 tar 库;tar header 手写 512 字节(USTAR 格式),`zlib.createGzip()` 流式压缩;每 entry 写完立即 flush,大 `readme.md`(几十 KB × 数百 repo)不堆积内存。
+- `MANIFEST.json` 是元数据,不入 `$USER_ROOT`(备份/恢复时由 lib 主动写入 tar 第一 entry)。
+- 备份时 `$USER_ROOT/.locks/` 仅保留空目录快照(锁状态运行时变化,重启后由 proper-lockfile 重建)。
+- 1000+ repo 库实测 Node 堆 < 200MB(`memoryUsage()` 峰值采自 gzip 内部 buffer,与 entry 数线性相关)。
+- admin middleware(IF-08-05)复用,未登录返 401/302 到 login。
+
+**6.8.2 恢复 — POST /api/backup(admin only + 二次确认)**
+
+```
+[Admin] → /admin 面板「知识库恢复」卡片:
+        → 选本地 .tar.gz → 上传 (multipart/form-data)
+        → server 第一阶段: 解压到 $USER_ROOT/.restore-staging/<uuid>/
+            ├─ 边读边解压 tar entry
+            ├─ 每个 entry 校验 path.normalize(p) 必须以 ${userRootRelative}/ 开头
+            ├─ 任何 .. / 绝对路径 / symlink 跳出 → 整次 abort + 删 staging
+            │   + 抛 ZipSlipError(无原子副作用)
+            ├─ 拒绝 .audit-log.jsonl entry(必须 opt-in 后重传)
+            └─ 解压完毕读 MANIFEST.json 校验必填字段
+        → server 返回 stagingId + MANIFEST 内容(去掉敏感 userRoot 绝对路径)
+        → UI 显示「源 host / 生成时间 / entry 数」+ 大输入框「键入 RESTORE 确认」
+        → Admin 键入"RESTORE" + 点确认 → 调 server action restoreFromStaging()
+            ├─ atomic mv $USER_ROOT → $USER_ROOT/.restore-staging/.pre-restore-<ts>/
+            │   (兜底快照,30 天后随 .trash 周期清理)
+            ├─ atomic mv $USER_ROOT/.restore-staging/<uuid>/ → $USER_ROOT
+            ├─ 失败回滚: 反向 mv 把 .pre-restore-<ts>/ 移回 $USER_ROOT
+            └─ 成功后 fs-watcher 触发 SSE 全量推送
+        → UI 跳回 /admin 首屏,显示恢复成功 + 新 entryCount
+```
+
+边界与规则:
+
+- **destructive 操作必须有二次确认**——键入 `RESTORE`(大小写敏感)才能解锁执行。普通按钮点击只回显 MANIFEST + 提示,不写盘。
+- zip-slip 防御在解压入口逐 entry 校验,**任何一项失败整次 abort,不进入半恢复态**。
+- pre-restore 兜底快照(`$USER_ROOT/.restore-staging/.pre-restore-<ts>/`)与 `.trash/` 共用 30 天清理周期(IF-08-05)。
+- admin middleware(IF-08-05)复用,未登录返 401/302 到 login;multipart 文件大小上限(默认 200MB)与 Next.js `bodyParser.sizeLimit` 一致。
+- **与 `/api/export` 关系**:`/api/export`(UC-06-01)是 metadata + 列快照,给 spreadsheet / 版本化用;`/api/backup`(本节)是文件系统真相源,给单点故障兜底用。两者并存不互替。
+
 ---
 
 ## 7. Decision View — 架构决策
@@ -594,6 +694,9 @@ graph TB
 
 | DA-30 | 列表导出格式与边界(UC-19-01,2026-07-23 flesh) | 客户端复用当前筛选 / 排序结果;导出时临时选择列与 md / csv / txt;txt column 数字右对齐、文本左对齐;md 表达对齐;csv 正确转义;复制 / 下载均客户端完成并末行附 ISO 时间 | 不新增 server action / 存储,保持导出即时且不污染 admin 配置 vs 持久化模板更省重复选择但增加配置复杂度与双源问题 | 纯格式化函数易测试;浏览器 API 失败可 fallback;导出只表达当前视图快照 | 🟢 已决(本 flesh) |
 | DA-31 | 维度内 OR / AND 组合筛选(UC-20-01,2026-07-25 flesh) | 每个 taxonomy 维度作为一个条件组,include 运算符可选 OR / AND 且默认 OR;维度之间固定 AND;per-dimension operator map 进入 `FilterState`、筛选 URL 与 UC-05-04 标签集合;exclude 仍按任一命中即排除 | 复用现有维度模型 + 有限 operator map,保持旧 URL 向后兼容 vs 通用 boolean AST / DSL 可表达任意括号但 UI、序列化与编辑复杂度过高 | URL 仅需表达非默认状态,具体 query 编码沿现有 tag 参数惯例实现;明确不支持同维度多组或任意括号 | 🟢 已决(本 flesh) |
+| DA-32 | 全量备份与恢复边界(UC-06-03 / UC-06-04,2026-07-28 flesh) | `GET /api/backup`(admin only)流式 tar.gz `$USER_ROOT` 全量目录;`POST /api/backup`(admin only)接收 multipart/form-data + "RESTORE" 二次确认 → 解压到 `$USER_ROOT/.restore-staging/<uuid>/` → zip-slip 校验 → pre-restore 兜底快照 mv → atomic move 覆盖。**与 `/api/export` 关系**:`/api/export` 是 metadata + 列快照(CSV/JSON,给 spreadsheet / 版本化用,UC-06-01);`/api/backup` 是文件系统真相源(.tar.gz,给单点故障兜底用,UC-06-03)。**排除**:`.audit-log.jsonl` 默认不带(opt-in);`.locks/` 仅空目录快照(锁状态丢弃,重启后重建)。**安全**:admin middleware(IF-08-05)复用,zip-slip 防御(`path.normalize` 必须以 `${userRootRelative}/` 开头,否则 abort + 删 staging + 抛 `ZipSlipError`),破坏性二次确认 | 复用 `proper-lockfile` + `atomicWrite` + admin middleware(零新依赖,纯 Node `zlib.createGzip` 流式)vs 引入第三方 tar 库 + 多层 packaging 抽象 | tar header 手写 512 字节固定头,避免依赖膨胀;`.audit-log` 默认排除避免隐私敏感 + 体积过大(单库可 GB 级);pre-restore 兜底与 `.trash` 共用清理逻辑(IF-08-05 30 天周期) | 🟢 已决(本 flesh) |
+| DA-33 | 筛选 URL 编码协议(UC-02-01 升级,2026-07-28 flesh) | `?tag=` 等含 `encodeURIComponent` 的 URL 参数统一用 `:` 作 dim / slug / path 分隔符(RFC 3986 unreserved,浏览器不编码);旧 wire format `+shape/s-ai/02-skill`(`/` 被编码为 `%2F`)→ 新 wire format `+shape:s-ai:02-skill`。**read 兼容**:`lib/repo-filter.ts:parseOneTag` 同时识别 `/` 与 `:`,内部统一 normalize 为 `/`(与 taxonomy 存储路径一致);**write 仅新**:`serializeFilterState` 只产 `:`。**安全**:`:` 在 RFC 3986 query 里是 sub-delim,不被浏览器编码;taxonomy slug 全用 `-` 不含 `:`,无冲突 | 选 `:` 而非 `_`(用户提的备选):`_` 会让 dim 与 slug path 视觉粘连,`:` 是更明显的"层级分隔";`_` 在 taxonomy 演进后可能成合法字符(避开未来风险);`#` `=` `&` 都会跟 query 语法冲突;base64 太丑 | read 兼容零迁移成本;write 仅新格式让分享 / 书签逐步自然替换;`+` / `-` / `=` mode prefix 保留(也不被编码,语义清晰) | 🟢 已决(本 flesh) |
+| DA-34 | industry 维度锚定与 5-dim 扩展(UC-14-06,2026-07-28 flesh) | 4 维扩 5 维,新增 `industry` 维度表达"repo 服务 / 隶属的业务行业"(fintech / healthtech / edtech / govtech / gamedev / ecommerce ...)。**与 domain 边界**:`domain` = "软件应用领域"(devtools / cloud / ML / web),`industry` = "为哪个行业服务"(fintech / healthtech);同一 repo 可同时 `domain=fintech` + `industry=finance`(语义正交不冗余)。**初始空 list**:`data/taxonomy.yml` 的 industry 段只写 description 占位 + 空 tags list,沿用 UC-04-07 用户 taxonomy 覆盖机制扩充;不开初始枚举避免锁死未来演进。**位置**:维度排序 shape / modality / task / domain / industry(放最后,业务上下文作为最外层封装)。**数据迁移**:现有 repo 全部 `industry=[]` 不回填,用户手动后填或 LLM 批量补(IF-15-01 扩展支持) | 选"独立维度"而非"塞进 domain 子级":双层 `domain/finance/fintech` 强迫两层语义挤一个 dim,选择 + LLM 打标都困难;空 list 起步而非初始枚举避免 lock-in,与 UC-04-07 用户覆盖机制自然对齐 | 5 维 union type 改 + taxonomy.yml 加 dim + Zod schema 加 optional field(默认 `[]`);LLM prompt 加 industry 维度;tag-editor / filter-bar / chip / tree / export 全部 5 维化;0 新 IF,IF-15-01(4-dim 重构后端)扩展到 5-dim | 🟢 已决(本 flesh) |
 
 ### 7.2 关键 ADR 详解
 
@@ -1261,6 +1364,8 @@ dependencies:
 - ⚠️ 手动触发 = 用户得记得跑(靠 D 的加载期标记做提醒兜底)
 - ⚠️ 「映射」不持久化,同一 rename 反复出现需重复手工映射(接受:单用户低频)
 - ⚠️ 当前一次跑完整批可能写入与 LLM 误判同时放大:升级为**批量纠错** + 共用审核队列,逐个动作(删除 / 映射 / 重新标注 / 跳过)经管理员确认后再落盘(UC-16-01 + IF-19-02,2026-07-25 flesh)
+- ✅ 共用审核队列扩为**批量标注 / 批量纠错 / 批量复核三来源**(2026-07-27 flesh):候选扫描后以 repo slug 去重,把 `reviewStatus` 待复核、`llmNeedsReview`、orphan / 错误 tag 等命中原因聚合成一个 repo 级审核项;队列外壳只消费归一后的审核项,来源负责候选条件与可执行动作。确认通过可将 `reviewStatus` 设为已复核并清除 `llmNeedsReview`,但标签异常是事实性阻塞,必须先走 IF-19-02 删除 / 映射 / 重新标注,不能被“通过”直接清除
+- ⚠️ 多来源归一要求状态转换保持显式:跳过不写盘、关闭不持久化队列;同一 repo 命中多个原因时只处理一次,避免重复 LLM 请求与相互覆盖
 
 > **不选** B(taxonomy 内置 alias/renamedFrom 自动迁移)—— 声明式虽 rename-safe,但要长期维护映射条目;单用户 + 断骨重生哲学下 ROI 低
 > **不选** 保存 taxonomy 即自动 reconcile —— 破坏性动作自动化风险高,编辑中间态可能误删
