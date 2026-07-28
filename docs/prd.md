@@ -76,6 +76,7 @@
 | G-11 | **P1** | **管理态清晰 + 分区可达** — 未登录 / 已登录的盾牌状态一眼可辨;登录后「审计日志 / Settings」与仓库 / 标签 / 看板同级且 1 次点击可达;tag 专属维护入口留在标签页;点击激活盾牌 1 次即可退出并隐藏全部管理入口 |
 | G-12 | **P1** | **列表快照可导出** — 用户在当前筛选 / 排序结果上实时选择列,以 md / csv / txt 导出或复制快照;txt 数字列右对齐、文本列左对齐,所有格式末行含导出时间 |
 | G-13 | **P1** | **知识库全量备份 / 恢复** — admin 手动下载 .tar.gz(含 `notes.md` body / `readme.md` 全文 / `taxonomy.yml` / `config.json` / `.trash/` 全套用户自有数据,而非只剩 metadata 骨架);换机后上传同一 tar.gz + 二次确认可 1:1 接管整库,无需手工 cp -r(详见 UC-06-03 / UC-06-04) |
+| G-14 | **P2** | **筛选 URL 可读** — `?tag=...` 等 URL 参数不被浏览器二次编码成 `%2B` / `%2F` 不可读字符;采用 `:` 作为 dim / slug / 路径统一分隔符(RFC 3986 unreserved,无需编码),典型 URL 形如 `?tag=+shape:s-ai:02-skill` 而非 `?tag=%2Bshape%2Fs-ai%2F02-skill`,分享 / 书签 / 复制一目了然;read 兼容旧 `/` 格式保证历史 URL 不爆(详见 UC-02-01 优化升级) |
 
 > **非目标(明确不做)**:多用户协作 / 云端 SaaS / 关系数据库 / Tauri 桌面打包 / LLM 自动定时重打标 / 真正的鉴权系统 / GitHub Issues 管理。详见 [§3 非目标](#3-非目标) + [§6 范围外](#6-范围外-v1-不做)。
 
@@ -220,6 +221,14 @@ LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher
 - **以便** 单点故障(硬盘坏 / 误删 / 换机)不再让我丢数据,且**不是只把骨架搬走**(笔记全文 / readme / 个人 taxonomy / 回收站全部跟着走);解压回 `$USER_ROOT` 直接顶替,无需 import 脚本
 
 **WHY 现有痛点** — 当前 `/api/export`(`UC-06-01` + `IF-02-04`)只导 `info.json` 元数据 + tag frontmatter,**不包含 `notes.md` body / `readme.md` 全文 / `taxonomy.yml` / `config.json` / `.trash/`**(DOD 明文写"不带 note body,太大")。DOD 456 行也明确这是已知妥协。结果:用户以为"我备份了",实际只备份了 30% 字段。备份/恢复链路断了。本 UC 走**原生目录 tarball** 路径,绕开 metadata-only 假设。详见 add.md §DA-32 全量备份边界(与 `/api/export` 关系)。
+
+### UC-N:筛选 URL 可读性 polish(UC-02-01 升级,2026-07-28 flesh)
+
+- **作为** 经常把筛选 URL 复制到剪贴板分享给同事 / 同步到手机 / 加书签的开发者
+- **我希望** `?tag=+shape:s-ai:02-skill` 这种"一眼能读"的 URL,而非当前浏览器二次编码后的 `?tag=%2Bshape%2Fs-ai%2F02-skill`(其中 `%2B` 是被编码的 `+`,`%2F` 是被编码的 `/`)
+- **以便** 分享 / 书签 / 复制 URL 的体验质变;书签栏一眼看出"哦这是我筛 multimodal 的";不必为"URL 长什么样"做认知切换
+
+**WHY 现有痛点** — 当前 `lib/repo-filter.ts:serializeFilterState` 第 360 行硬编码 `+${dim}/${slug}` 作为 wire format,`/` 在 query string 里被 RFC 3986 当 sub-delim 二次编码为 `%2F`;`+` 在某些编码路径下也变 `%2B`。结果:筛选 URL 长得像密文,不可读、不好复制、不好记。`:` 在 query string 里是 RFC 3986 unreserved(不被编码),且 taxonomy slug 全用 `-` 不含 `:`,所以 `:` 是天然分隔符。详见 add.md §DA-33 URL 编码协议。
 
 > **更多场景**:详见 tasks.md(完整 UC catalog)。
 

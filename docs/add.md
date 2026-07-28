@@ -437,6 +437,37 @@ graph TB
 - 剪切板与下载都在客户端完成；浏览器能力不可用时显示可理解的 fallback 错误，不白屏。
 - 导出时间在导出动作发生时生成，避免格式化纯函数依赖运行时环境。
 
+### 6.1.2 筛选 URL 编码协议(UC-02-01 升级,2026-07-28 flesh)
+
+**旧 wire format → 新 wire format**:
+
+| 旧(浏览器二次编码后)           | 新(浏览器不编码)         | 含义                     |
+| ------------------------------ | ------------------------ | ------------------------ |
+| `?tag=%2Bshape%2Flib`          | `?tag=+shape:lib`        | include shape=lib        |
+| `?tag=%2Bshape%2Fs-ai%2F02-skill` | `?tag=+shape:s-ai:02-skill` | include shape=s-ai/02-skill (path) |
+| `?tag=-task%2Fgeneration`      | `?tag=-task:generation`  | exclude task=generation  |
+| `?tag=%2Bmodality%2Ftext%2B+task%2Fgeneration` | `?tag=+modality:text+task:generation` | include modality=text + include task=generation |
+
+**协议规则**:
+
+- **分隔符**:`:` 统一替代 `/` 作 dim / slug / 路径分隔符(RFC 3986 sub-delim,浏览器不编码)
+- **mode prefix**:`+` include / `-` exclude / `=` legacy-only(同旧,不被编码)
+- **dim 名称**:`shape` / `modality` / `task` / `domain`,全是单词不含 `:`,可安全作前缀
+- **slug 内 path**:层级用 `:` 拼(原 `/`);`s-ai:02-skill` 内部 normalize 为 `s-ai/02-skill` 后再去 taxonomy 查
+- **read 兼容**:`lib/repo-filter.ts:parseOneTag` 同时识别 `:` 与 `/`;用户手敲 `?tag=+shape/lib` 仍能工作,旧书签不爆
+- **write 仅新**:`serializeFilterState` 写出的所有 `?tag=` value 都用 `:` 分隔;老格式 `?tag=%2F...` 不再被产生
+
+**影响范围**:
+
+- `lib/repo-filter.ts:parseOneTag` / `serializeFilterState` 主路径(UC-02-01 + IF-23-01)
+- `lib/repo-filter.ts:serializeOperatorParam` 不受影响(`?op=` 内容是 `shape:AND` 之类,不需改)
+- `lib/repo-filter.ts:serializeSort` 不受影响(`?sort=` 内容是 `stars-desc` 之类)
+- `components/compare-bar.tsx:25` 的 `?slug=` 单独审查(repo slug 不含 `:`,但若未来 taxonomy 演进含 `:` 需要 revisit)
+- `?view=` / `?saved=` / `?collection=` 都是 UUID 编码,不涉及
+- 旧 URL `?tag=%2Bshape%2Fs-ai%2F02-skill` 仍能正常打开(read 兼容)
+
+**为什么不用 `_`**:`_` 与 taxonomy slug 用的 `-` 视觉上粘连,`:` 是更明显的层级分隔;`_` 在 taxonomy 演进后可能成合法字符,避开未来冲突。
+
 ```
 [User] → /repos/new
        → 粘贴 URL（owner/name 或 https://github.com/...）
@@ -664,6 +695,7 @@ graph TB
 | DA-30 | 列表导出格式与边界(UC-19-01,2026-07-23 flesh) | 客户端复用当前筛选 / 排序结果;导出时临时选择列与 md / csv / txt;txt column 数字右对齐、文本左对齐;md 表达对齐;csv 正确转义;复制 / 下载均客户端完成并末行附 ISO 时间 | 不新增 server action / 存储,保持导出即时且不污染 admin 配置 vs 持久化模板更省重复选择但增加配置复杂度与双源问题 | 纯格式化函数易测试;浏览器 API 失败可 fallback;导出只表达当前视图快照 | 🟢 已决(本 flesh) |
 | DA-31 | 维度内 OR / AND 组合筛选(UC-20-01,2026-07-25 flesh) | 每个 taxonomy 维度作为一个条件组,include 运算符可选 OR / AND 且默认 OR;维度之间固定 AND;per-dimension operator map 进入 `FilterState`、筛选 URL 与 UC-05-04 标签集合;exclude 仍按任一命中即排除 | 复用现有维度模型 + 有限 operator map,保持旧 URL 向后兼容 vs 通用 boolean AST / DSL 可表达任意括号但 UI、序列化与编辑复杂度过高 | URL 仅需表达非默认状态,具体 query 编码沿现有 tag 参数惯例实现;明确不支持同维度多组或任意括号 | 🟢 已决(本 flesh) |
 | DA-32 | 全量备份与恢复边界(UC-06-03 / UC-06-04,2026-07-28 flesh) | `GET /api/backup`(admin only)流式 tar.gz `$USER_ROOT` 全量目录;`POST /api/backup`(admin only)接收 multipart/form-data + "RESTORE" 二次确认 → 解压到 `$USER_ROOT/.restore-staging/<uuid>/` → zip-slip 校验 → pre-restore 兜底快照 mv → atomic move 覆盖。**与 `/api/export` 关系**:`/api/export` 是 metadata + 列快照(CSV/JSON,给 spreadsheet / 版本化用,UC-06-01);`/api/backup` 是文件系统真相源(.tar.gz,给单点故障兜底用,UC-06-03)。**排除**:`.audit-log.jsonl` 默认不带(opt-in);`.locks/` 仅空目录快照(锁状态丢弃,重启后重建)。**安全**:admin middleware(IF-08-05)复用,zip-slip 防御(`path.normalize` 必须以 `${userRootRelative}/` 开头,否则 abort + 删 staging + 抛 `ZipSlipError`),破坏性二次确认 | 复用 `proper-lockfile` + `atomicWrite` + admin middleware(零新依赖,纯 Node `zlib.createGzip` 流式)vs 引入第三方 tar 库 + 多层 packaging 抽象 | tar header 手写 512 字节固定头,避免依赖膨胀;`.audit-log` 默认排除避免隐私敏感 + 体积过大(单库可 GB 级);pre-restore 兜底与 `.trash` 共用清理逻辑(IF-08-05 30 天周期) | 🟢 已决(本 flesh) |
+| DA-33 | 筛选 URL 编码协议(UC-02-01 升级,2026-07-28 flesh) | `?tag=` 等含 `encodeURIComponent` 的 URL 参数统一用 `:` 作 dim / slug / path 分隔符(RFC 3986 unreserved,浏览器不编码);旧 wire format `+shape/s-ai/02-skill`(`/` 被编码为 `%2F`)→ 新 wire format `+shape:s-ai:02-skill`。**read 兼容**:`lib/repo-filter.ts:parseOneTag` 同时识别 `/` 与 `:`,内部统一 normalize 为 `/`(与 taxonomy 存储路径一致);**write 仅新**:`serializeFilterState` 只产 `:`。**安全**:`:` 在 RFC 3986 query 里是 sub-delim,不被浏览器编码;taxonomy slug 全用 `-` 不含 `:`,无冲突 | 选 `:` 而非 `_`(用户提的备选):`_` 会让 dim 与 slug path 视觉粘连,`:` 是更明显的"层级分隔";`_` 在 taxonomy 演进后可能成合法字符(避开未来风险);`#` `=` `&` 都会跟 query 语法冲突;base64 太丑 | read 兼容零迁移成本;write 仅新格式让分享 / 书签逐步自然替换;`+` / `-` / `=` mode prefix 保留(也不被编码,语义清晰) | 🟢 已决(本 flesh) |
 
 ### 7.2 关键 ADR 详解
 

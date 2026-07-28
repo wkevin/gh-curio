@@ -145,14 +145,17 @@
   - **方案参考**(必选):
     - [add.md §6.1 列表 / 筛选 / 交互](./add.md) — 筛选 UI 主体
     - [add.md §6 Scenarios 6.1 浏览主流程](./add.md) — 筛选作为浏览入口的体验设计
-    - [prd.md §2 目标 K-1 列表 < 100ms 响应](./prd.md) — 性能预算(筛选不能掉帧)
-  - **实现建议**(可选): 筛选语义走 URL 序列化(`include=...&only=...&exclude=...`)以便分享 / 刷新;三态语义(include 默认带 children / only / exclude)的 UX 优先级是"默认 include + manual only + 偶发 exclude";维度切换保留为 URL params(避免 / 与多维组合冲突)
-  - **DOD**(必选): 4 维度任意组合均能筛选;< 100ms 响应(K-1);URL 反映状态,可分享;筛选状态走 `lib/repo-filter.ts` 纯函数(可单测);侧边栏只承担「tag 状态」视角(共 X 个 tag · 已选 Y 个),repo 计数(`filtered/total`)只在主区域 SearchBar 显示,**两处不重复同一信息**
+    - [add.md §6.1.2 筛选 URL 编码协议](./add.md) — `?tag=` 用 `:` 作分隔符,read 兼容旧 `/` 格式(2026-07-28 flesh)
+    - [add.md §DA-33 筛选 URL 编码协议](./add.md) — 决策依据:为什么 `:` 而非 `_` / base64
+    - [prd.md §2 目标 K-1 列表 < 100ms 响应 / G-14 URL 可读](./prd.md) — 性能预算 + URL 可读 polish
+  - **实现建议**(可选): 筛选语义走 URL 序列化(`?tag=+shape:lib&tag=-task:gen`)以便分享 / 刷新;wire format 用 `:` 作 dim / slug / path 分隔符(RFC 3986 sub-delim,浏览器不编码,典型 `?tag=+shape:s-ai:02-skill`),parse 端同时识别 `:` 与 `/` 保证旧书签不爆,serialize 端只写 `:`;三态语义(include 默认带 children / only / exclude)的 UX 优先级是"默认 include + manual only + 偶发 exclude";维度切换保留为 URL params
+  - **DOD**(必选): 4 维度任意组合均能筛选;< 100ms 响应(K-1);URL 反映状态,可分享;筛选状态走 `lib/repo-filter.ts` 纯函数(可单测);侧边栏只承担「tag 状态」视角(共 X 个 tag · 已选 Y 个),repo 计数(`filtered/total`)只在主区域 SearchBar 显示,**两处不重复同一信息**;`?tag=+shape:s-ai:02-skill` 形式直接显示在浏览器地址栏不被编码成 `%2B` / `%2F`
   - **优化升级**:
     - [x] 侧边栏 TagFilterBar 容器移除 `max-h-*` 限制 + 改 `sticky top-0` (派系 A)
     - [x] 展开/折叠 dim 区域(避免侧边栏 4 个 dim 全平铺造成双滚动)
     - [x] 侧边栏 dim 全展开双滚动时(目标:仍保持 1 滚动条;DOD:展开/折叠可切换,折叠时侧边栏不出滚动条;不约束 dev 选 collapsible / accordion / drawer 任一)
     - [x] 侧边栏不再显示「共 X 个仓库」,改为「共 X 个 tag · 已选 Y 个」,repo 计数(`filtered/total`)只在主区域 SearchBar 显示(目标:sidebar 文案对题,反映「投入多少决策」而非「剩多少结果」,repo 计数 = 主区域关注点;不约束 dev 改 `tag-filter-bar.tsx` props 命名 / 文案措辞 / 信息密度)
+    - [ ] URL 编码协议升级 — `?tag=` 等含 `encodeURIComponent` 的 URL 参数用 `:` 替代 `/` 作分隔符,旧 wire format `+shape/s-ai/02-skill` → 新 `+shape:s-ai:02-skill`;`parseOneTag` 同时识别 `:` 与 `/` 保证旧书签不爆,`serializeFilterState` 仅写 `:`;taxonomy slug 全用 `-` 不含 `:`,语义安全;DOD:浏览器地址栏直接显示 `+shape:s-ai:02-skill` 而非 `%2Bshape%2Fs-ai%2F02-skill`;旧 URL 仍能正常打开;单元测试覆盖 read 双格式 + write 单格式 round-trip
   - **关联 IF**: IF-04-04 / IF-10-02 / IF-01-07
 
 - [x] **UC-02-02** [P1]
