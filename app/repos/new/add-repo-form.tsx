@@ -384,7 +384,7 @@ export function AddRepoForm() {
 
   // UC-12-02 — batch result view: per-row status (✅ / ❌ / ⏭) + summary.
   if (batchResult) {
-    const { added, failed, skipped, duplicates } = batchResult;
+    const { added, failed, skipped, duplicates, steps } = batchResult;
     return (
       <div className="space-y-4">
         <div className="rounded-lg border bg-card p-6">
@@ -405,6 +405,52 @@ export function AddRepoForm() {
             <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
               <Sparkles className="inline h-3.5 w-3.5" /> AI 建议未启用,详情页只能手动打标。
             </p>
+          )}
+
+          {/*
+            UC-12-02 优化升级 (2026-07-28): 进度 log — 消费 IF-12-03
+            新增的 `steps` 数组,按 processedAt 升序展示每条 step 的
+            状态。`steps` 顺序与输入对齐;`processedAt` 让 UI 可显示
+            时间戳 + (后续)elapsed。
+          */}
+          {steps.length > 0 && (
+            <div className="mt-4 max-h-64 overflow-y-auto rounded-md border bg-muted/30 p-2 text-xs">
+              <div className="mb-1 font-semibold uppercase tracking-wide text-muted-foreground">
+                进度 log
+              </div>
+              <ul className="space-y-0.5 font-mono">
+                {steps.map((s, i) => {
+                  const time = s.processedAt.slice(11, 19); // HH:MM:SS
+                  const label = `${s.owner}/${s.name}`.replace(/^\//, '');
+                  return (
+                    <li
+                      key={`step-${i}-${label}-${s.processedAt}`}
+                      className="flex items-center gap-2"
+                    >
+                      <span className="w-16 shrink-0 text-muted-foreground">{time}</span>
+                      <span className="w-12 shrink-0">
+                        {s.status === 'added' && (
+                          <span className="text-emerald-600">✓ added</span>
+                        )}
+                        {s.status === 'failed' && (
+                          <span className="text-red-600">✗ failed</span>
+                        )}
+                        {s.status === 'skipped' && (
+                          <span className="text-amber-500">⏭ skipped</span>
+                        )}
+                        {s.status === 'duplicate' && (
+                          <span className="text-muted-foreground">🔁 dup</span>
+                        )}
+                      </span>
+                      <span className="flex-1 truncate">{label}</span>
+                      {s.reason && (
+                        <span className="shrink-0 text-muted-foreground">— {s.reason}</span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           )}
 
           <ul className="mt-4 space-y-1.5 text-sm">
