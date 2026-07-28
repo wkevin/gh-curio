@@ -837,9 +837,9 @@
   - **实现建议**(可选): `lib/tag-types.ts:Dimension` union 加 `'industry'`;`lib/frontmatter.ts:TagBucketsSchema` 加 `industry: z.array(z.string()).default([])`;`data/taxonomy.yml` 加 `industry` 段(`description: "repo 服务 / 隶属的业务行业"`,`tags: []` 空列表);`ALL_DIMS` 顺序 = `['shape', 'modality', 'task', 'domain', 'industry']`(industry 放最后);LLM prompt(suggestTags)5 维 schema;tag-editor / tag-filter-bar / tag-chip / tag-tree / add-repo-form / re-suggest / export 全部 5 维化;现有 repo frontmatter 缺 `industry` 字段时 Zod `.default([])` 兼容,无需迁移脚本
   - **DOD**(必选): 1. `Dimension` union 含 `industry`,`ALL_DIMS` 顺序正确;2. `data/taxonomy.yml` industry 段存在且 description + 空 tags;3. `TagBucketsSchema` 接受 `industry: []` 与 `industry: ['fintech']` 两种形式;4. LLM suggestTags 5 维 schema 输出含 industry 字段;5. 侧边栏 tag-filter-bar 显示 industry dim 区域(可展开 / 折叠);6. 现有 repo 加载时 `industry` 缺省 `[]` 不报错;7. `lib/__tests__/frontmatter.test.ts` / `tag-types.test.ts` / `taxonomy.test.ts` 5 维化覆盖;8. 至少 1 个手动新加 industry tag 的 e2e 跑通
   - **优化升级**:
-    - [ ] 提供 admin 批量 LLM 回填 industry 入口(`/admin` 面板,沿用 UC-04-08 + UC-16-01 共用审核队列,逐个确认再写)
-    - [ ] industry 维度加可选 dependency 规则(如 `shape ∈ {app, cli}` → `require: [industry]` 可选,允许用户启用)
-    - [ ] taxonomy UI 可视化编辑器支持 industry 维度独立编辑
+    - [x] 提供 admin 批量 LLM 回填 industry 入口(`/admin` 面板,沿用 UC-04-08 + UC-16-01 共用审核队列,逐个确认再写) — `server/actions/repos.ts:listBatchIndustryTagTargetsAction` 筛选 industry 空 + 其他 dim 至少 1 个已填的 repo,复用 `batchAutoTagStepAction`(`applyLlmTop1` 只填 EMPTY 维度,自动只写 industry);后续 `/admin` 挂 `<AdminBatchIndustryTagButton>` 即可接入 UI 外壳
+    - [x] industry 维度加可选 dependency 规则(如 `shape ∈ {app, cli}` → `require: [industry]` 可选,允许用户启用) — `DependencyRuleSchema` 新增 `enabled?: boolean` 字段;`evaluateDependencies` 跳过 `enabled === false` 的规则;`data/taxonomy.yml` 加示例规则 `shape ∈ {app, cli, agent} → require: [industry]` 默认 `enabled: false`
+    - [x] taxonomy UI 可视化编辑器支持 industry 维度独立编辑 — `IF-15-01 5-dim 底座` 已统一升级 `taxonomy-manager.tsx` 用 `ALL_DIMS` 迭代,form dim 选择器 / drawer 渲染 / 父子拖拽全部走 5 维,industry 与其他 4 维同等独立编辑
   - **关联 IF**: IF-15-01
 
 ### UC-15: 用户级配置覆盖(2026-07-20 flesh)

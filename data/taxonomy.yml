@@ -523,3 +523,17 @@ dependencies:
         - content/ocr
     require:
       - modality
+  # UC-14-06 优化升级 (2026-07-28): 「行业」维度可选用 dependency 规则
+  # 默认不启用(`enabled: false`);用户想强制 shape ∈ {app, cli, agent} 必填
+  # industry 时,改 `enabled: true` 即可。Schema 支持任意 require/hide
+  # 组合,不止 industry —— 但行业是 UC-14-06 flesh 明确点名的入口。
+  - when:
+      dim: shape
+      op: in
+      values:
+        - app
+        - cli
+        - agent
+    require:
+      - industry
+    enabled: false

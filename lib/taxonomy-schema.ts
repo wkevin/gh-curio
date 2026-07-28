@@ -188,6 +188,8 @@ export const DependencyRuleSchema = z.object({
   when: DependencyWhenSchema,
   hide: z.array(z.enum(DIMENSION_IDS)).optional(),
   require: z.array(z.enum(DIMENSION_IDS)).optional(),
+  // UC-14-06 优化升级 (2026-07-28): `enabled: false` 标记可选用规则
+  enabled: z.boolean().optional(),
 });
 
 export type DependencyWhen = z.infer<typeof DependencyWhenSchema>;

@@ -989,6 +989,33 @@ export async function batchAutoTagAction(): Promise<{ slugs: string[] }> {
   return listBatchAutoTagTargetsAction();
 }
 
+/**
+ * UC-14-06 优化升级 (2026-07-28): industry 维度批量回填入口。
+ *
+ * 与 `listBatchAutoTagTargetsAction` 共享审核队列外壳(走
+ * `batchAutoTagStepAction`,因 `applyLlmTop1` 只填 EMPTY 维度),
+ * 唯一区别是目标筛选:只挑「industry 空 + 至少 1 个其他 dim 已填」的
+ * repo。admin 在 `/admin` 面板触发后逐个审,确认后才写。
+ */
+export async function listBatchIndustryTagTargetsAction(): Promise<{ slugs: string[] }> {
+  if (!(await isAdminRequest())) {
+    throw new PermissionDeniedError(
+      'canEditRepoTags',
+      'listBatchIndustryTagTargetsAction 仅管理员可用',
+    );
+  }
+  const repos = await listReposStore();
+  const isIndustryEmpty = (t: TagBuckets): boolean => t.industry.length === 0;
+  const hasAnyOther = (t: TagBuckets): boolean =>
+    t.shape.length > 0 ||
+    t.modality.length > 0 ||
+    t.task.length > 0 ||
+    t.domain.length > 0;
+  return {
+    slugs: repos.filter((r) => isIndustryEmpty(r.tags) && hasAnyOther(r.tags)).map((r) => r.slug),
+  };
+}
+
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  IF-19-02 — reconcileTagsAction (UC-16-01 admin reconcile actions)         */
