@@ -77,6 +77,7 @@
 | G-12 | **P1** | **列表快照可导出** — 用户在当前筛选 / 排序结果上实时选择列,以 md / csv / txt 导出或复制快照;txt 数字列右对齐、文本列左对齐,所有格式末行含导出时间 |
 | G-13 | **P1** | **知识库全量备份 / 恢复** — admin 手动下载 .tar.gz(含 `notes.md` body / `readme.md` 全文 / `taxonomy.yml` / `config.json` / `.trash/` 全套用户自有数据,而非只剩 metadata 骨架);换机后上传同一 tar.gz + 二次确认可 1:1 接管整库,无需手工 cp -r(详见 UC-06-03 / UC-06-04) |
 | G-14 | **P2** | **筛选 URL 可读** — `?tag=...` 等 URL 参数不被浏览器二次编码成 `%2B` / `%2F` 不可读字符;采用 `:` 作为 dim / slug / 路径统一分隔符(RFC 3986 unreserved,无需编码),典型 URL 形如 `?tag=+shape:s-ai:02-skill` 而非 `?tag=%2Bshape%2Fs-ai%2F02-skill`,分享 / 书签 / 复制一目了然;read 兼容旧 `/` 格式保证历史 URL 不爆(详见 UC-02-01 优化升级) |
+| G-15 | **P1** | **5 维 taxonomy:加 industry** — 从 4 维扩到 5 维,新增 `industry` 维度表达"repo 服务 / 隶属的业务行业"(fintech / healthtech / edtech 等),与 `domain`(软件应用领域)语义独立不重叠;初始 taxonomy 空 list + description 占位,沿用 UC-04-07 用户 taxonomy 覆盖机制扩充;现有 repo 全部 `industry=[]` 不回填,用户手动后填或 LLM 批量补(详见 UC-14-06) |
 
 > **非目标(明确不做)**:多用户协作 / 云端 SaaS / 关系数据库 / Tauri 桌面打包 / LLM 自动定时重打标 / 真正的鉴权系统 / GitHub Issues 管理。详见 [§3 非目标](#3-非目标) + [§6 范围外](#6-范围外-v1-不做)。
 
@@ -229,6 +230,14 @@ LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher
 - **以便** 分享 / 书签 / 复制 URL 的体验质变;书签栏一眼看出"哦这是我筛 multimodal 的";不必为"URL 长什么样"做认知切换
 
 **WHY 现有痛点** — 当前 `lib/repo-filter.ts:serializeFilterState` 第 360 行硬编码 `+${dim}/${slug}` 作为 wire format,`/` 在 query string 里被 RFC 3986 当 sub-delim 二次编码为 `%2F`;`+` 在某些编码路径下也变 `%2B`。结果:筛选 URL 长得像密文,不可读、不好复制、不好记。`:` 在 query string 里是 RFC 3986 unreserved(不被编码),且 taxonomy slug 全用 `-` 不含 `:`,所以 `:` 是天然分隔符。详见 add.md §DA-33 URL 编码协议。
+
+### UC-O:5 维 taxonomy — 新增 industry 维度(UC-14-06,2026-07-28 flesh)
+
+- **作为** 收藏跨多个行业 repo 的单用户(金融工具 / 医疗 AI / 教育平台 / 电商后端 / 游戏引擎)
+- **我希望** 4 维扩成 5 维,新增 `industry` 维度专门表达"repo 服务 / 隶属的业务行业"(fintech / healthtech / edtech / govtech / gamedev / ecommerce ...);`industry` 与 `domain` 边界清晰(`domain` 表达"软件应用领域"如 devtools / cloud / ML,`industry` 表达"为哪个行业服务");`industry` 初始 taxonomy 为空 list + description 占位,我按需手动加或 LLM 批量补
+- **以便** 不再把"金融量化交易框架"这种 repo 塞到 `domain=finance` 的双层结构里(语义被强行混入"应用领域"语义);行业归属一目了然,可单独筛 `industry=fintech` 不混到 `domain`
+
+**WHY 现有痛点** — 当前 4 维 taxonomy 没有"行业"概念。`domain` 维度虽然有个 `finance` tag,但语义混杂(同时承担"应用领域 / 软件形态 / 业务行业"三种含义),用户和 LLM 都无法稳定预测"该打 `domain=finance` 还是 `domain=fintech`"。一个量化交易框架既是 `domain=fintech`(软件应用场景)又是 `industry=finance`(服务行业),硬要把两层语义压到一个维度,导致 tag 选择困难 + LLM 误判。详见 add.md §DA-34 industry 维度锚定 + 与 domain 边界。
 
 > **更多场景**:详见 tasks.md(完整 UC catalog)。
 

@@ -826,6 +826,22 @@
   - **优化升级**:
   - **关联 IF**: IF-15-01
 
+- [x] **UC-14-06** [P1]
+  - **作为** 收藏跨多个行业 repo 的单用户(金融工具 / 医疗 AI / 教育平台 / 电商后端 / 游戏引擎)
+  - **我希望** 4 维 taxonomy 扩成 5 维,新增 `industry` 维度专门表达"repo 服务 / 隶属的业务行业"(fintech / healthtech / edtech / govtech / gamedev / ecommerce 等);`industry` 与 `domain` 语义独立(`domain` = 软件应用领域如 devtools / cloud / ML,`industry` = 为哪个行业服务);`industry` 维度在 `data/taxonomy.yml` 初始为 description 占位 + 空 `tags: []` 列表,沿用 UC-04-07 用户 taxonomy 覆盖机制扩充
+  - **以便** 不再把"金融量化交易框架"塞进 `domain=finance` 的双层结构里(语义被强行混入"应用领域");行业归属一目了然,可单独 `?tag=+industry:fintech` 筛选不被 `domain=fintech` 干扰;新出现的行业标签由用户或 LLM 后续追加,不被"初始枚举"锁死
+  - **方案参考**(必选):
+    - [add.md §7 / §DA-34 industry 维度锚定与 5-dim 扩展](./add.md) — 决策记录(industry 语义 + 与 domain 边界 + 空 list 起步 + 位置)
+    - [add.md §7 / §DA-20~21 taxonomy 4 维锚定](./add.md) — 4-dim 原锚(被本 UC supersede 为 5-dim)
+    - [prd.md §2 G-15 / §4 UC-O 5 维 taxonomy](./prd.md) — 产品目标与用户场景
+  - **实现建议**(可选): `lib/tag-types.ts:Dimension` union 加 `'industry'`;`lib/frontmatter.ts:TagBucketsSchema` 加 `industry: z.array(z.string()).default([])`;`data/taxonomy.yml` 加 `industry` 段(`description: "repo 服务 / 隶属的业务行业"`,`tags: []` 空列表);`ALL_DIMS` 顺序 = `['shape', 'modality', 'task', 'domain', 'industry']`(industry 放最后);LLM prompt(suggestTags)5 维 schema;tag-editor / tag-filter-bar / tag-chip / tag-tree / add-repo-form / re-suggest / export 全部 5 维化;现有 repo frontmatter 缺 `industry` 字段时 Zod `.default([])` 兼容,无需迁移脚本
+  - **DOD**(必选): 1. `Dimension` union 含 `industry`,`ALL_DIMS` 顺序正确;2. `data/taxonomy.yml` industry 段存在且 description + 空 tags;3. `TagBucketsSchema` 接受 `industry: []` 与 `industry: ['fintech']` 两种形式;4. LLM suggestTags 5 维 schema 输出含 industry 字段;5. 侧边栏 tag-filter-bar 显示 industry dim 区域(可展开 / 折叠);6. 现有 repo 加载时 `industry` 缺省 `[]` 不报错;7. `lib/__tests__/frontmatter.test.ts` / `tag-types.test.ts` / `taxonomy.test.ts` 5 维化覆盖;8. 至少 1 个手动新加 industry tag 的 e2e 跑通
+  - **优化升级**:
+    - [ ] 提供 admin 批量 LLM 回填 industry 入口(`/admin` 面板,沿用 UC-04-08 + UC-16-01 共用审核队列,逐个确认再写)
+    - [ ] industry 维度加可选 dependency 规则(如 `shape ∈ {app, cli}` → `require: [industry]` 可选,允许用户启用)
+    - [ ] taxonomy UI 可视化编辑器支持 industry 维度独立编辑
+  - **关联 IF**: IF-15-01
+
 ### UC-15: 用户级配置覆盖(2026-07-20 flesh)
 
 > 解决「admin 写 uiVisibility 等配置直接打到 `$ROOT/data/config.json`(源码仓库 git 文件)`git pull` 打翻用户改动」的隐患。沿用 IF-10-07 的 `USER_ROOT/config.json` 已有模式,扩展到 AppConfig(uiVisibility / defaultSort / columnsVisible / theme)整块。
@@ -1511,7 +1527,9 @@
     - [prd.md §4 用户场景 — taxonomy 一致性](./prd.md) — 动机
   - **实现建议**(可选): 跨文件 dimension rename(domain-app → domain);`data/taxonomy.yml` 4 维结构重写;Zod schema 同步;`path-style slug` 单源父子(`<parent>/<child>`);tagged polish 3 步(去 `dimensions[].color` / `dim.name` → `dim.name_i18n` / 删 `tags[].name` shim);步 4 / 5 defer
   - **DOD**(必选): `grep -rn "domain-app" lib/ components/ server/ scripts/ app/ tailwind.config.ts data/` 输出为空;path-style slug 单源;父级改名子级 slug 同步;`IF-15-01` 主干后 polish 步 3 完成
-  - **关联 UC**: UC-14-01, UC-14-02, UC-14-03, UC-14-04
+  - **优化升级**:
+    - [ ] 5-dim 扩展 — `lib/tag-types.ts:Dimension` union 加 `'industry'` + `ALL_DIMS` 顺序 `['shape','modality','task','domain','industry']`;`lib/frontmatter.ts:TagBucketsSchema` 加 `industry: z.array(z.string()).default([])`;`data/taxonomy.yml` industry 段 description + 空 `tags: []`;LLM suggestTags 5 维 schema 输出含 industry;tag-editor / tag-filter-bar / tag-chip / tag-tree / add-repo-form / re-suggest / export 全部 5 维化;现有 repo 缺 `industry` 字段 Zod `.default([])` 兼容;测试 fixtures 同步;DOD:5 维化后所有 UI 组件 0 4-dim 硬编码;`grep -rn "'shape' | 'modality' | 'task' | 'domain'" lib/ components/ server/` 不应只剩 type union 定义那一处
+  - **关联 UC**: UC-14-01, UC-14-02, UC-14-03, UC-14-04, UC-14-06
 
 ### IF-16: Repo info + readme 刷新调度 (2026-07-17 flesh)
 
