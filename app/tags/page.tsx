@@ -7,6 +7,7 @@ import { loadTaxonomy } from '@/lib/taxonomy';
 import { displayDimensionName, displayName as displayTagName } from '@/lib/taxonomy-schema';
 import { TaxonomyManager } from '@/components/taxonomy-manager';
 import { TagsAdminActions } from '@/components/tags-admin-actions';
+import { InlineAddTagForm } from '@/components/inline-add-tag-form';
 import { getUiVisibility, isAdminRequest } from '@/lib/ui-visibility';
 import type { Dimension } from '@/lib/tag-types';
 
@@ -37,7 +38,26 @@ export default async function TagsPage() {
     modality: buildTagTree(taxonomy, 'modality'),
     task: buildTagTree(taxonomy, 'task'),
     'domain': buildTagTree(taxonomy, 'domain'),
+    industry: buildTagTree(taxonomy, 'industry'),
   } as const;
+
+  // UC-02-04 优化升级 (2026-07-28): 主页面 inline 新增 tag 表单。
+  // 列出每个 dim 顶层的 slug 作为「父级」候选,让 path-style 子级填写
+  // 更顺手。admin 才渲染 inline 表单(非 admin 完全不出现该按钮)。
+  const inlineAddEnabled = ui.canAddTag && isAdmin;
+  const parentsByDim: Record<Dimension, Array<{ slug: string; label: string }>> = {
+    shape: [],
+    modality: [],
+    task: [],
+    'domain': [],
+    industry: [],
+  };
+  for (const dim of Object.keys(treesByDim) as Dimension[]) {
+    parentsByDim[dim] = treesByDim[dim].map((node) => ({
+      slug: node.tag.slug,
+      label: displayTagName(node.tag, 'zh'),
+    }));
+  }
 
   return (
     <div className="mx-auto max-w-screen-xl px-6 py-10">
@@ -94,6 +114,14 @@ export default async function TagsPage() {
               <ul className="border-l border-border pl-3">
                 {tree.map((root) => renderNode(root, 0))}
               </ul>
+
+              {inlineAddEnabled && (
+                <InlineAddTagForm
+                  dimension={dimId}
+                  dimensionLabel={dimensionNames[dimId]}
+                  parents={parentsByDim[dimId]}
+                />
+              )}
             </section>
           );
         })}
