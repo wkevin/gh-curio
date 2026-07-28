@@ -82,7 +82,7 @@ describe('parseSelection (basic — no taxonomy)', () => {
   });
 
   it('parses a `+`-prefixed slug as include (explicit)', () => {
-    const out = parseSelection('+shape/lib');
+    const out = parseSelection('+shape:lib');
     expect(out.tags).toEqual([{ dim: 'shape', slug: 'lib', mode: 'include' }]);
   });
 
@@ -94,14 +94,14 @@ describe('parseSelection (basic — no taxonomy)', () => {
   });
 
   it('parses a `-`-prefixed slug as exclude', () => {
-    const out = parseSelection('-shape/lib');
+    const out = parseSelection('-shape:lib');
     expect(out.tags).toEqual([{ dim: 'shape', slug: 'lib', mode: 'exclude' }]);
     expect(out.state.include).toEqual({});
     expect(out.state.exclude).toEqual({ shape: ['lib'] });
   });
 
   it('parses an array of mixed-prefix tags (legacy `=` migrates to include)', () => {
-    const out = parseSelection(['+shape/lib', '=shape/agent', '-task/ocr']);
+    const out = parseSelection(['+shape:lib', '=shape/agent', '-task:ocr']);
     expect(out.tags).toEqual([
       { dim: 'shape', slug: 'lib', mode: 'include' },
       { dim: 'shape', slug: 'agent', mode: 'include' },
@@ -138,12 +138,12 @@ describe('parseSelection (with taxonomy: user-selections-only, descendant-aware 
   // at match-time via `slugMatchesRepo`, which keeps AND meaningful
   // even for path-style parents.
   it('include mode: stores only the user selection, no children', () => {
-    const out = parseSelection('+task/generation', SAMPLE_TAXONOMY);
+    const out = parseSelection('+task:generation', SAMPLE_TAXONOMY);
     expect(out.state.include.task).toEqual(['generation']);
   });
 
   it('exclude mode: stores only the user selection', () => {
-    const out = parseSelection('-task/generation', SAMPLE_TAXONOMY);
+    const out = parseSelection('-task:generation', SAMPLE_TAXONOMY);
     expect(out.state.exclude.task).toEqual(['generation']);
   });
 
@@ -154,17 +154,17 @@ describe('parseSelection (with taxonomy: user-selections-only, descendant-aware 
   });
 
   it('a leaf tag is its own single entry', () => {
-    const out = parseSelection('+task/ocr', SAMPLE_TAXONOMY);
+    const out = parseSelection('+task:ocr', SAMPLE_TAXONOMY);
     expect(out.state.include.task).toEqual(['ocr']);
   });
 
   it('keeps multiple user selections as multiple entries (no merging)', () => {
-    const out = parseSelection(['+task/generation', '=task/ocr'], SAMPLE_TAXONOMY);
+    const out = parseSelection(['+task:generation', '=task/ocr'], SAMPLE_TAXONOMY);
     expect(out.state.include.task).toEqual(['generation', 'ocr']);
   });
 
   it('without taxonomy, all modes go in verbatim (no expansion)', () => {
-    const out = parseSelection('+task/generation');
+    const out = parseSelection('+task:generation');
     expect(out.state.include.task).toEqual(['generation']);
   });
 });
@@ -368,7 +368,7 @@ describe('serializeFilterState', () => {
       include: { shape: ['lib'] },
       exclude: { task: ['ocr'] },
     });
-    expect(out.tags).toEqual(expect.arrayContaining(['+shape/lib', '-task/ocr']));
+    expect(out.tags).toEqual(expect.arrayContaining(['+shape:lib', '-task:ocr']));
     expect(out.tags).toHaveLength(2);
     expect(out.operators).toEqual({});
   });
@@ -394,7 +394,7 @@ describe('serializeFilterState', () => {
   it('treats missing `operators` as all-OR (backward compat for hand-crafted states)', () => {
     const out = serializeFilterState({ include: { shape: ['lib'] }, exclude: {} });
     expect(out.operators).toEqual({});
-    expect(out.tags).toEqual(['+shape/lib']);
+    expect(out.tags).toEqual(['+shape:lib']);
   });
 });
 
@@ -404,7 +404,7 @@ describe('serializeTagSelection', () => {
       { dim: 'task', slug: 'generation', mode: 'include' },
       { dim: 'shape', slug: 'lib', mode: 'exclude' },
     ]);
-    expect(out).toEqual(['+task/generation', '-shape/lib']);
+    expect(out).toEqual(['+task:generation', '-shape:lib']);
   });
 });
 
@@ -499,14 +499,14 @@ describe('parseOperatorParam / serializeOperatorParam', () => {
 
 describe('parseSelection with operators', () => {
   it('attaches the supplied `opts.operators` to the resulting state', () => {
-    const out = parseSelection('+shape/lib', undefined, {
+    const out = parseSelection('+shape:lib', undefined, {
       operators: { shape: 'AND' },
     });
     expect(out.state.operators).toEqual({ shape: 'AND' });
   });
 
   it('missing `opts.operators` ⇒ sparse (matches defaultOperators() OR semantically)', () => {
-    const out = parseSelection('+shape/lib');
+    const out = parseSelection('+shape:lib');
     // state.operators is sparse — missing keys are treated as OR by the
     // matcher / serializer, so the observable behavior is "all OR".
     expect(out.state.operators).toEqual({});
@@ -996,7 +996,7 @@ describe('M11-T5: default-include with path-style slugs', () => {
       { dim: 'shape', slug: 'foo', mode: 'include' },
     ];
     const params = serializeTagSelection(original);
-    expect(params).toEqual(['+shape/foo']);
+    expect(params).toEqual(['+shape:foo']);
 
     const { tags, state } = parseSelection(params, PATH_STYLE_TAXONOMY);
     expect(tags).toEqual(original);
@@ -1009,7 +1009,7 @@ describe('M11-T5: default-include with path-style slugs', () => {
     const params = ['=shape/foo'];
     const { tags, state } = parseSelection(params, PATH_STYLE_TAXONOMY);
     expect(tags).toEqual([{ dim: 'shape', slug: 'foo', mode: 'include' }]);
-    expect(serializeTagSelection(tags)).toEqual(['+shape/foo']);
+    expect(serializeTagSelection(tags)).toEqual(['+shape:foo']);
     expect(state.include.shape).toEqual(['foo']);
   });
 });

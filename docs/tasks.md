@@ -155,7 +155,7 @@
     - [x] 展开/折叠 dim 区域(避免侧边栏 4 个 dim 全平铺造成双滚动)
     - [x] 侧边栏 dim 全展开双滚动时(目标:仍保持 1 滚动条;DOD:展开/折叠可切换,折叠时侧边栏不出滚动条;不约束 dev 选 collapsible / accordion / drawer 任一)
     - [x] 侧边栏不再显示「共 X 个仓库」,改为「共 X 个 tag · 已选 Y 个」,repo 计数(`filtered/total`)只在主区域 SearchBar 显示(目标:sidebar 文案对题,反映「投入多少决策」而非「剩多少结果」,repo 计数 = 主区域关注点;不约束 dev 改 `tag-filter-bar.tsx` props 命名 / 文案措辞 / 信息密度)
-    - [ ] URL 编码协议升级 — `?tag=` 等含 `encodeURIComponent` 的 URL 参数用 `:` 替代 `/` 作分隔符,旧 wire format `+shape/s-ai/02-skill` → 新 `+shape:s-ai:02-skill`;`parseOneTag` 同时识别 `:` 与 `/` 保证旧书签不爆,`serializeFilterState` 仅写 `:`;taxonomy slug 全用 `-` 不含 `:`,语义安全;DOD:浏览器地址栏直接显示 `+shape:s-ai:02-skill` 而非 `%2Bshape%2Fs-ai%2F02-skill`;旧 URL 仍能正常打开;单元测试覆盖 read 双格式 + write 单格式 round-trip
+    - [x] URL 编码协议升级 — `?tag=` 等含 `encodeURIComponent` 的 URL 参数用 `:` 替代 `/` 作分隔符,旧 wire format `+shape/s-ai/02-skill` → 新 `+shape:s-ai:02-skill`;`parseOneTag` 同时识别 `:` 与 `/` 保证旧书签不爆,`serializeFilterState` 仅写 `:`;taxonomy slug 全用 `-` 不含 `:`,语义安全;DOD:浏览器地址栏直接显示 `+shape:s-ai:02-skill` 而非 `%2Bshape%2Fs-ai%2F02-skill`;旧 URL 仍能正常打开;单元测试覆盖 read 双格式 + write 单格式 round-trip — `lib/repo-filter.ts:parseOneTag` 用 `Math.min(colonIdx, slashIdx)` 优先 `:` 回退 `/`;`serializeFilterState` / `serializeTagSelection` 全改 `:` 分隔符;repo-filter 89/89 测试通过(包含 7 项 `parseSelection` legacy `/` URL 兼容 case)
   - **关联 IF**: IF-04-04 / IF-10-02 / IF-01-07
 
 - [x] **UC-02-02** [P1]
