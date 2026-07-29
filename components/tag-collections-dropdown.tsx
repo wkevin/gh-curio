@@ -43,6 +43,7 @@ import {
 import type { RepoPreset } from '@/lib/tag-presets-schema';
 import { useLocalTagPresets } from '@/lib/use-local-tag-presets';
 import { parseOperatorParam, serializeOperatorParam, type Operators } from '@/lib/repo-filter';
+import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
 
 type ViewSource = 'admin' | 'user';
 type PanelView = RepoPreset & { source: ViewSource };
@@ -129,8 +130,8 @@ export function TagCollectionsDropdown({
         if (slashIdx === -1) return null;
         const dim = decoded.slice(0, slashIdx);
         const slug = decoded.slice(slashIdx + 1);
-        if (!['shape', 'modality', 'task', 'domain'].includes(dim)) return null;
-        return { dim: dim as 'shape' | 'modality' | 'task' | 'domain', slug, mode };
+        if (!(ALL_DIMS as readonly string[]).includes(dim)) return null;
+        return { dim: dim as Dimension, slug, mode };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
 
@@ -602,11 +603,11 @@ function TagEditForm({
   const [tags, setTags] = useState<RepoPreset['tags']>(() => view.tags.map((t) => ({ ...t })));
   const initialOps: Operators = view.operators ?? {};
   const [operators, setOperators] = useState<Operators>(() => ({ ...initialOps }));
-  const [newDim, setNewDim] = useState<'shape' | 'modality' | 'task' | 'domain'>('shape');
+  const [newDim, setNewDim] = useState<Dimension>('shape');
   const [newSlug, setNewSlug] = useState('');
   const [dupWarn, setDupWarn] = useState(false);
 
-  function toggleOp(dim: 'shape' | 'modality' | 'task' | 'domain') {
+  function toggleOp(dim: Dimension) {
     setOperators((cur) => {
       const next = { ...cur };
       if (next[dim] === 'AND') delete next[dim];
@@ -722,12 +723,12 @@ function TagEditForm({
         )}
       </div>
 
-      {(['shape', 'modality', 'task', 'domain'] as const).some((d) =>
+      {ALL_DIMS.some((d) =>
         tags.some((t) => t.dim === d && t.mode === 'include'),
       ) && (
         <div className="flex flex-wrap items-center gap-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">
           <span>维度内:</span>
-          {(['shape', 'modality', 'task', 'domain'] as const).map((dim) => {
+          {ALL_DIMS.map((dim) => {
             const hasInclude = tags.some((t) => t.dim === dim && t.mode === 'include');
             if (!hasInclude) return null;
             const op = operators[dim] ?? 'OR';

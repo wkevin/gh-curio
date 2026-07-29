@@ -18,7 +18,7 @@ function buckets(over: Partial<TagBuckets> = {}): TagBuckets {
     shape: [],
     modality: [],
     task: [],
-    'domain': [],
+    'domain': [], industry: [],
     ...over,
   };
 }
@@ -39,7 +39,7 @@ describe('applyLlmTop1', () => {
       shape: ['lib'],
       modality: ['text'],
       task: ['generation'],
-      'domain': [],
+      'domain': [], industry: [],
     });
   });
 
@@ -128,8 +128,8 @@ describe('llmTop1Changed', () => {
   it('false when before === after', () => {
     expect(
       llmTop1Changed(
-        { shape: ['lib'], modality: [], task: [], 'domain': [] },
-        { shape: ['lib'], modality: [], task: [], 'domain': [] },
+        { shape: ['lib'], modality: [], task: [], 'domain': [], industry: [] },
+        { shape: ['lib'], modality: [], task: [], 'domain': [], industry: [] },
       ),
     ).toBe(false);
   });
@@ -137,8 +137,8 @@ describe('llmTop1Changed', () => {
   it('true when any dim differs', () => {
     expect(
       llmTop1Changed(
-        { shape: [], modality: [], task: [], 'domain': [] },
-        { shape: ['lib'], modality: [], task: [], 'domain': [] },
+        { shape: [], modality: [], task: [], 'domain': [], industry: [] },
+        { shape: ['lib'], modality: [], task: [], 'domain': [], industry: [] },
       ),
     ).toBe(true);
   });
@@ -146,8 +146,8 @@ describe('llmTop1Changed', () => {
   it('true when order in a dim differs', () => {
     expect(
       llmTop1Changed(
-        { shape: ['lib', 'app'], modality: [], task: [], 'domain': [] },
-        { shape: ['app', 'lib'], modality: [], task: [], 'domain': [] },
+        { shape: ['lib', 'app'], modality: [], task: [], 'domain': [], industry: [] },
+        { shape: ['app', 'lib'], modality: [], task: [], 'domain': [], industry: [] },
       ),
     ).toBe(true);
   });

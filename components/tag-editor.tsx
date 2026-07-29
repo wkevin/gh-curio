@@ -231,6 +231,7 @@ export function TagEditor({
       modality: [],
       task: [],
       'domain': [],
+      industry: [],
     };
     for (const t of taxonomy) byDim[t.dimension].push(t);
     for (const dim of ALL_DIMS) byDim[dim].sort(compareByParentPath);
@@ -244,6 +245,7 @@ export function TagEditor({
       modality: [],
       task: [],
       'domain': [],
+      industry: [],
     };
     for (const dim of ALL_DIMS) {
       for (const t of taxonomyByDim[dim]) {
@@ -492,5 +494,6 @@ function normalizeBuckets(t: TagBuckets): TagBuckets {
     modality: t.modality ?? [],
     task: t.task ?? [],
     'domain': t['domain'] ?? [],
+    industry: t.industry ?? [],
   };
 }

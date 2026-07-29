@@ -1252,6 +1252,7 @@ function inputToNotes(input: NewRepoInput, body: string): RepoNotes {
       modality: input.tags?.modality ?? [],
       task: input.tags?.task ?? [],
       'domain': input.tags?.['domain'] ?? [],
+      industry: input.tags?.industry ?? [],
     },
     reviewStatus: input.reviewStatus ?? 'new',
     priority: input.priority ?? 'P2',
@@ -1351,6 +1352,7 @@ function mergeForUpsertNotes(
           modality: input.tags.modality ?? existing.tags.modality,
           task: input.tags.task ?? existing.tags.task,
           'domain': input.tags['domain'] ?? existing.tags['domain'],
+          industry: input.tags.industry ?? existing.tags.industry,
         }
       : existing.tags,
     reviewStatus: input.reviewStatus ?? existing.reviewStatus,

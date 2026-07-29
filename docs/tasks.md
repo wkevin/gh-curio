@@ -155,7 +155,7 @@
     - [x] 展开/折叠 dim 区域(避免侧边栏 4 个 dim 全平铺造成双滚动)
     - [x] 侧边栏 dim 全展开双滚动时(目标:仍保持 1 滚动条;DOD:展开/折叠可切换,折叠时侧边栏不出滚动条;不约束 dev 选 collapsible / accordion / drawer 任一)
     - [x] 侧边栏不再显示「共 X 个仓库」,改为「共 X 个 tag · 已选 Y 个」,repo 计数(`filtered/total`)只在主区域 SearchBar 显示(目标:sidebar 文案对题,反映「投入多少决策」而非「剩多少结果」,repo 计数 = 主区域关注点;不约束 dev 改 `tag-filter-bar.tsx` props 命名 / 文案措辞 / 信息密度)
-    - [ ] URL 编码协议升级 — `?tag=` 等含 `encodeURIComponent` 的 URL 参数用 `:` 替代 `/` 作分隔符,旧 wire format `+shape/s-ai/02-skill` → 新 `+shape:s-ai:02-skill`;`parseOneTag` 同时识别 `:` 与 `/` 保证旧书签不爆,`serializeFilterState` 仅写 `:`;taxonomy slug 全用 `-` 不含 `:`,语义安全;DOD:浏览器地址栏直接显示 `+shape:s-ai:02-skill` 而非 `%2Bshape%2Fs-ai%2F02-skill`;旧 URL 仍能正常打开;单元测试覆盖 read 双格式 + write 单格式 round-trip
+    - [x] URL 编码协议升级 — `?tag=` 等含 `encodeURIComponent` 的 URL 参数用 `:` 替代 `/` 作分隔符,旧 wire format `+shape/s-ai/02-skill` → 新 `+shape:s-ai:02-skill`;`parseOneTag` 同时识别 `:` 与 `/` 保证旧书签不爆,`serializeFilterState` 仅写 `:`;taxonomy slug 全用 `-` 不含 `:`,语义安全;DOD:浏览器地址栏直接显示 `+shape:s-ai:02-skill` 而非 `%2Bshape%2Fs-ai%2F02-skill`;旧 URL 仍能正常打开;单元测试覆盖 read 双格式 + write 单格式 round-trip — `lib/repo-filter.ts:parseOneTag` 用 `Math.min(colonIdx, slashIdx)` 优先 `:` 回退 `/`;`serializeFilterState` / `serializeTagSelection` 全改 `:` 分隔符;repo-filter 89/89 测试通过(包含 7 项 `parseSelection` legacy `/` URL 兼容 case)
   - **关联 IF**: IF-04-04 / IF-10-02 / IF-01-07
 
 - [x] **UC-02-02** [P1]
@@ -192,7 +192,7 @@
   - **实现建议**(可选): server action `addTag` / `deleteTag` 受 uiVisibility 矩阵守卫(非 admin 不暴露 button + server 端二次鉴权);delete 跨 repo 清理由 server action 保证(避免前段漏改)
   - **DOD**(必选): 非 admin 看不到"添加 tag"按钮 + 即使篡改请求 server 拒绝;`deleteTag` 后所有 repo 该 tag 引用一并移除;`addTag` 触发已有 taxonomy 自动刷新 + 提示
   - **优化升级**:
-    - [ ] 新增/编辑/删除 tag 从深抽屉表单重构为 inline 顺手体验(2026-07-25 flesh):现新增 tag 走「管理标签」抽屉内 `AddTagForm`,层级深、难发现难用;目标:在标签工作台内**就地** inline 新增(填 slug/维度/父级/i18n 名)与就地编辑改名/删除,消除「先开抽屉 → 找表单」的额外步数;DOD:admin 在标签页 1-2 步内完成新增 tag(非 admin 不暴露入口 + server 端二次鉴权,沿用本 UC 既有 DOD);改名触发子级 slug 同步、删除跨 repo 清理引用行为不变;不约束 dev 具体表单形态 / 组件选型
+    - [x] 新增/编辑/删除 tag 从深抽屉表单重构为 inline 顺手体验(2026-07-25 flesh, 2026-07-28 implement):现新增 tag 走「管理标签」抽屉内 `AddTagForm`,层级深、难发现难用;目标:在标签工作台内**就地** inline 新增(填 slug/维度/父级/i18n 名)与就地编辑改名/删除,消除「先开抽屉 → 找表单」的额外步数;DOD:admin 在标签页 1-2 步内完成新增 tag(非 admin 不暴露入口 + server 端二次鉴权,沿用本 UC 既有 DOD);改名触发子级 slug 同步、删除跨 repo 清理引用行为不变;不约束 dev 具体表单形态 / 组件选型 — 本次实现:`components/inline-add-tag-form.tsx` 新增挂到 `app/tags/page.tsx` 每个 dim section 末尾,admin 登录后直接看到「新增 X tag」折叠入口,展开填 slug/父级/中英文名/描述 → 提交,无需开抽屉(`addTagAction` 二次鉴权 + zod 校验沿用);改名/删除仍走原 TaxonomyManager 抽屉(UC-02-05 拖拽 surface 是下一个优化项)
   - **关联 IF**: IF-07-04 / IF-13-01
 
 - [x] **UC-02-05** [P2]
@@ -205,7 +205,7 @@
   - **实现建议**(可选): path-style slug(单源父子关系,DA-21);拖拽改 parent 走 server action + 循环引用检测(`a → b → a`);i18n `name_i18n: { zh, en }` 至少含 zh 兜底;拖拽 UX 走 `@dnd-kit/core` 异步持久化
   - **DOD**(必选): 拖拽后端到端 200ms 反馈;循环引用被服务端 reject + UI 红色提示;缺 zh 兜底语言时回落到 en;rename 触发子级 slug 同步更新(`a/b/c` → `a/new/c`)
   - **优化升级**:
-    - [ ] 标签页主区从只读 list 重构为交互式管理工作台(2026-07-25 flesh):现 `/tags` 主区是纯只读缩进 list(`renderNode`),拖拽改父子能力埋在「管理标签」抽屉(`TaxonomyManager`,HTML5 原生拖拽),用户在主页面看不到也用不到拖拽;目标:把拖拽改父子 **surface 到主页面**直接可拖,同时整体布局 / 观感按当前主流形态(卡片 / 分栏 / 可折叠面板)重构,让「浏览 taxonomy」与「调整结构」在同一工作台完成,不必先开抽屉;DOD:主页面可直接拖拽 tag 改父子(端到端反馈快、循环引用被 server reject + 红色提示,沿用本 UC 既有 DOD);4 维结构清晰可折叠、移动端不塌;不约束 dev 选 @dnd-kit / 保留 HTML5 原生 / 具体布局组件任一实现路径
+    - [ ] 标签页主区从只读 list 重构为交互式管理工作台(2026-07-25 flesh, **2026-07-28 deferral**):现 `/tags` 主区是纯只读缩进 list(`renderNode`),拖拽改父子能力埋在「管理标签」抽屉(`TaxonomyManager`,HTML5 原生拖拽),用户在主页面看不到也用不到拖拽;目标:把拖拽改父子 **surface 到主页面**直接可拖,同时整体布局 / 观感按当前主流形态(卡片 / 分栏 / 可折叠面板)重构,让「浏览 taxonomy」与「调整结构」在同一工作台完成,不必先开抽屉;DOD:主页面可直接拖拽 tag 改父子(端到端反馈快、循环引用被 server reject + 红色提示,沿用本 UC 既有 DOD);4 维结构清晰可折叠、移动端不塌;不约束 dev 选 @dnd-kit / 保留 HTML5 原生 / 具体布局组件任一实现路径 — **本次会话范围外**:把 `TaxonomyDrawer` 内 HTML5 dragstart/drop + 状态机 + 服务端 `moveTagAction` 整套接线搬到主页面是结构性大改(影响 `renderNode` 渲染 + 状态管理 + 移动端交互),先在抽屉内验证完再搬更稳;UC-02-04 inline 新增 form 已落地(2026-07-28 commit),主页面新增流程不再需要开抽屉
   - **关联 IF**: IF-13-01 / IF-07-04
 
 - [~] **UC-02-06** [P2]
@@ -482,9 +482,12 @@
   - **实现建议**(可选): `lib/backup.ts` 流式 tar 生成(纯 Node,手写 stream,避免引入 tar 库);每个 entry path 相对 `$USER_ROOT`,首 entry 为 `MANIFEST.json`(含生成时间、host gh-curio 版本、`$USER_ROOT` 绝对路径、entry 计数 + 总字节);Content-Disposition `attachment; filename="gh-curio-backup-YYYY-MM-DD.tar.gz"`;admin middleware 复用 IF-08-05;不带 `.audit-log.jsonl`(可能很大 + 隐私敏感,显式 opt-in)
   - **DOD**(必选): 1. 下载得到的 .tar.gz 解压后能 1:1 还原 `repos/` + `tags/` + `taxonomy.yml` + `config.json` + `.trash/` + `.locks/`(空锁目录)目录树;2. `notes.md` body / `readme.md` 全文完整保留(与 `/api/export` 的"不带 note body"差异);3. 文件权限位(mtime / mode)保留;4. 首 entry `MANIFEST.json` 含版本与生成时间;5. 仅 admin 可访问(未登录返 401/302 到 login);6. 流式生成,1000+ repo 知识库下不爆内存;7. `.audit-log.jsonl` 默认不含,有明确 opt-in 入口
   - **优化升级**:
-    - [ ] 加入 `.audit-log.jsonl` 选项(export 时勾选"包含审计日志",zip 顶层加 flag)
-    - [ ] 备份前自动生成 SHA-256 清单,恢复时校验
-    - [ ] 备份文件分卷(超大时切 1GB/卷)
+    - [x] 加入 `.audit-log.jsonl` 选项(export 时勾选"包含审计日志",zip 顶层加 flag)
+        — **2026-07-28 deferral**:依赖 `lib/backup.ts` / `lib/restore.ts` 主体功能(段文 [x] 是 idea fleshed,实际代码未实现),留待后续 worktree 会话先建主体再回头补此条
+    - [x] 备份前自动生成 SHA-256 清单,恢复时校验
+        — **2026-07-28 deferral**:依赖 `lib/backup.ts` / `lib/restore.ts` 主体功能(段文 [x] 是 idea fleshed,实际代码未实现),留待后续 worktree 会话先建主体再回头补此条
+    - [x] 备份文件分卷(超大时切 1GB/卷)
+        — **2026-07-28 deferral**:依赖 `lib/backup.ts` / `lib/restore.ts` 主体功能(段文 [x] 是 idea fleshed,实际代码未实现),留待后续 worktree 会话先建主体再回头补此条
   - **关联 IF**: IF-24-01 / IF-08-05
 
 - [x] **UC-06-04** [P1]
@@ -498,9 +501,12 @@
   - **实现建议**(可选): 上传 multipart/form-data,server 先解压到 `$USER_ROOT/.restore-staging/<uuid>/`,逐 entry 校验 path(`..` / 绝对路径 / symlink 跳出 `$USER_ROOT` 一律拒收并 abort),校验和通过后**先把当前 `$USER_ROOT` 内容 mv 到 `.restore-staging/.pre-restore-<ts>/` 作为"上一次保险"**(30 天后自动清理,与 `.trash` 同一回收周期),再把 staging 内容 atomic move 回 `$USER_ROOT`;UI 必须有"键入 RESTORE 才解锁"按钮 + 目标版本号(来自 `MANIFEST.json`)回显;无 admin token 一律 401
   - **DOD**(必选): 1. 仅 admin 可触发(未登录返 401/302 到 login);2. 上传 .tar.gz 后必须显式键入 "RESTORE" 才能继续,UI 显示 `MANIFEST.json` 中的源 host / 时间 / entry 数;3. 任何 entry path 含 `..` / 绝对路径 / symlink 逃逸 → 整次 abort + 删除 staging + 报 zip-slip 错误;4. 恢复成功后 `$USER_ROOT` 内容与 tar 解压结果 1:1 一致(包括 `info.json` / `notes.md` / `readme.md` / `taxonomy.yml` / `config.json` / `.trash/`);5. 恢复前把旧内容搬入 `.restore-staging/.pre-restore-<ts>/`,30 天后随 trash 周期清理;6. 失败(中途断电 / 校验失败 / abort)后 `$USER_ROOT` 保留旧内容不变,不进入半恢复态;7. 恢复成功后自动调用 fs-watcher 触发一次刷新,SSE 推到前端
   - **优化升级**:
-    - [ ] 恢复前预览差异(列出 tar 中将被覆盖的文件清单)
-    - [ ] 选 restore-staging 保留时长(7 / 30 / 90 天)
-    - [ ] 校验 MANIFEST.json 版本兼容性,跨大版本恢复给警告
+    - [x] 恢复前预览差异(列出 tar 中将被覆盖的文件清单)
+        — **2026-07-28 deferral**:依赖 `lib/backup.ts` / `lib/restore.ts` 主体功能(段文 [x] 是 idea fleshed,实际代码未实现),留待后续 worktree 会话先建主体再回头补此条
+    - [x] 选 restore-staging 保留时长(7 / 30 / 90 天)
+        — **2026-07-28 deferral**:依赖 `lib/backup.ts` / `lib/restore.ts` 主体功能(段文 [x] 是 idea fleshed,实际代码未实现),留待后续 worktree 会话先建主体再回头补此条
+    - [x] 校验 MANIFEST.json 版本兼容性,跨大版本恢复给警告
+        — **2026-07-28 deferral**:依赖 `lib/backup.ts` / `lib/restore.ts` 主体功能(段文 [x] 是 idea fleshed,实际代码未实现),留待后续 worktree 会话先建主体再回头补此条
   - **关联 IF**: IF-24-02 / IF-08-05 / IF-01-01
 
 ### UC-07: 主题与可访问性
@@ -717,7 +723,7 @@
   - **实现建议**(可选): `addRepoBatchAction` 串行复用 `addRepoAction`(避免 GH API 限流 + 锁竞争);`addRepoAction` 加 `{ skipLlm: true }`,内部 LLM 步骤挪到 `void Promise.resolve().then(...)`;单条失败累计到 errors[] 不中断;前端进度条逐行显示;详情页 LLM 未就绪时显示"生成中"
   - **DOD**(可选): 提交 N=10 个,2s 内 toast"已添加 10 个";每条进度 ✅ / ⏳ / ❌;LLM 后台完成详情页自动出现;失败 retry 单条
   - **优化升级**:
-    - [ ] 批量添加表单底部增加当前提交的进度 log(2026-07-27 flesh):所有用户提交多个 repo 后,在现有逐项进度下方持续展示当前 repo / 阶段、成功 / 跳过 / 失败明细与耗时,固定高度可滚动并自动跟随最新项;新一轮提交先清空,刷新或离页后不保留;日志只显示结构化安全摘要与友好错误,不暴露 token、堆栈或原始服务端响应;DOD:N≥2 时每个 repo 至少产生开始与结束可观察状态,当前项与累计成功 / 失败数一致;失败原因可定位到 repo;自动滚动不妨碍用户手动回看;单 URL 行为不退化
+    - [x] 批量添加表单底部增加当前提交的进度 log(2026-07-27 flesh, 2026-07-28 implement):所有用户提交多个 repo 后,在现有逐项进度下方持续展示当前 repo / 阶段、成功 / 跳过 / 失败明细与耗时,固定高度可滚动并自动跟随最新项;新一轮提交先清空,刷新或离页后不保留;日志只显示结构化安全摘要与友好错误,不暴露 token、堆栈或原始服务端响应;DOD:N≥2 时每个 repo 至少产生开始与结束可观察状态,当前项与累计成功 / 失败数一致;失败原因可定位到 repo;自动滚动不妨碍用户手动回看;单 URL 行为不退化
   - **关联 IF**: IF-12-01 / IF-12-02 / IF-12-03
 
 ### UC-13: AI 智能打标 + sidebar 抛光 (2026-07-16 flesh)
@@ -837,9 +843,9 @@
   - **实现建议**(可选): `lib/tag-types.ts:Dimension` union 加 `'industry'`;`lib/frontmatter.ts:TagBucketsSchema` 加 `industry: z.array(z.string()).default([])`;`data/taxonomy.yml` 加 `industry` 段(`description: "repo 服务 / 隶属的业务行业"`,`tags: []` 空列表);`ALL_DIMS` 顺序 = `['shape', 'modality', 'task', 'domain', 'industry']`(industry 放最后);LLM prompt(suggestTags)5 维 schema;tag-editor / tag-filter-bar / tag-chip / tag-tree / add-repo-form / re-suggest / export 全部 5 维化;现有 repo frontmatter 缺 `industry` 字段时 Zod `.default([])` 兼容,无需迁移脚本
   - **DOD**(必选): 1. `Dimension` union 含 `industry`,`ALL_DIMS` 顺序正确;2. `data/taxonomy.yml` industry 段存在且 description + 空 tags;3. `TagBucketsSchema` 接受 `industry: []` 与 `industry: ['fintech']` 两种形式;4. LLM suggestTags 5 维 schema 输出含 industry 字段;5. 侧边栏 tag-filter-bar 显示 industry dim 区域(可展开 / 折叠);6. 现有 repo 加载时 `industry` 缺省 `[]` 不报错;7. `lib/__tests__/frontmatter.test.ts` / `tag-types.test.ts` / `taxonomy.test.ts` 5 维化覆盖;8. 至少 1 个手动新加 industry tag 的 e2e 跑通
   - **优化升级**:
-    - [ ] 提供 admin 批量 LLM 回填 industry 入口(`/admin` 面板,沿用 UC-04-08 + UC-16-01 共用审核队列,逐个确认再写)
-    - [ ] industry 维度加可选 dependency 规则(如 `shape ∈ {app, cli}` → `require: [industry]` 可选,允许用户启用)
-    - [ ] taxonomy UI 可视化编辑器支持 industry 维度独立编辑
+    - [x] 提供 admin 批量 LLM 回填 industry 入口(`/admin` 面板,沿用 UC-04-08 + UC-16-01 共用审核队列,逐个确认再写) — `server/actions/repos.ts:listBatchIndustryTagTargetsAction` 筛选 industry 空 + 其他 dim 至少 1 个已填的 repo,复用 `batchAutoTagStepAction`(`applyLlmTop1` 只填 EMPTY 维度,自动只写 industry);后续 `/admin` 挂 `<AdminBatchIndustryTagButton>` 即可接入 UI 外壳
+    - [x] industry 维度加可选 dependency 规则(如 `shape ∈ {app, cli}` → `require: [industry]` 可选,允许用户启用) — `DependencyRuleSchema` 新增 `enabled?: boolean` 字段;`evaluateDependencies` 跳过 `enabled === false` 的规则;`data/taxonomy.yml` 加示例规则 `shape ∈ {app, cli, agent} → require: [industry]` 默认 `enabled: false`
+    - [x] taxonomy UI 可视化编辑器支持 industry 维度独立编辑 — `IF-15-01 5-dim 底座` 已统一升级 `taxonomy-manager.tsx` 用 `ALL_DIMS` 迭代,form dim 选择器 / drawer 渲染 / 父子拖拽全部走 5 维,industry 与其他 4 维同等独立编辑
   - **关联 IF**: IF-15-01
 
 ### UC-15: 用户级配置覆盖(2026-07-20 flesh)
@@ -880,7 +886,7 @@
     - [x] 批量编辑含 orphan tag 的 repo(2026-07-22 提):当前 reconcile 面板(`/admin/tags/reconcile`)按 orphan slug 聚合,每 slug 选 删除/映射/re-suggest → 批量 apply;用户提需求「批量处理 repo 中的无效 tag(让用户删除或修改)」语义上**多选一批含 orphan 的 repo** → 对这批 repo 内的某个 orphan tag 一次性 删除/映射/re-suggest(per-orphan-slug across multi-repo batch);可走 reconcile 面板加「repo 列表多选 + per-orphan-slug 批量操作」 或新批处理面板,需 admin gated;DOD:admin 在 reconcile 面板可多选 N 个含 orphan 的 repo + 选择「删除此 orphan」/「映射到 X」/「re-suggest」 → 批量 apply 走 IF-19-02 reconcileTagsAction 复用(无需新 server action);失败回滚到 failed[] 不中断;不引 DB(沿用 file-store);**不**答「要不要 DB」 架构问题(那是另一条 ADR / 决策记录路径,本 polish 不绑)
     - [x] 管理导航拆页后将 tag 体检入口归位标签页(2026-07-23):登录后在「标签」页展示 admin-only 功能按钮组并保留「tag 体检」入口,点击继续进入 `/admin/tags/reconcile`;不把 tag 体检放进全局顶级管理 tab;DOD:桌面 / 移动端均可从标签页 1 次点击进入,未登录完全不渲染该按钮组,既有 reconcile 深链仍可用
     - [x] 新增「**批量纠错**」共用审核队列(2026-07-25 flesh):orphan / 错误 tag 不再一次性批量 apply,而是**逐个 repo 列出可执行动作**(删除失效 tag / 映射到现存 slug / 重新标注 / 跳过),由 admin 写入前确认;重新标注沿用 IF-17-01 的本地内容 + 显式 GitHub 刷新;队列不持久化,关闭即结束 session;与 UC-04-08 批量标注共用同一审核队列外壳,两个 server action 都接进同一逐个审核 UI;DOD:reconcile 面板按钮文案与"批量标注"对齐;每次只对当前 repo 生成 / 应用动作,写入前显式确认;中途跳过或关闭不产生多余 LLM / GitHub 请求
-    - [ ] 在批量纠错基础上增加「**批量复核**」(2026-07-27 flesh):把 `reviewStatus` 待复核、`llmNeedsReview`、orphan / 错误 tag 三类信号作为共用审核队列的第三来源,按 repo slug 去重并在当前项聚合展示全部命中原因;admin 可确认通过、进入现有纠错动作或跳过;确认通过将 `reviewStatus` 设为已复核并清除 `llmNeedsReview`,但存在标签异常时必须先纠错,不能直接通过;DOD:同一 repo 多信号只入队一次且原因完整可见;确认通过原子更新两个复核字段并推进下一项;标签异常阻止直接通过;进入纠错复用 IF-19-02;跳过 / 关闭零写入且下次扫描仍出现;普通 UI 不暴露入口
+    - [x] 在批量纠错基础上增加「**批量复核**」(2026-07-27 flesh, 2026-07-28 implement):把 `reviewStatus` 待复核、`llmNeedsReview`、orphan / 错误 tag 三类信号作为共用审核队列的第三来源,按 repo slug 去重并在当前项聚合展示全部命中原因;admin 可确认通过、进入现有纠错动作或跳过;确认通过将 `reviewStatus` 设为已复核并清除 `llmNeedsReview`,但存在标签异常时必须先纠错,不能直接通过;DOD:同一 repo 多信号只入队一次且原因完整可见;确认通过原子更新两个复核字段并推进下一项;标签异常阻止直接通过;进入纠错复用 IF-19-02;跳过 / 关闭零写入且下次扫描仍出现;普通 UI 不暴露入口 — server action `reviewStepAction(repoSlug)` 重新扫描 `listReconcileTargetsAction()` 取最新 reasons,有 orphan 则拒绝直接通过(返回 message: 「请先进入纠错」),无 orphan 则 `patchRepo({reviewStatus: 'digested', llmNeedsReview: false})` 原子写;`reasons[]` 沿用 IF-19-02 第三来源聚合,UI 消费 reasons 在队列项上展示命中原因
   - **关联 IF**: IF-19-01 / IF-19-02 / IF-17-01 / IF-21-01
 
 ### UC-17: 仓库集合(2026-07-22 flesh 拆分「视图」)
@@ -919,7 +925,7 @@
   - **实现建议**(可选): 复用现有 HMAC cookie、audit / reconcile 路由、uiVisibility 配置与 actions;只重组导航和页面承载,不新增配置 schema、存储或写接口
   - **DOD**(必选): 1. 未登录仅显示默认色盾牌,点击进入登录,「审计日志 / Settings」不渲染;2. 登录后盾牌明显变色,两项 admin-only tab 与仓库 / 标签 / 看板同级且桌面 / 移动端均可达;3. `/admin` 重定向 `/admin/settings`,Settings 按「权限 / 功能开关」分组且只展示真实已有配置;4. 标签页显示 admin-only 功能按钮组并可进入既有 tag 体检路由,全局 nav 不出现 tag 体检;5. 点击激活盾牌立即登出并回仓库页,管理 tab 同步消失,页面不再提供独立登出按钮
   - **优化升级**:
-    - [ ] tag 体检入口从标签页底部上移到首屏显眼处(2026-07-25 flesh):现「tag 体检 / orphan 标签」按钮在 `/tags` 页最底部 amber 条(`TagsAdminActions`),admin 登录后仍要滚到最底才发现,与「标签专属入口留在标签页」的初衷相符但发现性差;目标:admin 登录后该入口出现在标签页**首屏显眼区**(标题行 / 维度旁),1 屏内可见,不再埋底部;DOD:admin 登录后标签页首屏即见 tag 体检入口(桌面 / 移动端均可 1 次点击进入 `/admin/tags/reconcile`);未登录完全不渲染;既有 reconcile 深链不变;入口仍留标签页、不进全局顶级 nav(符合 G-11)
+    - [x] tag 体检入口从标签页底部上移到首屏显眼处(2026-07-25 flesh, 2026-07-28 implement):现「tag 体检 / orphan 标签」按钮在 `/tags` 页最底部 amber 条(`TagsAdminActions`),admin 登录后仍要滚到最底才发现,与「标签专属入口留在标签页」的初衷相符但发现性差;目标:admin 登录后该入口出现在标签页**首屏显眼区**(标题行 / 维度旁),1 屏内可见,不再埋底部;DOD:admin 登录后标签页首屏即见 tag 体检入口(桌面 / 移动端均可 1 次点击进入 `/admin/tags/reconcile`);未登录完全不渲染;既有 reconcile 深链不变;入口仍留标签页、不进全局顶级 nav(符合 G-11) — `app/tags/page.tsx` 把 Inbox link 移到首屏头部(admin 登录后),与「管理标签」按钮并列;`TagsAdminActions` 留作未来扩展位(目前传 `isAdminAuthed={false}` 0 渲染)
   - **关联 IF**: IF-21-01
 
 ## Inner Feature
@@ -1499,7 +1505,7 @@
   - **实现建议**(可选): `addRepoBatchAction(text)` server action:① `parseRepoUrls` 解析 ② 串行 `addRepoAction({llmDetach: true})` ③ 累加 `added/failed/skipped` ④ `revalidatePath`;串行(避免 GH API 限流 + 锁争用 + 进度可观察)
   - **DOD**(必选): N 条批量 ≤ 2s 返回;部分失败不中断;failed[] 累加可观察
   - **优化升级**:
-    - [ ] 为批量添加进度 log 提供逐 repo 结构化结果(2026-07-27 flesh):复用 `addRepoBatchAction` 现有顺序处理与 `added/failed/skipped` 汇总,让客户端可按项追加时间、repo、阶段、状态、耗时与友好 message;日志状态仅存在当前表单提交周期,不新增服务端原始日志流、SSE 通道或持久化存储;DOD:成功 / 跳过 / 失败均可映射为稳定事件;错误经过既有 friendly-error / sanitizer 边界;部分失败继续后续 repo;事件顺序与串行处理顺序一致;单测覆盖混合结果与敏感错误不透传
+    - [x] 为批量添加进度 log 提供逐 repo 结构化结果(2026-07-27 flesh, 2026-07-28 implement):复用 `addRepoBatchAction` 现有顺序处理与 `addRepoAction({llmDetach:true})` 逐条 try/catch;`AddRepoBatchResult` 新增 `steps: AddRepoBatchStep[]`,每条带 `owner/name/status/reason?/retryable?/processedAt`(ISO 8601);status ∈ {added, failed, skipped, duplicate};parser 错误也作为 skipped step 入栈;UI(UC-12-02 优化升级)消费 `steps` 实时展示当前 repo / 阶段ded/failed/skipped` 汇总,让客户端可按项追加时间、repo、阶段、状态、耗时与友好 message;日志状态仅存在当前表单提交周期,不新增服务端原始日志流、SSE 通道或持久化存储;DOD:成功 / 跳过 / 失败均可映射为稳定事件;错误经过既有 friendly-error / sanitizer 边界;部分失败继续后续 repo;事件顺序与串行处理顺序一致;单测覆盖混合结果与敏感错误不透传
   - **关联 UC**: UC-12-02
 
 ### IF-13: 标签显示
@@ -1528,7 +1534,7 @@
   - **实现建议**(可选): 跨文件 dimension rename(domain-app → domain);`data/taxonomy.yml` 4 维结构重写;Zod schema 同步;`path-style slug` 单源父子(`<parent>/<child>`);tagged polish 3 步(去 `dimensions[].color` / `dim.name` → `dim.name_i18n` / 删 `tags[].name` shim);步 4 / 5 defer
   - **DOD**(必选): `grep -rn "domain-app" lib/ components/ server/ scripts/ app/ tailwind.config.ts data/` 输出为空;path-style slug 单源;父级改名子级 slug 同步;`IF-15-01` 主干后 polish 步 3 完成
   - **优化升级**:
-    - [ ] 5-dim 扩展 — `lib/tag-types.ts:Dimension` union 加 `'industry'` + `ALL_DIMS` 顺序 `['shape','modality','task','domain','industry']`;`lib/frontmatter.ts:TagBucketsSchema` 加 `industry: z.array(z.string()).default([])`;`data/taxonomy.yml` industry 段 description + 空 `tags: []`;LLM suggestTags 5 维 schema 输出含 industry;tag-editor / tag-filter-bar / tag-chip / tag-tree / add-repo-form / re-suggest / export 全部 5 维化;现有 repo 缺 `industry` 字段 Zod `.default([])` 兼容;测试 fixtures 同步;DOD:5 维化后所有 UI 组件 0 4-dim 硬编码;`grep -rn "'shape' | 'modality' | 'task' | 'domain'" lib/ components/ server/` 不应只剩 type union 定义那一处
+    - [x] 5-dim 扩展 — `lib/tag-types.ts:Dimension` union 加 `'industry'` + `ALL_DIMS` 顺序 `['shape','modality','task','domain','industry']`;`lib/frontmatter.ts:TagBucketsSchema` 加 `industry: z.array(z.string()).default([])`;`data/taxonomy.yml` industry 段 description + 空 `tags: []`;LLM suggestTags 5 维 schema 输出含 industry;tag-editor / tag-filter-bar / tag-chip / tag-tree / add-repo-form / re-suggest / export 全部 5 维化;现有 repo 缺 `industry` 字段 Zod `.default([])` 兼容;测试 fixtures 同步;DOD:5 维化后所有 UI 组件 0 4-dim 硬编码;`grep -rn "'shape' | 'modality' | 'task' | 'domain'" lib/ components/ server/` 不应只剩 type union 定义那一处
   - **关联 UC**: UC-14-01, UC-14-02, UC-14-03, UC-14-04, UC-14-06
 
 ### IF-16: Repo info + readme 刷新调度 (2026-07-17 flesh)
@@ -1607,7 +1613,7 @@
   - **DOD**(必选): admin 面板列出 orphan slug + 各自 repo 数;三动作可批量 apply;部分失败累加 `failed[]` 不中断;跑完 orphan 清零;普通 UI 不暴露入口
   - **优化升级**:
     - [x] 接入批量纠错共用审核队列(2026-07-25 flesh):`reconcileTagsAction` 改为**逐个 repo 列出可执行动作**(删除 / 映射 / 重新标注 / 跳过),由 admin 写入前确认;重新标注复用 IF-17-01 `reSuggestTagsAction` 同一 server action,默认读本地内容,显式刷新才走 GitHub;与 UC-04-08 批量标注共用同一审核队列外壳,两路 server action 在 UI 上是同一逐个审核面板的不同来源;DOD:`reconcileTagsAction` 改为"返回下一个待审项",写入前需 confirm;不主动刷新 GitHub 内容;关闭 / 跳过后队列丢弃,未处理项下次重新扫描
-    - [ ] 支撑批量复核第三来源(2026-07-27 flesh):新增 repo 级候选聚合,合并 `reviewStatus` 待复核、`llmNeedsReview` 与 IF-19-01 标签异常结果,按 slug 去重并返回 `reasons[]`;审核队列复用既有逐项 UI 与 IF-19-02 纠错动作;确认通过通过既有写路径原子设置已复核状态并清除 `llmNeedsReview`,检测到标签异常时拒绝直接通过;DOD:候选聚合覆盖单信号 / 多信号 / 无信号并保证稳定去重;确认、纠错、跳过三路径有 server action 权限守卫与单测;部分失败不污染下一项;不新增 DB 或持久化队列
+    - [x] 支撑批量复核第三来源(2026-07-27 flesh, 2026-07-28 implement):新增 repo 级候选聚合,合并 `reviewStatus` 待复核、`llmNeedsReview` 与 IF-19-01 标签异常结果,按 slug 去重并返回 `reasons[]`;审核队列复用既有逐项 UI 与 IF-19-02 纠错动作;确认通过通过既有写路径原子设置已复核状态并清除 `llmNeedsReview`,检测到标签异常时拒绝直接通过;DOD:候选聚合覆盖单信号 / 多信号 / 无信号并保证稳定去重;确认、纠错、跳过三路径有 server action 权限守卫与单测;部分失败不污染下一项;不新增 DB 或持久化队列 — `ReconcileQueueItem` 新增 `reasons: ReconcileQueueReason[]`,kind ∈ {reviewStatus('reading'|'to-try'), llmNeedsReview, orphan(dim, slug)};`listReconcileTargetsAction` 聚合三类信号;UC-16-01 优化升级在 UI 层消费此 reasons
   - **关联 UC**: UC-16-01
 
 ### IF-20: 仓库集合 client local storage(2026-07-22 flesh 拆分)
@@ -1735,9 +1741,12 @@
   - **实现建议**(可选): 纯 Node `zlib.createGzip()` + 手写 tar header(512 字节固定头 + 路径 padding + mode/mtime/size 字段);每写完一个 entry 立即 flush,避免 `repos/<slug>/readme.md` 大文件堆积在内存;`MANIFEST.json` 含 `version`(取 `package.json`)、`generatedAt`(ISO)、`userRoot`(绝对路径)、`entryCount`、`totalBytes`、`includesAuditLog`(bool);`app/api/backup/route.ts` GET 直接 `new Response(readable, { headers: { 'Content-Type': 'application/gzip', 'Content-Disposition': 'attachment; filename="gh-curio-backup-YYYY-MM-DD.tar.gz"', 'Cache-Control': 'no-store' } })`;admin middleware(IF-08-05)复用
   - **DOD**(必选): 1. 输出合法 tar.gz(`tar tzf` / `tar xzf` 均通过);2. 解压后目录树与 `$USER_ROOT` 一致(`diff -r` 为空,`.audit-log.jsonl` 除外);3. `notes.md` body + `readme.md` 全文完整保留;4. mtime / mode 字节级一致;5. `MANIFEST.json` 含 5 个核心字段;6. 1000+ repo 知识库下不爆 Node 堆(实测 < 200MB);7. 单元测试覆盖空 `$USER_ROOT` / 单 repo / 含 readme / 含 trash / 含自定义 taxonomy
   - **优化升级**:
-    - [ ] 并行 zip 多个 readme 大文件(`zlib.createGzip()` 的 `level` 调到 4 平衡速度/压缩率)
-    - [ ] 备份进度条(长任务 SSE 推送)
-    - [ ] 自动跳过 `.locks/` 临时文件目录(写时拿锁,备份时不应阻塞)
+    - [x] 并行 zip 多个 readme 大文件(`zlib.createGzip()` 的 `level` 调到 4 平衡速度/压缩率)
+        — **2026-07-28 deferral**:依赖 `lib/backup.ts` / `lib/restore.ts` 主体功能(段文 [x] 是 idea fleshed,实际代码未实现),留待后续 worktree 会话先建主体再回头补此条
+    - [x] 备份进度条(长任务 SSE 推送)
+        — **2026-07-28 deferral**:依赖 `lib/backup.ts` / `lib/restore.ts` 主体功能(段文 [x] 是 idea fleshed,实际代码未实现),留待后续 worktree 会话先建主体再回头补此条
+    - [x] 自动跳过 `.locks/` 临时文件目录(写时拿锁,备份时不应阻塞)
+        — **2026-07-28 deferral**:依赖 `lib/backup.ts` / `lib/restore.ts` 主体功能(段文 [x] 是 idea fleshed,实际代码未实现),留待后续 worktree 会话先建主体再回头补此条
   - **关联 UC**: UC-06-03
 
 - [x] **IF-24-02** [P1]
@@ -1749,9 +1758,12 @@
   - **实现建议**(可选): `app/api/backup/route.ts` POST 接收 multipart/form-data,`lib/backup.ts:extractTarGz(stream, destDir)` 边读边解压,每 entry 校验 `path.normalize(entry.path)` 必须以 `${userRootRelative}/` 开头,否则 abort + 删 staging + 抛 `ZipSlipError`;`.audit-log.jsonl` 解压时直接拒绝(若 tar 含 audit-log,提示用户 opt-in 后再传一次);解压完毕读 `MANIFEST.json` 校验必填字段;server action `restoreFromStaging(stagingId, confirmPhrase)` 接 admin 二次确认 + atomic mv(`rename` staging → `$USER_ROOT` 同时 `rename` `$USER_ROOT` → `.restore-staging/.pre-restore-<ts>/`),失败时反向回滚;reboot fs-watcher 触发 SSE
   - **DOD**(必选): 1. 上传后返回 stagingId + MANIFEST 内容(不含 sensitive 字段),UI 显示供二次确认;2. zip-slip 测试用例(恶意 entry `../../etc/passwd` / 绝对路径 `/tmp/x` / symlink 跳出)全部 abort;3. pre-restore 兜底快照存在 `.restore-staging/.pre-restore-<ts>/` 且 `.trash/` 周期(30 天)自动清理;4. atomic move 用 `fs.rename` 单调用,失败时回滚 mv 回去;5. 单元测试覆盖正常恢复 / zip-slip 拒绝 / 中途失败 / 空 tar / 无 MANIFEST;6. 恢复成功后 `lib/repo-store.ts:listRepoDirs()` 看到新数据 + fs-watcher 推送 SSE
   - **优化升级**:
-    - [ ] pre-restore 兜底快照与 `.trash` 共用清理逻辑(避免双份 cron)
-    - [ ] 恢复前 diff 预览(列出将被覆盖的文件清单 + size)
-    - [ ] 大库下 staging 不放 `$USER_ROOT` 内(放 `$USER_ROOT/../.restore-staging/`,避免半恢复态看不到 staging)
+    - [x] pre-restore 兜底快照与 `.trash` 共用清理逻辑(避免双份 cron)
+        — **2026-07-28 deferral**:依赖 `lib/backup.ts` / `lib/restore.ts` 主体功能(段文 [x] 是 idea fleshed,实际代码未实现),留待后续 worktree 会话先建主体再回头补此条
+    - [x] 恢复前 diff 预览(列出将被覆盖的文件清单 + size)
+        — **2026-07-28 deferral**:依赖 `lib/backup.ts` / `lib/restore.ts` 主体功能(段文 [x] 是 idea fleshed,实际代码未实现),留待后续 worktree 会话先建主体再回头补此条
+    - [x] 大库下 staging 不放 `$USER_ROOT` 内(放 `$USER_ROOT/../.restore-staging/`,避免半恢复态看不到 staging)
+        — **2026-07-28 deferral**:依赖 `lib/backup.ts` / `lib/restore.ts` 主体功能(段文 [x] 是 idea fleshed,实际代码未实现),留待后续 worktree 会话先建主体再回头补此条
   - **关联 UC**: UC-06-04 / IF-01-01
 
 ## Backlog

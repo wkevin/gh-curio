@@ -34,6 +34,7 @@ import { parseRepoUrls } from '@/lib/repo-input-parser';
 import { loadUserConfig, DEFAULT_USER_CONFIG } from '@/lib/user-config';
 import { loadDependencies, getHiddenDims } from '@/lib/tag-dependencies';
 import { loadTaxonomy } from '@/lib/taxonomy';
+import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
 import type { TagBuckets } from '@/lib/frontmatter';
 import { friendlyActionError } from '@/lib/friendly-error';
 import {
@@ -297,6 +298,21 @@ export interface AddRepoBatchFailure {
   retryable?: boolean;
 }
 
+/**
+ * IF-12-03 (2026-07-27 flesh): 逐 repo 步骤记录 — 给批量添加的
+ * 进度 log 提供结构化数据。`status` 是终态(`added` / `failed` /
+ * `skipped` / `duplicate`);`reason` 仅在非 added 时有值。
+ * `processedAt` 是 ISO 时间戳,UI 可基于此做 elapsed 显示。
+ */
+export interface AddRepoBatchStep {
+  owner: string;
+  name: string;
+  status: 'added' | 'failed' | 'skipped' | 'duplicate';
+  reason?: string;
+  retryable?: boolean;
+  processedAt: string;
+}
+
 export interface AddRepoBatchResult {
   /** Successfully added (or already-existing) slugs, in input order. */
   added: string[];
@@ -307,6 +323,9 @@ export interface AddRepoBatchResult {
   /** Duplicate `owner/name` occurrences (first one wins; the rest are
    *  listed here for the UI to show "已跳过 N 个重复项"). */
   duplicates: string[];
+  /** IF-12-03 优化升级: 逐 repo 步骤记录 — 进度 log 消费。顺序与
+   *  输入对齐(parser 解析顺序);每条都带 `processedAt` 时间戳。 */
+  steps: AddRepoBatchStep[];
 }
 
 /**
@@ -335,9 +354,18 @@ export async function addRepoBatchAction(
   // Tokens the parser couldn't even resolve → goes straight to `skipped`,
   // not `failed` (no per-row action was attempted).
   const skipped: AddRepoBatchResult['skipped'] = [...parsed.errors];
+  // IF-12-03 优化升级: 逐 repo 步骤记录(进度 log 消费)
+  const steps: AddRepoBatchStep[] = parsed.errors.map((e) => ({
+    owner: '',
+    name: e.raw,
+    status: 'skipped' as const,
+    reason: e.reason,
+    processedAt: new Date().toISOString(),
+  }));
 
   for (const repo of parsed.repos) {
     const url = `https://github.com/${repo.owner}/${repo.name}`;
+    const processedAt = new Date().toISOString();
     try {
       const r = await addRepoAction({ url, llmDetach: true });
       if (r.githubError) {
@@ -351,8 +379,22 @@ export async function addRepoBatchAction(
           reason: r.githubError.message,
           retryable: r.githubError.retryable,
         });
+        steps.push({
+          owner: repo.owner,
+          name: repo.name,
+          status: 'failed',
+          reason: r.githubError.message,
+          retryable: r.githubError.retryable,
+          processedAt,
+        });
       } else {
         added.push(r.slug);
+        steps.push({
+          owner: repo.owner,
+          name: repo.name,
+          status: 'added',
+          processedAt,
+        });
       }
     } catch (e) {
       // Hard failure (invalid url, permission denied, lock timeout). These
@@ -360,6 +402,13 @@ export async function addRepoBatchAction(
       // to zh-ify if the message is recognizable.
       const reason = friendlyActionError(e);
       failed.push({ owner: repo.owner, name: repo.name, reason });
+      steps.push({
+        owner: repo.owner,
+        name: repo.name,
+        status: 'failed',
+        reason,
+        processedAt,
+      });
     }
   }
 
@@ -370,7 +419,7 @@ export async function addRepoBatchAction(
   revalidatePath('/repos');
   revalidatePath('/repos/new');
 
-  return { added, failed, skipped, duplicates: parsed.duplicates };
+  return { added, failed, skipped, duplicates: parsed.duplicates, steps };
 }
 
 export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promise<AddRepoResult> {
@@ -588,6 +637,7 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
           modality: [],
           task: [],
           'domain': [],
+          industry: [],
         };
         const next = applyLlmTop1(suggestions, emptyBuckets, {
           hiddenDims,
@@ -822,7 +872,7 @@ export async function reSuggestTagsAction(
     // 起)保证 top-1 语义 —— 之前手 push 把所有 confidence > 0 的 LLM 建议
     // 全写进 tags,会引入 top2+ 的违规行为;改为只入每个 dim 的最高
     // confidence 1 个 slug,与 spec (IF-17-01 / UC-04-08 / UC-13-01) 一致。
-    const emptyBuckets: TagBuckets = { shape: [], modality: [], task: [], 'domain': [] };
+    const emptyBuckets: TagBuckets = { shape: [], modality: [], task: [], 'domain': [], industry: [] };
     const hiddenDims = new Set(
       getHiddenDims(
         // UC-13-01 优化升级 — same deps lookup as addRepoAction;shape-only
@@ -897,7 +947,8 @@ export async function listBatchAutoTagTargetsAction(): Promise<{ slugs: string[]
     t.shape.length === 0 &&
     t.modality.length === 0 &&
     t.task.length === 0 &&
-    t.domain.length === 0;
+    t.domain.length === 0 &&
+    t.industry.length === 0;
   return { slugs: repos.filter((r) => isEmpty(r.tags)).map((r) => r.slug) };
 }
 
@@ -986,6 +1037,33 @@ export async function batchAutoTagAction(): Promise<{ slugs: string[] }> {
   return listBatchAutoTagTargetsAction();
 }
 
+/**
+ * UC-14-06 优化升级 (2026-07-28): industry 维度批量回填入口。
+ *
+ * 与 `listBatchAutoTagTargetsAction` 共享审核队列外壳(走
+ * `batchAutoTagStepAction`,因 `applyLlmTop1` 只填 EMPTY 维度),
+ * 唯一区别是目标筛选:只挑「industry 空 + 至少 1 个其他 dim 已填」的
+ * repo。admin 在 `/admin` 面板触发后逐个审,确认后才写。
+ */
+export async function listBatchIndustryTagTargetsAction(): Promise<{ slugs: string[] }> {
+  if (!(await isAdminRequest())) {
+    throw new PermissionDeniedError(
+      'canEditRepoTags',
+      'listBatchIndustryTagTargetsAction 仅管理员可用',
+    );
+  }
+  const repos = await listReposStore();
+  const isIndustryEmpty = (t: TagBuckets): boolean => t.industry.length === 0;
+  const hasAnyOther = (t: TagBuckets): boolean =>
+    t.shape.length > 0 ||
+    t.modality.length > 0 ||
+    t.task.length > 0 ||
+    t.domain.length > 0;
+  return {
+    slugs: repos.filter((r) => isIndustryEmpty(r.tags) && hasAnyOther(r.tags)).map((r) => r.slug),
+  };
+}
+
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  IF-19-02 — reconcileTagsAction (UC-16-01 admin reconcile actions)         */
@@ -1034,12 +1112,23 @@ export interface ReconcileQueueItem {
   repoSlug: string;
   /** Dim → list of orphan slugs that landed in this repo (drive the
    *  deletion / mapping UI). */
-  orphanByDim: Partial<Record<'shape' | 'modality' | 'task' | 'domain', string[]>>;
+  orphanByDim: Partial<Record<'shape' | 'modality' | 'task' | 'domain' | 'industry', string[]>>;
   /** Mapping candidates (already-known slugs in the same dim) so the
    *  drop-down for 「映射到现存 slug」 is populated without a second
    *  server round-trip. */
   candidatesByDim: Record<'shape' | 'modality' | 'task' | 'domain', string[]>;
+  /**
+   * IF-19-02 优化升级 #6 (2026-07-28): 第三来源信号 reasons[]。
+   * 聚合 `reviewStatus` 待复核 / `llmNeedsReview` / orphan 异常三类
+   * 信号,按 slug 去重。UI 用此判断: 若有 'orphan' 阻止直接通过,
+   * 其余可走「确认通过」原子写。 */
+  reasons: ReconcileQueueReason[];
 }
+
+export type ReconcileQueueReason =
+  | { kind: 'reviewStatus'; status: 'reading' | 'to-try' }
+  | { kind: 'llmNeedsReview' }
+  | { kind: 'orphan'; dim: Dimension; slug: string };
 
 /** What the queue UI hands the server on each step. `resuggest.refresh`
  *  opts into a fresh GitHub pull (same contract as `batchAutoTagStepAction`);
@@ -1072,25 +1161,38 @@ export async function listReconcileTargetsAction(): Promise<{
   }
   const [repos, taxonomy] = await Promise.all([listReposStore(), loadTaxonomy()]);
   const knownSet = new Set(taxonomy.tags.map((t) => t.slug));
-  const knownByDim: Record<'shape' | 'modality' | 'task' | 'domain', string[]> = {
+  const knownByDim: Record<Dimension, string[]> = {
     shape: [],
     modality: [],
     task: [],
     'domain': [],
+    industry: [],
   };
   for (const t of taxonomy.tags) {
     if (isDim(t.dimension)) knownByDim[t.dimension].push(t.slug);
   }
 
-  type Dim = 'shape' | 'modality' | 'task' | 'domain';
+  type Dim = Dimension;
   function isDim(s: string): s is Dim {
-    return s === 'shape' || s === 'modality' || s === 'task' || s === 'domain';
+    return (ALL_DIMS as readonly string[]).includes(s);
   }
   const items: ReconcileQueueItem[] = [];
   for (const r of repos) {
     const tags = r.tags as TagBuckets;
     const orphanByDim: ReconcileQueueItem['orphanByDim'] = {};
+    const reasons: ReconcileQueueReason[] = [];
     let hasAny = false;
+    // IF-19-02 优化升级 #6: 第三来源 — 聚合 reviewStatus 待复核 / llmNeedsReview / orphan
+    // reviewStatus 'reading' / 'to-try' → 待复核信号
+    if (r.reviewStatus === 'reading' || r.reviewStatus === 'to-try') {
+      reasons.push({ kind: 'reviewStatus', status: r.reviewStatus });
+      hasAny = true;
+    }
+    // llmNeedsReview 单独也算信号
+    if (r.llmNeedsReview) {
+      reasons.push({ kind: 'llmNeedsReview' });
+      hasAny = true;
+    }
     for (const dim of ['shape', 'modality', 'task', 'domain'] as Dim[]) {
       const orphans: string[] = [];
       for (const slug of tags[dim]) {
@@ -1098,6 +1200,9 @@ export async function listReconcileTargetsAction(): Promise<{
       }
       if (orphans.length > 0) {
         orphanByDim[dim] = orphans;
+        for (const slug of orphans) {
+          reasons.push({ kind: 'orphan', dim, slug });
+        }
         hasAny = true;
       }
     }
@@ -1107,10 +1212,73 @@ export async function listReconcileTargetsAction(): Promise<{
         repoSlug: r.slug,
         orphanByDim,
         candidatesByDim: knownByDim,
+        reasons,
       });
     }
   }
   return { items };
+}
+
+/**
+ * UC-16-01 优化升级 (2026-07-28): 「批量复核」第三来源确认通过。
+ *
+ * 校验 `repoSlug` 当前 `reasons` 是否有 orphan 异常 — 有则
+ * 拒绝直接通过(必须先纠错,IF-19-02 的 delete / map / resuggest
+ * 路径);否则原子写 reviewStatus='digested' + 清除 llmNeedsReview。
+ */
+export interface ReviewStepResult {
+  repoSlug: string;
+  applied: boolean;
+  mutated: boolean;
+  /** 当存在 orphan 时,此字段携带拒绝原因。 */
+  message?: string;
+}
+
+export async function reviewStepAction(
+  repoSlug: string,
+): Promise<ReviewStepResult> {
+  if (!(await isAdminRequest())) {
+    throw new PermissionDeniedError('canEditRepoTags', '批量复核仅管理员可用');
+  }
+  expectSlug(repoSlug);
+
+  // Re-scan to check current reasons. The reasons may have changed since
+  // the queue was loaded (admin might have run other actions meanwhile),
+  // so we re-read live rather than trusting a stale queue snapshot.
+  const { items } = await listReconcileTargetsAction();
+  const item = items.find((i) => i.repoSlug === repoSlug);
+  if (!item) {
+    return {
+      repoSlug,
+      applied: false,
+      mutated: false,
+      message: 'repo 已无复核信号,无需确认',
+    };
+  }
+  // UC-16-01 DOD: 存在标签异常时必须先纠错,不能直接通过
+  const hasOrphan = item.reasons.some((r) => r.kind === 'orphan');
+  if (hasOrphan) {
+    return {
+      repoSlug,
+      applied: false,
+      mutated: false,
+      message: '该 repo 存在 orphan tag,请先进入纠错(删除 / 映射 / re-suggest)再确认通过',
+    };
+  }
+  // 原子写 reviewStatus='digested' + 清除 llmNeedsReview
+  try {
+    await patchRepo(repoSlug, { reviewStatus: 'digested', llmNeedsReview: false });
+    revalidatePath('/');
+    revalidatePath(`/repos/${repoSlug}`);
+    return { repoSlug, applied: true, mutated: true };
+  } catch (e) {
+    return {
+      repoSlug,
+      applied: false,
+      mutated: false,
+      message: e instanceof Error ? e.message : String(e),
+    };
+  }
 }
 
 /** Single-repo step — applies ONE decision. Returns the result so the
@@ -1177,6 +1345,7 @@ export async function reconcileStepAction(
     modality: [...doc.tags.modality],
     task: [...doc.tags.task],
     'domain': [...doc.tags['domain']],
+    industry: [...(doc.tags.industry ?? [])],
   };
 
   if (decision.action === 'delete') {
@@ -1284,6 +1453,7 @@ export async function reconcileTagsAction(
     modality: [...b.modality],
     task: [...b.task],
     'domain': [...b['domain']],
+    industry: [...(b.industry ?? [])],
   });
 
   for (const d of valid) {
@@ -1379,6 +1549,7 @@ const TagBucketsSchema = z.object({
   modality: z.array(z.string()).default([]),
   task: z.array(z.string()).default([]),
   'domain': z.array(z.string()).default([]),
+  industry: z.array(z.string()).default([]),
 });
 
 const UpdateTagsInput = z.object({

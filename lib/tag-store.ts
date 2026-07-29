@@ -97,7 +97,7 @@ export async function listTagNotes(dimension?: Dimension): Promise<TagListEntry[
  * location has no file, and lazy-migrates the file on a successful read
  * so subsequent calls hit the new path.
  *
- * @param dimension  One of `'shape' | 'modality' | 'task' | 'domain'`.
+ * @param dimension  One of `'shape' | 'modality' | 'task' | 'domain' | 'industry'`.
  * @param slug       Kebab-case path-style slug (e.g. `lib`, `lib/cli`).
  *
  * @example

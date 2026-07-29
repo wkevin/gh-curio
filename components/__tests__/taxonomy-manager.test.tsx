@@ -75,6 +75,7 @@ const DIMENSION_NAMES = {
   modality: "模态",
   task: "任务",
   "domain": "应用域",
+  industry: "行业",
 } as const;
 
 /**

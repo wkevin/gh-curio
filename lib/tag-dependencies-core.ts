@@ -22,6 +22,7 @@ export const DIMENSION_IDS: readonly Dimension[] = [
   'modality',
   'task',
   'domain',
+  'industry',
 ] as const;
 
 /**
@@ -43,6 +44,13 @@ export type DependencyRule = {
   when: DependencyWhen;
   hide?: Dimension[];
   require?: Dimension[];
+  /**
+   * UC-14-06 优化升级 (2026-07-28): `enabled: false` 让该规则处于「可选用」
+   * 状态 —— 不会被 `evaluateDependencies` 计入。`data/taxonomy.yml` 里
+   * 注释掉的 `shape ∈ {app, cli} → require: [industry]` 之类行业特定规则
+   * 用此字段表达「默认不启用,用户可手动改 enabled: true」。
+   */
+  enabled?: boolean;
 };
 
 /**
@@ -72,6 +80,8 @@ export function evaluateDependencies(
   const hidden = new Set<Dimension>();
   const required = new Set<Dimension>();
   for (const rule of rules) {
+    // UC-14-06 优化升级: `enabled: false` 跳过该规则(可选用)
+    if (rule.enabled === false) continue;
     const applied = selectedByDim[rule.when.dim] ?? [];
     if (!whenMatches(rule, applied)) continue;
     for (const d of rule.hide ?? []) hidden.add(d);
@@ -149,6 +159,7 @@ export function bucketsToSelected(
     modality: buckets.modality ?? [],
     task: buckets.task ?? [],
     domain: buckets.domain ?? [],
+    industry: buckets.industry ?? [],
   };
 }
 

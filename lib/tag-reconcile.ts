@@ -30,7 +30,7 @@
 import { ALL_DIMS, type Dimension } from './tag-types';
 
 /**
- * Structural shape of a repo's 4-dimension tag buckets. Kept structurally
+ * Structural shape of a repo's 5-dimension tag buckets. Kept structurally
  * identical to `lib/frontmatter.ts:TagBuckets` (which is Zod-derived)
  * — see the test file for the cross-import compatibility assertion.
  */
@@ -39,6 +39,7 @@ export type TagBuckets = {
   modality: string[];
   task: string[];
   domain: string[];
+  industry: string[];
 };
 
 /** A single orphan tag entry — kept dim-qualified so the admin

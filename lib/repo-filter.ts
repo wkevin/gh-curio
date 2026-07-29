@@ -166,10 +166,16 @@ function modeToPrefix(mode: TagMode): string {
  * if the value is empty or otherwise unusable after decoding.
  *
  * Recognized forms:
- *  - `+shape/lib` / `=shape/lib` / `-shape/lib`  → prefixed mode
- *  - `shape/lib`                                 → mode=include, dim=shape
+ *  - `+shape:lib` / `=shape:lib` / `-shape:lib`  → prefixed mode
+ *  - `+shape/lib` / `=shape/lib` / `-shape/lib`  → prefixed mode (legacy)
+ *  - `shape:lib`                                 → mode=include, dim=shape
+ *  - `shape/lib`                                 → mode=include, dim=shape (legacy)
  *  - `lib`                                       → mode=include, dim omitted
  *                                                (caller treats as wildcard)
+ *
+ * UC-02-01 优化升级 (2026-07-28): 默认分隔符从 `/` 改成 `:`(RFC 3986
+ * sub-delim,浏览器不编码);旧 wire format `+shape/s-ai/02-skill` 仍
+ * 兼容(parse 同时识别 `:` 与 `/`);serializeFilterState 只写 `:`。
  *
  * **Default mode is `include`** (M11-T5): an unprefixed tag expands to
  * itself + descendants at parse time, so selecting `foo` matches both
@@ -187,15 +193,25 @@ function parseOneTag(raw: string): { mode: TagMode; maybeDim: string; slug: stri
   }
   const decoded = decodeURIComponent(rest).trim();
   if (!decoded) return null;
+  // UC-02-01 优化升级: 优先 `:` 分隔符,回退 `/` 以兼容旧 URL
+  const colonIdx = decoded.indexOf(':');
   const slashIdx = decoded.indexOf('/');
-  if (slashIdx === -1) {
+  let sepIdx: number;
+  if (colonIdx === -1) {
+    sepIdx = slashIdx;
+  } else if (slashIdx === -1) {
+    sepIdx = colonIdx;
+  } else {
+    sepIdx = Math.min(colonIdx, slashIdx);
+  }
+  if (sepIdx === -1) {
     // No separator — the whole string is the slug; dim is omitted (caller
     // treats as a wildcard across all dims).
     return { mode, maybeDim: decoded, slug: decoded };
   }
-  const maybeDim = decoded.slice(0, slashIdx);
-  const slug = decoded.slice(slashIdx + 1);
-  if (!slug) return null; // "shape/" with no slug is not a valid tag
+  const maybeDim = decoded.slice(0, sepIdx);
+  const slug = decoded.slice(sepIdx + 1);
+  if (!slug) return null; // "shape:" or "shape/" with no slug is not a valid tag
   return { mode, maybeDim, slug };
 }
 
@@ -345,8 +361,11 @@ export function parseSelection(
 /**
  * Serialize a `FilterState` back to URL query params. Mode is encoded as a
  * per-slug prefix; the default `include` mode uses `+` so the URL stays
- * self-describing (no "what does a bare `shape/lib` mean?" ambiguity for
- * readers). Bare `shape/lib` is still accepted on the way in, though.
+ * self-describing (no "what does a bare `shape:lib` mean?" ambiguity for
+ * readers). Bare `shape:lib` is still accepted on the way in, though.
+ *
+ * UC-02-01 优化升级 (2026-07-28): dim/slug 分隔符从 `/` 改成 `:`
+ * (浏览器不编码),serialize 端只写 `:`;parse 端同时识别 `:` 与 `/`。
  *
  * Returns a structured pair so callers can serialize `?tag=` separately from
  * `?op=...` (URL convention: split them into two distinct query params so a
@@ -358,10 +377,10 @@ export function serializeFilterState(state: FilterState): {
 } {
   const tags: string[] = [];
   for (const [dim, slugs] of Object.entries(state.include)) {
-    for (const slug of slugs ?? []) tags.push(`+${dim}/${slug}`);
+    for (const slug of slugs ?? []) tags.push(`+${dim}:${slug}`);
   }
   for (const [dim, slugs] of Object.entries(state.exclude)) {
-    for (const slug of slugs ?? []) tags.push(`-${dim}/${slug}`);
+    for (const slug of slugs ?? []) tags.push(`-${dim}:${slug}`);
   }
   // Only emit a non-default operator (AND) — `OR` is the default and
   // its presence in the URL would just add noise to round-trip. Missing
@@ -435,7 +454,8 @@ export function parseOperatorParam(
  *    "only" prefix is never emitted — UC-13-03 removed that mode.)
  */
 export function serializeTagSelection(sel: TagSelection): string[] {
-  return sel.map((t) => `${modeToPrefix(t.mode)}${t.dim}/${t.slug}`);
+  // UC-02-01 优化升级 (2026-07-28): 用 `:` 作 dim/slug 分隔符
+  return sel.map((t) => `${modeToPrefix(t.mode)}${t.dim}:${t.slug}`);
 }
 
 /** Backwards-compatible alias for the old single-arg serialize, used by

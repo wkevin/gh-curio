@@ -22,7 +22,7 @@ import { NotesSchema, isNotesEmpty, type RepoNotes } from '../notes-schema';
 describe('NotesSchema', () => {
   it('accepts a minimal empty payload (all defaults)', () => {
     const parsed = NotesSchema.parse({});
-    expect(parsed.tags).toEqual({ shape: [], modality: [], task: [], 'domain': [] });
+    expect(parsed.tags).toEqual({ shape: [], modality: [], task: [], 'domain': [], industry: [] });
     expect(parsed.reviewStatus).toBe('new');
     expect(parsed.priority).toBe('P2');
     expect(parsed.confidence).toBe('low');
@@ -35,7 +35,7 @@ describe('NotesSchema', () => {
 
   it('accepts a full payload with every user/LLM field populated', () => {
     const full: Partial<RepoNotes> = {
-      tags: { shape: ['lib', 'framework'], modality: ['text'], task: ['generation'], 'domain': ['web-ui'] },
+      tags: { shape: ['lib', 'framework'], modality: ['text'], task: ['generation'], 'domain': [], industry: [] },
       llmSuggestedTags: [
         { slug: 'lib', dimension: 'shape', confidence: 0.92, rationale: 'library patterns' },
       ],
@@ -62,6 +62,7 @@ describe('NotesSchema', () => {
       modality: [],
       task: [],
       'domain': [],
+      industry: [],
     });
   });
 
@@ -91,7 +92,7 @@ describe('NotesSchema', () => {
           // value (the TS compiler would otherwise reject the literal).
           { slug: 'lib', dimension: 'bogus', confidence: 0.9, rationale: 'x' } as unknown as {
             slug: string;
-            dimension: 'shape' | 'modality' | 'task' | 'domain';
+            dimension: 'shape' | 'modality' | 'task' | 'domain' | 'industry';
             confidence: number;
             rationale: string;
           },
@@ -121,7 +122,7 @@ describe('isNotesEmpty', () => {
 
   it('returns false when a tag is set in any dimension', () => {
     const notes = NotesSchema.parse({
-      tags: { shape: ['lib'], modality: [], task: [], 'domain': [] },
+      tags: { shape: ['lib'], modality: [], task: [], 'domain': [], industry: [] },
     });
     expect(isNotesEmpty(notes, '')).toBe(false);
   });

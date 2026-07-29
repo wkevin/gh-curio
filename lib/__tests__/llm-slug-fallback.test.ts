@@ -93,7 +93,7 @@ beforeEach(() => {
  * but the inline copy + the production helper are intentionally
  * identical per the bug-fix commit message). */
 async function buildResolver(): Promise<
-  (dim: 'shape' | 'modality' | 'task' | 'domain', slug: string) => string | null
+  (dim: 'shape' | 'modality' | 'task' | 'domain' | 'industry', slug: string) => string | null
 > {
   const tags = await listTagsMock();
   const bySlug = new Map<string, TaxonomyTag>();
@@ -122,7 +122,7 @@ async function buildResolver(): Promise<
       byLeaf.set(leaf, arr);
     }
   }
-  type Dim = 'shape' | 'modality' | 'task' | 'domain';
+  type Dim = 'shape' | 'modality' | 'task' | 'domain' | 'industry';
   return (dim: Dim, slug: string): string | null => {
     if (!slug) return null;
     if (bySlug.has(`${dim}:${slug}`)) return slug;

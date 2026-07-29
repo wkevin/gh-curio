@@ -37,7 +37,7 @@ const PRESET: DependencyRule[] = [
 ];
 
 function buckets(over: Partial<TagBuckets> = {}): TagBuckets {
-  return { shape: [], modality: [], task: [], 'domain': [], ...over };
+  return { shape: [], modality: [], task: [], 'domain': [], industry: [], ...over };
 }
 
 describe('whenMatches', () => {
@@ -103,6 +103,7 @@ describe('getVisibleDims / getHiddenDims / getRequiredDims', () => {
       'shape',
       'task',
       'domain',
+      'industry',
     ]);
     expect(getHiddenDims(PRESET, { shape: ['lib'] })).toEqual(['modality']);
     expect(getRequiredDims(PRESET, { shape: ['model'] })).toEqual(['modality', 'task']);
@@ -183,6 +184,7 @@ describe('bucketsToSelected', () => {  it('coerces a partial TagBuckets to a com
       modality: [],
       task: [],
       'domain': [],
+      industry: [],
     });
   });
 });

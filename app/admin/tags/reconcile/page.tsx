@@ -15,6 +15,7 @@
 import { listRepos } from '@/lib/repo-store';
 import { loadTaxonomy } from '@/lib/taxonomy';
 import type { TagBuckets } from '@/lib/frontmatter';
+import { ALL_DIMS, type Dimension } from '@/lib/tag-types';
 import {
   ReconcilePanel,
   type OrphanDisplay,
@@ -23,8 +24,7 @@ import { ReconcileQueue } from './reconcile-queue';
 
 export const dynamic = 'force-dynamic';
 
-const ALL_DIMS = ['shape', 'modality', 'task', 'domain'] as const;
-type Dim = (typeof ALL_DIMS)[number];
+type Dim = Dimension;
 
 export default async function ReconcilePage() {
   const [repos, taxonomy] = await Promise.all([listRepos(), loadTaxonomy()]);

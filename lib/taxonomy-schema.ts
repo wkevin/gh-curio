@@ -109,7 +109,7 @@ export const NameI18nSchema = z
 
 export const TagSchema = z.object({
   slug: z.string().regex(PATH_STYLE_SLUG_RE, 'slug must be path-style kebab-case (e.g. lib/cli)'),
-  dimension: z.enum(['shape', 'modality', 'task', 'domain']),
+  dimension: z.enum(['shape', 'modality', 'task', 'domain', 'industry']),
   name_i18n: NameI18nSchema,
   description: z.string().optional(),
 })
@@ -147,7 +147,7 @@ export type Tag = z.infer<typeof TagSchema>;
 export type NameI18n = z.infer<typeof NameI18nSchema>;
 
 const DimensionSchema = z.object({
-  id: z.enum(['shape', 'modality', 'task', 'domain']),
+  id: z.enum(['shape', 'modality', 'task', 'domain', 'industry']),
   name: z.string().optional(), // @deprecated; use name_i18n.zh (kept for legacy YAML compat)
   name_i18n: NameI18nSchema.optional(),
 });
@@ -156,8 +156,8 @@ const DimensionSchema = z.object({
 /*  Dimension dependency rules (UC-10 / DA-16)                                */
 /* ────────────────────────────────────────────────────────────────────────── */
 
-/** The four tag dimensions, reused by the dependency-rule schema. */
-export const DIMENSION_IDS = ['shape', 'modality', 'task', 'domain'] as const;
+/** The five tag dimensions, reused by the dependency-rule schema. */
+export const DIMENSION_IDS = ['shape', 'modality', 'task', 'domain', 'industry'] as const;
 
 /**
  * A single dependency rule's `when` clause — the predicate that decides
@@ -188,6 +188,8 @@ export const DependencyRuleSchema = z.object({
   when: DependencyWhenSchema,
   hide: z.array(z.enum(DIMENSION_IDS)).optional(),
   require: z.array(z.enum(DIMENSION_IDS)).optional(),
+  // UC-14-06 优化升级 (2026-07-28): `enabled: false` 标记可选用规则
+  enabled: z.boolean().optional(),
 });
 
 export type DependencyWhen = z.infer<typeof DependencyWhenSchema>;

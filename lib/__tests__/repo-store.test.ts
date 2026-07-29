@@ -120,7 +120,7 @@ function makeInfo(overrides: Partial<RepoInfo> = {}): RepoInfo {
 
 function makeNotes(overrides: Partial<RepoNotes> = {}): RepoNotes {
   return {
-    tags: { shape: [], modality: [], task: [], 'domain': [] },
+    tags: { shape: [], modality: [], task: [], 'domain': [], industry: [] },
     reviewStatus: 'new',
     priority: 'P2',
     confidence: 'low',
@@ -294,7 +294,7 @@ describe('upsertRepo + getRepo + listRepos', () => {
     await upsertRepo({ url: 'facebook/react', scraped: mockMeta() });
     // User sets a tag and rating
     await patchRepo('facebook/react', {
-      tags: { shape: ['lib'], modality: [], task: [], 'domain': [] },
+      tags: { shape: ['lib'], modality: [], task: [], 'domain': [], industry: [] },
       personalRating: 5,
     });
 
@@ -342,14 +342,14 @@ describe('patchRepo', () => {
   it('deletes notes.md when emptied (no tag + no body)', async () => {
     await upsertRepo({ url: 'facebook/react', scraped: mockMeta() });
     await patchRepo('facebook/react', {
-      tags: { shape: ['lib'], modality: [], task: [], 'domain': [] },
+      tags: { shape: ['lib'], modality: [], task: [], 'domain': [], industry: [] },
       body: 'hello',
     });
     expect(await hasNotes('facebook/react')).toBe(true);
 
     // Remove tag + body → notes.md should be rm-ed.
     await patchRepo('facebook/react', {
-      tags: { shape: [], modality: [], task: [], 'domain': [] },
+      tags: { shape: [], modality: [], task: [], 'domain': [], industry: [] },
       body: '',
     });
     expect(await hasNotes('facebook/react')).toBe(false);
@@ -388,7 +388,7 @@ describe('refreshMeta', () => {
   it('overwrites only GitHub-sourced fields', async () => {
     await upsertRepo({ url: 'facebook/react', scraped: mockMeta() });
     await patchRepo('facebook/react', {
-      tags: { shape: ['lib'], modality: [], task: [], 'domain': [] },
+      tags: { shape: ['lib'], modality: [], task: [], 'domain': [], industry: [] },
       personalRating: 4,
       body: '## My take\nGreat lib',
     });
@@ -414,7 +414,7 @@ describe('refreshMeta', () => {
     // the canonical html_url as `https://github.com/meta/react`.
     await upsertRepo({ url: 'facebook/react', scraped: mockMeta() });
     await patchRepo('facebook/react', {
-      tags: { shape: ['lib'], modality: [], task: [], 'domain': [] },
+      tags: { shape: ['lib'], modality: [], task: [], 'domain': [], industry: [] },
       personalRating: 5,
       body: '## Notes\nImportant context',
     });
@@ -573,7 +573,7 @@ describe('writeRepoNotes (M11-T1)', () => {
     );
 
     const notes = makeNotes({
-      tags: { shape: ['lib'], modality: [], task: [], 'domain': [] },
+      tags: { shape: ['lib'], modality: [], task: [], 'domain': [], industry: [] },
       personalRating: 4,
       reviewStatus: 'reading',
     });
@@ -598,7 +598,7 @@ describe('writeRepoNotes (M11-T1)', () => {
     // First, write a non-empty notes.md so we have something to delete.
     await writeRepoNotes(
       'a/one',
-      makeNotes({ tags: { shape: ['lib'], modality: [], task: [], 'domain': [] } }),
+      makeNotes({ tags: { shape: ['lib'], modality: [], task: [], 'domain': [], industry: [] } }),
       'some body',
     );
     expect(await readRepoNotes('a/one')).not.toBeNull();

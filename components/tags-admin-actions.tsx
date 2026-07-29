@@ -38,7 +38,7 @@ export function TagsAdminActions({ isAdminAuthed }: TagsAdminActionsProps) {
       <Link
         href="/admin/tags/reconcile"
         className="inline-flex items-center gap-1.5 rounded-md border border-amber-400 bg-amber-50 px-3 py-1.5 text-sm text-amber-900 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200 focus:outline-none transition-colors"
-        title="查看因 taxonomy 增删/改名而失效的 repo tag(可批量删除/映射/re-suggest)"
+        title="tag 体检入口已上移至此;此链接保留为深链 fallback"
       >
         <Inbox className="h-3.5 w-3.5" />
         tag 体检 / orphan 标签

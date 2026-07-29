@@ -25,7 +25,7 @@ function repo(overrides: Partial<RepoSummary> = {}): RepoSummary {
     stars: 200_000,
     forks: 40_000,
     language: 'JavaScript',
-    tags: { shape: [], modality: [], task: [], domain: [] },
+    tags: { shape: [], modality: [], task: [], domain: [], industry: [] },
     reviewStatus: 'new',
     priority: 'P1',
     confidence: 'medium',

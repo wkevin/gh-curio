@@ -98,7 +98,7 @@ function makeRepo(overrides: Partial<RepoSummary> = {}): RepoSummary {
     description: '',
     stars: 0,
     language: 'TypeScript',
-    tags: { shape: ['cli'], modality: [], task: [], 'domain': [] },
+    tags: { shape: ['cli'], modality: [], task: [], 'domain': [], industry: [] },
     reviewStatus: 'new',
     priority: 'P2',
     confidence: 'medium',
@@ -161,7 +161,7 @@ describe('TagDetailBody (M6-T3)', () => {
     listReposActionMock.mockResolvedValue([
       makeRepo({ slug: 'o/a' }),
       makeRepo({ slug: 'o/b' }),
-      makeRepo({ slug: 'o/c', tags: { shape: ['library'], modality: [], task: [], 'domain': [] } }),
+      makeRepo({ slug: 'o/c', tags: { shape: ['library'], modality: [], task: [], 'domain': [], industry: [] } }),
     ]);
 
     await renderBody();

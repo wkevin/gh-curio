@@ -29,7 +29,7 @@ import { getUiVisibility } from '@/lib/ui-visibility';
  * other user exists in this single-user app — see `CLAUDE.md`).
  */
 
-const DIMENSIONS = ['shape', 'modality', 'task', 'domain'] as const;
+const DIMENSIONS = ['shape', 'modality', 'task', 'domain', 'industry'] as const;
 const TAG_MODES = ['include', 'only', 'exclude'] as const;
 const DIM_OPERATORS = ['OR', 'AND'] as const;
 const VIEW_MODES = ['card', 'list'] as const;
