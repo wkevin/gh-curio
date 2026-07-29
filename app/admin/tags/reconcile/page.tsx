@@ -21,6 +21,7 @@ import {
   type OrphanDisplay,
 } from './reconcile-panel';
 import { ReconcileQueue } from './reconcile-queue';
+import { FixBucketsPanel } from './fix-buckets-panel';
 
 export const dynamic = 'force-dynamic';
 
@@ -70,6 +71,13 @@ export default async function ReconcilePage() {
           映射到现存 slug ③ re-suggest 重打标。普通 UI 不暴露此入口。
         </p>
       </header>
+
+      {/*
+        UC-16-01 优化升级 (2026-07-29 flesh): 「跨维度 tag bucket 修复」面板
+        放在最上方 —— 与下面 orphan reconcile 是并列的「tag 完整性」子任务,
+        但语义上更轻(无 per-row 决策,一次 apply 完事),先做。
+      */}
+      <FixBucketsPanel />
 
       {/*
         UC-16-01 优化升级 #5 (2026-07-25 flesh): 「批量纠错」共用审核队列
