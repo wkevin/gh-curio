@@ -36,13 +36,14 @@ describe('THEME_PRESETS', () => {
     }
   });
 
-  it('every palette has all 5 HSL triples', () => {
+  it('every palette has all 6 HSL triples', () => {
     for (const id of THEME_PRESETS) {
       const palette = PRESET_PALETTES[id];
       expect(typeof palette.shape).toBe('string');
       expect(typeof palette.modality).toBe('string');
       expect(typeof palette.task).toBe('string');
       expect(typeof palette.domain).toBe('string');
+      expect(typeof palette.industry).toBe('string');
       expect(typeof palette.accent).toBe('string');
       // HSL triple format: "<hue> <sat>% <light>%" where each number may
       // have a decimal part (e.g. `4.8%`). We don't pin to a precision
@@ -52,6 +53,7 @@ describe('THEME_PRESETS', () => {
       expect(palette.modality).toMatch(tripleRe);
       expect(palette.task).toMatch(tripleRe);
       expect(palette.domain).toMatch(tripleRe);
+      expect(palette.industry).toMatch(tripleRe);
       expect(palette.accent).toMatch(tripleRe);
     }
   });
@@ -71,13 +73,14 @@ describe('presetLabelKey()', () => {
 });
 
 describe('paletteToCss()', () => {
-  it('emits a :root[data-theme-preset] block with all 5 variables', () => {
+  it('emits a :root[data-theme-preset] block with all 6 variables', () => {
     const css = paletteToCss(PRESET_PALETTES.ocean);
     expect(css).toMatch(/^:root\[data-theme-preset\] \{/);
     expect(css).toContain('--tag-shape:');
     expect(css).toContain('--tag-modality:');
     expect(css).toContain('--tag-task:');
     expect(css).toContain('--tag-domain:');
+    expect(css).toContain('--tag-industry:');
     expect(css).toContain('--accent:');
     expect(css.trim().endsWith('}')).toBe(true);
   });
@@ -89,6 +92,7 @@ describe('paletteToCss()', () => {
     expect(css).toContain(palette.modality);
     expect(css).toContain(palette.task);
     expect(css).toContain(palette.domain);
+    expect(css).toContain(palette.industry);
     expect(css).toContain(palette.accent);
   });
 });

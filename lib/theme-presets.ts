@@ -52,6 +52,10 @@ export interface PresetPalette {
   task: string;
   /** domain hue (e.g. orange, amber) */
   domain: string;
+  /** industry hue (UC-14-06 — 5th tag dimension). Sits between purple and
+   *  orange on the wheel by default so it's visually distinct from the
+   *  other 4 in every preset. */
+  industry: string;
   /** neutral accent for hover/focus tints */
   accent: string;
 }
@@ -65,42 +69,51 @@ export const PRESET_PALETTES: Record<ThemePreset, PresetPalette> = {
     modality: '271 81% 56%',
     task: '142 71% 45%',
     domain: '25 95% 53%',
+    industry: '330 75% 55%',     // rose — between purple and orange on the wheel
     accent: '240 4.8% 95.9%',
   },
   ocean: {
     // Cool palette: blues + teals. Modality slides into indigo so the
-    // purple/blue split still reads.
+    // purple/blue split still reads. Industry stays warm (pink) to anchor
+    // the otherwise all-cool set.
     shape: '199 89% 48%',       // sky blue
     modality: '231 76% 56%',    // indigo
     task: '174 72% 41%',        // teal
-    domain: '47 95% 53%',    // golden yellow (the "sun on water" accent)
+    domain: '47 95% 53%',       // golden yellow (the "sun on water" accent)
+    industry: '340 65% 60%',     // warm pink — cool-palette anchor
     accent: '210 20% 96%',
   },
   forest: {
     // Earthy greens + warm browns. Task and domain stay distinct via
-    // hue distance (~95° apart on the wheel).
+    // hue distance (~95° apart on the wheel). Industry shifts to a
+    // desaturated mauve so the earth palette keeps its quiet mood.
     shape: '122 39% 49%',       // sage green
     modality: '88 50% 42%',     // olive
     task: '46 65% 47%',         // mustard
-    domain: '18 70% 50%',    // terracotta
+    domain: '18 70% 50%',       // terracotta
+    industry: '320 30% 50%',     // mauve — earthy purple
     accent: '90 15% 95%',
   },
   sunset: {
     // Warm palette: orange / pink / amber. Task shifts to a deep red so
-    // it doesn't blend with domain's orange.
+    // it doesn't blend with domain's orange. Industry goes cool (purple)
+    // to balance the otherwise all-warm set.
     shape: '14 90% 58%',        // coral
     modality: '330 81% 60%',    // hot pink
     task: '355 78% 52%',        // crimson
-    domain: '45 95% 55%',    // amber
+    domain: '45 95% 55%',       // amber
+    industry: '260 50% 60%',    // cool purple — warm-palette anchor
     accent: '20 30% 96%',
   },
   lavender: {
     // Soft purples + blues. Lightness bumped a touch so the palette feels
-    // pastel rather than jewel-tone.
+    // pastel rather than jewel-tone. Industry goes teal-green so the cool
+    // pastel set has a nature-accent chip.
     shape: '262 70% 68%',       // lavender
     modality: '291 55% 62%',    // mauve
     task: '199 65% 60%',        // periwinkle
-    domain: '328 70% 70%',   // rose
+    domain: '328 70% 70%',      // rose
+    industry: '175 50% 50%',    // teal — cool-pastel nature accent
     accent: '270 25% 96%',
   },
 };
@@ -135,6 +148,7 @@ export function paletteToCss(palette: PresetPalette): string {
   --tag-modality: ${palette.modality};
   --tag-task: ${palette.task};
   --tag-domain: ${palette.domain};
+  --tag-industry: ${palette.industry};
   --accent: ${palette.accent};
 }`;
 }
