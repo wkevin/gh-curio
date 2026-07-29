@@ -16,6 +16,7 @@ import {
   type RepoSummary,
   type TrashedRepo,
 } from '@/lib/repo-store';
+import { rebucketTags, type Move, type OrphanEntry } from '@/lib/tag-bucket-fix';
 import { isUsingCustomScraper, invalidateScraperCache, runScraper } from '@/lib/scraper';
 import {
   suggestTags,
@@ -1536,6 +1537,127 @@ export async function reconcileTagsAction(
     orphanSlugs: Array.from(bySlug.keys()).sort(),
     affected,
     failed,
+  };
+}
+
+
+/* ────────────────────────────────────────────────────────────────────────── */
+/*  fixMisbucketedTags — admin-only one-click re-bucketer                    */
+/* ────────────────────────────────────────────────────────────────────────── */
+
+/** Per-repo entry in the dry-run / apply report. */
+export interface FixMisbucketedFileResult {
+  slug: string;
+  /** Number of mis-bucketed slugs moved to their canonical dim. */
+  moves: number;
+  /** Number of slugs not present in taxonomy — preserved in place. */
+  orphans: number;
+  /** Detail list (capped to keep the report readable). */
+  moveDetails: Move[];
+  orphanDetails: OrphanEntry[];
+}
+
+export interface FixMisbucketedResult {
+  scanned: number;
+  /** Repos that had at least one mis-bucketed slug. */
+  filesAffected: number;
+  totalMoves: number;
+  totalOrphans: number;
+  files: FixMisbucketedFileResult[];
+  /** Whether this run was an actual write (`true`) or a dry-run. */
+  applied: boolean;
+}
+
+const FixMisbucketedInput = z.object({
+  /** When false (default) the action reports what WOULD change without
+   *  writing. When true, writes each affected repo's `notes.md` via
+   *  `patchRepo`, atomically + under per-repo file lock. */
+  apply: z.boolean().default(false),
+});
+
+/**
+ * Admin-only re-bucketer. Walks every repo whose `tags:` frontmatter has a
+ * slug in a non-canonical bucket and moves it back, using the (merged)
+ * taxonomy as source of truth for `slug → dimension`. Mirrors the logic in
+ * `scripts/fix-misbucketed-tags.ts`; the pure helper `rebucketTags` lives
+ * in `lib/tag-bucket-fix.ts` so both paths share one implementation.
+ *
+ * Idempotent: a second `apply: true` run produces zero changes.
+ *
+ * Notes:
+ *  - Tags absent from taxonomy are PRESERVED in their current bucket —
+ *    orphan cleanup is `reconcileTagsAction`'s job.
+ *  - The repo's `notes.md` body (free-form Markdown) is never touched —
+ *    `patchRepo` reuses `existingBody` from the on-disk read.
+ *  - Audit-logged as `fixMisbucketedTags` with the move / orphan counts.
+ *
+ * Throws `PermissionDeniedError` for non-admins.
+ */
+export async function fixMisbucketedTagsAction(
+  input: z.infer<typeof FixMisbucketedInput>,
+): Promise<FixMisbucketedResult> {
+  if (!(await isAdminRequest())) {
+    throw new PermissionDeniedError(
+      'canEditRepoTags',
+      'tag bucket 修复仅管理员可用',
+    );
+  }
+
+  const [repos, taxonomy] = await Promise.all([listReposStore(), loadTaxonomy()]);
+  const slugToDim = new Map<string, import('@/lib/tag-types').Dimension>();
+  for (const tag of taxonomy.tags) {
+    slugToDim.set(tag.slug, tag.dimension);
+  }
+
+  const files: FixMisbucketedFileResult[] = [];
+  let filesAffected = 0;
+  let totalMoves = 0;
+  let totalOrphans = 0;
+
+  for (const repo of repos) {
+    const buckets = repo.tags as TagBuckets;
+    const { next, moves, orphans } = rebucketTags(buckets, slugToDim);
+    if (moves.length === 0 && orphans.length === 0) continue;
+
+    filesAffected += 1;
+    totalMoves += moves.length;
+    totalOrphans += orphans.length;
+
+    if (input.apply) {
+      await patchRepo(repo.slug, { tags: next });
+    }
+
+    files.push({
+      slug: repo.slug,
+      moves: moves.length,
+      orphans: orphans.length,
+      moveDetails: moves,
+      orphanDetails: orphans,
+    });
+  }
+
+  recordAudit('fixMisbucketedTags', {
+    fields: [
+      `fixBuckets:scanned:${repos.length}`,
+      `fixBuckets:affected:${filesAffected}`,
+      `fixBuckets:moves:${totalMoves}`,
+      `fixBuckets:orphans:${totalOrphans}`,
+    ],
+    result: 'ok',
+  });
+  if (input.apply && filesAffected > 0) {
+    revalidatePath('/');
+    revalidatePath('/repos');
+    revalidatePath('/admin');
+  }
+
+  return {
+    scanned: repos.length,
+    filesAffected,
+    totalMoves,
+    totalOrphans,
+    files,
+    applied: input.apply,
   };
 }
 
