@@ -19,11 +19,7 @@ dimensions:
     name_i18n:
       zh: 行业
       en: Industry
-    description: |
-      repo 服务 / 隶属的业务行业(fintech / healthtech / edtech / govtech /
-      gamedev / ecommerce 等)。与 `domain` 语义独立:domain 表达软件应用
-      领域(devtools / cloud / ML),industry 表达为哪个行业服务。
-      初始为空列表,沿用 UC-04-07 用户 taxonomy 覆盖机制由用户或 LLM 扩充。
+
 tags:
   # ─── shape: 软件发布/运行形态 ───
   - slug: s-artifact
@@ -75,59 +71,61 @@ tags:
     description: |
       文档，包括：Spce, 教程，说明文件……
 
-  - slug: s-stack
-    dimension: shape
+  # ─── domain: 技术领域 ───
+
+  - slug: d-stack
+    dimension: domain
     name_i18n:
       zh: 技术栈
       en: Stack
     description: 技术栈
-  - slug: s-stack/01-fe
-    dimension: shape
+  - slug: d-stack/01-fe
+    dimension: domain
     name_i18n:
       zh: 前端
       en: FrontEnd
     description: 前端
-  - slug: s-stack/02-be
-    dimension: shape
+  - slug: d-stack/02-be
+    dimension: domain
     name_i18n:
       zh: 后端
       en: BackEnd
     description: 后端
-  - slug: s-stack/10-os
-    dimension: shape
+  - slug: d-stack/10-os
+    dimension: domain
     name_i18n:
       zh: 操作系统
       en: OS
     description: 操作系统，如：Windows,Linux,macOS,angroid,iOS等
-  - slug: s-stack/20-driver
-    dimension: shape
+  - slug: d-stack/20-driver
+    dimension: domain
     name_i18n:
       zh: 驱动
       en: Driver
     description: 驱动，BSP 等
-  - slug: s-stack/30-net
-    dimension: shape
+  - slug: d-stack/30-net
+    dimension: domain
     name_i18n:
       zh: 网络
       en: Network
     description: ISO，TCP/IP, Wifi, 3GPP2 …… 通信和网络技术栈
 
-  - slug: s-ai
-    dimension: shape
+  - slug: d-ai
+    dimension: domain
     name_i18n:
       zh: AI
       en: AI
     description: AI(人工智能)
-  - slug: s-ai/01-agent
-    dimension: shape
+  - slug: d-ai/01-agent
+    dimension: domain
     name_i18n:
       zh: Agent
       en: Agent
     description: |
       可自主规划 / 调用工具的 LLM 智能体 —— 自身用 LLM 做决策循环。区别于
       skill (skill 是被 agent 调用的"能力单元"而非 agent 本体)。
-  - slug: s-ai/02-skill
-    dimension: shape
+  - slug: d-ai/02-skill
+    dimension: domain
     name_i18n:
       zh: Skill
       en: Skill
@@ -138,8 +136,8 @@ tags:
       SKILL.md / 自己的 README / 自己被调用的触发条件);agent 在合适场景
       下"加载并调用"而非 install 到依赖。区别于 lib (被 npm/pip install
       静态集成) 与 tutorial (仅作学习示例)。
-  - slug: s-ai/03-mcp
-    dimension: shape
+  - slug: d-ai/03-mcp
+    dimension: domain
     name_i18n:
       zh: MCP
       en: MCP
@@ -149,16 +147,16 @@ tags:
       mcp.json / tools 目录 / 暴露 stdio 或 HTTP 端点;被 Claude Code
       / Cursor 等 agent 静态注册后调用。区别于 skill(通用动态加载)
       与 lib (被 import 集成)。
-  - slug: s-ai/10-model
-    dimension: shape
+  - slug: d-ai/10-model
+    dimension: domain
     name_i18n:
       zh: Model
       en: Model
     description: |
       模型权重仓库 (huggingface / HF mirror / Civitai 等)。
       区别于 lib (代码库) 与 framework (提供训练/推理范式)。
-  - slug: s-ai/11-dataset
-    dimension: shape
+  - slug: d-ai/11-dataset
+    dimension: domain
     name_i18n:
       zh: Dataset
       en: Dataset
@@ -407,65 +405,65 @@ tags:
       en: Retrieval
     description: 找/排序相关文档(向量/关键词检索,含 RAG 检索增强)。
 
-  # ─── domain: 应用领域 (15 大类;小类颗粒度移至用户 $USER_ROOT/taxonomy.yml,IF-04-10) ───
-  - slug: d-finance
-    dimension: domain
+  # ─── industry: 行业 ───
+  - slug: i-finance
+    dimension: industry
     name_i18n:
       zh: 金融
       en: Finance
     description: 金融领域 —— 银行/证券/保险/支付/区块链金融等。
 
-  - slug: d-healthcare
-    dimension: domain
+  - slug: i-healthcare
+    dimension: industry
     name_i18n:
       zh: 医疗
       en: Healthcare
     description: 医疗领域 —— 临床/影像/基因组/药物/可穿戴等。
 
-  - slug: d-education
-    dimension: domain
+  - slug: i-education
+    dimension: industry
     name_i18n:
       zh: 教育
       en: Education
     description: 教育领域 —— K-12 / 高等教育 / 在线学习 / MOOC 等。
 
-  - slug: d-legal
-    dimension: domain
+  - slug: i-legal
+    dimension: industry
     name_i18n:
       zh: 法律
       en: Legal
     description: 法律科技 —— 合同/合规/判例/知识产权等。
 
-  - slug: d-security
-    dimension: domain
+  - slug: i-security
+    dimension: industry
     name_i18n:
       zh: 安全
       en: Security
     description: 网络安全 —— 密码学/漏洞扫描/渗透/防火墙等。
 
-  - slug: d-data
-    dimension: domain
+  - slug: i-data
+    dimension: industry
     name_i18n:
       zh: 数据
       en: Data
     description: 数据基础设施 —— ETL/数仓/数据治理。
 
-  - slug: d-gaming
-    dimension: domain
+  - slug: i-gaming
+    dimension: industry
     name_i18n:
       zh: 游戏
       en: Gaming
     description: 游戏开发 —— 引擎/资源/服务器/MOD。
 
-  - slug: d-robotics
-    dimension: domain
+  - slug: i-robotics
+    dimension: industry
     name_i18n:
       zh: 机器人
       en: Robotics
     description: 机器人 —— 自动驾驶/无人机/操控/感知。
 
-  - slug: d-scientific
-    dimension: domain
+  - slug: i-scientific
+    dimension: industry
     name_i18n:
       zh: 科研
       en: Scientific research
