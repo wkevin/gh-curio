@@ -217,7 +217,7 @@ describe('writeBackResults', () => {
     expect(written).toEqual(['facebook/react']);
 
     const onDisk = await fs.readFile(
-      path.join(root, 'repos', 'facebook__react.md'),
+      path.join(root, 'repos', 'facebook__react', 'notes.md'),
       'utf8',
     );
     expect(onDisk).toContain('llmSuggestedTags');
@@ -348,7 +348,7 @@ describe('main', () => {
     const code = await main({ dryRun: false }, { runBatch: fakeRunBatch });
     expect(code).toBe(0);
 
-    const onDisk = await fs.readFile(path.join(root, 'repos', 'a__b.md'), 'utf8');
+    const onDisk = await fs.readFile(path.join(root, 'repos', 'a__b', 'notes.md'), 'utf8');
     expect(onDisk).toContain('llmSuggestedTags');
     expect(onDisk).toContain('slug: lib');
     expect(onDisk).toContain('llmNeedsReview: true');

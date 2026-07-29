@@ -51,7 +51,8 @@ export type AuditAction =
   | 'addTag'
   | 'deleteTag'
   | 'moveTag'
-  | 'updateTagNote';
+  | 'updateTagNote'
+  | 'fixMisbucketedTags';
 
 export interface AuditRecord {
   /** ISO timestamp (caller supplies; kept out of this module so it stays

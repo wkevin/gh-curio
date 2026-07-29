@@ -13,6 +13,7 @@ export default defineConfig({
       'components/__tests__/**/*.test.{ts,tsx}',
       'app/**/__tests__/**/*.test.{ts,tsx}',
       'server/**/__tests__/**/*.test.ts',
+      'scripts/__tests__/**/*.test.ts',
     ],
     // Each test file uses a fresh temp dir; no global setup needed.
     pool: 'forks', // isolate module state across files
