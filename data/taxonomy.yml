@@ -1,8 +1,12 @@
 dimensions:
   - id: shape
     name_i18n:
-      zh: 形态
-      en: Shape
+      zh: 制品形态
+      en: ArcShape
+  - id: domain
+    name_i18n:
+      zh: 技术领域
+      en: TechDomain
   - id: modality
     name_i18n:
       zh: 模态
@@ -11,10 +15,6 @@ dimensions:
     name_i18n:
       zh: 任务
       en: Task
-  - id: domain
-    name_i18n:
-      zh: 应用领域
-      en: Domain
   - id: industry
     name_i18n:
       zh: 行业
@@ -22,48 +22,42 @@ dimensions:
 
 tags:
   # ─── shape: 软件发布/运行形态 ───
-  - slug: s-artifact
-    dimension: shape
-    name_i18n:
-      zh: 制品
-      en: Artifact
-    description: repo 编译后的交付物的形式，按照 jira、harbor、nexus 等制品库的定义，有：app,cli,framework,lib,sdk...
-  - slug: s-artifact/app
+  - slug: s-app
     dimension: shape
     name_i18n:
       zh: 应用
       en: Application
     description: |
       可独立运行的 GUI 应用 / Web 服务 / 后端服务(进程常驻)。如 Docker 镜像、WAR 文件、RPM 包等，包含部署应用所需的所有组件
-  - slug: s-artifact/cli
+  - slug: s-cli
     dimension: shape
     name_i18n:
       zh: 命令行工具
       en: CLI
     description: |
       可独立运行的命令行工具 —— shell invocation / terminal UI; 常见有 man page / --help / 单二进制发布。
-  - slug: s-artifact/lib
+  - slug: s-lib
     dimension: shape
     name_i18n:
       zh: 库
       en: Library
     description: |
       可被 import / install 集成的库包 —— 有 package.json / setup.py / go.mod, 被其他项目作为依赖引入,有版本号与 API 稳定性承诺。
-  - slug: s-artifact/framework
+  - slug: s-framework
     dimension: shape
     name_i18n:
       zh: 框架
       en: Framework
     description: |
       提供开发范式与扩展点的框架 —— 用户在框架约定下写代码被框架调用,README 多见 "a framework for X" / "plugin system" 等措辞。
-  - slug: s-artifact/sdk
+  - slug: s-sdk
     dimension: shape
     name_i18n:
       zh: SDK
       en: SDK
     description: |
       软件开发包，software develop kit
-  - slug: s-artifact/doc
+  - slug: s-doc
     dimension: shape
     name_i18n:
       zh: 文档
@@ -373,14 +367,26 @@ tags:
   - slug: t-31-office/document
     dimension: task
     name_i18n:
-      zh: 办公文档
-      en: Document
-    description: 办公文档生成(PPT / Word / PDF / Keynote);原 office/slides 归此。
+      zh: 文档
+      en: Doc
+    description: 办公文档生成(PPT / Word / PDF / Keynote)。
+  - slug: t-31-office/slides
+    dimension: task
+    name_i18n:
+      zh: Slides
+      en: Slides
+    description: presentation, slides, ppt……
   - slug: t-31-office/illustration
     dimension: task
     name_i18n:
-      zh: 文档插图
+      zh: 插图
       en: Illustration
+    description: 插图的绘制、生成……
+  - slug: t-31-office/motion
+    dimension: task
+    name_i18n:
+      zh: 动画
+      en: Motion
     description: 插图的绘制、生成……
 
   - slug: t-32-knowledge
@@ -468,6 +474,13 @@ tags:
       zh: 科研
       en: Scientific research
     description: 科学研究 —— 物理/化学/生物/天文/材料。
+
+  - slug: i-career
+    dimension: industry
+    name_i18n:
+      zh: 招聘/求职
+      en: Career
+    description: 招聘、求职、相关网站（领英、BOSS 直聘、猎聘、智联招聘）、相关企业、相关职业。
 
 dependencies:
   - when:
