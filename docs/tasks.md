@@ -1803,7 +1803,7 @@
   - **优化升级**:
   - **关联 UC**: UC-01-04
 
-- [ ] **IF-25-03** [P1]
+- [x] **IF-25-03** [P1]
   - **特性描述**: admin "数据刷新" 区块(`/admin/refresh`)— 状态卡(7/30/90d 跑过刷新总数 + 失败率,从 IF-25-02 `getRecentEntries` 派生,无新 IO)+ 历史 viewer(分页 50 + slug filter + 时间范围 filter + result filter;grep 风格搜索;展示完整字段 + 错误摘要 + duration)+ "Refresh All Stale Now" 手动 trigger 按钮(调 `server/actions/refresh-stale-repos.ts:refreshStaleReposAction()`)+ daemon 状态指示(`enabled / disabled / last-run / next-run`,从 IF-25-01 `getStatus()` 派生);admin-only 入口(走 IF-08-05 admin middleware + IF-25-03 server action server 守卫);进度 overlay 复用 IF-17-01 `batchAutoTagAction` progress overlay 通用组件
   - **方案参考**(必选):
     - [add.md §DA-22 决策记录 — admin viewer 段(2026-08-05 flesh 新增)](./add.md) — ADR 锚定
