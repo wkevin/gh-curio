@@ -1793,7 +1793,7 @@
   - **优化升级**:
   - **关联 UC**: UC-01-04
 
-- [ ] **IF-25-02** [P1]
+- [x] **IF-25-02** [P1]
   - **特性描述**: `lib/refresh-log.ts` — append-only JSONL writer,写 `$USER_ROOT/refresh-log.jsonl`,每行结构化字段 `{ ts, trigger: 'daemon'|'manual'|'admin', slug, reason, result, error?, durationMs }`;rotate 90d(> 1MB 触发 gzip 归档到 `$USER_ROOT/.refresh-log.archive/<ts>.jsonl.gz`);同时 stderr 结构化日志(沿用 `lib/logger.ts` pino,加 `lib/log-sanitizer.ts` 脱敏);**不**暴露 GitHub token / LLM key / 原始栈 / 原始 HTTP 响应;`getRecentEntries({ slug?, sinceMs?, untilMs?, result?: 'ok'|'failed', limit, cursor })` 纯函数读过滤器供 admin viewer
   - **方案参考**(必选):
     - [add.md §DA-22 决策记录 — JSONL + admin viewer](./add.md) — ADR 锚定

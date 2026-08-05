@@ -336,6 +336,22 @@ export function auditLogPath(): string {
   return path.join(USER_ROOT, ".audit-log.jsonl");
 }
 
+/** Absolute path to the refresh-log (under USER_ROOT). IF-25-02. Mirrors the
+ *  audit-log shape (JSONL append-only) but records per-repo refresh
+ *  outcomes instead of write actions, and is consumed by the
+ *  `/admin/refresh` viewer (IF-25-03) and the refresh scheduler daemon
+ *  (IF-25-01). */
+export function refreshLogPath(): string {
+  return path.join(USER_ROOT, ".refresh-log.jsonl");
+}
+
+/** Absolute path to the directory that holds gzipped refresh-log archives.
+ *  IF-25-02 — once the live log crosses MAX_BYTES it is gzipped into a file
+ *  here so reads only scan the live file. Created lazily by `appendRefresh`. */
+export function refreshLogArchiveDir(): string {
+  return path.join(USER_ROOT, ".refresh-log.archive");
+}
+
 /** Absolute path to a lock file for `targetAbsPath` (under USER_ROOT). */
 export function lockPath(targetAbsPath: string): string {
   // Hash the absolute path to produce a short, filesystem-safe filename
