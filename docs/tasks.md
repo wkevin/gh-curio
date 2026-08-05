@@ -99,17 +99,20 @@
 
 - [x] **UC-01-04** [P1]
   - **作为** 收藏的仓库在上游被更新的开发者
-  - **我希望** (1) 点击"Refresh"拉取最新的 stars/forks/pushed-date + **info.json + readme.md 完整内容**; (2) 系统**定时**(每日)自动刷新超过 14 天且 GitHub 有新 commit 的 repo; (3) **readme 截断自动修复**(原 2K readme stale 缺陷)
-  - **以便** 视图保持新鲜 + 不再需要逐个手动点刷新 + 解决 readme 短导致 LLM 误判 ⚠️"需要复核"
+  - **我希望** (1) 点击"Refresh"拉取最新的 stars/forks/pushed-date + **info.json + readme.md 完整内容**; (2) 系统**内置 daemon 自动**(默认 ON,`CURIO_AUTO_REFRESH=off` opt-out)按 `CURIO_REFRESH_THRESHOLD_DAYS` 阈值(**默认 7d**)刷新过期 repo,每 run 限 5 条; (3) **readme 截断自动修复**(原 2K readme stale 缺陷); (4) **抓取记录可查** — 每次 run 写 `$USER_ROOT/refresh-log.jsonl` + stderr 结构化日志,admin "数据刷新" 区块可分页查 + slug/时间/result filter + 手动 trigger("Refresh All Stale Now")
+  - **以便** 视图保持新鲜 + 不再需要逐个手动点刷新 + 不需要配外部 cron-job.org / GitHub Actions + 解决 readme 短导致 LLM 误判 ⚠️"需要复核" + 「上次刷新 / 失败原因」可追溯审计
   - **方案参考**(必选):
-    - [add.md §DA-22 刷新调度](./add.md) — 调度算法 / 阈值 / per-run limit 决策的主 ADR
-    - [add.md §1.2 Scraper + Octokit](./add.md) — GitHub API 调用 getRepo / getReadme / getLatestCommit
-    - [add.md §4.1 关键链路 AddRepo](./add.md) — writeRepoReadme 落盘与原子写
-    - [prd.md §2 目标 K-3 性能约束](./prd.md) — 手动刷新时间预算
-  - **实现建议**(可选): 手动路径与定时路径**共享同一核心** `refreshOne(slug)` 函数(只是 trigger 不同);`shouldRefresh` 阈值函数纯函数化可单测;rename 检测沿用 `lib/repo-store.ts` 既有 fs.rename + frontmatter slug 同步路径;per-run limit 防 GH 配额耗尽
-  - **DOD**(必选): 手动点击 refresh 拉完整 readme < 5s;定时 cron 一日最多 10 条;`fetchedAt > 14d AND gh pushed_at > repoMeta.pushed_at` 才触发(避免无意义 pull);readme 截断(`<!-- truncated -->` 结尾或 < 5KB)被自动检测并重拉;失败列表 stderr 日志可查
+    - [add.md §DA-22 刷新调度(2026-08-05 重写)](./add.md) — 主 ADR(内置 daemon + 7d + per-run 5 + JSONL + admin viewer)
+    - [add.md §1.2 Scraper + scheduler 设计取舍](./add.md) — 进程内 daemon vs 外部 cron 决策
+    - [add.md §4.3 进程模型 — refresh daemon 单进程](./add.md) — 进程模型 + HMR 安全
+    - [add.md §4.1 关键链路 AddRepo](./add.md) — writeRepoReadme 落盘与原子写(手动/daemon 共用)
+    - [prd.md §2 目标 G-16 数据新鲜度自动维护](./prd.md) — 可验收目标
+    - [prd.md §4 UC-R 数据新鲜度自动维护场景](./prd.md) — 用户场景
+  - **实现建议**(可选): 手动路径与 daemon 路径**共享同一核心** `refreshOne(slug)` 函数(只是 trigger 不同:`manual` / `daemon` / `admin` 三种 trigger 源);`shouldRefresh` 阈值函数纯函数化可单测(规则 1 = `fetchedAt > CURIO_REFRESH_THRESHOLD_DAYS`,规则 2 = readme 截断短路);rename 检测沿用 `lib/repo-store.ts` 既有 fs.rename + frontmatter slug 同步路径;daemon 在 `instrumentation.ts` 注册并经 `NEXT_RUNTIME === 'nodejs'` 二次确认防 edge 误启;`globalThis` 单例缓存 timer + `module.hot.dispose` 主动清理(HMR 安全)
+  - **DOD**(必选): 手动点击 refresh 拉完整 readme < 5s;daemon 默认 ON,`CURIO_AUTO_REFRESH=off` opt-out;首次 run = 启动 ≤ 5s 内首批 ≤ 5 条 stale repo,异步 push `info.json` + `readme.md` 完整重写;`fetchedAt > 7d` 才触发(无需 GH 新 commit gate);readme 截断(`<!-- truncated -->` 结尾或 < 5KB)被自动检测并重拉(规则 2 短路);每 run ≤ 5 条;`$USER_ROOT/refresh-log.jsonl` 追加 + 90d rotate;admin viewer 展示 7/30/90d 统计 + 历史明细(分页 + slug filter + 时间 filter);手动 trigger 后立即观察到 cron 推 SSE 路径;HMR 多注册有 `module.hot.dispose` 防御;**已废弃**外部 cron route `/api/cron/refresh-stale-repos` + `CRON_SECRET` env(被本升级删除,不走 DA-22 2026-07-17 原文路径)
   - **优化升级**:
-  - **关联 IF**: IF-16-01 / IF-02-01
+    - [ ] **重构 UC-01-04 定时刷新为内置 daemon(2026-08-05 flesh, replace DA-22 外部 cron)**:(1) 删 `/api/cron/refresh-stale-repos/route.ts` + `CRON_SECRET` env 相关;(2) 新建 `lib/refresh-scheduler.ts`(进程内 `setTimeout` 动态间隔,默认 ON,`CURIO_AUTO_REFRESH=off` opt-out,在 `instrumentation.ts` 注册并 `NEXT_RUNTIME === 'nodejs'` 二次确认防 edge 误启,`globalThis` 缓存 timer + `module.hot.dispose` 主动清理);(3) 阈值默认 7d(原 DA-22 14d),`CURIO_REFRESH_THRESHOLD_DAYS` env 覆盖;(`data/config.json` / `$USER_ROOT/config.json` 加 `autoRefresh: boolean` + `refreshThresholdDays: number` 字段,env 优先,沿用 IF-18-01 合并读模式);(4) per-run limit 改 5 条(原 10 条);(5) 新建 `lib/refresh-log.ts` append-only JSONL 写 `$USER_ROOT/refresh-log.jsonl`(rotate 90d,> 1MB gzip 归档到 `refresh-log.archive/`);(6) 新建路由 `app/admin/refresh/page.tsx` admin "数据刷新" 区块:状态卡(7/30/90d 统计 + 失败率)+ 历史 viewer(分页 50 + slug filter + 时间 filter + result filter)+ "Refresh All Stale Now" 手动 trigger(调 `refreshStaleReposAction` 后弹 progress overlay 基于同 SSE 通道实时追加新日志行)+ daemon 状态指示(enabled / last-run / next-run);(7) 重写 `add.md §DA-22` ADR 主体(已完成,本 commit 已包含);(8) 新建 `server/actions/refresh-stale-repos.ts:refreshStaleReposAction()` admin middleware 鉴权 + 与 daemon 共享 `refreshOne`;DOD:应用 boot 时 ≤ 5s 内 `pickRefreshTargets` 跑出首批 ≤ 5 条 stale repo,异步 push `info.json` + `readme.md` 完整重写;过 7d 后 stderr 输出命中 1 条 + JSONL 追加 1 行;admin viewer 可见;close 入口在 vue 关闭按钮,无后台残留 timer 泄漏;`$USER_ROOT/refresh-log.jsonl` 在 1 个 run 后可读、追加;删旧的 `/api/cron/refresh-stale-repos` route + `CRON_SECRET` env 引用(`grep` 无残留)
+  - **关联 IF**: IF-16-01 / IF-02-01 / IF-25-01 / IF-25-02 / IF-25-03
 
 - [x] **UC-01-05** [P0]
   - **作为** 意识到某个仓库不再有趣的开发者
@@ -1772,6 +1775,45 @@
     - [x] 大库下 staging 不放 `$USER_ROOT` 内(放 `$USER_ROOT/../.restore-staging/`,避免半恢复态看不到 staging)
         — **2026-07-28 deferral**:依赖 `lib/backup.ts` / `lib/restore.ts` 主体功能(段文 [x] 是 idea fleshed,实际代码未实现),留待后续 worktree 会话先建主体再回头补此条
   - **关联 UC**: UC-06-04 / IF-01-01
+
+### IF-25: 数据刷新调度 — 进程内 daemon(2026-08-05 flesh)
+
+> 支撑 UC-01-04 升级(2026-08-05 flesh 重写 DA-22)。从 2026-07-17 flesh 规划的"外部 cron route + 7d 阈值 + per-run 10 + stderr 日志"切换为 "Next.js 进程内 daemon + dynamic interval + 7d 阈值 + per-run 5 + JSONL + admin UI viewer"。复用 IF-16-01 既有纯函数(`shouldRefresh` / `pickRefreshTargets` / `runBatchRefresh`)的语义但**丢掉**外部 cron route 与 `CRON_SECRET` env,**新增** daemon 装钉 + HMR 安全 + JSONL writer + admin viewer + 手动 trigger server action。
+
+- [ ] **IF-25-01** [P1]
+  - **特性描述**: `lib/refresh-scheduler.ts` — Next.js 进程内 refresh scheduler daemon,`setTimeout` 动态间隔调度;启动时扫首批过期 repo,每次 run 完后按"最早过期时间 - now"重排下次 delay(早于 now 则立即跑);默认 ON,`CURIO_AUTO_REFRESH=off` opt-out;阈值 `CURIO_REFRESH_THRESHOLD_DAYS` 默认 7d;per-run limit 5;`globalThis` 单例缓存 timer + `module.hot.dispose` 主动 `clearTimeout`(HMR 安全);`instrumentation.ts` 注册并 `NEXT_RUNTIME === 'nodejs'` 二次确认防 edge 误启;不引入外部 cron / Redis / cluster 协调。管理员手动触发走 server action `refreshStaleReposAction()`(IF-25-03)与 daemon 共享同一 `refreshOne` 核心函数(trigger 不同)
+  - **方案参考**(必选):
+    - [add.md §DA-22 刷新调度 — 2026-08-05 重写主体](./add.md) — 主 ADR(规则 1/2 简化 + per-run limit + new env)
+    - [add.md §1.2 关键设计取舍 — scheduler 是 daemon 不是 cron](./add.md) — 设计决策
+    - [add.md §4.3 进程模型 — daemon 单进程 + HMR 安全](./add.md) — HMR 处理
+    - [prd.md §2 目标 G-16 数据新鲜度自动维护](./prd.md) — 可验收目标
+    - [prd.md §4 UC-R 数据新鲜度自动维护场景](./prd.md) — 用户动机
+  - **实现建议**(可选): 单文件 `lib/refresh-scheduler.ts`:`shouldRefresh(repoMeta, readmeMeta, thresholdDays)` 纯函数(规则 1 = `fetchedAt > thresholdDays`,规则 2 短路 = readme 截断 OR size < 5KB);`pickRefreshTargets(allRepos, limit, thresholdDays)` 纯函数返回 `Repo[]`;`runBatchRefresh(slugs)` 串行调 `repo-store.refreshMeta()`(沿用 IF-16-01,内部 `writeRepoReadme` 也调);daemon 主体 `setTimeout(runOnce, computeNextDelayMs())` 单例 (`globalThis.__curioRefreshScheduler`);`computeNextDelayMs()` = `Math.max(0, earliestFetchedAtExpiry - Date.now())`;`runOnce()` 后立即 `scheduleNext()` 重排;`getStatus()` 暴露 `{ enabled, lastRunAt, lastRunResult, nextRunAt }` 给 admin viewer;HMR `if (module.hot) module.hot.dispose(() => clearTimeout(timerHandle))`(`if (module.hot)` 保 prod 安全);`CURIO_AUTO_REFRESH=off` 时 daemon 不注册 + `setEnabled(false)` 主动 `clearTimeout`;`CURIO_REFRESH_THRESHOLD_DAYS` 由 `lib/llm-config.ts` 同款加载模式(`loadEnvInt()` 工具,缺省 7);阈值与 `data/config.json` / `$USER_ROOT/config.json` (via IF-18-01) 字段对齐:`refreshThresholdDays: number`(env 优先)
+  - **DOD**(必选): 应用 boot 后 ≤ 5s 内首批 ≤ 5 条过期 repo 跑出;阈值默认 7d 通过 `CURIO_REFRESH_THRESHOLD_DAYS` env 覆盖生效;`CURIO_AUTO_REFRESH=off` daemon 不注册(timer handle 为 null);HMR 多次触发 timer 句柄不重复(`module.hot.dispose` 主动清理);`getStatus()` 返回实时状态;`refreshOne(slug)` 与 IF-16-01 既有手动路径共用同一函数;edge runtime 不误启 daemon;`pickRefreshTargets` 单测覆盖 0 / 1 / 5 / 6+ stale repo + threshold 边界值;多副本场景每个进程独立 daemon 跑,文件锁串行化(无数据冲突但 GH 配额 × N — 残留问题在 add.md §5.4);`pnpm test` 通过;启动可见 stderr 输出 `scheduler started` + 首批 run 结果
+  - **优化升级**:
+  - **关联 UC**: UC-01-04
+
+- [ ] **IF-25-02** [P1]
+  - **特性描述**: `lib/refresh-log.ts` — append-only JSONL writer,写 `$USER_ROOT/refresh-log.jsonl`,每行结构化字段 `{ ts, trigger: 'daemon'|'manual'|'admin', slug, reason, result, error?, durationMs }`;rotate 90d(> 1MB 触发 gzip 归档到 `$USER_ROOT/.refresh-log.archive/<ts>.jsonl.gz`);同时 stderr 结构化日志(沿用 `lib/logger.ts` pino,加 `lib/log-sanitizer.ts` 脱敏);**不**暴露 GitHub token / LLM key / 原始栈 / 原始 HTTP 响应;`getRecentEntries({ slug?, sinceMs?, untilMs?, result?: 'ok'|'failed', limit, cursor })` 纯函数读过滤器供 admin viewer
+  - **方案参考**(必选):
+    - [add.md §DA-22 决策记录 — JSONL + admin viewer](./add.md) — ADR 锚定
+    - [add.md §6.x Audit log 调查误操作 §§ reference](./add.md) — 沿用 audit-log.jsonl 风格(`lib/audit-log.ts` 同款 append + rotate)
+  - **实现建议**(可选): `lib/refresh-log.ts` 单文件提供 4 个 API:`appendEntry(entry)`(atomic 文件锁 + 单行 append)、`getRecentEntries(filters)`(流式 readline + 倒序 + limit + cursor)、`rotate(now)`(检查文件 size + 触发 gzip rename + 创建新 .jsonl)、`prune(olderThan)`(清理 archive 超过 90d 文件);与 `lib/audit-log.ts`(已有)share 同款 `withFileLock + appendFile` 模式;reason 枚举 = `'fetchedAt>Nd' | 'readme-truncated' | 'size<5kb' | 'manual-click' | 'admin-batch'`;`ts` ISO8601 UTC;`durationMs` 整 refresh 耗时(包括 GH fetch + writeRepoReadme + 信息落盘);error 字段 = 友好错误(经 `lib/friendly-error.ts` 转换过的中文文案,非原始 SDK 错误),可选 stack summary 但不含 token / key;`CURIO_LOG_LEVEL=debug` 时 stderr 输出额外细节,默认 `info` 同样输出
+  - **DOD**(必选): append 单行后 `$USER_ROOT/refresh-log.jsonl` 长度 + 1 + 行尾 `\n`;rotate 触发条件为 size > 1MB(测试用 0.5MB 阈值验证);rotate 后 archive 文件名 `<ts>.jsonl.gz` 可读;`getRecentEntries` 四种 filter 至少 3 case 单测;脱敏校验:模拟 entry 含 `ghp_xxx` / `sk-xxx` 字符串,getRecentEntries 输出不含;`lib/audit-log.ts` 风格 append 复用,无新增依赖;IO 失败(磁盘满 / 权限不足)走 `lib/friendly-error.ts` 友好错误映射,不影响 daemon 下一 run
+  - **优化升级**:
+  - **关联 UC**: UC-01-04
+
+- [ ] **IF-25-03** [P1]
+  - **特性描述**: admin "数据刷新" 区块(`/admin/refresh`)— 状态卡(7/30/90d 跑过刷新总数 + 失败率,从 IF-25-02 `getRecentEntries` 派生,无新 IO)+ 历史 viewer(分页 50 + slug filter + 时间范围 filter + result filter;grep 风格搜索;展示完整字段 + 错误摘要 + duration)+ "Refresh All Stale Now" 手动 trigger 按钮(调 `server/actions/refresh-stale-repos.ts:refreshStaleReposAction()`)+ daemon 状态指示(`enabled / disabled / last-run / next-run`,从 IF-25-01 `getStatus()` 派生);admin-only 入口(走 IF-08-05 admin middleware + IF-25-03 server action server 守卫);进度 overlay 复用 IF-17-01 `batchAutoTagAction` progress overlay 通用组件
+  - **方案参考**(必选):
+    - [add.md §DA-22 决策记录 — admin viewer 段(2026-08-05 flesh 新增)](./add.md) — ADR 锚定
+    - [add.md §6.4 管理工作区导航 — `/admin/refresh` 子节点](./add.md) — 路由 + 盾牌流程图分支
+    - [add.md §7.4 admin 鉴权 + uiVisibility 矩阵](./add.md) — admin 守卫 + UI 不暴露
+    - [IF-17-01 批量回填 progress overlay](./tasks.md) — 复用组件参考
+  - **实现建议**(可选): 新增路由 `app/admin/refresh/page.tsx`(RSC 首屏调 `getRecentEntries` 拿首页 + `getStatus()` 拿 daemon 状态);client component `RefreshAdminPanel` 含 4 section(状态卡 + viewer + manual trigger + daemon 状态);viewer 用 `RefreshLogTable`(`RefreshLogEntry` Zod schema),分页 cursor-based `nextCursor` 模式;`refreshStaleReposAction()` 串行 `for slug of pickRefreshTargets(...) await refreshOne(slug)`,返回 `{ processed, failed, errors[] }` 并 append 到 IF-25-02;progress overlay trigger 后立即拿新 entries SSE push(沿用 fs-watcher → SSE 通道,refresh scheduler 写完 info.json/readme.md 触发 chokidar 已有路径,无需新增 SSE channel);UI 不暴露给 non-admin(`if (!isAdmin()) return null`);status card 数据基于 `getRecentEntries({ sinceMs: now - 7d|30d|90d })` 派生不调新 IO
+  - **DOD**(必选): admin 登录后 `/admin/refresh` 可见 4 section;状态卡数字 = `getRecentEntries` 真实派生(filter `:7d` `:30d` `:90d`);viewer 分页 50/cursor 工作;slug / 时间 / result filter 三者任一组合生效;manual trigger 后 progress overlay 弹窗、实时追加新 log 行(基于已有 SSE fs-event-listener);non-admin URL 直接访问 302 → `/admin/login`(沿用 IF-08-05 middleware);状态指示器正确反映 `CURIO_AUTO_REFRESH=off` → `disabled`;刷新完成后下一次进 `/admin/refresh` viewer 立即可见新 entries(无 stale)
+  - **优化升级**:
+  - **关联 UC**: UC-01-04
 
 ## Backlog
 

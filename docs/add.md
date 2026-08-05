@@ -73,6 +73,7 @@
 
 - **写入必须走 Server Action**（DA 的隐含约束）：RSC 直接 import lib 读，但**写操作必须**经 `server/actions/*`——这条边界是 friendly-error、withFileLock、atomicWrite 的强制汇合点。绕过它 = 绕过鉴权 + 错误处理。
 - **client / server 双实现 `isLlmEnabled()`**：因 client bundle 不能 import `node:fs`，需要一个纯 env-var 检测。代价：同一份语义两份实现，必须手动保持一致。
+- **后台 refresh scheduler 是进程内 daemon,不是 cron job**（DA-22 重写）：`lib/refresh-scheduler.ts` 在 Next.js 进程内用 `setTimeout(decisionInterval, computeNextDelayMs())` 动态间隔(每次 run 后按"最早过期时间 - now"重排),不引入外部 cron job / API route trigger / cluster 协调;`lib/refresh-log.ts` 写 `$USER_ROOT/refresh-log.jsonl`(rotate 90d)与 stderr 结构化日志。手动 trigger 走 server action `refreshStaleReposAction` 与 daemon 共享同一 `refreshOne` 核心函数(沿用 UC-01-04 既有建议;详见 §4.3 进程模型 + §DA-22 决策重写)。
 
 ---
 
@@ -340,10 +341,10 @@ sequenceDiagram
 
 ### 4.3 进程模型
 
-- **dev (HMR)**：单 Node.js 进程。`lib/llm-provider` 用 `globalThis` 缓存 SDK 客户端 + `module.hot.dispose` 主动失效(IF-01-04 防 HMR 漏 SDK 客户端)。
-- **prod**：单 Node.js 进程（自包含）。无外部 worker / queue / cron。
+- **dev (HMR)**：单 Node.js 进程。`lib/llm-provider` 用 `globalThis` 缓存 SDK 客户端 + `module.hot.dispose` 主动失效(IF-01-04 防 HMR 漏 SDK 客户端)。`lib/refresh-scheduler.ts` 进程内 daemon 同样 `globalThis` 缓存 timer handle + `module.hot.dispose` 主动 `clearTimeout`(IF-25-01 防 HMR 漏旧 timer 重复注册);`lib/refresh-log.ts` append 流同理。
+- **prod**：单 Node.js 进程（自包含）。**无外部 worker / queue / cron job**——但**内置** `lib/refresh-scheduler.ts` refresh scheduler daemon(进程内 `setTimeout` 动态间隔,启动后从 `$USER_ROOT` 扫首批过期 repo,run 完按"最早过期时间 - now"重排下次 run);无 cluster / Redis 协调(单用户本地应用,多副本 = 多个 daemon 各自跑,接受重复执行代价换取 0 外部依赖;`CURIO_AUTO_REFRESH=off` opt-out 完全关闭)。
 - **LLM / GitHub 调用**：同步 HTTP。💭 推测：v2 候选 streaming LLM（已注释于 §3.1 链路）。
-- **SSE 通道**：`app/api/events/route.ts` 推 chokidar 事件 → 客户端 `components/fs-event-listener.tsx` 收 → `router.refresh()`。
+- **SSE 通道**：`app/api/events/route.ts` 推 chokidar 事件 → 客户端 `components/fs-event-listener.tsx` 收 → `router.refresh()`;refresh scheduler daemon 写完 info.json / readme.md 触发 chokidar → SSE → 详情页实时反映新数据(共享已有通道,不引新通道)。
 
 ---
 
@@ -387,6 +388,8 @@ graph TB
 | `CURIO_FALLBACK_MODEL`                       | 否     | 默认 `openai:gpt-4o-mini`                            | `disabled` 可关                                           |
 | `CURIO_LLM_LOG`                              | 否     | `silent` 禁 LLM JSON 日志                            | CI / 测试用                                               |
 | `CURIO_LLM_ENABLED`                          | 否     | `false` 完全关 LLM                                   | offline / 批量导入                                        |
+| `CURIO_AUTO_REFRESH`                         | 否     | `off` 关闭后台 refresh scheduler daemon(默认 ON)    | 单进程内有 / 关闭后等价于纯手动触发                       |
+| `CURIO_REFRESH_THRESHOLD_DAYS`               | 否     | 默认 `7`;`fetchedAt` 超过此阈值列入后台刷新目标池   | 低于默认值的 stale 2K readme 自动修复需要靠 readme 截断检测 |
 | `CURIO_ADMIN_TOKEN`                          | 推荐   | `/admin` 鉴权                                        | 单密码；生成 `openssl rand -hex 32`                       |
 | `CURIO_USER_DIR`                             | 否     | 用户数据根（默认 `~/.gh-curio/`）                    | 测试隔离 + 多实例                                         |
 | `HTTPS_PROXY` / `HTTP_PROXY`                 | 否     | undici ProxyAgent                                    | 走公司代理 / 国内                                         |
@@ -546,6 +549,7 @@ graph TB
                   ├─ Settings → /admin/settings → 按「权限 / 功能开关」分组渲染现有真实配置
                   │                              → toggle uiVisibility → updateUiVisibilityAction
                   ├─ 审计日志 → /admin/audit
+                  ├─ 数据刷新 → /admin/refresh(UC-01-04 升级,2026-08-05 flesh):7/30/90d 统计 + refresh-log viewer + Refresh All Stale Now + daemon 状态
                   ├─ 标签 → admin-only 功能按钮组 → tag 体检(Tag Doctor) → /admin/tags/reconcile
                   └─ 再点激活盾牌 → 清 admin cookie → 回仓库页（/）
                                      → 盾牌恢复默认色 + 管理 tab 隐藏
@@ -685,9 +689,8 @@ graph TB
 | DA-18 | 用户 taxonomy 覆盖(UC-04-07) | `$USER_ROOT/taxonomy.yml` 全量补充 + `disabledDeps` 列表(vs 三段式 override/add/remove;vs .env JSON 点状) | 单一文件 + 文件 diff 友好 + 升级不丢 vs 无差异化覆盖能力 | 🟡 v0.5 待实施 |
 | DA-19 | AI top-1 自动入库(UC-04-08) | admin 模式 + 纯函数 `applyLlmTop1()` + 人优先(vs re-suggest 也自动 / vs N>1 阈值过滤) | 复用现成 actions + 单点开关 vs 失去人工纠错窗口 | 🟡 v0.5 待实施 |
 | DA-20 | Taxonomy 4-dim 重构(UC-15) | 4 维结构调整(加 cli / 精简 modality / task 10+12 父子一致 / domain 2 级层次 + 改名) + 复合 slug `text/code` 独立 enum + 断骨重生(无迁移脚本) | 一次性结构清晰 + LLM 打标边界更明确 + 2 级层次贴近 GitHub Topics vs 跨 ~15 文件 rename + 旧 `domain-app` 数据需用户手动重打 | 🟡 Backlog 待实施 |
-| DA-22 | Repo info + readme 刷新调度(UC-01-04 升级) | 手动刷新(info+readme 完整重写) + 外部 cron 定时调度(`/api/cron/refresh-stale-repos`) + 阈值规则(`fetchedAt > 14d` AND GH 有新 commit)+ readme 截断检测(`<!-- truncated -->` 结尾 OR size < 5KB)+ per-run limit 10 + 详情页 UI 提示 + 单用户本地应用无内置 daemon | 解决 IF-16-01 关联的 stale 2K readme bug + 自动化避免逐个手动刷新 vs 外部 cron 依赖 + GH API 配额风险(per-run limit 兜底) | 🟡 v0.7 待实施 |
 | DA-21 | Path-style slug 单源父子关系(IF-15-01 扩展) | slug 自带 parent(eg `ocr/scene-text` 替代 `parent: ocr, slug: scene-text`),`parent` 字段降级为可选 schema 字段;父子关系从 slug 第一段 derive | 数据单源 / 避免命名重复(`code-generation` 缩短为 `generation/code`) / 加载器/store O(1) 取 parent vs 现 O(n) 扫表 vs 加载器需额外一致性校验 | ✅ v0.6 已实施 |
-| DA-22 | Repo info + readme 刷新调度(UC-01-04 升级) | 手动刷新(info+readme 完整重写) + 外部 cron 定时调度(`/api/cron/refresh-stale-repos`) + 阈值规则(`fetchedAt > 14d` AND GH 有新 commit)+ readme 截断检测(`<!-- truncated -->` 结尾 OR size < 5KB)+ per-run limit 10 + 详情页 UI 提示 + 单用户本地应用无内置 daemon | 解决 IF-16-01 关联的 stale 2K readme bug + 自动化避免逐个手动刷新 vs 外部 cron 依赖 + GH API 配额风险(per-run limit 兜底) | 🟡 v0.7 待实施 |
+| DA-22 | Repo info + readme 刷新调度(UC-01-04 升级,2026-08-05 flesh 重写) | 手动刷新(info+readme 完整重写)+ **内置 daemon**(`lib/refresh-scheduler.ts` 进程内 `setTimeout` 动态间隔,默认 ON,`CURIO_AUTO_REFRESH=off` opt-out)+ **`CURIO_REFRESH_THRESHOLD_DAYS` 阈值默认 7d** + readme 截断检测(`<!-- truncated -->` 结尾 OR size < 5KB,**保持 IF-16-01 既有规则 2 短路重拉**)+ **per-run limit 5**(原 10 更保守)+ **抓取记录写 `$USER_ROOT/refresh-log.jsonl` rotate 90d + admin UI viewer**(stderr 结构化日志同时输出)+ 详情页 UI 提示 + 单进程内 daemon 无 cluster 协调;**删除**外部 cron route `/api/cron/refresh-stale-repos` + `CRON_SECRET` env | 解决 IF-16-01 关联的 stale 2K readme bug + 自动化避免逐个手动刷新 vs 外部 cron 依赖(本 flesh 消除)+ 抓取记录可查 vs 仅 stderr + GH API 配额风险(per-run limit 5 更保守兜底)+ 用户原文「后台自动执行」「日志中可以查询到」一次命中 | 🟢 已决(本 flesh) |
 | DA-23 | 派系 A 整页单滚动 layout(IF-01-07 / UC-01-02 + UC-02-01) | 根级 `display: flex; min-height: 100dvh` + 主区 `flex: 1; min-height: 0; overflow-y-auto` + 侧边栏 `position: sticky; top: 0; height: 100dvh`(默认折叠,展开超 100dvh 才滚)| 整页 1 个浏览器原生滚动条 vs 当前 `max-h-* + overflow-y-auto` 双滚 | 跟 Linear / Vercel Dashboard 模式一致;**避免 `max-h-*` in flex item**(默认 min-height: auto 撑破 flex) | 🟡 v0.8 待实施 |
 | DA-24 | 视图存储双源 admin server / user localStorage(UC-05-04,2026-07-18 flesh;2026-07-25 收敛到筛标签区下拉) | admin 视图保留 server-stored(`lib/view-store.ts`)+ user 视图 localStorage(`lib/local-views.ts`);UI 收敛到筛标签区 `<TagCollectionsDropdown>` 下拉(取代顶部 `TagsPanel` 平铺);紫色 brand 高亮 admin;**不折叠**;CRUD 双源各自独立;UC-17-01 仓库集合同期从界面隐退 | admin override 全开(共享视图) vs 完全私域(每浏览器独享)+ UI 默认全部平铺而非折叠区 | 单用户多账号 + 单浏览器多用户两种使用模式并存;UI 简洁优先于可折叠分组;UC-17-01 一并隐退以避免「两个集合概念」认知负担 | 🟢 已决(本 flesh) |
 | DA-25 | 用户级 config override(UC-15-01,2026-07-20 flesh) | `data/config.json` 作 shipped default + `$USER_ROOT/config.json` 作 override;admin 写切到 USER_ROOT;读链 USER_ROOT → ROOT → DEFAULT | 用户修改不被 `git pull` 打翻 vs `data/config.json` 单源(升级丢用户改动);复用 IF-10-07 现成 USER_ROOT 模式 vs 重写一套 | 已存在 `lib/user-config.ts` + `lib/path.ts:userConfigAbsolutePath()` 同款模式,本 ADR 等同于「AppConfig 走 UserConfig 同款 USER_ROOT 覆盖」 | 🟢 已决(本 flesh) |
@@ -1163,46 +1166,67 @@ dependencies:
 >
 > **关联条目**:data/taxonomy.yml 现有 yaml 一次性 rewrite 为 path-style(随 IF-15-01 一并);lib/taxonomy-schema.ts parent 字段改 optional + helper derive;lib/taxonomy.ts 加载器兼容旧 yaml;lib/taxonomy.ts findChildren / getParentPath 改前缀匹配;lib/tag-store.ts rename 联动改 slug 前缀扫描;components/taxonomy-manager.tsx parent UI 加 helper text;IF-13-01 getParentPath 实现改 split;IF-04-10 完全兼容无需改动。具体 UC/IF 见 tasks.md IF-15-01 段文扩展。
 
-#### DA-22: Repo info + readme 刷新调度(UC-01-04 升级,2026-07-17 flesh)
+#### DA-22: Repo info + readme 刷新调度(UC-01-04 升级,2026-07-17 flesh;2026-08-05 flesh 重写)
 
-📋 **Context**:UC-01-04 (手动刷新元数据) v0.1 至今只刷新 `info.json`,且 readme 长期未刷新 — 暴露 3 个问题:① **stale readme** — IF-16-01 关联:之前用 `slice(0, 2000)` 截断的 2K readme 长期遗留,LLM 输入太短导致 ⚠️"需要复核"误判(典型:facebook/react 这种 well-known repo 也被标 stale);② **手动负担** — 收藏 ≥ 10 个 repo 后,逐个点"刷新"按钮不现实,数据新鲜度逐月下降;③ **缺调度机制** — 单用户本地应用,无内置 cron daemon。需要: 手动刷新也覆盖完整 readme; 自动判定哪些 repo 该刷; 外部触发调度的轻量方案。
+📋 **Context**:UC-01-04 (手动刷新元数据) v0.1 至今只刷新 `info.json`,且 readme 长期未刷新 — 暴露 3 个问题:① **stale readme** — IF-16-01 关联:之前用 `slice(0, 2000)` 截断的 2K readme 长期遗留,LLM 输入太短导致 ⚠️"需要复核"误判(典型:facebook/react 这种 well-known repo 也被标 stale);② **手动负担** — 收藏 ≥ 10 个 repo 后,逐个点"刷新"按钮不现实,数据新鲜度逐月下降;③ **缺调度机制** — 单用户本地应用,无内置 cron daemon。本 2026-08-05 flesh 闭环 2026-07-17 flesh 留下的"用外部 cron"选择 — 实际部署中要求用户配 cron-job.org / GitHub Actions,违反"单用户本地应用零运维"愿景;且抓取记录仅 stderr,用户原文「后台自动执行」「日志中可以查询到」无法一次命中。本重写把外部 cron route (`/api/cron/refresh-stale-repos` + `CRON_SECRET`) 整体删除,换成 Next.js 进程内 daemon + `$USER_ROOT/refresh-log.jsonl` + admin UI viewer 一条龙。
 
-💭 **Decision**:**手动 + 定时双触发 + 截断检测 + commit activity 过滤**,具体五条:
+💭 **Decision**:**手动 + daemon 双触发 + 7d 阈值 + 截断短路 + JSONL + admin viewer**,具体六条:
 
-1. **手动刷新覆盖完整 readme** — `lib/repo-store.ts:refreshMeta()` 同时调 `writeRepoReadme(id, fullReadme)` 完整重写 `<slug>/readme.md`(不只是 info.json)。IF-16-01 引的 512KB cap + `<!-- truncated -->` marker 一起复用,作为截断检测信号。
+1. **手动刷新覆盖完整 readme**(沿用 2026-07-17 flesh)— `lib/repo-store.ts:refreshMeta()` 同时调 `writeRepoReadme(id, fullReadme)` 完整重写 `<slug>/readme.md`(不只是 info.json)。IF-16-01 引的 512KB cap + `<!-- truncated -->` marker 一起复用,作为截断检测信号。
 
-2. **定时调度 = Next.js API route + 外部 cron trigger** — `app/api/cron/refresh-stale-repos/route.ts` 暴露 `GET` handler;用户配 cron-job.org / GitHub Actions 每日凌晨 3 点触发。**不**引入内置 daemon(单用户本地应用,daemon 维护成本高)。`CRON_SECRET` 环境变量做轻量认证,防外部误触发。
+2. **后台调度 = Next.js 进程内 daemon + 动态间隔**(2026-08-05 flesh 改写取代原"外部 cron route"):
+   - `lib/refresh-scheduler.ts` 单文件,挂在 Next.js 进程启动钩子上(`instrumentation.ts` 注册;同进程 if (process.env.NEXT_RUNTIME === 'nodejs') 二次确认防 edge runtime 误启);daemon 主体是 `setTimeout(decisionInterval, computeNextDelayMs())`,每次 run 完后按"最早过期时间 - now"重排下次 delay(早于 now 则立即跑)
+   - 默认 ON;`CURIO_AUTO_REFRESH=off` opt-out(此时等同于纯手动触发)
+   - 阈值通过 `CURIO_REFRESH_THRESHOLD_DAYS` env 配置,默认 `7`(原 DA-22 14d 更激进 — 用户原文命中 7d;7 天 vs 14 天不与 GH 是否有新 commit gate 耦合,见规则 1 简化)
+   - HMR 安全:`globalThis` 单例缓存 timer handle + `module.hot.dispose` 主动 `clearTimeout`(IF-25-01 子细节,防 dev 模式下 HMR 多次重注册多个 daemon)
+   - **不**新增外部 cron route `/api/cron/refresh-stale-repos`(删除原 2026-07-17 flesh 规划),不引 `CRON_SECRET` env,不引 daemon 集群 / Redis pub-sub 协调(单用户本地应用,多副本 = 多个 daemon 各跑,接受重复执行代价换 0 外部依赖)
+   - **手动 trigger 走 server action**:`server/actions/refresh-stale-repos.ts:refreshStaleReposAction()` 走 admin middleware 鉴权 + 与 daemon 共享同一 `refreshOne` 核心函数(只触发,不更改阈值 / 不动 daemon timer)
 
-3. **阈值规则** — `lib/refresh-scheduler.ts:shouldRefresh(repoMeta, readmeMeta, ghLatestCommitDate): boolean`:
-   - **规则 1**:`fetchedAt > 14 天` **AND** GH `/repos/{id}/commits` 返回的 `latestCommitDate > repoMeta.pushedAt`(GH 有新 commit)
-   - **规则 2**(短路):`readmeMeta.truncated === true` (即 `<!-- truncated -->` marker 结尾) **OR** `readmeMeta.sizeBytes < 5 * 1024` — 解决 stale 2K readme 问题
+3. **阈值规则(简化,2026-08-05 flesh)**— `lib/refresh-scheduler.ts:shouldRefresh(repoMeta, readmeMeta): boolean`:
+   - **规则 1**:`fetchedAt > CURIO_REFRESH_THRESHOLD_DAYS`(默认 7 天;**去掉原 DA-22 的 GH `latestCommitDate > repoMeta.pushedAt` gate** — 多 1 次 `/repos/{id}/commits` 调用,且与"过期就刷"用户预期不符,接受无新 commit 时的空刷)
+   - **规则 2**(短路,保留):`readmeMeta.truncated === true` (即 `<!-- truncated -->` marker 结尾) **OR** `readmeMeta.sizeBytes < 5 * 1024` — 解决 stale 2K readme 问题
    - 任一规则满足就刷
 
-4. **per-run limit 10** — 单次 cron 跑最多刷 10 条,防 GH API 配额被吃光。剩余的留到明天。失败 repo 写 stderr 供用户后续手动重试。
+4. **per-run limit 5**(原 10 更保守,2026-08-05 flesh)— 单次 daemon run 最多刷 5 条,防 GH API 配额被吃光(7d 阈值比 14d 触发率高 2×,更保守 limit 平衡)。剩余的留到下次;`pickRefreshTargets()` 纯函数化可单测。
 
-5. **详情页 UI 提示** — `app/repos/[slug]/page.tsx` 加:
-   - "上次刷新: <相对时间>" (从 `info.json.fetchedAt` 推导)
-   - 横幅: "⚠️ readme 不完整,刷新?" — `shouldRefresh` 返回 true 时显示
+5. **抓取记录落 `$USER_ROOT/refresh-log.jsonl`(2026-08-05 flesh 新增,user 原文「日志中可以查询到」)**:
+   - `lib/refresh-log.ts` append-only JSONL writer,rotate 90 天(单文件 > 1MB 触发 gzip 归档到 `$USER_ROOT/.refresh-log.archive/<ts>.jsonl.gz`)
+   - 每行格式:`{ ts: ISO8601, trigger: 'daemon' | 'manual' | 'admin', slug, reason: 'fetchedAt>7d' | 'readme-truncated' | 'size<5kb', result: 'ok' | 'failed', error?: string, durationMs: number }` — 全部结构化字段便于 admin viewer filter
+   - 同时 stderr 结构化日志(沿用 `lib/logger.ts` pino,加 `lib/log-sanitizer.ts` 脱敏)输出同一行 JSON,`CURIO_LOG_LEVEL=info` 默认可观察
+   - **不**暴露:GitHub token、LLM key、原始栈、原始 HTTP 响应
+
+6. **admin "数据刷新" 区块(2026-08-05 flesh 新增)**— `app/admin/refresh/page.tsx` 新增路由 + 页面 section:
+   - **状态卡**:未来 7d / 30d / 90d 跑过的刷新总数 + 失败率(`refresh-log.jsonl` 数派生,无新 IO)
+   - **历史记录 viewer**:分页(50 条/页) + slug filter + 时间范围 filter + result filter;`grep` 风格搜索,显示完整字段 + 错误摘要
+   - **手动 trigger 按钮**:"Refresh All Stale Now" — 调 `refreshStaleReposAction()` 后弹 progress overlay(progress bar + 当前 slug + 实时追加新日志行,基于同 SSE 通道)
+   - **daemon 状态指示**:`enabled / disabled / last-run: 2h ago / next-run: in 5h`(从 `refresh-scheduler.ts` 暴露 `getStatus()` 派生,纯 fs state,无新增 SSE)
+   - **详情页 UI**(沿用 2026-07-17 flesh):
+     - "上次刷新: <相对时间>" (从 `info.json.fetchedAt` 推导)
+     - 横幅: "⚠️ readme 不完整,刷新?" — `shouldRefresh` 返回 true 时显示
 
 **Consequences**:
 
-- ✅ **stale 2K readme 自动修复** — facebook/react 这种 well-known repo 触发规则 2 (size < 5KB) → 下次 cron 自动重写为完整 5-7KB → LLM 输入充足 → ⚠️ 消失
-- ✅ **零手动负担** — 收藏 50+ repo 也无感,后台 cron 自动维护数据新鲜度
-- ✅ **GH 配额风险可控** — commit activity 过滤 (避免无变化 repo 重复拉) + per-run limit 10(每日不超过)
-- ✅ **零运维 daemon** — 复用用户已有的 cron-job.org / GitHub Actions,无新进程
-- ⚠️ **依赖外部 cron** — 用户需手动配一次 cron-job.org URL(README 加 1 段 onboarding)
-- ⚠️ **commit API 多一次调用** — `/repos/{id}/commits` 每 repo 多 1 次 API(单次 N+1 次,GH 配额 ≤ 5000/h 仍安全)
-- ⚠️ **首批 cron 触发时** — 收藏 N 个 repo 全部超过 14d,会刷 N 个(可能 > 10 走多日分批) — 用户可能发现"列表里有些还没刷",但属于正常节奏
+- ✅ **stale 2K readme 自动修复** — facebook/react 触发规则 2 (size < 5KB) → 下次 daemon run 自动重写为完整 5-7KB → LLM 输入充足 → ⚠️ 消失
+- ✅ **零手动负担** — 收藏 50+ repo 也无感,daemon 自动维护数据新鲜度
+- ✅ **零外部运维** — 不依赖 cron-job.org / GitHub Actions;首次使用 gh-curio 即自动跑;README 不再需要 onboarding cron 配置段
+- ✅ **抓取记录可查** — admin viewer 任意筛选条件可见;从「看 stderr tail」升级为「结构化 UI 查询」
+- ✅ **GH 配额风险可控** — per-run limit 5(7d 阈值更保守兜底)+ 单一 run 内串行(避免并发 GH 调用撞 60/h 限速)
+- ✅ **默认 ON,易关闭** — `CURIO_AUTO_REFRESH=off` 单 env opt-out,与 `CURIO_LLM_ENABLED` 等已有 env 一致语义
+- ⚠️ **HMR 多注册风险** — dev 模式下多次 HMR 可能重复 timer,需 `module.hot.dispose` 主动清理(IF-25-01 子细节;prod 单进程无此问题)
+- ⚠️ **首批 daemon 跑时** — 收藏 N 个 repo 全部超过 7d,首批 ≤ 5 条(per-run limit),剩余 N-5 条跨 run 渐进刷;用户可能发现"列表里有些还没刷",属于正常节奏
+- ⚠️ **多副本 daemon 重复执行** — 同 N≥2 进程部署时,每个 daemon 各自跑(共享 `$USER_ROOT`,刷同一文件 = 文件锁串行化,无数据冲突;但 GH API 配额消耗 × N)— 与现有 `proper-lockfile` 单 host 锁一致,残留问题移到 §5.4 水平扩展瓶颈段
 
-> **不选** 内置 daemon (Node child process + node-cron) — 理由:① 维护成本(进程保活 / 启动脚本);② 跨平台(macOS launchd / Linux systemd 差异);③ 单用户本地应用没"server uptime"概念;外部 cron 触发是更轻的选择
+> **不选** 外部 cron route + cron-job.org / GitHub Actions(原 2026-07-17 flesh) — 理由:① 违反"单用户本地应用零运维"愿景,要求用户额外配外网 service;② 与本产品目标用户(刷 GH 重度用户) onboarding 摩擦过大;③ GH token 暴露给外网 cron service = 多一层泄露风险
+>
+> **不选** node-cron / @nestjs/schedule / croner 等 cron 库 — 理由:① 即使引入也是周期触发(本决策用 dynamic interval 按"最早过期"调度,语义不同);② cron 表达式 + 触发器配置多一层心智负担;③ setTimeout + 静态 nextDelay 计算 1 函数就够,引库过头
 >
 > **不选** Web Worker / Service Worker 客户端定时 — 理由:浏览器关闭就不跑;且不能写文件系统;本地应用不该用 client-side scheduler
 >
-> **不选** per-repo 自定义频率 — 理由:增加 UX 复杂度(用户得为每个 repo 配);14d 是合理 default,单用户场景无需 fine-tune
+> **不选** per-repo 自定义频率 — 理由:增加 UX 复杂度(用户得为每个 repo 配);7d 是合理 default,单用户场景无需 fine-tune
 >
-> **不选** GH webhook 触发 (DA-XX 候选) — 理由:需要公网 endpoint 接收 GH POST + 用户配 webhook,setup 比 cron 复杂;且不是所有 repo 都是 GH 关注的(关注成本高)
+> **不选** GH webhook 触发 — 理由:需要公网 endpoint 接收 GH POST + 用户配 webhook,setup 比 cron 复杂;且不是所有 repo 都是 GH 关注的(关注成本高)
 >
-> **关联条目**:lib/refresh-scheduler.ts 纯函数 (`shouldRefresh` / `pickRefreshTargets` / `runBatchRefresh`);app/api/cron/refresh-stale-repos/route.ts (Next.js API route);lib/repo-store.ts:refreshMeta() 扩展 (写 readme);components/refresh-button.tsx UI 更新 (toast + 失败列表);app/repos/[slug]/page.tsx 加 "上次刷新" + ⚠️ 横幅;README.md 加 cron 配置 onboarding 段。具体 UC/IF 见 tasks.md UC-01-04 升级 + IF-16-01。
+> **关联条目**:`lib/refresh-scheduler.ts` 新增(`shouldRefresh` / `pickRefreshTargets` / `runBatchRefresh` / `getStatus` / `setEnabled`,纯函数 + 单例 daemon 装钉);`lib/refresh-log.ts` 新增(append + rotate 90d + gzip > 1MB);`lib/repo-store.ts:refreshMeta()` 扩展(沿用 — 同时写 readme);`server/actions/refresh-stale-repos.ts:refreshStaleReposAction()` 新增(admin middleware 鉴权 + 调用 daemon 共享 `refreshOne`);`app/admin/refresh/page.tsx` 新增 admin "数据刷新" 区块 / 路由(状态卡 + viewer + 手动 trigger + daemon 状态);`app/repos/[slug]/page.tsx` 加 "上次刷新" + ⚠️ 横幅(沿用);`instrumentation.ts` 注册 daemon 启动(防 edge 误启);`data/config.json` / `$USER_ROOT/config.json`(via IF-18-01)增加 `autoRefresh: true | false` 与 `refreshThresholdDays: number` 配置项(env 优先);`docs/README.md` 删除 2026-07-17 flesh 计划的 "cron 配置 onboarding 段"(无外部 cron 了)。具体 UC/IF 见 tasks.md UC-01-04 升级 + IF-25-01 / IF-25-02 / IF-25-03。
 
 #### DA-23: 派系 A 整页单滚动 layout(IF-01-07,2026-07-18 flesh)
 

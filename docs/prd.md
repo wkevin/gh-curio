@@ -78,8 +78,9 @@
 | G-13 | **P1** | **知识库全量备份 / 恢复** — admin 手动下载 .tar.gz(含 `notes.md` body / `readme.md` 全文 / `taxonomy.yml` / `config.json` / `.trash/` 全套用户自有数据,而非只剩 metadata 骨架);换机后上传同一 tar.gz + 二次确认可 1:1 接管整库,无需手工 cp -r(详见 UC-06-03 / UC-06-04) |
 | G-14 | **P2** | **筛选 URL 完全可读** — `?tag=...` 等 URL 参数不被浏览器二次编码成 `%xx` 不可读字符;采用 `:` 作为 dim / slug / 路径统一分隔符(RFC 3986 sub-delim,浏览器不编码)+ include 缺省无前缀 / exclude 用 `~` 前缀(RFC 3986 unreserved,浏览器不编码),典型 URL 形如 `?tag=domain:d-ai/02-skill&tag=~task:11-llm` 而非 `?tag=%2Bdomain%3Ad-ai%2F02-skill&tag=%7E...`,分享 / 书签 / 命令行复制一目了然;read 兼容旧 `+` / `-` / `=` prefix 模式(2026-08-05 flesh v2 polish),write 仅新格式(详见 UC-02-01 优化升级 + IF-23-01 优化升级) |
 | G-15 | **P1** | **5 维 taxonomy:加 industry** — 从 4 维扩到 5 维,新增 `industry` 维度表达"repo 服务 / 隶属的业务行业"(fintech / healthtech / edtech 等),与 `domain`(软件应用领域)语义独立不重叠;初始 taxonomy 空 list + description 占位,沿用 UC-04-07 用户 taxonomy 覆盖机制扩充;现有 repo 全部 `industry=[]` 不回填,用户手动后填或 LLM 批量补(详见 UC-14-06) |
+| G-16 | **P1** | **数据新鲜度自动维护(内置 daemon)** — 应用启动后,内置 daemon 按 `CURIO_REFRESH_THRESHOLD_DAYS` 阈值(默认 7d)扫描 `$USER_ROOT/repos/`,把 `fetchedAt > 阈值` 的 repo 列入目标池,按 per-run limit 5 条渐进刷新(info.json + readme.md 完整重写),剩余跨 run 留待下次;每次 run 结果写入 `$USER_ROOT/refresh-log.jsonl`(rotate 90d)+ stderr 结构化日志同步输出,admin "数据刷新" 区块可分页查 + slug filter + 手动 trigger;默认 ON,`CURIO_AUTO_REFRESH=off` opt-out(详见 UC-01-04 升级 + DA-22 重写 + IF-25-01/02/03) |
 
-> **非目标(明确不做)**:多用户协作 / 云端 SaaS / 关系数据库 / Tauri 桌面打包 / LLM 自动定时重打标 / 真正的鉴权系统 / GitHub Issues 管理。详见 [§3 非目标](#3-非目标) + [§6 范围外](#6-范围外-v1-不做)。
+> **非目标(明确不做)**:多用户协作 / 云端 SaaS / 关系数据库 / Tauri 桌面打包 / LLM 自动定时重打标 / 真正的鉴权系统 / GitHub Issues 管理 / 跨进程 daemon 协调(单进程内 setTimeout,无 Redis / cluster)。详见 [§3 非目标](#3-非目标) + [§6 范围外](#6-范围外-v1-不做)。
 
 ---
 
@@ -238,6 +239,14 @@ LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher
 - **以便** 不再把"金融量化交易框架"这种 repo 塞到 `domain=finance` 的双层结构里(语义被强行混入"应用领域"语义);行业归属一目了然,可单独筛 `industry=fintech` 不混到 `domain`
 
 **WHY 现有痛点** — 当前 4 维 taxonomy 没有"行业"概念。`domain` 维度虽然有个 `finance` tag,但语义混杂(同时承担"应用领域 / 软件形态 / 业务行业"三种含义),用户和 LLM 都无法稳定预测"该打 `domain=finance` 还是 `domain=fintech`"。一个量化交易框架既是 `domain=fintech`(软件应用场景)又是 `industry=finance`(服务行业),硬要把两层语义压到一个维度,导致 tag 选择困难 + LLM 误判。详见 add.md §DA-34 industry 维度锚定 + 与 domain 边界。
+
+### UC-R:数据新鲜度自动维护(UC-01-04 升级,2026-08-05 flesh)
+
+- **作为** 收藏 50+ repo 懒得逐个手动刷新的单用户
+- **我希望** 应用启动后内置 daemon 自动按 7 天阈值扫描过期 repo,每批 5 条异步刷新(info.json + readme.md),抓取记录写 JSONL + admin UI 可见
+- **以便** 「数据新鲜度」这事后台自动维护 + 「上次刷新时间 / 失败原因」可追溯,不再需要配外部 cron-job.org / 写 GitHub Actions 配置;手动触发也只 1 次点击
+
+**WHY 现有痛点** — DA-22(2026-07-17 flesh)的方案是「外部 cron + Next.js API route + `CRON_SECRET`」,要求用户在 cron-job.org / GitHub Actions 配一次 URL,本地应用却依赖外网 cron service,与"单用户本地应用无运维"的愿景冲突;且抓取记录仅 stderr,不可结构化查询;UC-01-04 v0.7 🟡 待实施正好是闭环窗口。本 flesh 改写 DA-22:内置 daemon + 7d 默认 + JSONL + admin viewer,行为「后台自动」「日志可查」user 原文一次命中。
 
 > **更多场景**:详见 tasks.md(完整 UC catalog)。
 
