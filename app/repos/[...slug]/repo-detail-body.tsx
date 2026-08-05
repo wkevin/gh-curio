@@ -33,6 +33,7 @@ import {
 import {
   shouldRefresh,
   readmeMetaFromContent,
+  readThresholdDays,
 } from '@/lib/refresh-scheduler';
 import { readRepoReadme } from '@/lib/repo-store';
 import { StatCard, Stat } from '@/components/stat-card';
@@ -64,16 +65,18 @@ export async function RepoDetailBody({
   ]);
   if (!doc) notFound();
 
-  // IF-16-01: surface a refresh-needed banner when the readme is
-  // truncated or the cache is stale. We don't compute Rule 1 here
-  // (would need a GitHub round-trip); the route does that on tick.
+  // IF-25-01 (UC-01-04 升级, 2026-08-05 flesh): surface a refresh-needed
+  // banner whenever `shouldRefresh` returns a reason (rule-1 stale
+  // `fetchedAt` OR rule-2 readme truncated/missing/<5KB). The in-process
+  // daemon runs the same predicate on its own tick; we show the banner
+  // synchronously here so the user sees the problem before the next run.
   const readmeMeta = readmeMetaFromContent(readmeContent);
-  const refreshDecision = shouldRefresh(
-    { fetchedAt: doc.fetchedAt, pushedAt: doc.pushedAt },
+  const refreshReason = shouldRefresh(
+    { slug: doc.slug, fetchedAt: doc.fetchedAt },
     readmeMeta,
-    null, // Rule 1 deferred to the cron tick — banner covers Rule 2 only
+    readThresholdDays(),
   );
-  const showRefreshBanner = refreshDecision.refresh;
+  const showRefreshBanner = refreshReason !== null;
   const relativeFetchedAt = formatRelativeTime(doc.fetchedAt);
 
   const metaByKey = new Map<string, Tag>(tagMeta.map((t) => [`${t.dimension}:${t.slug}`, t]));
@@ -162,10 +165,10 @@ export async function RepoDetailBody({
         </div>
       </header>
 
-      {/* IF-16-01: readme-quality banner — Rule 2 only (truncated or
-          too-small). The cron route handles Rule 1 (stale + GH new commit)
-          on its own tick; we surface Rule 2 here so the user sees the
-          problem immediately and can hit Refresh. */}
+      {/* IF-25-01: readme-quality banner whenever shouldRefresh returns a
+          reason (rule 1 stale fetchedAt OR rule 2 truncated/missing/<5KB).
+          The in-process daemon runs the same predicate on tick; this banner
+          surfaces the problem immediately on the detail page. */}
       {showRefreshBanner && (
         <div
           role="status"
@@ -174,10 +177,9 @@ export async function RepoDetailBody({
           <div className="flex items-center gap-2">
             <AlertCircle className="h-4 w-4" />
             <span>
-              {refreshDecision.reasons.includes('readme_truncated')
-                ? 'readme 不完整（已被截断）'
-                : 'readme 内容偏少（可能是 M11-T2 之前的旧数据）'}
-              ，点击右侧刷新按钮重新抓取。
+              {refreshReason === 'readme-truncated'
+                ? 'readme 不完整或内容偏少,点击右侧刷新按钮重新抓取。'
+                : '数据已超过刷新阈值(默认 7d),点击右侧刷新按钮重新抓取。'}
             </span>
           </div>
           <RefreshButton slug={doc.slug} />

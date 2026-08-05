@@ -1,259 +1,491 @@
-/**
- * IF-16-01 — repo info + readme refresh scheduler.
- *
- * Pure module — no `node:fs`, no `node:path`, no React. Safe to import from
- * both server and client bundles. The cron API route in
- * `app/api/cron/refresh-stale-repos/route.ts` is the only runtime caller;
- * the rest of the app talks to `refreshMeta` (the actual mutator) directly.
- *
- * Three responsibilities:
- *
- *  1. `shouldRefresh(meta, readme, ghLatestCommitDate, now)` — pure
- *     predicate. Rule 1 (stale + GH moved on) and Rule 2 (readme
- *     truncated / too small) each independently trigger a refresh.
- *
- *  2. `pickRefreshTargets(repos, readmes, ghClient, now)` — async
- *     orchestrator that pulls `/repos/{id}/commits` for each candidate
- *     to compare `ghLatestCommitDate` against `repoMeta.pushedAt`.
- *
- *  3. `runBatchRefresh(targets, refreshOne, perRunLimit)` — serial
- *     executor that calls the supplied `refreshOne(slug)` for each
- *     target up to `perRunLimit`, capturing per-target success/error.
- *
- * The split is deliberate: `shouldRefresh` is the cheap pure predicate
- * the route uses for filtering without round-tripping to GitHub;
- * `pickRefreshTargets` is the orchestrator that DOES the round-trips;
- * `runBatchRefresh` is the bounded executor that throttles per-run.
- */
-import type { RepoInfoWithMtime } from './info-schema';
+import { listRepos, readRepoReadme, refreshMeta, type RepoSummary } from './repo-store';
+import { recordRefreshEntry, type RefreshReason } from './refresh-log';
 import { childLogger } from './logger';
-import type { Octokit } from '@octokit/rest';
-import { parseGitHubUrl } from './path';
 import { README_TRUNCATED_MARKER } from './github';
+import { getUserRoot } from './path';
 
-/** Minimal repo shape the scheduler needs — slug, fetchedAt (for the
- *  14-day Rule 1 check), url (to call GitHub), pushedAt (to compare
- *  against ghLatestCommitDate). Compatible with `RepoInfoWithMtime`
- *  from `lib/info-schema.ts`. */
-export type SchedulerRepoInput = Pick<
-  RepoInfoWithMtime,
-  'slug' | 'url' | 'fetchedAt' | 'pushedAt'
->;
+/**
+ * IF-25-01 — in-process refresh scheduler (UC-01-04 升级,2026-08-05 flesh).
+ *
+ * Replaces the 2026-07-17 flesh plan of "external cron → `/api/cron` API
+ * route". The scheduler is a single Node.js timer that reschedules itself
+ * after every run based on `earliestFetchedAtExpiry - now`. It is registered
+ * exactly once per Node.js process (`globalThis.__curioRefreshScheduler`),
+ * survives HMR via `module.hot.dispose`, and never starts in edge runtimes.
+ *
+ * ## Public API
+ *
+ * - `shouldRefresh(repoMeta, readmeMeta, thresholdDays)` — pure predicate.
+ * - `pickRefreshTargets(repos, readmeBySlug, limit, thresholdDays)` — pure
+ *   selector.
+ * - `runOnce({ trigger, limit?, thresholdDays? })` — sync batch run with
+ *   refresh-log writes; safe to call from the admin "Refresh All Stale Now"
+ *   server action (IF-25-03) and from the daemon.
+ * - `startDaemon()` / `stopDaemon()` — singleton lifecycle (no-op in tests
+ *   when `CURIO_AUTO_REFRESH=off`).
+ * - `getStatus()` — `{ enabled, lastRunAt, lastRunResult, nextRunAt }` for
+ *   the admin viewer.
+ *
+ * ## Why single-process, no cluster coordination
+ *
+ * `add.md §DA-22 (2026-08-05 重写)` — single-user local app, no external
+ * Redis pub/sub. Multi-replica deploys pay the duplicate-fetch tax; this
+ * is documented in `add.md §5.4 水平扩展瓶颈` as a known residual.
+ */
 
-/** A readme's truncation metadata, surfaced for `shouldRefresh`. */
-export interface ReadmeMeta {
-  /** True when the on-disk readme ends with the truncation marker. */
-  truncated: boolean;
-  /** On-disk size in bytes (UTF-16 code units, matching the
-   *  `payload.length` measurement in `writeRepoReadme`). */
-  sizeBytes: number;
+/** Threshold-days shape consumed by all pure functions below. */
+export interface RefreshThreshold {
+  /** Days threshold (positive integer). `7` for the default. */
+  days: number;
 }
 
-/** Constants — exposed for tests + the cron route. */
-export const REFRESH_STALENESS_MS = 14 * 24 * 60 * 60 * 1000;
-export const STALE_README_BYTES = 5 * 1024;
-export const DEFAULT_PER_RUN_LIMIT = 10;
+/** Readme metadata the scheduler needs for the rule-2 short-circuit. */
+export interface ReadmeMeta {
+  /** Whole-file size in bytes. `null` when the readme is absent. */
+  sizeBytes: number | null;
+  /** Whether the file contains the truncated marker. */
+  truncated: boolean;
+}
 
-const refreshLog = childLogger('refresh-scheduler');
+/** Scheduler status snapshot for `/admin/refresh`. */
+export interface SchedulerStatus {
+  /** Whether the daemon would start (true unless `CURIO_AUTO_REFRESH=off`). */
+  enabled: boolean;
+  /** ISO ts of the most recent run. */
+  lastRunAt: string | null;
+  /** OK / failed summary string for the last run. */
+  lastRunResult: string | null;
+  /** ISO ts when the next run is scheduled to fire. */
+  nextRunAt: string | null;
+  /** Number of repos the most recent run targeted. */
+  lastRunTargetCount: number;
+}
+
+const DEFAULT_THRESHOLD_DAYS = 7;
+const DEFAULT_PER_RUN_LIMIT = 5;
+
+const schedulerLog = childLogger('refresh-scheduler');
 
 /**
- * Pure predicate: should this repo be refreshed on the next cron tick?
+ * Resolve the active threshold-days setting. Priority:
+ *   1. `CURIO_REFRESH_THRESHOLD_DAYS` env (positive integer)
+ *   2. `DEFAULT_THRESHOLD_DAYS` (`7`)
  *
- * Returns `{ refresh: true, reasons: [...] }` if any rule fires;
- * the route uses the reason strings for the per-target report.
+ * Mirrors the `lib/llm-config.ts:loadEnvString` + `loadEnvInt` patterns —
+ * kept inline here so the scheduler has no IO dependency that could
+ * deadlock under file lock contention. (The `data/config.json` /
+ * `$USER_ROOT/config.json` override layer via IF-18-01 is intentionally
+ * skipped for now — env is enough for the single-user local deploy; see
+ * UC-01-04 优化升级 pending item for the future polish.)
+ */
+export function readThresholdDays(): number {
+  const raw = process.env.CURIO_REFRESH_THRESHOLD_DAYS;
+  if (raw == null) return DEFAULT_THRESHOLD_DAYS;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_THRESHOLD_DAYS;
+  return parsed;
+}
+
+/**
+ * Per-process per-run limit (positive integer). There is no env override
+ * today — the spec calls 5 out as a sweet spot for `60/h` GitHub auth on
+ * a default `GITHUB_TOKEN` and the value is unlikely to need tuning.
+ */
+export function readPerRunLimit(): number {
+  return DEFAULT_PER_RUN_LIMIT;
+}
+
+/**
+ * Cheap predicate for the truncated marker suffix. We don't do byte-level
+ * position checks here — `<!-- truncated -->` is appended by
+ * `lib/repo-store.ts:writeRepoReadme` whenever `MAX_README_BYTES` clips the
+ * payload, so a substring search is enough.
+ */
+export function readmeHasTruncatedMarker(text: string | null): boolean {
+  if (!text) return false;
+  return text.includes(README_TRUNCATED_MARKER);
+}
+
+/**
+ * Detail-page helper — collapses a `readRepoReadme()` string result into the
+ * `ReadmeMeta` shape `shouldRefresh()` consumes. Lives here (not in
+ * `repo-store`) so the size threshold + truncated marker stay
+ * co-located with the scheduler.
+ */
+export function readmeMetaFromContent(
+  text: string | null,
+): ReadmeMeta {
+  if (text == null) return { sizeBytes: null, truncated: false };
+  return {
+    sizeBytes: Buffer.byteLength(text, 'utf8'),
+    truncated: readmeHasTruncatedMarker(text),
+  };
+}
+
+/**
+ * Pure predicate. Returns the `RefreshReason` if the repo should be
+ * refreshed, or `null` if not.
  *
- * Rule 1 — staleness + GH new commit:
- *   `meta.fetchedAt` is older than `REFRESH_STALENESS_MS` AND
- *   `ghLatestCommitDate` is later than `meta.pushedAt`.
- *   (i.e. we've been holding stale data AND GitHub actually has new commits.)
- *
- * Rule 2 — readme truncation:
- *   `readme.truncated === true` (the `<!-- truncated -->` marker is
- *   present), OR the readme is suspiciously small (< `STALE_README_BYTES`).
- *   The size floor catches stale 2KB readmes that pre-date M11-T2's
- *   truncation logic.
- *
- * A `null` `ghLatestCommitDate` (rate-limited / network error) makes
- * Rule 1 inconclusive; we still honor Rule 2 if applicable.
+ * Rules:
+ *  1. `fetchedAt > thresholdDays` ago → `fetchedAt>Nd`
+ *  2. Readme truncated (`<!-- truncated -->`) OR readme missing OR
+ *     readme < 5KB → `readme-truncated` (highest priority, short-circuits
+ *     to avoid paying a refresh we already know is incomplete)
  */
 export function shouldRefresh(
-  meta: Pick<SchedulerRepoInput, 'fetchedAt' | 'pushedAt'>,
-  readme: ReadmeMeta | null,
-  ghLatestCommitDate: string | null,
-  now: Date = new Date(),
-): { refresh: boolean; reasons: string[] } {
-  const reasons: string[] = [];
+  repoMeta: Pick<RepoSummary, 'slug' | 'fetchedAt'>,
+  readmeMeta: ReadmeMeta,
+  thresholdDays: number,
+  nowMs: number = Date.now(),
+): RefreshReason | null {
+  if (readmeMeta.sizeBytes == null) return 'readme-truncated';
+  if (readmeMeta.truncated) return 'readme-truncated';
+  if (readmeMeta.sizeBytes < 5 * 1024) return 'readme-truncated';
 
-  // Rule 1 — stale + new GH commit
-  if (ghLatestCommitDate != null) {
-    const fetchedAtMs = Date.parse(meta.fetchedAt);
-    const pushedAtMs = Date.parse(meta.pushedAt);
-    const ghDateMs = Date.parse(ghLatestCommitDate);
-    if (
-      Number.isFinite(fetchedAtMs) &&
-      Number.isFinite(pushedAtMs) &&
-      Number.isFinite(ghDateMs) &&
-      now.getTime() - fetchedAtMs > REFRESH_STALENESS_MS &&
-      ghDateMs > pushedAtMs
-    ) {
-      reasons.push('stale_and_gh_moved');
-    }
+  const fetchedMs = Date.parse(repoMeta.fetchedAt);
+  if (Number.isNaN(fetchedMs)) return 'fetchedAt>Nd';
+  if (nowMs - fetchedMs > thresholdDays * 24 * 60 * 60 * 1000) {
+    return 'fetchedAt>Nd';
   }
-
-  // Rule 2 — readme truncation / too small
-  if (readme) {
-    if (readme.truncated) reasons.push('readme_truncated');
-    else if (readme.sizeBytes < STALE_README_BYTES) reasons.push('readme_too_small');
-  }
-
-  return { refresh: reasons.length > 0, reasons };
+  return null;
 }
 
-/** One repo's refresh job, surfaced to the caller for logging + UI. */
-export interface RefreshTarget {
-  slug: string;
-  reasons: string[];
-}
-
-/** Result of a single `refreshOne(slug)` execution. */
-export interface RefreshResult {
-  slug: string;
-  ok: boolean;
-  /** On success: empty. On failure: the error message (sanitized). */
-  reason?: string;
+/** Lookup helper: assemble a `Record<slug, ReadmeMeta>` for a list of repos. */
+export async function readReadmeMetas(
+  repos: Pick<RepoSummary, 'slug'>[],
+): Promise<Record<string, ReadmeMeta>> {
+  const out: Record<string, ReadmeMeta> = {};
+  await Promise.all(
+    repos.map(async (repo) => {
+      const text = await readRepoReadme(repo.slug);
+      if (text == null) {
+        out[repo.slug] = { sizeBytes: null, truncated: false };
+        return;
+      }
+      out[repo.slug] = {
+        sizeBytes: Buffer.byteLength(text, 'utf8'),
+        truncated: readmeHasTruncatedMarker(text),
+      };
+    }),
+  );
+  return out;
 }
 
 /**
- * Walk every repo, fetch its latest GH commit date, and return the
- * subset that needs refreshing. `pickRefreshTargets` does the GH
- * round-trip in the orchestration layer; the route passes a fresh
- * `Octokit` instance (so all calls share one rate-limit budget).
- *
- * Readme metadata is required for Rule 2 (truncation) but Rule 1
- * alone can fire if `readmes.get(slug)` returns undefined.
- *
- * The function is intentionally conservative on errors: a transient
- * GH failure for one repo must not abort the whole batch. Failures
- * are logged and the repo is skipped.
+ * Pure selector. Given the daemon's view of all repos + readme metadata,
+ * pick up to `limit` slugs that need a refresh, sorted by oldest
+ * `fetchedAt` first so the most stale repos clear out first.
  */
-export async function pickRefreshTargets(
-  repos: SchedulerRepoInput[],
-  readmes: Map<string, ReadmeMeta>,
-  ghClient: Octokit,
-  now: Date = new Date(),
-): Promise<RefreshTarget[]> {
-  const targets: RefreshTarget[] = [];
-
+export function pickRefreshTargets(
+  repos: Pick<RepoSummary, 'slug' | 'fetchedAt'>[],
+  readmeBySlug: Record<string, ReadmeMeta>,
+  limit: number,
+  thresholdDays: number,
+  nowMs: number = Date.now(),
+): { slug: string; reason: RefreshReason }[] {
+  const candidates: { slug: string; reason: RefreshReason; fetchedAt: string }[] = [];
   for (const repo of repos) {
-    const readme = readmes.get(repo.slug) ?? null;
-    let ghLatestCommitDate: string | null = null;
-
-    // Only fetch commits if Rule 1 *might* fire (fetchedAt is set AND
-    // > 14 days old). This skips the round-trip entirely for repos
-    // we've already updated today — they're guaranteed fresh.
-    const fetchedAtMs = Date.parse(repo.fetchedAt);
-    const rule1Possible =
-      Number.isFinite(fetchedAtMs) &&
-      now.getTime() - fetchedAtMs > REFRESH_STALENESS_MS;
-
-    if (rule1Possible) {
-      ghLatestCommitDate = await fetchLatestCommitDate(ghClient, repo.url);
-    }
-
-    const decision = shouldRefresh(
-      { fetchedAt: repo.fetchedAt, pushedAt: repo.pushedAt },
-      readme,
-      ghLatestCommitDate,
-      now,
+    const reason = shouldRefresh(
+      repo,
+      readmeBySlug[repo.slug] ?? { sizeBytes: null, truncated: false },
+      thresholdDays,
+      nowMs,
     );
-    if (decision.refresh) {
-      targets.push({ slug: repo.slug, reasons: decision.reasons });
-    }
+    if (reason == null) continue;
+    candidates.push({ slug: repo.slug, reason, fetchedAt: repo.fetchedAt });
   }
+  // Oldest fetchedAt first — the repo that's been stale longest wins.
+  candidates.sort((a, b) => (a.fetchedAt || '').localeCompare(b.fetchedAt || ''));
+  return candidates.slice(0, limit);
+}
 
-  return targets;
+/** Outcome summary surfaced to admin / logs. */
+export interface RunOnceResult {
+  /** Number of repos actually attempted this run. */
+  attempted: number;
+  /** Succeeded count. */
+  ok: number;
+  /** Failed count. */
+  failed: number;
+  /** Per-slug failure detail (post-pipeline). */
+  errors: { slug: string; error: string }[];
+  /** The trigger source, propagated to the refresh-log entries. */
+  trigger: 'daemon' | 'manual' | 'admin';
+  /** Threshold that was active for this run (snapshot, so log entries
+   *  remain meaningful if the env changes mid-flight). */
+  thresholdDays: number;
 }
 
 /**
- * Pull the most-recent commit date for `repo.url`. Returns `null` on
- * any failure (404 for unknown repos, 403/429 rate limits, 5xx).
- * Errors are logged at warn so the operator can spot a pattern.
+ * Run a single batch. Caller picks the `trigger` label so the same function
+ * is reused by the daemon (`'daemon'`), the admin "Refresh All Stale Now"
+ * button (`'admin'`), and the manual "Refresh" button on the detail page
+ * (`'manual'`). The threshold + limit are injectable so tests can drive
+ * this deterministically.
  */
-async function fetchLatestCommitDate(
-  ghClient: Octokit,
-  repoUrl: string,
-): Promise<string | null> {
-  const id = parseGitHubUrl(repoUrl);
-  if (!id) return null;
-  try {
-    const { data } = await ghClient.repos.listCommits({
-      owner: id.owner,
-      repo: id.name,
-      per_page: 1,
-    });
-    const first = data[0];
-    if (!first) return null;
-    // `commit.author.date` is ISO 8601; falls back to `committer.date`
-    // when the commit has no GitHub-attached author.
-    return first.commit.author?.date ?? first.commit.committer?.date ?? null;
-  } catch (err) {
-    refreshLog.warn(
-      { url: repoUrl, err: (err as Error).message },
-      'failed to fetch latest commit date; skipping Rule 1 for this repo',
-    );
-    return null;
-  }
-}
+export async function runOnce(
+  options: {
+    trigger?: 'daemon' | 'manual' | 'admin';
+    limit?: number;
+    thresholdDays?: number;
+    nowMs?: number;
+  } = {},
+): Promise<RunOnceResult> {
+  const trigger = options.trigger ?? 'daemon';
+  const limit = options.limit ?? readPerRunLimit();
+  const thresholdDays = options.thresholdDays ?? readThresholdDays();
+  const nowMs = options.nowMs ?? Date.now();
 
-/**
- * Serial executor — calls `refreshOne(slug)` for each target up to
- * `perRunLimit`, capturing per-target success/error. Serial because
- * GH rate limits (`5000/h` with token, `60/h` without) are easy to
- * blow with parallel calls; the trade-off is a per-run wall clock of
- * `perRunLimit * <single fetch seconds>`.
- *
- * The caller is expected to pass the bound per-run (default 10). Any
- * overflow is silently dropped from this invocation; the cron route
- * can re-run the scheduler on the next tick to pick them up.
- */
-export async function runBatchRefresh(
-  targets: RefreshTarget[],
-  refreshOne: (slug: string) => Promise<void>,
-  perRunLimit: number = DEFAULT_PER_RUN_LIMIT,
-): Promise<RefreshResult[]> {
-  const sliced = targets.slice(0, perRunLimit);
-  const results: RefreshResult[] = [];
-  for (const target of sliced) {
+  const allRepos = await listRepos();
+  const readmeBySlug = await readReadmeMetas(allRepos);
+  const targets = pickRefreshTargets(
+    allRepos,
+    readmeBySlug,
+    limit,
+    thresholdDays,
+    nowMs,
+  );
+
+  const errors: { slug: string; error: string }[] = [];
+  let ok = 0;
+  for (const target of targets) {
+    const startedAt = Date.now();
     try {
-      await refreshOne(target.slug);
-      results.push({ slug: target.slug, ok: true });
-      refreshLog.info(
-        { slug: target.slug, reasons: target.reasons },
-        'refreshed',
-      );
+      await refreshMeta(target.slug);
+      const durationMs = Date.now() - startedAt;
+      ok++;
+      recordRefreshEntry({
+        trigger,
+        slug: target.slug,
+        reason: target.reason,
+        result: 'ok',
+        durationMs,
+        ...(trigger === 'daemon' ? { thresholdDays } : {}),
+      });
     } catch (err) {
-      const reason = (err as Error).message || 'unknown error';
-      results.push({ slug: target.slug, ok: false, reason });
-      refreshLog.error(
-        { slug: target.slug, reasons: target.reasons, err: reason },
+      const durationMs = Date.now() - startedAt;
+      const error = (err as Error).message ?? 'unknown error';
+      errors.push({ slug: target.slug, error });
+      recordRefreshEntry({
+        trigger,
+        slug: target.slug,
+        reason: target.reason,
+        result: 'failed',
+        error,
+        durationMs,
+        ...(trigger === 'daemon' ? { thresholdDays } : {}),
+      });
+      schedulerLog.warn(
+        { trigger, slug: target.slug, error },
         'refresh failed',
       );
     }
   }
-  return results;
+
+  return {
+    attempted: targets.length,
+    ok,
+    failed: errors.length,
+    errors,
+    trigger,
+    thresholdDays,
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+//  Daemon singleton + dynamic-interval scheduling
+// ─────────────────────────────────────────────────────────────────────────
+
+interface DaemonState {
+  enabled: boolean;
+  timerHandle: ReturnType<typeof setTimeout> | null;
+  nextRunAt: string | null;
+  lastRunAt: string | null;
+  lastRunResult: string | null;
+  lastRunTargetCount: number;
+}
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __curioRefreshScheduler: DaemonState | undefined;
+}
+
+function initialState(): DaemonState {
+  return {
+    enabled: false,
+    timerHandle: null,
+    nextRunAt: null,
+    lastRunAt: null,
+    lastRunResult: null,
+    lastRunTargetCount: 0,
+  };
 }
 
 /**
- * Detect a `<!-- truncated -->`-marked readme and report its byte size.
- * Convenience helper — keeps the on-disk readme → `ReadmeMeta` translation
- * in one place so the cron route and any future caller (CLI / E2E)
- * agree on the rule.
+ * Whether the daemon is enabled by config. `CURIO_AUTO_REFRESH=off`
+ * opt-out. Default ON; matches `add.md §5.3 env` table.
  */
-export function readmeMetaFromContent(content: string | null): ReadmeMeta | null {
-  if (content == null) return null;
+export function isAutoRefreshEnabled(): boolean {
+  const flag = process.env.CURIO_AUTO_REFRESH;
+  if (flag == null) return true;
+  return flag !== 'off' && flag !== 'false' && flag !== '0';
+}
+
+/**
+ * Compute the delay (ms) until the next refresh. Returns 0 when the
+ * earliest-known expiration is already in the past.
+ */
+export function computeNextDelayMs(nowMs: number = Date.now()): number {
+  const state = globalThis.__curioRefreshScheduler;
+  if (state?.nextRunAt == null) return 0;
+  const ts = Date.parse(state.nextRunAt);
+  if (Number.isNaN(ts)) return 0;
+  return Math.max(0, ts - nowMs);
+}
+
+/**
+ * Schedule the next timer. Mutates the singleton — no module side-effects
+ * beyond `globalThis`, safe to call from HMR boundaries.
+ */
+function scheduleNext(): void {
+  const state = globalThis.__curioRefreshScheduler;
+  if (!state || !state.enabled) return;
+  if (state.timerHandle != null) {
+    clearTimeout(state.timerHandle);
+    state.timerHandle = null;
+  }
+  const delay = computeNextDelayMs();
+  state.nextRunAt = new Date(Date.now() + delay).toISOString();
+  state.timerHandle = setTimeout(async () => {
+    try {
+      const result = await runOnce({ trigger: 'daemon' });
+      state.lastRunAt = new Date().toISOString();
+      state.lastRunResult = `ok=${result.ok} failed=${result.failed} attempted=${result.attempted}`;
+      state.lastRunTargetCount = result.attempted;
+    } catch (err) {
+      state.lastRunAt = new Date().toISOString();
+      state.lastRunResult = `error: ${(err as Error).message ?? 'unknown'}`;
+      schedulerLog.error({ err }, 'scheduled refresh run failed');
+    } finally {
+      scheduleNext();
+    }
+  }, delay);
+}
+
+/**
+ * Start the daemon exactly once per process. Returns the live state.
+ *
+ * - Idempotent: a second call without a prior `stopDaemon` is a no-op.
+ * - HMR-safe: `module.hot.dispose` clears the timer so dev reloads don't
+ *   accumulate timers. `if (module.hot)` makes the hook harmless in prod.
+ * - Edge-safe: callers should check `process.env.NEXT_RUNTIME === 'nodejs'`
+ *   before invoking (handled in `instrumentation.ts`).
+ */
+export function startDaemon(): DaemonState {
+  if (globalThis.__curioRefreshScheduler) {
+    return globalThis.__curioRefreshScheduler;
+  }
+  const state = initialState();
+  state.enabled = isAutoRefreshEnabled();
+  globalThis.__curioRefreshScheduler = state;
+  if (!state.enabled) {
+    schedulerLog.info('refresh scheduler disabled by CURIO_AUTO_REFRESH');
+    return state;
+  }
+  schedulerLog.info(
+    { thresholdDays: readThresholdDays(), perRunLimit: readPerRunLimit(), userRoot: getUserRoot() },
+    'refresh scheduler started',
+  );
+  // First run on a short delay so the boot path can settle (chokidar,
+  // index build, etc.) before we hit the network. Subsequent runs are
+  // scheduled off the earliest-`fetchedAt` expiry.
+  state.nextRunAt = new Date(Date.now() + 1000).toISOString();
+  state.timerHandle = setTimeout(async () => {
+    try {
+      const result = await runOnce({ trigger: 'daemon' });
+      state.lastRunAt = new Date().toISOString();
+      state.lastRunResult = `ok=${result.ok} failed=${result.failed} attempted=${result.attempted}`;
+      state.lastRunTargetCount = result.attempted;
+    } catch (err) {
+      state.lastRunAt = new Date().toISOString();
+      state.lastRunResult = `error: ${(err as Error).message ?? 'unknown'}`;
+    } finally {
+      scheduleNext();
+    }
+  }, 1000);
+  if (typeof module !== 'undefined' && (module as { hot?: unknown }).hot) {
+    (module as unknown as { hot: { dispose: (cb: () => void) => void } }).hot.dispose(
+      () => {
+        stopDaemon();
+      },
+    );
+  }
+  return state;
+}
+
+/**
+ * Stop the daemon and clear its timer. Idempotent.
+ */
+export function stopDaemon(): void {
+  const state = globalThis.__curioRefreshScheduler;
+  if (!state) return;
+  if (state.timerHandle != null) {
+    clearTimeout(state.timerHandle);
+    state.timerHandle = null;
+  }
+  state.enabled = false;
+  state.nextRunAt = null;
+  schedulerLog.info('refresh scheduler stopped');
+}
+
+/** Toggle `CURIO_AUTO_REFRESH` programmatically (admin action / tests). */
+export function setEnabled(enabled: boolean): void {
+  const state = globalThis.__curioRefreshScheduler ?? (globalThis.__curioRefreshScheduler = initialState());
+  if (state.enabled === enabled) return;
+  state.enabled = enabled;
+  if (!enabled) {
+    if (state.timerHandle != null) {
+      clearTimeout(state.timerHandle);
+      state.timerHandle = null;
+    }
+    state.nextRunAt = null;
+    return;
+  }
+  // Re-enabling while already mounted: kick off a fresh run.
+  scheduleNext();
+}
+
+/**
+ * Snapshot for the admin viewer. Reads `globalThis.__curioRefreshScheduler`
+ * — when the daemon was never started, returns `{ enabled: false, ... }`.
+ */
+export function getStatus(): SchedulerStatus {
+  const state = globalThis.__curioRefreshScheduler;
+  if (!state) {
+    return {
+      enabled: isAutoRefreshEnabled(),
+      lastRunAt: null,
+      lastRunResult: null,
+      nextRunAt: null,
+      lastRunTargetCount: 0,
+    };
+  }
   return {
-    truncated: content.endsWith(README_TRUNCATED_MARKER + '\n') ||
-      content.endsWith(README_TRUNCATED_MARKER),
-    sizeBytes: content.length,
+    enabled: state.enabled,
+    lastRunAt: state.lastRunAt,
+    lastRunResult: state.lastRunResult,
+    nextRunAt: state.nextRunAt,
+    lastRunTargetCount: state.lastRunTargetCount,
   };
+}
+
+/**
+ * Force a run on demand; used by the admin "Refresh All Stale Now" button
+ * and by tests. Unlike the daemon timer this synchronously awaits each
+ * repo refresh so the caller's UI can render the result.
+ */
+export async function refreshNow(
+  options: { trigger?: 'manual' | 'admin' } = {},
+): Promise<RunOnceResult> {
+  return runOnce({ trigger: options.trigger ?? 'admin' });
 }

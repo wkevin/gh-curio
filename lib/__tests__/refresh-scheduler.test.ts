@@ -1,243 +1,378 @@
 // @vitest-environment node
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   shouldRefresh,
   pickRefreshTargets,
-  runBatchRefresh,
-  readmeMetaFromContent,
-  REFRESH_STALENESS_MS,
-  STALE_README_BYTES,
-  DEFAULT_PER_RUN_LIMIT,
+  readReadmeMetas,
+  readmeHasTruncatedMarker,
+  isAutoRefreshEnabled,
+  readThresholdDays,
+  readPerRunLimit,
+  runOnce,
+  computeNextDelayMs,
+  startDaemon,
+  stopDaemon,
+  setEnabled,
+  getStatus,
 } from '../refresh-scheduler';
-import { README_TRUNCATED_MARKER } from '../github';
 
-const NOW = new Date('2026-07-17T12:00:00Z');
-const STALE_FETCHED_AT = new Date(NOW.getTime() - REFRESH_STALENESS_MS - 86_400_000).toISOString();
-const FRESH_FETCHED_AT = new Date(NOW.getTime() - 60_000).toISOString();
+// refresh-scheduler depends on these repo-store APIs — stub per-test.
+vi.mock('../repo-store', () => ({
+  listRepos: vi.fn(),
+  readRepoReadme: vi.fn(),
+  refreshMeta: vi.fn(),
+}));
 
-describe('shouldRefresh — Rule 1 (staleness + GH new commit)', () => {
-  it('refreshes when fetchedAt is > 14d old AND GH has a newer commit', () => {
-    const r = shouldRefresh(
-      { fetchedAt: STALE_FETCHED_AT, pushedAt: '2025-01-01T00:00:00Z' },
-      null,
-      '2026-07-10T00:00:00Z',
+// Avoid disk writes / fs reads in tests.
+vi.mock('../refresh-log', () => ({
+  recordRefreshEntry: vi.fn(),
+}));
+
+import { listRepos, readRepoReadme, refreshMeta } from '../repo-store';
+import { recordRefreshEntry } from '../refresh-log';
+
+const NOW = Date.parse('2026-08-05T12:00:00.000Z');
+
+function daysAgo(now: number, days: number): string {
+  return new Date(now - days * 24 * 60 * 60 * 1000).toISOString();
+}
+
+function resetEnv(): void {
+  delete process.env.CURIO_AUTO_REFRESH;
+  delete process.env.CURIO_REFRESH_THRESHOLD_DAYS;
+  stopDaemon();
+  delete (globalThis as { __curioRefreshScheduler?: unknown }).__curioRefreshScheduler;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  resetEnv();
+});
+
+afterEach(() => {
+  resetEnv();
+});
+
+describe('shouldRefresh (pure predicate)', () => {
+  it('picks rule-1 (fetchedAt) when readme is fine and old', () => {
+    const reason = shouldRefresh(
+      { slug: 'a/b', fetchedAt: daysAgo(NOW, 10) },
+      { sizeBytes: 10_000, truncated: false },
+      7,
       NOW,
     );
-    expect(r.refresh).toBe(true);
-    expect(r.reasons).toContain('stale_and_gh_moved');
+    expect(reason).toBe('fetchedAt>Nd');
   });
 
-  it('does NOT refresh when fetchedAt is fresh even if GH moved on', () => {
-    const r = shouldRefresh(
-      { fetchedAt: FRESH_FETCHED_AT, pushedAt: '2025-01-01T00:00:00Z' },
-      null,
-      '2026-07-10T00:00:00Z',
-      NOW,
-    );
-    expect(r.refresh).toBe(false);
+  it('returns null when readme is fresh and over the threshold', () => {
+    expect(
+      shouldRefresh(
+        { slug: 'a/b', fetchedAt: daysAgo(NOW, 3) },
+        { sizeBytes: 10_000, truncated: false },
+        7,
+        NOW,
+      ),
+    ).toBeNull();
   });
 
-  it('does NOT refresh when stale but GH has no newer commit', () => {
-    // ghLatestCommitDate older than pushedAt — nothing new to fetch.
-    const r = shouldRefresh(
-      { fetchedAt: STALE_FETCHED_AT, pushedAt: '2026-01-01T00:00:00Z' },
-      null,
-      '2025-01-01T00:00:00Z',
-      NOW,
-    );
-    expect(r.refresh).toBe(false);
+  it('short-circuits on rule 2 when readme is missing', () => {
+    expect(
+      shouldRefresh(
+        { slug: 'a/b', fetchedAt: daysAgo(NOW, 1) },
+        { sizeBytes: null, truncated: false },
+        7,
+        NOW,
+      ),
+    ).toBe('readme-truncated');
   });
 
-  it('skips Rule 1 when ghLatestCommitDate is null (network/rate-limit failure)', () => {
-    // Healthy readme + null ghLatestCommitDate → no Rule 1 (we don't
-    // know if GH moved on) AND no Rule 2 (healthy readme). Decision:
-    // don't refresh; the next tick will retry the GH round-trip.
-    const r = shouldRefresh(
-      { fetchedAt: STALE_FETCHED_AT, pushedAt: '2025-01-01T00:00:00Z' },
-      { truncated: false, sizeBytes: STALE_README_BYTES + 1024 },
-      null,
-      NOW,
-    );
-    expect(r.refresh).toBe(false);
+  it('short-circuits on rule 2 when readme is truncated', () => {
+    expect(
+      shouldRefresh(
+        { slug: 'a/b', fetchedAt: daysAgo(NOW, 1) },
+        { sizeBytes: 600_000, truncated: true },
+        7,
+        NOW,
+      ),
+    ).toBe('readme-truncated');
+  });
+
+  it('short-circuits on rule 2 when readme is < 5KB', () => {
+    expect(
+      shouldRefresh(
+        { slug: 'a/b', fetchedAt: daysAgo(NOW, 1) },
+        { sizeBytes: 3000, truncated: false },
+        7,
+        NOW,
+      ),
+    ).toBe('readme-truncated');
+  });
+
+  it('boundary: exactly threshold equals NOT due (strict >)', () => {
+    expect(
+      shouldRefresh(
+        { slug: 'a/b', fetchedAt: daysAgo(NOW, 7) },
+        { sizeBytes: 10_000, truncated: false },
+        7,
+        NOW,
+      ),
+    ).toBeNull();
   });
 });
 
-describe('shouldRefresh — Rule 2 (readme truncation)', () => {
-  it('refreshes when readme is truncated', () => {
-    const r = shouldRefresh(
-      { fetchedAt: FRESH_FETCHED_AT, pushedAt: '2026-01-01T00:00:00Z' },
-      { truncated: true, sizeBytes: 100_000 },
-      null,
+describe('pickRefreshTargets (pure selector)', () => {
+  const repos = [
+    { slug: 'old/a', fetchedAt: daysAgo(NOW, 30) },
+    { slug: 'old/b', fetchedAt: daysAgo(NOW, 14) },
+    { slug: 'young/c', fetchedAt: daysAgo(NOW, 1) },
+    { slug: 'old/c', fetchedAt: daysAgo(NOW, 20) },
+  ];
+
+  it('picks candidates up to limit, sorted oldest first', () => {
+    const out = pickRefreshTargets(
+      repos,
+      Object.fromEntries(
+        repos.map((r) => [r.slug, { sizeBytes: 10_000, truncated: false }]),
+      ),
+      5,
+      7,
       NOW,
     );
-    expect(r.refresh).toBe(true);
-    expect(r.reasons).toContain('readme_truncated');
+    expect(out.map((t) => t.slug)).toEqual(['old/a', 'old/c', 'old/b']);
   });
 
-  it('refreshes when readme is suspiciously small (< 5KB) — pre-M11-T2 stale 2KB readme', () => {
-    const r = shouldRefresh(
-      { fetchedAt: FRESH_FETCHED_AT, pushedAt: '2026-01-01T00:00:00Z' },
-      { truncated: false, sizeBytes: 2048 },
-      null,
+  it('caps at limit when more than limit candidates are due', () => {
+    const out = pickRefreshTargets(
+      repos,
+      Object.fromEntries(
+        repos.map((r) => [r.slug, { sizeBytes: 10_000, truncated: false }]),
+      ),
+      2,
+      7,
       NOW,
     );
-    expect(r.refresh).toBe(true);
-    expect(r.reasons).toContain('readme_too_small');
+    expect(out).toHaveLength(2);
+    expect(out.map((t) => t.slug)).toEqual(['old/a', 'old/c']);
   });
 
-  it('does NOT flag a healthy 5KB+ non-truncated readme', () => {
-    const r = shouldRefresh(
-      { fetchedAt: FRESH_FETCHED_AT, pushedAt: '2026-01-01T00:00:00Z' },
-      { truncated: false, sizeBytes: STALE_README_BYTES + 100 },
-      null,
+  it('returns empty when no candidates are due', () => {
+    expect(
+      pickRefreshTargets(
+        [{ slug: 'young/a', fetchedAt: daysAgo(NOW, 1) }],
+        { 'young/a': { sizeBytes: 10_000, truncated: false } },
+        5,
+        7,
+        NOW,
+      ),
+    ).toEqual([]);
+  });
+
+  it('treats missing readmeMeta as rule 2 candidate', () => {
+    const out = pickRefreshTargets(
+      [{ slug: 'a/b', fetchedAt: daysAgo(NOW, 0) }],
+      {},
+      5,
+      7,
       NOW,
     );
-    expect(r.refresh).toBe(false);
-  });
-});
-
-describe('shouldRefresh — both rules can fire independently', () => {
-  it('reports multiple reasons', () => {
-    const r = shouldRefresh(
-      { fetchedAt: STALE_FETCHED_AT, pushedAt: '2025-01-01T00:00:00Z' },
-      { truncated: true, sizeBytes: 100 },
-      '2026-07-10T00:00:00Z',
-      NOW,
-    );
-    expect(r.refresh).toBe(true);
-    expect(r.reasons).toEqual(
-      expect.arrayContaining(['stale_and_gh_moved', 'readme_truncated']),
-    );
-  });
-});
-
-describe('readmeMetaFromContent', () => {
-  it('detects the truncated marker at end of content', () => {
-    const content = `# Hello\n\n${README_TRUNCATED_MARKER}\n`;
-    expect(readmeMetaFromContent(content)).toEqual({
-      truncated: true,
-      sizeBytes: content.length,
-    });
+    expect(out).toHaveLength(1);
+    expect(out[0]!.reason).toBe('readme-truncated');
   });
 
-  it('detects the marker without trailing newline', () => {
-    const content = `# Hello\n\n${README_TRUNCATED_MARKER}`;
-    expect(readmeMetaFromContent(content)?.truncated).toBe(true);
-  });
-
-  it('reports false for non-truncated content', () => {
-    expect(readmeMetaFromContent('# Hello world')?.truncated).toBe(false);
-  });
-
-  it('returns null for null input', () => {
-    expect(readmeMetaFromContent(null)).toBeNull();
-  });
-});
-
-describe('pickRefreshTargets', () => {
-  function mockOctokit(latestByOwner: Record<string, string | null>) {
-    const listCommits = vi.fn(async (args: { owner: string; repo: string }) => {
-      const date = latestByOwner[`${args.owner}/${args.repo}`] ?? null;
-      return { data: date ? [{ commit: { author: { date } } }] : [] };
-    });
-    return { repos: { listCommits } } as unknown as Parameters<typeof pickRefreshTargets>[2];
-  }
-
-  it('skips the GitHub round-trip for fresh repos', async () => {
-    const listCommits = vi.fn(async () => ({ data: [] }));
-    const gh = { repos: { listCommits } } as unknown as Parameters<typeof pickRefreshTargets>[2];
-    const targets = await pickRefreshTargets(
-      [
-        {
-          slug: 'owner/fresh',
-          url: 'https://github.com/owner/fresh',
-          fetchedAt: FRESH_FETCHED_AT,
-          pushedAt: '2026-01-01T00:00:00Z',
-        },
-      ],
-      new Map(),
-      gh,
-      NOW,
-    );
-    expect(targets).toEqual([]);
-    expect(listCommits).not.toHaveBeenCalled();
-  });
-
-  it('picks stale repos when GH has a newer commit', async () => {
-    const gh = mockOctokit({ 'owner/stale': '2026-07-10T00:00:00Z' });
-    const targets = await pickRefreshTargets(
-      [
-        {
-          slug: 'owner/stale',
-          url: 'https://github.com/owner/stale',
-          fetchedAt: STALE_FETCHED_AT,
-          pushedAt: '2025-01-01T00:00:00Z',
-        },
-      ],
-      new Map(),
-      gh,
-      NOW,
-    );
-    expect(targets).toHaveLength(1);
-    expect(targets[0]?.slug).toBe('owner/stale');
-  });
-
-  it('returns Rule 2 candidates without the GH round-trip', async () => {
-    const gh = mockOctokit({});
-    const targets = await pickRefreshTargets(
-      [
-        {
-          slug: 'owner/truncated',
-          url: 'https://github.com/owner/truncated',
-          fetchedAt: FRESH_FETCHED_AT,
-          pushedAt: '2026-01-01T00:00:00Z',
-        },
-      ],
-      new Map([['owner/truncated', { truncated: true, sizeBytes: 100_000 }]]),
-      gh,
-      NOW,
-    );
-    expect(targets).toHaveLength(1);
-    expect(targets[0]?.reasons).toContain('readme_truncated');
-  });
-});
-
-describe('runBatchRefresh — per-run limit', () => {
-  it('truncates to perRunLimit', async () => {
-    const targets = Array.from({ length: 25 }, (_, i) => ({
-      slug: `owner/repo-${i}`,
-      reasons: ['stale_and_gh_moved'],
+  it('boundary cases: 0 / 1 / 5 / 6+ stale repos', () => {
+    expect(pickRefreshTargets([], {}, 5, 7, NOW)).toEqual([]);
+    expect(
+      pickRefreshTargets(
+        [{ slug: 'a/b', fetchedAt: daysAgo(NOW, 8) }],
+        { 'a/b': { sizeBytes: 10_000, truncated: false } },
+        5,
+        7,
+        NOW,
+      ),
+    ).toHaveLength(1);
+    const six = Array.from({ length: 6 }, (_, i) => ({
+      slug: `r/${i}`,
+      fetchedAt: daysAgo(NOW, 10 + i),
     }));
-    const results = await runBatchRefresh(targets, async (slug) => {
-      // all succeed
-    }, 10);
-    expect(results).toHaveLength(10); // only 10 actually ran
-  });
-
-  it('captures per-target success and failure', async () => {
-    const results = await runBatchRefresh(
-      [
-        { slug: 'owner/ok', reasons: [] },
-        { slug: 'owner/fail', reasons: [] },
-      ],
-      async (slug) => {
-        if (slug === 'owner/fail') throw new Error('boom');
-      },
-      10,
+    const out6 = pickRefreshTargets(
+      six,
+      Object.fromEntries(six.map((r) => [r.slug, { sizeBytes: 10_000, truncated: false }])),
+      5,
+      7,
+      NOW,
     );
-    expect(results).toEqual([
-      { slug: 'owner/ok', ok: true },
-      { slug: 'owner/fail', ok: false, reason: 'boom' },
+    expect(out6).toHaveLength(5);
+  });
+});
+
+describe('readReadmeMetas (concurrent read)', () => {
+  it('assembles size + truncated for each slug', async () => {
+    vi.mocked(readRepoReadme).mockImplementation(async (slug: string) => {
+      if (slug === 'truncated/a') return 'a'.repeat(2000) + '\n<!-- truncated -->\n';
+      if (slug === 'tiny/b') return 'hi';
+      if (slug === 'ok/c') return 'b'.repeat(8000);
+      return null;
+    });
+    const out = await readReadmeMetas([
+      { slug: 'truncated/a' },
+      { slug: 'tiny/b' },
+      { slug: 'ok/c' },
+      { slug: 'missing/d' },
     ]);
+    expect(out['truncated/a']?.truncated).toBe(true);
+    expect(out['tiny/b']?.sizeBytes).toBe(2);
+    expect((out['ok/c']?.sizeBytes ?? 0) >= 8000).toBe(true);
+    expect(out['missing/d']?.sizeBytes).toBeNull();
+  });
+});
+
+describe('environment helpers', () => {
+  it('readThresholdDays defaults to 7', () => {
+    expect(readThresholdDays()).toBe(7);
+  });
+  it('readThresholdDays honors env override', () => {
+    process.env.CURIO_REFRESH_THRESHOLD_DAYS = '14';
+    expect(readThresholdDays()).toBe(14);
+  });
+  it('readThresholdDays ignores bogus env values', () => {
+    process.env.CURIO_REFRESH_THRESHOLD_DAYS = 'banana';
+    expect(readThresholdDays()).toBe(7);
+  });
+  it('readPerRunLimit defaults to 5', () => {
+    expect(readPerRunLimit()).toBe(5);
+  });
+  it('isAutoRefreshEnabled defaults to true', () => {
+    expect(isAutoRefreshEnabled()).toBe(true);
+  });
+  it('isAutoRefreshEnabled honors off/false/0', () => {
+    process.env.CURIO_AUTO_REFRESH = 'off';
+    expect(isAutoRefreshEnabled()).toBe(false);
+    process.env.CURIO_AUTO_REFRESH = 'false';
+    expect(isAutoRefreshEnabled()).toBe(false);
+    process.env.CURIO_AUTO_REFRESH = '0';
+    expect(isAutoRefreshEnabled()).toBe(false);
+  });
+});
+
+describe('runOnce (integration with repo-store mocks)', () => {
+  it('picks + refreshes + logs each repo; returns counts', async () => {
+    vi.mocked(listRepos).mockResolvedValue([
+      { slug: 'old/a', fetchedAt: daysAgo(NOW, 30) },
+      { slug: 'old/b', fetchedAt: daysAgo(NOW, 14) },
+      { slug: 'young/c', fetchedAt: daysAgo(NOW, 1) },
+    ] as never);
+    vi.mocked(readRepoReadme).mockResolvedValue('b'.repeat(8000));
+    vi.mocked(refreshMeta).mockResolvedValue({ changed: false, meta: {} as never });
+
+    const result = await runOnce({ thresholdDays: 7, limit: 5, nowMs: NOW });
+    expect(result.attempted).toBe(2);
+    expect(result.ok).toBe(2);
+    expect(result.failed).toBe(0);
+    expect(refreshMeta).toHaveBeenCalledTimes(2);
+    expect(recordRefreshEntry).toHaveBeenCalledTimes(2);
+    expect(
+      (vi.mocked(recordRefreshEntry).mock.calls[0]![0] as { trigger: string })
+        .trigger,
+    ).toBe('daemon');
   });
 
-  it('uses DEFAULT_PER_RUN_LIMIT when perRunLimit is omitted', async () => {
-    const targets = Array.from({ length: DEFAULT_PER_RUN_LIMIT + 5 }, (_, i) => ({
-      slug: `owner/repo-${i}`,
-      reasons: [],
-    }));
-    const refreshOne = vi.fn(async () => {});
-    const results = await runBatchRefresh(targets, refreshOne);
-    expect(results).toHaveLength(DEFAULT_PER_RUN_LIMIT);
+  it('records failures with friendly message and continues the batch', async () => {
+    vi.mocked(listRepos).mockResolvedValue([
+      { slug: 'old/a', fetchedAt: daysAgo(NOW, 30) },
+      { slug: 'old/b', fetchedAt: daysAgo(NOW, 14) },
+    ] as never);
+    vi.mocked(readRepoReadme).mockResolvedValue('b'.repeat(8000));
+    vi.mocked(refreshMeta)
+      .mockRejectedValueOnce(new Error('rate limited'))
+      .mockResolvedValueOnce({ changed: false, meta: {} as never });
+
+    const result = await runOnce({ thresholdDays: 7, limit: 5, nowMs: NOW });
+    expect(result.attempted).toBe(2);
+    expect(result.ok).toBe(1);
+    expect(result.failed).toBe(1);
+    expect(result.errors[0]?.slug).toBe('old/a');
+    expect(result.errors[0]?.error).toBe('rate limited');
+  });
+
+  it('tags trigger = admin when called from admin code path', async () => {
+    vi.mocked(listRepos).mockResolvedValue([
+      { slug: 'old/a', fetchedAt: daysAgo(NOW, 30) },
+    ] as never);
+    vi.mocked(readRepoReadme).mockResolvedValue('b'.repeat(8000));
+    vi.mocked(refreshMeta).mockResolvedValue({ changed: false, meta: {} as never });
+    const result = await runOnce({ trigger: 'admin', nowMs: NOW });
+    expect(result.trigger).toBe('admin');
+  });
+});
+
+describe('daemon singleton lifecycle', () => {
+  it('startDaemon is idempotent — second call returns same state', () => {
+    const a = startDaemon();
+    const b = startDaemon();
+    expect(a).toBe(b);
+    expect(a.enabled).toBe(true);
+  });
+
+  it('startDaemon respects CURIO_AUTO_REFRESH=off and skips timer registration', () => {
+    process.env.CURIO_AUTO_REFRESH = 'off';
+    const state = startDaemon();
+    expect(state.enabled).toBe(false);
+    expect(state.timerHandle).toBeNull();
+  });
+
+  it('stopDaemon clears the timer handle and disables further runs', () => {
+    const state = startDaemon();
+    expect(state.enabled).toBe(true);
+    stopDaemon();
+    expect(state.enabled).toBe(false);
+    expect(state.nextRunAt).toBeNull();
+  });
+
+  it('getStatus returns the singleton snapshot', () => {
+    startDaemon();
+    const s = getStatus();
+    expect(s.enabled).toBe(true);
+    expect(s.nextRunAt === null || typeof s.nextRunAt === 'string').toBe(true);
+  });
+
+  it('setEnabled(false) clears timer; setEnabled(true) re-schedules', () => {
+    const state = startDaemon();
+    setEnabled(false);
+    expect(state.enabled).toBe(false);
+    expect(state.timerHandle).toBeNull();
+    setEnabled(true);
+    expect(state.enabled).toBe(true);
+  });
+});
+
+describe('computeNextDelayMs', () => {
+  it('returns 0 when no nextRunAt set', () => {
+    expect(computeNextDelayMs(NOW)).toBe(0);
+  });
+
+  it('returns positive delay when next run is in the future', () => {
+    startDaemon();
+    expect(computeNextDelayMs(Date.now())).toBeGreaterThan(0);
+  });
+
+  it('returns 0 (clamped) when the stored nextRunAt is in the past', () => {
+    startDaemon();
+    const state = (globalThis as { __curioRefreshScheduler?: { nextRunAt: string | null } })
+      .__curioRefreshScheduler!;
+    state.nextRunAt = new Date(Date.now() - 5000).toISOString();
+    expect(computeNextDelayMs(Date.now())).toBe(0);
+  });
+});
+
+describe('readmeHasTruncatedMarker', () => {
+  it('returns true for content containing the marker', () => {
+    expect(readmeHasTruncatedMarker('x'.repeat(200) + '\n<!-- truncated -->\n')).toBe(true);
+  });
+  it('returns false for clean readmes', () => {
+    expect(readmeHasTruncatedMarker('# Hello\n\nfoo bar baz')).toBe(false);
+  });
+  it('returns false for null/empty', () => {
+    expect(readmeHasTruncatedMarker(null)).toBe(false);
+    expect(readmeHasTruncatedMarker('')).toBe(false);
   });
 });

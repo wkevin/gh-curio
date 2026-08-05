@@ -1780,7 +1780,7 @@
 
 > 支撑 UC-01-04 升级(2026-08-05 flesh 重写 DA-22)。从 2026-07-17 flesh 规划的"外部 cron route + 7d 阈值 + per-run 10 + stderr 日志"切换为 "Next.js 进程内 daemon + dynamic interval + 7d 阈值 + per-run 5 + JSONL + admin UI viewer"。复用 IF-16-01 既有纯函数(`shouldRefresh` / `pickRefreshTargets` / `runBatchRefresh`)的语义但**丢掉**外部 cron route 与 `CRON_SECRET` env,**新增** daemon 装钉 + HMR 安全 + JSONL writer + admin viewer + 手动 trigger server action。
 
-- [ ] **IF-25-01** [P1]
+- [x] **IF-25-01** [P1]
   - **特性描述**: `lib/refresh-scheduler.ts` — Next.js 进程内 refresh scheduler daemon,`setTimeout` 动态间隔调度;启动时扫首批过期 repo,每次 run 完后按"最早过期时间 - now"重排下次 delay(早于 now 则立即跑);默认 ON,`CURIO_AUTO_REFRESH=off` opt-out;阈值 `CURIO_REFRESH_THRESHOLD_DAYS` 默认 7d;per-run limit 5;`globalThis` 单例缓存 timer + `module.hot.dispose` 主动 `clearTimeout`(HMR 安全);`instrumentation.ts` 注册并 `NEXT_RUNTIME === 'nodejs'` 二次确认防 edge 误启;不引入外部 cron / Redis / cluster 协调。管理员手动触发走 server action `refreshStaleReposAction()`(IF-25-03)与 daemon 共享同一 `refreshOne` 核心函数(trigger 不同)
   - **方案参考**(必选):
     - [add.md §DA-22 刷新调度 — 2026-08-05 重写主体](./add.md) — 主 ADR(规则 1/2 简化 + per-run limit + new env)
