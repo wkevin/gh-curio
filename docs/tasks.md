@@ -148,14 +148,15 @@
     - [add.md §6.1.2 筛选 URL 编码协议](./add.md) — `?tag=` 用 `:` 作分隔符,read 兼容旧 `/` 格式(2026-07-28 flesh)
     - [add.md §DA-33 筛选 URL 编码协议](./add.md) — 决策依据:为什么 `:` 而非 `_` / base64
     - [prd.md §2 目标 K-1 列表 < 100ms 响应 / G-14 URL 可读](./prd.md) — 性能预算 + URL 可读 polish
-  - **实现建议**(可选): 筛选语义走 URL 序列化(`?tag=+shape:lib&tag=-task:gen`)以便分享 / 刷新;wire format 用 `:` 作 dim / slug / path 分隔符(RFC 3986 sub-delim,浏览器不编码,典型 `?tag=+shape:s-ai:02-skill`),parse 端同时识别 `:` 与 `/` 保证旧书签不爆,serialize 端只写 `:`;三态语义(include 默认带 children / only / exclude)的 UX 优先级是"默认 include + manual only + 偶发 exclude";维度切换保留为 URL params
-  - **DOD**(必选): 4 维度任意组合均能筛选;< 100ms 响应(K-1);URL 反映状态,可分享;筛选状态走 `lib/repo-filter.ts` 纯函数(可单测);侧边栏只承担「tag 状态」视角(共 X 个 tag · 已选 Y 个),repo 计数(`filtered/total`)只在主区域 SearchBar 显示,**两处不重复同一信息**;`?tag=+shape:s-ai:02-skill` 形式直接显示在浏览器地址栏不被编码成 `%2B` / `%2F`
+  - **实现建议**(可选): 筛选语义走 URL 序列化(`?tag=domain:d-ai/02-skill&tag=~task:11-llm` v2, 或 legacy `?tag=+shape:lib&tag=-task:gen` 仍可读)以便分享 / 刷新;wire format 用 `:` 作 dim / slug / path 分隔符(RFC 3986 sub-delim,浏览器不编码),v2 模式:include 缺省无前缀,exclude 用 `~`(RFC 3986 unreserved,`URLSearchParams.toString()` 不编码),parse 端同时识别 `:` 与 `/` 保证旧书签不爆,serialize 端只写新格式;legacy `+` / `=` / `-` mode prefix 在 parse 端仍识别以兼容 2026-07-28 之前的书签;三态语义(include 默认带 children / only / exclude)的 UX 优先级是"默认 include + manual only + 偶发 exclude";维度切换保留为 URL params
+  - **DOD**(必选): 4 维度任意组合均能筛选;< 100ms 响应(K-1);URL 反映状态,可分享;筛选状态走 `lib/repo-filter.ts` 纯函数(可单测);侧边栏只承担「tag 状态」视角(共 X 个 tag · 已选 Y 个),repo 计数(`filtered/total`)只在主区域 SearchBar 显示,**两处不重复同一信息**;`?tag=domain:d-ai/02-skill&tag=~task:11-llm` 形式直接显示在浏览器地址栏**完全无任何 `%xx` 转义**;`?tag=+shape:lib&tag=-task:gen` 旧 URL 仍能正常打开(parse 端兼容)
   - **优化升级**:
     - [x] 侧边栏 TagFilterBar 容器移除 `max-h-*` 限制 + 改 `sticky top-0` (派系 A)
     - [x] 展开/折叠 dim 区域(避免侧边栏 4 个 dim 全平铺造成双滚动)
     - [x] 侧边栏 dim 全展开双滚动时(目标:仍保持 1 滚动条;DOD:展开/折叠可切换,折叠时侧边栏不出滚动条;不约束 dev 选 collapsible / accordion / drawer 任一)
     - [x] 侧边栏不再显示「共 X 个仓库」,改为「共 X 个 tag · 已选 Y 个」,repo 计数(`filtered/total`)只在主区域 SearchBar 显示(目标:sidebar 文案对题,反映「投入多少决策」而非「剩多少结果」,repo 计数 = 主区域关注点;不约束 dev 改 `tag-filter-bar.tsx` props 命名 / 文案措辞 / 信息密度)
     - [x] URL 编码协议升级 — `?tag=` 等含 `encodeURIComponent` 的 URL 参数用 `:` 替代 `/` 作分隔符,旧 wire format `+shape/s-ai/02-skill` → 新 `+shape:s-ai:02-skill`;`parseOneTag` 同时识别 `:` 与 `/` 保证旧书签不爆,`serializeFilterState` 仅写 `:`;taxonomy slug 全用 `-` 不含 `:`,语义安全;DOD:浏览器地址栏直接显示 `+shape:s-ai:02-skill` 而非 `%2Bshape%2Fs-ai%2F02-skill`;旧 URL 仍能正常打开;单元测试覆盖 read 双格式 + write 单格式 round-trip — `lib/repo-filter.ts:parseOneTag` 用 `Math.min(colonIdx, slashIdx)` 优先 `:` 回退 `/`;`serializeFilterState` / `serializeTagSelection` 全改 `:` 分隔符;repo-filter 89/89 测试通过(包含 7 项 `parseSelection` legacy `/` URL 兼容 case)
+    - [ ] **URL wire format v2 polish — `+` / `-` 改 `~` / 缺省(2026-08-05 flesh)**:解决 DA-33b 误判 "`+` 不被编码" 问题(`+` 在 query string 语义是空格,`URLSearchParams.toString()` 必编码 `%2B`);write 端:include 改无前缀、exclude 改 `~` 前缀;read 端:接受 3 种 mode 标记 —— 无 prefix(include,v2)/ `~` 前缀(exclude,v2)/ legacy `+`/`=`/`-` 前缀(2026-07-28 era 向后兼容);`lib/repo-filter.ts:serializeTagSelection` / `parseTagParam` / `parseOneTag` 三处同步;所有 URL 写入端(TagFilterBar.updateUrl、tag-favorites-bar.buildApplyUrl、tag-editor 等)改 v2 格式;DOD:浏览器地址栏直接显示 `?tag=domain:d-ai/02-skill&tag=~task:11-llm`,零 `%xx` 转义;旧 `?tag=+shape:lib&tag=-task:gen` 仍 parse 正确(legacy 兼容);parse 端新增 `~` prefix 分支;serialize 端零 `+`/`-`/`=` 输出;`lib/__tests__/repo-filter.test.ts` 覆盖 v2 round-trip + 3 种 mode prefix read 兼容;不影响数据模型 `TagEntry.mode` 字段(仍 include/exclude/only)
   - **关联 IF**: IF-04-04 / IF-10-02 / IF-01-07
 
 - [x] **UC-02-02** [P1]
@@ -1722,14 +1723,16 @@
 > 支撑 UC-20-01 的 client-safe 筛选状态、URL round-trip、匹配语义与标签集合持久化。
 
 - [x] **IF-23-01** [P1]
-  - **特性描述**: 扩展 `lib/repo-filter.ts` 的 `FilterState`,增加 per-dimension include operator map;`parseSelection`、现有序列化入口与 `matchesSelection` 共同维护默认 OR / 可选 AND 契约,并让 `components/tag-filter-bar.tsx`、`app/page.tsx` 与 UC-05-04 标签集合共享同一状态来源
+  - **特性描述**: 扩展 `lib/repo-filter.ts` 的 `FilterState`,增加 per-dimension include operator map;`parseSelection`、现有序列化入口与 `matchesSelection` 共同维护默认 OR / 可选 AND 契约,并让 `components/tag-filter-bar.tsx`、`app/page.tsx` 与 UC-05-04 标签集合共享同一状态来源。**2026-08-05 升级**:wire format v2 polish——mode prefix 改 `~`(exclude)/ 缺省(include)以彻底消除 `%2B` / `%3A` 等转义(DA-33b 误判 "`+` 不被编码" 修正);read 端接受 3 种 mode prefix(无 prefix v2 / `~` v2 / `+`/`-`/`=` legacy),write 端仅 v2
   - **方案参考**(必选):
     - [add.md §DA-31 维度内 OR / AND 组合筛选](./add.md) — 数据契约、兼容规则与范围边界
+    - [add.md §DA-33b URL wire format v2 polish](./add.md) — 2026-08-05 mode prefix 方案
     - [add.md §6.1 日常浏览主流程](./add.md) — UI、URL 与标签集合调用链
     - [tasks.md UC-20-01](./tasks.md) — 用户行为与验收标准
-  - **实现建议**(可选): operator map 缺省维度统一解释为 OR,URL 仅序列化非默认状态;维度内 AND 用全部 include slug 命中判断,OR 复用既有任一命中判断;exclude 保持独立 reject;复用 `lib/__tests__/repo-filter.test.ts` 增加匹配矩阵与 URL round-trip,并覆盖 admin / user 标签集合读写兼容
-  - **DOD**(必选): 1. `FilterState` 可表达每维度 OR / AND 且缺省为 OR;2. parse / serialize 对 operator round-trip 一致,旧 URL 缺少 operator 时行为不变;3. `matchesSelection` 覆盖同维度 OR / AND、跨维度 AND 与 exclude 独立排除;4. operator 随 UC-05-04 标签集合 save / edit / restore,旧集合按 OR 迁移读取;5. 单 tag 下 OR / AND 结果一致;6. `lib/__tests__/repo-filter.test.ts` 与标签集合相关测试覆盖上述矩阵
+  - **实现建议**(可选): operator map 缺省维度统一解释为 OR,URL 仅序列化非默认状态;维度内 AND 用全部 include slug 命中判断,OR 复用既有任一命中判断;exclude 保持独立 reject;复用 `lib/__tests__/repo-filter.test.ts` 增加匹配矩阵与 URL round-trip,并覆盖 admin / user 标签集合读写兼容;`serializeTagSelection` 输出 include = `dim:slug` / exclude = `~dim:slug`(零 `+` 前缀);`parseTagParam` 第一个字符为 `~` → mode='exclude',无 prefix → mode='include',legacy `+`/`-`/`=` 仍识别;URL 写入端(TagFilterBar.updateUrl、tag-favorites-bar.buildApplyUrl、tag-editor 等)跟随 v2 格式
+  - **DOD**(必选): 1. `FilterState` 可表达每维度 OR / AND 且缺省为 OR;2. parse / serialize 对 operator round-trip 一致,旧 URL 缺少 operator 时行为不变;3. `matchesSelection` 覆盖同维度 OR / AND、跨维度 AND 与 exclude 独立排除;4. operator 随 UC-05-04 标签集合 save / edit / restore,旧集合按 OR 迁移读取;5. 单 tag 下 OR / AND 结果一致;6. `lib/__tests__/repo-filter.test.ts` 与标签集合相关测试覆盖上述矩阵;7. v2 wire format:`?tag=domain:d-ai/02-skill&tag=~task:11-llm` 浏览器地址栏零 `%xx` 转义;8. legacy `?tag=+shape:lib&tag=-task:gen` 仍 parse 正确(read 兼容)
   - **优化升级**:
+    - [ ] **URL wire format v2 polish — `+` / `-` 改 `~` / 缺省(2026-08-05 flesh)**:与 UC-02-01 优化升级同条 polish,实现侧:`serializeTagSelection` / `parseTagParam` / `parseOneTag` 三处同步;URL 写入端(TagFilterBar.updateUrl、tag-favorites-bar.buildApplyUrl、tag-editor 等)改 v2 格式;测试覆盖 v2 round-trip + 3 种 mode prefix read 兼容;DOD:浏览器地址栏直接显示 `?tag=domain:d-ai/02-skill&tag=~task:11-llm` 零转义;legacy 仍 parse;不影响 `TagEntry.mode` 数据字段;`URLSearchParams.toString()` 输出零 `+`/`-`/`=` mode prefix
   - **关联 UC**: UC-20-01
 
 ### IF-24: 知识库全量备份与恢复(2026-07-28 flesh)

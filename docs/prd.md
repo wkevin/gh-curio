@@ -76,7 +76,7 @@
 | G-11 | **P1** | **管理态清晰 + 分区可达** — 未登录 / 已登录的盾牌状态一眼可辨;登录后「审计日志 / Settings」与仓库 / 标签 / 看板同级且 1 次点击可达;tag 专属维护入口留在标签页;点击激活盾牌 1 次即可退出并隐藏全部管理入口 |
 | G-12 | **P1** | **列表快照可导出** — 用户在当前筛选 / 排序结果上实时选择列,以 md / csv / txt 导出或复制快照;txt 数字列右对齐、文本列左对齐,所有格式末行含导出时间 |
 | G-13 | **P1** | **知识库全量备份 / 恢复** — admin 手动下载 .tar.gz(含 `notes.md` body / `readme.md` 全文 / `taxonomy.yml` / `config.json` / `.trash/` 全套用户自有数据,而非只剩 metadata 骨架);换机后上传同一 tar.gz + 二次确认可 1:1 接管整库,无需手工 cp -r(详见 UC-06-03 / UC-06-04) |
-| G-14 | **P2** | **筛选 URL 可读** — `?tag=...` 等 URL 参数不被浏览器二次编码成 `%2B` / `%2F` 不可读字符;采用 `:` 作为 dim / slug / 路径统一分隔符(RFC 3986 unreserved,无需编码),典型 URL 形如 `?tag=+shape:s-ai:02-skill` 而非 `?tag=%2Bshape%2Fs-ai%2F02-skill`,分享 / 书签 / 复制一目了然;read 兼容旧 `/` 格式保证历史 URL 不爆(详见 UC-02-01 优化升级) |
+| G-14 | **P2** | **筛选 URL 完全可读** — `?tag=...` 等 URL 参数不被浏览器二次编码成 `%xx` 不可读字符;采用 `:` 作为 dim / slug / 路径统一分隔符(RFC 3986 sub-delim,浏览器不编码)+ include 缺省无前缀 / exclude 用 `~` 前缀(RFC 3986 unreserved,浏览器不编码),典型 URL 形如 `?tag=domain:d-ai/02-skill&tag=~task:11-llm` 而非 `?tag=%2Bdomain%3Ad-ai%2F02-skill&tag=%7E...`,分享 / 书签 / 命令行复制一目了然;read 兼容旧 `+` / `-` / `=` prefix 模式(2026-08-05 flesh v2 polish),write 仅新格式(详见 UC-02-01 优化升级 + IF-23-01 优化升级) |
 | G-15 | **P1** | **5 维 taxonomy:加 industry** — 从 4 维扩到 5 维,新增 `industry` 维度表达"repo 服务 / 隶属的业务行业"(fintech / healthtech / edtech 等),与 `domain`(软件应用领域)语义独立不重叠;初始 taxonomy 空 list + description 占位,沿用 UC-04-07 用户 taxonomy 覆盖机制扩充;现有 repo 全部 `industry=[]` 不回填,用户手动后填或 LLM 批量补(详见 UC-14-06) |
 
 > **非目标(明确不做)**:多用户协作 / 云端 SaaS / 关系数据库 / Tauri 桌面打包 / LLM 自动定时重打标 / 真正的鉴权系统 / GitHub Issues 管理。详见 [§3 非目标](#3-非目标) + [§6 范围外](#6-范围外-v1-不做)。
