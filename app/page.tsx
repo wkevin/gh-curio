@@ -21,18 +21,16 @@ import { RepoExplorer } from '@/components/repo-explorer';
 import { TagFilterBar } from '@/components/tag-filter-bar';
 import { OnboardingBanner } from '@/components/onboarding-banner';
 import { ViewToggle } from '@/components/view-toggle';
-// UC-05-04 优化升级 #6 (2026-07-29 flesh) — flatten tag collections.
-// `<TagCollectionsDropdown>` (single trigger + popover) replaced by
-// `<TagCollectionsPanel>` (flat list inline in the sidebar). The popover
-// added an unnecessary focus layer and the save action called
-// `window.prompt()` which was silently blocked in many browsers —
-// replaced with an inline text-input form. Dual-source mechanism
-// (`lib/tag-presets-store.ts` admin + `lib/local-tag-presets.ts` user)
-// is unchanged.
-import { TagCollectionsPanel } from '@/components/tag-collections-panel';
+// Tag favorites — the horizontal chip strip rendered above the repo
+// table. The previous `<TagCollectionsPanel>` (sidebar card) is gone;
+// the list moved to the main area where the saved filters are actually
+// used. Dual-source mechanism (server admin + browser-local) is the
+// same as before, just renamed to match the new user-facing label
+// (视图 → tag收藏 / Tag Favorites).
+import { TagFavoritesBar } from '@/components/tag-favorites-bar';
 import { AdminBatchAutoTagButton } from '@/components/admin-batch-auto-tag-button';
 import { getUiVisibility, isAdminRequest } from '@/lib/ui-visibility';
-import { loadTagPresets, getTagPreset } from '@/lib/tag-presets-store';
+import { loadTagFavorites, getTagFavorite } from '@/lib/tag-favorites-store';
 import { serializeTagSelection, filterByCollection } from '@/lib/repo-filter';
 import { getCollection } from '@/lib/repo-presets-store';
 // IF-20-01 / UC-17-01 优化 — repo collections are hidden from the UI but
@@ -45,6 +43,11 @@ type SearchParams = Promise<{
   tag?: string | string[];
   view?: string;
   sort?: string;
+  /** Canonical — activates a saved tag favorite. */
+  fav?: string;
+  /** Legacy alias from the previous `视图 / Views` version; still
+   *  read on the server so bookmarks written before the rename
+   *  continue to work. Writes only ever produce `?fav=<id>`. */
   saved?: string;
   collection?: string;
   op?: string | string[];
@@ -70,26 +73,31 @@ function resolveView(spView: string | undefined, cookieView: string | undefined)
 export default async function HomePage({ searchParams }: { searchParams: SearchParams }) {
   const sp = await searchParams;
 
-  // UC-05-04 — tag presets take precedence over raw query params when
-  // `?saved=<id>` resolves. Otherwise the URL is the source of truth
-  // (so bookmarking / sharing still works). A missing / unknown id
-  // silently falls back to URL params (the dropdown will show "no
-  // active view").
-  const allViews = await loadTagPresets();
-  const activeView = sp.saved ? await getTagPreset(sp.saved) ?? null : null;
+  // UC-05-04 — tag favorites take precedence over raw query params
+  // when `?fav=<id>` (or the legacy `?saved=<id>` alias) resolves.
+  // Otherwise the URL is the source of truth (so bookmarking /
+  // sharing still works). A missing / unknown id silently falls
+  // back to URL params.
+  const allFavorites = await loadTagFavorites();
+  // Canonical new param wins; legacy `?saved=` is a read-only alias
+  // for bookmarks written under the previous version.
+  const activeFavoriteId = sp.fav ?? sp.saved ?? null;
+  const activeFavorite = activeFavoriteId
+    ? await getTagFavorite(activeFavoriteId) ?? null
+    : null;
   const isAdmin = await isAdminRequest();
 
   // UC-17-01 — repo collection orthogonal filter (`?collection=<id>`). Decoupled
-  // from `?saved=<id>` (tag collection): intersect post-`filterRepos` with
+  // from `?fav=<id>` (tag favorite): intersect post-`filterRepos` with
   // the admin collection's repoSlugs. Admin server storage only in v1;
   // user-local collections (IF-20-01) are listed in the sidebar panel but
   // do not yet drive the server-side intersect (future polish).
   const activeCollection = sp.collection ? await getCollection(sp.collection) ?? null : null;
 
-  const effectiveTags = activeView?.tags ?? null;
-  const effectiveOperators: Operators = activeView?.operators ?? parseOperatorParam(sp.op);
-  const effectiveViewMode = activeView?.view ?? null;
-  const effectiveSort = activeView?.sort ?? null;
+  const effectiveTags = activeFavorite?.tags ?? null;
+  const effectiveOperators: Operators = activeFavorite?.operators ?? parseOperatorParam(sp.op);
+  const effectiveViewMode = activeFavorite?.view ?? null;
+  const effectiveSort = activeFavorite?.sort ?? null;
 
   const cookieView = (await cookies()).get('gh-curio-view')?.value;
   const view = effectiveViewMode ?? resolveView(sp.view, cookieView);
@@ -146,37 +154,38 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
     };
   }
 
-  // UC-05-04 优化升级 #1 — tag preset is "stale" when the URL's filter
-  // state has drifted from the view's stored content (typical case: user
-  // clicks the X on a tag chip after activating the view, or otherwise
-  // edits URL params such that `?tag=` / `?sort=` / `?view=` no longer
-  // round-trip the view's content). The view stays in `?saved=` so a
-  // single click re-activates it, but its visual highlight in
-  // ViewsPanel fades. We compare against URL-only state (cookie fallback
+  // UC-05-04 优化升级 #1 — tag favorite is "stale" when the URL's
+  // filter state has drifted from the favorite's stored content
+  // (typical case: user clicks the X on a tag chip after activating
+  // the favorite, or otherwise edits URL params such that
+  // `?tag=` / `?sort=` / `?view=` no longer round-trip the
+  // favorite's content). The favorite stays in `?fav=` so a single
+  // click re-activates it, but its visual highlight in the chip
+  // strip fades. We compare against URL-only state (cookie fallback
   // ignored) because the `effectiveTags/effectiveSort/effectiveViewMode`
-  // always wins for the filter pipeline — the only thing the user can
-  // perceive drift in is the URL.
+  // always wins for the filter pipeline — the only thing the user
+  // can perceive drift in is the URL.
   //
-  // UC-20-01 also accounts for `?op=` — flipping a dim's OR/AND without
-  // touching the chip selection still counts as drift (and the saved
-  // view's restored state no longer matches the URL).
+  // UC-20-01 also accounts for `?op=` — flipping a dim's OR/AND
+  // without touching the chip selection still counts as drift (and
+  // the saved favorite's restored state no longer matches the URL).
   const urlOnlyTags: TagSelection = sp.tag
     ? parseSelection(Array.isArray(sp.tag) ? sp.tag : [sp.tag], taxonomy).tags
     : [];
   const urlOnlySort = parseSort(sp.sort);
   const urlOnlyViewMode: 'card' | 'list' = sp.view === 'list' ? 'list' : 'card';
   const urlOnlyOperators = parseOperatorParam(sp.op);
-  const isActiveViewStale =
-    !!activeView &&
-    (!tagSelectionsEqual(urlOnlyTags, activeView.tags) ||
-      !operatorsEqual(urlOnlyOperators, activeView.operators ?? {}) ||
-      activeView.sort.by !== urlOnlySort.by ||
-      activeView.sort.order !== urlOnlySort.order ||
-      (activeView.view ?? 'card') !== urlOnlyViewMode);
+  const isActiveFavStale =
+    !!activeFavorite &&
+    (!tagSelectionsEqual(urlOnlyTags, activeFavorite.tags) ||
+      !operatorsEqual(urlOnlyOperators, activeFavorite.operators ?? {}) ||
+      activeFavorite.sort.by !== urlOnlySort.by ||
+      activeFavorite.sort.order !== urlOnlySort.order ||
+      (activeFavorite.view ?? 'card') !== urlOnlyViewMode);
 
-  // Preserve tag filter + tag-preset marker when toggling between card
-  // and list views. The link stays a server-side Link so navigation is
-  // a normal RSC re-render (no client transition).
+  // Preserve tag filter + tag-favorite marker when toggling between
+  // card and list views. The link stays a server-side Link so
+  // navigation is a normal RSC re-render (no client transition).
   const linkWith = (next: Partial<{ view: ViewMode }>) => {
     const params = new URLSearchParams();
     if (effectiveTags) {
@@ -187,7 +196,9 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
       const tags = Array.isArray(sp.tag) ? sp.tag : [sp.tag];
       for (const t of tags) params.append('tag', t);
     }
-    if (sp.saved) params.set('saved', sp.saved);
+    // Canonical new param. `?saved=` is a legacy alias kept readable
+    // server-side but no longer written here.
+    if (activeFavoriteId) params.set('fav', activeFavoriteId);
     if (next.view && next.view !== 'card') params.set('view', next.view);
     const qs = params.toString();
     return qs ? `/?${qs}` : '/';
@@ -201,7 +212,7 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
           <p className="mt-1 text-sm text-muted-foreground">
             {repos.length === 0
               ? '知识库还是空的，先添加一个 repo 吧。'
-              : `共 ${repos.length} 个仓库，分布在 4 个 tag 维度。`}
+              : `共 ${repos.length} 个仓库，分布在 5 个 tag 维度。`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -259,15 +270,23 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
               sections are expanded past the viewport, scrolls internally —
               so the page keeps a single native scrollbar. Sticky depends on
               no ancestor having overflow: hidden. */}
-          <aside className="lg:sticky lg:top-16 lg:self-start lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto space-y-3">
-            <div className="rounded-xl border bg-card p-4 space-y-3" aria-label="标签集合">
-              <TagCollectionsPanel
-                serverViews={allViews}
-                activeId={sp.saved ?? null}
-                isAdmin={isAdmin}
-                isStale={isActiveViewStale}
-              />
-            </div>
+          <aside className="space-y-4 lg:sticky lg:top-16 lg:self-start lg:max-h-[calc(100dvh-5rem)] lg:overflow-y-auto">
+            {/* Tag favorites — lives at the TOP of the sidebar so the
+                active favorite is always visible next to the filter bar
+                and the table. The component renders:
+                  1. Active favorite hero card (when ?fav=<id>)
+                  2. + 收藏当前筛选 button (when hasSelection && !active)
+                  3. Inline create form (when expanded)
+                  4. Compact chip list of ALL favorites
+                Full edit / export / import surface is at /settings. */}
+            <TagFavoritesBar
+              serverFavorites={allFavorites}
+              activeId={activeFavoriteId}
+              isAdmin={isAdmin}
+              isStale={isActiveFavStale}
+              taxonomy={taxonomy.tags}
+              locale="zh"
+            />
             <TagFilterBar
               tags={taxonomy.tags}
               selection={tagSelection}

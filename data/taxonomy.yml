@@ -56,7 +56,27 @@ tags:
       zh: SDK
       en: SDK
     description: |
-      软件开发包，software develop kit
+      软件开发包，software develop kit， 开发包级别相关 task：工作流、编排器、脚手架……
+  - slug: s-sdk/workflow
+    dimension: shape
+    name_i18n:
+      zh: 工作流
+      en: Workflow
+    description: |
+      agent 自主规划/决策循环/多智能体编排。
+      工作流自动化/流程编排(pipeline / DAG / 任务调度)。
+  - slug: s-sdk/runtime
+    dimension: shape
+    name_i18n:
+      zh: 运行时
+      en: Runtime
+    description: Runtime
+  - slug: s-sdk/scaffold
+    dimension: shape
+    name_i18n:
+      zh: 脚手架
+      en: Scaffold
+    description: 开发脚手架
   - slug: s-doc
     dimension: shape
     name_i18n:
@@ -64,6 +84,24 @@ tags:
       en: Doc
     description: |
       文档，包括：Spce, 教程，说明文件……
+  - slug: s-doc/spec
+    dimension: shape
+    name_i18n:
+      zh: 技术说明
+      en: Spec
+    description: Specification
+  - slug: s-doc/book
+    dimension: shape
+    name_i18n:
+      zh: 书
+      en: Book
+    description: book
+  - slug: s-doc/course
+    dimension: shape
+    name_i18n:
+      zh: 课程
+      en: Course
+    description: 课程
 
   # ─── domain: 技术领域 ───
 
@@ -103,6 +141,12 @@ tags:
       zh: 网络
       en: Network
     description: ISO，TCP/IP, Wifi, 3GPP2 …… 通信和网络技术栈
+  - slug: d-stack/40-algo
+    dimension: domain
+    name_i18n:
+      zh: 算法
+      en: Algorithm
+    description: computer and programming algorithm
 
   - slug: d-ai
     dimension: domain
@@ -330,33 +374,6 @@ tags:
       zh: 部署
       en: Deploy
     description: 部署：CI/CD, DevOPS
-
-  - slug: t-22-sdk
-    dimension: task
-    name_i18n:
-      zh: SDK
-      en: SDK
-    description: Software Develop Kit 开发包级别相关 task：工作流、编排器、脚手架……
-  - slug: t-22-sdk/workflow
-    dimension: task
-    name_i18n:
-      zh: 工作流
-      en: Workflow
-    description: |
-      agent 自主规划/决策循环/多智能体编排。
-      工作流自动化/流程编排(pipeline / DAG / 任务调度)。
-  - slug: t-22-sdk/runtime
-    dimension: task
-    name_i18n:
-      zh: 运行时
-      en: Runtime
-    description: Runtime
-  - slug: t-22-sdk/scaffold
-    dimension: task
-    name_i18n:
-      zh: 脚手架
-      en: Scaffold
-    description: 开发脚手架
 
   - slug: t-31-office
     dimension: task

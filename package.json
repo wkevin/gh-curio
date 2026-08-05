@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "fix-misbucketed-tags": "tsx scripts/fix-misbucketed-tags.ts",
     "eval-prompts": "tsx scripts/eval-prompts.ts"
   },
   "dependencies": {

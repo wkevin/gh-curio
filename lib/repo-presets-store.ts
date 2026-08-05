@@ -10,9 +10,9 @@ import {
 /**
  * UC-17-01 — server-stored admin repo collections (admin, shared).
  *
- * The admin twin of `lib/local-tag-presets.ts` (IF-20-01). Stored in
+ * The admin twin of `lib/local-repo-presets.ts` (IF-20-01). Stored in
  * `$USER_ROOT/collections.json`, gitignored. Mirrors the file-lock +
- * atomic-write + mtime-cache patterns of `lib/tag-presets-store.ts` so a
+ * atomic-write + mtime-cache patterns of `lib/tag-favorites-store.ts` so a
  * `collections.json` write can't race with a read on the list page.
  *
  * Why a separate file (not in `user-config.json`): collections churn
@@ -20,7 +20,7 @@ import {
  * prevents a CRUD write from racing a config change.
  *
  * The Zod schema (`CollectionsFileSchema` / `CollectionSchema`) lives in
- * `lib/local-tag-presets.ts` so it stays browser-safe (no `node:fs`); the
+ * `lib/local-repo-presets.ts` so it stays browser-safe (no `node:fs`); the
  * server side imports the schema back for validation. One source of truth
  * guarantees the server-stored and client-stored shapes round-trip.
  */

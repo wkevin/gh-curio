@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Download, Search, X } from 'lucide-react';
+import { Check, Download, Plus, Search, X } from 'lucide-react';
 import { RepoCard } from './repo-card';
 import { RepoListTable } from './repo-list-table';
 import { CompareBar } from './compare-bar';
@@ -341,7 +341,10 @@ function CardGrid({
             />
             {/* UC-01-06 — compare checkbox overlay. Sits on top of the card's
                 full-surface <Link>; stopPropagation + preventDefault keep a
-                tick from navigating to the detail page. */}
+                tick from navigating to the detail page. The empty state
+                shows a `+` icon (instead of a blank box) so the
+                affordance reads as "add" — the previous hollow-square
+                was frequently mistaken for a list-select checkbox. */}
             <button
               type="button"
               onClick={(e) => {
@@ -352,16 +355,26 @@ function CardGrid({
               disabled={disabled}
               aria-pressed={isSelected}
               aria-label={isSelected ? `取消对比 ${repo.slug}` : `加入对比 ${repo.slug}`}
-              title={disabled ? '最多对比 4 个' : isSelected ? '取消对比' : '加入对比'}
+              title={
+                disabled
+                  ? '最多对比 4 个'
+                  : isSelected
+                    ? '取消对比'
+                    : '加入对比(最多 4 个,底部出现"对比"按钮)'
+              }
               className={cn(
-                'absolute right-3 top-3 z-10 flex h-5 w-5 items-center justify-center rounded border transition-colors focus:outline-none',
+                'absolute right-3 top-3 z-10 flex h-6 w-6 items-center justify-center rounded border transition-colors focus:outline-none',
                 isSelected
-                  ? 'border-muted-foreground bg-muted-foreground text-background'
-                  : 'border-muted-foreground/40 bg-background/80 hover:border-muted-foreground',
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-muted-foreground/30 bg-background/80 text-muted-foreground hover:border-primary hover:text-primary',
                 disabled && 'cursor-not-allowed opacity-40',
               )}
             >
-              {isSelected && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+              {isSelected ? (
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
             </button>
           </div>
         );

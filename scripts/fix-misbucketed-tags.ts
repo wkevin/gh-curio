@@ -39,14 +39,26 @@
  * Usage
  * -----
  *
+ * Run with `tsx` (handles full TS, including the parameter-property
+ * shorthand in `lib/frontmatter.ts` that Node's `--experimental-strip-types`
+ * can't parse). `tsx` is the same runner used by `pnpm eval-prompts`.
+ * The `pnpm` shortcut just wraps the `tsx` invocation — pass script
+ * args directly after the pnpm command (no `--` separator; pnpm
+ * doesn't strip `--` here and it would be parsed as an unknown arg).
+ *
  *     # default — dry-run, prints what WOULD be changed without writing
- *     node --experimental-strip-types --no-warnings scripts/fix-misbucketed-tags.ts
+ *     pnpm fix-misbucketed-tags
  *
  *     # actually write
- *     node --experimental-strip-types --no-warnings scripts/fix-misbucketed-tags.ts --apply
+ *     pnpm fix-misbucketed-tags --apply
  *
  *     # point at a non-default user data dir (same as the rest of the app)
- *     node --experimental-strip-types --no-warnings scripts/fix-misbucketed-tags.ts --apply --user-dir /tmp/foo
+ *     pnpm fix-misbucketed-tags --apply --user-dir /tmp/foo
+ *
+ *     # direct (no pnpm):
+ *     tsx scripts/fix-misbucketed-tags.ts
+ *     tsx scripts/fix-misbucketed-tags.ts --apply
+ *     tsx scripts/fix-misbucketed-tags.ts --apply --user-dir /tmp/foo
  *
  * Per-line output: `<repo-slug>  <slug>: <fromDim> → <toDim>  [✓]`
  * Footer: `DRY-RUN|APPLIED: N repo(s) affected, M move(s), K orphan(s) preserved.`
@@ -83,10 +95,11 @@ export interface CliArgs {
 const USAGE = `fix-misbucketed-tags — move tags to their canonical dimension bucket.
 
 Usage:
-  scripts/fix-misbucketed-tags.ts                # dry-run (default)
-  scripts/fix-misbucketed-tags.ts --apply        # write changes
-  scripts/fix-misbucketed-tags.ts --user-dir DIR # override CURIO_USER_DIR
-  scripts/fix-misbucketed-tags.ts --help
+  pnpm fix-misbucketed-tags                  # dry-run (default)
+  pnpm fix-misbucketed-tags --apply          # write changes
+  pnpm fix-misbucketed-tags --user-dir DIR  # override CURIO_USER_DIR
+  pnpm fix-misbucketed-tags --help
+  tsx scripts/fix-misbucketed-tags.ts ...   # direct (same args)
 
 Dry-run prints per-line: <repo-slug>  <slug>: <fromDim> → <toDim>
 Use --apply to actually rewrite repos/<owner>__<name>/notes.md.`;

@@ -390,26 +390,10 @@ export function TagFilterBar({ tags, selection, dependencies = [], operators }: 
         })}
       </div>
 
-      {/* Active filter chips with × */}
-      {hasAnyActive && (
-        <div className="flex flex-wrap items-center gap-1.5 border-t pt-3">
-          <span className="text-xs text-muted-foreground">Active:</span>
-          {selection.map((entry) => {
-            const tag = tags.find((t) => t.dimension === entry.dim && t.slug === entry.slug);
-            return (
-              <TagChip
-                key={`active-${entry.dim}-${entry.slug}-${entry.mode}`}
-                dimension={entry.dim}
-                slug={entry.slug}
-                tag={tag}
-                mode={entry.mode}
-                locale={locale}
-                onRemove={() => cycle(entry.dim, entry.slug)}
-              />
-            );
-          })}
-        </div>
-      )}
+      {/* Active filter chips with × — moved to <TagFavoritesBar> at the
+          TOP of the sidebar (2026-08-05 polish, was duplicated visual
+          against the active-favorite hero card). TagFilterBar now
+          only renders the per-dim groups + collapse-all shortcut. */}
 
       {/* UC-13-02 优化升级 #1 — collapse-all shortcut. Always rendered so
           the affordance sits in a stable position; disabled when every

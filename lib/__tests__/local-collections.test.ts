@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /**
- * IF-20-01 — local-tag-presets unit tests.
+ * IF-20-01 — local-collections unit tests.
  *
- * Mirrors `lib/__tests__/local-tag-presets.test.ts` structure (jsdom env, mocked
- * localStorage) so the parallel between view-storage and
+ * Mirrors `lib/__tests__/local-tag-favorites.test.ts` structure (jsdom env,
+ * mocked localStorage) so the parallel between favorite-storage and
  * collection-storage is obvious to future readers.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';

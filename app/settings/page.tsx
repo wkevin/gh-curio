@@ -1,15 +1,18 @@
 import Link from 'next/link';
 import {
   ArrowLeft,
+  Bookmark,
   LayoutDashboard,
   Trash2,
   Shield,
   Activity,
 } from 'lucide-react';
 import { LlmStatsPanel } from '@/components/llm-stats-panel';
+import { TagFavoritesSettings } from '@/components/tag-favorites-settings';
 import { currentMonth, getMonthlySummary, getRecentMonthlySummaries } from '@/lib/llm-stats';
 import { evaluateBudget } from '@/lib/llm-cost';
 import { listTrashedRepos } from '@/lib/repo-store';
+import { loadTagFavorites } from '@/lib/tag-favorites-store';
 import { isAdminRequest, getUiVisibility } from '@/lib/ui-visibility';
 
 /**
@@ -37,15 +40,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Se
   const sp = await searchParams;
   const month = sp.month && MONTH_RE.test(sp.month) ? sp.month : currentMonth();
 
-  // Pull LLM usage + trash count + uiVisibility + admin status in parallel.
-  // `isAdminRequest` is also captured so we can show the right admin card.
-  const [current, previous, recent, trashed, ui, admin] = await Promise.all([
+  // Pull LLM usage + trash count + uiVisibility + admin status in
+  // parallel. `isAdminRequest` is also captured so we can show the
+  // right admin card.
+  const [current, previous, recent, trashed, ui, admin, tagFavorites] = await Promise.all([
     getMonthlySummary(month),
     getMonthlySummary(shiftMonth(month, -1)),
     getRecentMonthlySummaries(3),
     listTrashedRepos().catch(() => []),
     getUiVisibility(),
     isAdminRequest(),
+    loadTagFavorites(),
   ]);
 
   const trashCount = trashed.length;
@@ -143,6 +148,25 @@ export default async function DashboardPage({ searchParams }: { searchParams: Se
             recent={recent}
             budget={evaluateBudget(current)}
             serverTime={new Date().toISOString()}
+          />
+        </div>
+      </section>
+
+      {/* tag收藏 — full management surface. The main page's chip strip
+          is the quick-access entry point (save / apply). This page
+          hosts the global list, rename / delete, and the
+          cross-device export / import. */}
+      <section className="mt-8">
+        <div className="flex items-baseline gap-2">
+          <Bookmark className="h-4 w-4 text-muted-foreground" />
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+            tag收藏
+          </h2>
+        </div>
+        <div className="mt-4">
+          <TagFavoritesSettings
+            serverFavorites={tagFavorites}
+            isAdmin={admin}
           />
         </div>
       </section>

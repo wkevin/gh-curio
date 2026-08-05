@@ -257,19 +257,35 @@ export function userConfigAbsolutePath(): string {
   return path.join(USER_ROOT, "config.json");
 }
 
-/** Absolute path to the tag-presets JSON (UC-05-04).
+/** Absolute path to the tag-favorites JSON.
  *
  *  Sibling to `userConfigAbsolutePath` — both live under USER_ROOT and
- *  are gitignored. We keep views in their own file rather than bolting
- *  them onto `config.json` because:
- *   - views churn at a different rate than config (each filter session
- *     may add/remove views)
- *   - views are pure data, while `config.json` is the canonical config shape
+ *  are gitignored. We keep tag favorites in their own file rather than
+ *  bolting them onto `config.json` because:
+ *   - favorites churn at a different rate than config (each filter session
+ *     may add/remove favorites)
+ *   - favorites are pure data, while `config.json` is the canonical config shape
  *   - keeping them separate avoids blowing away unrelated settings when
- *     a views write fails mid-rename
+ *     a favorites write fails mid-rename
  *
- *  Missing file is treated as `[]` by `loadTagPresets()`. Writes go through
+ *  Missing file is treated as `[]` by `loadTagFavorites()`. Writes go through
  *  `withFileLock` + `atomicWrite` (same as `saveUserConfig`).
+ *
+ *  One-time migration from the old `tag-presets.json` is handled in
+ *  `loadTagFavorites()`: if the new file is missing but the old one
+ *  exists, the old file's content is moved to the new path.
+ */
+export function tagFavoritesAbsolutePath(): string {
+  return path.join(USER_ROOT, "tag-favorites.json");
+}
+
+/**
+ * Legacy absolute path to the tag-presets JSON.
+ *
+ * Kept ONLY so `lib/tag-favorites-store.ts` can perform the one-shot
+ * migration from `tag-presets.json` → `tag-favorites.json`. New code
+ * MUST use `tagFavoritesAbsolutePath()` — never this one. No other
+ * module imports this helper.
  */
 export function tagPresetsAbsolutePath(): string {
   return path.join(USER_ROOT, "tag-presets.json");

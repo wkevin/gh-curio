@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this project is
 
-`gh-curio` — personal GitHub repo knowledge base. Multi-dimensional tags (4 fixed dimensions) + private Markdown notes per repo / per tag. Single-user, single-device, **no DB** — every entity is a `.md` file under `~/.gh-curio/` so the whole knowledge base is git-portable. LLM (Claude or GPT) auto-suggests tags on add. v1 is feature-complete; M14 (AI-rename + tag-editor integration) is the only remaining milestone.
+`gh-curio` — personal GitHub repo knowledge base. Multi-dimensional tags (5 fixed dimensions) + private Markdown notes per repo / per tag. Single-user, single-device, **no DB** — every entity is a `.md` file under `~/.gh-curio/` so the whole knowledge base is git-portable. LLM (Claude or GPT) auto-suggests tags on add. v1 is feature-complete; M14 (AI-rename + tag-editor integration) is the only remaining milestone.
 
 If you need product context, read `README.md` first, then `docs/prd.md` (vision / scope) and `docs/tasks.md` (M*-T* backlog). For code-level architecture and decision anchors, `DEVELOPMENT.md` is the canonical reference — this file is the short, opinionated version.
 
@@ -51,7 +51,7 @@ Three things to internalize before changing anything:
 
 3. **Field ownership is a contract.** `repo-store.refreshMeta()` must **only** overwrite GitHub-sourced keys (`stars` / `forks` / `watchers` / `openIssues` / `language` / `languages` / `license` / `topics` / `readme` / `fetchedAt` / `pushedAt` / `createdAt` / `defaultBranch` / `sizeKB`); user-owned fields (`slug` / `url` / `title` / `description` / `tags` / `reviewStatus` / `priority` / `confidence` / `personalRating` / `relatedRepos` / `references` / `body`) and LLM-suggested fields (`llmSuggestedTags` / `llmNeedsReview`) must be preserved. When adding a GitHub field, update `RepoMeta`, `RepoFrontmatterSchema`, `GitHubSourcedKeys`, and `mergeGitHubMeta` together.
 
-Tag dimensions are a closed set of 4 — `shape` / `modality` / `task` / `domain-app` (`data/taxonomy.yml` + `lib/tag-types.ts` `Dimension` + `lib/frontmatter.ts` `TagBucketsSchema`, three places must stay in sync).
+Tag dimensions are a closed set of 5 — `shape` / `modality` / `task` / `domain` / `industry` (`data/taxonomy.yml` + `lib/tag-types.ts` `Dimension` + `lib/frontmatter.ts` `TagBucketsSchema`, three places must stay in sync).
 
 ## Conventions to follow
 

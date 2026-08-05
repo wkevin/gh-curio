@@ -1,16 +1,22 @@
 import { z } from 'zod';
 
 /**
- * Saved-view schema — shared by the two view stores (IF-04-05 / IF-04-13).
+ * Saved-tag-favorite schema — shared by the two tag-favorite stores.
+ *
+ * The previous name `RepoPreset` ("tag preset / view") was renamed to
+ * `TagFavorite` to match the user-facing label "tag 收藏" (zh) /
+ * "Tag Favorites" (en). The shape is unchanged from the prior schema;
+ * only the type identifier moved.
  *
  * This module is intentionally pure (only imports `zod`, no `node:fs` / no
  * `next` server APIs) so it can be imported from BOTH:
- *   - `lib/tag-presets-store.ts` — server-stored admin views ($USER_ROOT/tag-presets.json)
- *   - `lib/local-tag-presets.ts` — browser-local user views (localStorage)
+ *   - `lib/tag-favorites-store.ts` — server-stored admin favorites
+ *     ($USER_ROOT/tag-favorites.json)
+ *   - `lib/local-tag-favorites.ts` — browser-local user favorites
+ *     (localStorage)
  *
- * Keeping one source of truth for the shape guarantees a `RepoPreset`
- * serialized by one store round-trips through the other (UC-05-04 renders
- * both in the same `<ViewsPanel>` and dedups by id).
+ * Keeping one source of truth for the shape guarantees a `TagFavorite`
+ * serialized by one store round-trips through the other.
  */
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -18,12 +24,11 @@ import { z } from 'zod';
 // ────────────────────────────────────────────────────────────────────────────
 
 const DIMENSIONS = ['shape', 'modality', 'task', 'domain', 'industry'] as const;
-// UC-13-03 — the `only` mode was removed. We still ACCEPT it in persisted
-// views for backward compatibility, migrating it to `include` on read.
+// The `only` mode was removed. We still ACCEPT it in persisted
+// favorites for backward compatibility, migrating it to `include` on read.
 const TAG_MODES = ['include', 'only', 'exclude'] as const;
-// IF-23-01 / UC-20-01 — per-dim include operator. Missing or empty in the
-// persisted preset means "all OR" (the historical default), so old presets
-// load unchanged.
+// Per-dim include operator. Missing or empty in the persisted preset
+// means "all OR" (the historical default), so old favorites load unchanged.
 const DIM_OPERATORS = ['OR', 'AND'] as const;
 const VIEW_MODES = ['card', 'list'] as const;
 const SORT_FIELDS = [
@@ -45,14 +50,14 @@ const SORT_ORDERS = ['asc', 'desc'] as const;
 export const TagEntrySchema = z.object({
   dim: z.enum(DIMENSIONS),
   slug: z.string().min(1),
-  // Migrate the legacy `only` mode to `include` (UC-13-03) so old persisted
-  // views load without a 3-state ↔ 4-state mismatch.
+  // Migrate the legacy `only` mode to `include` so old persisted
+  // favorites load without a 3-state ↔ 4-state mismatch.
   mode: z
     .enum(TAG_MODES)
     .transform((m): 'include' | 'exclude' => (m === 'only' ? 'include' : m)),
 });
 
-export const RepoPresetSchema = z.object({
+export const TagFavoriteSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1).max(64),
   tags: z.array(TagEntrySchema),
@@ -63,21 +68,20 @@ export const RepoPresetSchema = z.object({
   }),
   createdAt: z.number().int(),
   /**
-   * IF-23-01 / UC-20-01 — per-dim include operator. Optional so old presets
-   * (saved before the feature) round-trip without a schema bump; missing
-   * ⇒ all OR (the historical default). Sparse map: only dims set to
-   * non-default (`AND`) need to be present.
+   * Per-dim include operator. Optional so old favorites (saved before
+   * the feature) round-trip without a schema bump; missing ⇒ all OR
+   * (the historical default). Sparse map: only dims set to non-default
+   * (`AND`) need to be present.
    */
   operators: z
     .record(z.enum(DIMENSIONS), z.enum(DIM_OPERATORS))
     .optional(),
 });
 
-export const RepoPresetsFileSchema = z.object({
-  presets: z.array(RepoPresetSchema),
+export const TagFavoritesFileSchema = z.object({
+  favorites: z.array(TagFavoriteSchema),
 });
 
-export type RepoPreset = z.infer<typeof RepoPresetSchema>;
+export type TagFavorite = z.infer<typeof TagFavoriteSchema>;
 export type TagEntry = z.infer<typeof TagEntrySchema>;
-/** IF-23-01 / UC-20-01 — the literal operator type used by `RepoPreset.operators`. */
-export type PresetOperator = 'OR' | 'AND';
+export type FavoriteOperator = 'OR' | 'AND';
