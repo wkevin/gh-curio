@@ -189,13 +189,13 @@ LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher
 
 **WHY 现有痛点** — 当前 `lib/admin-config.ts` 写路径打到 `configAbsolutePath()` = `$ROOT/data/config.json`(git 入库):用户改一次 admin 设置就污染工作树;升级时源码版本可能改默认值,`git pull` 把用户改动打翻。对比 IF-04-07(taxonomy 覆盖)已走 USER_ROOT 覆盖本路径,本段把同类机制平移到 AppConfig。
 
-### UC-J:清理失效 tag — taxonomy 演进后对账(UC-16-01,2026-07-21 flesh)
+### UC-J:Tag Doctor — taxonomy 演进后对账 + 错放修正(UC-16-01,2026-07-21 flesh,2026-08-05 升级为 tag doctor 统一入口)
 
 - **作为** 长期演进 taxonomy(增删/改名 tag)的单用户
-- **我希望** 一键盘点出所有因 taxonomy 变更而失效的 repo tag,并按 slug 批量处理(删除 / 映射到现存 slug / AI 重打标)
-- **以便** taxonomy 频繁重构后 repo 分类始终与当前 taxonomy 一致,不留无意义的 orphan chip、不因旧 slug 断筛选
+- **我希望** 一键盘点出所有因 taxonomy 变更而失效或错放的 repo tag,并按"健康问题分类"统一处理(misbucketed 一键应用 / orphan 逐个决策 / 未来类别走同一扩展点)
+- **以便** taxonomy 频繁重构后 repo 分类始终与当前 taxonomy 一致,不留无意义的 orphan chip、不因错放 bucket 断筛选、新增的完整性问题类别也复用同一入口,不需要再开独立 panel
 
-**WHY 现有痛点** — repo tag 存为纯字符串数组、不校验 taxonomy,slug 一旦被移除/改名就静默失效并残留;当前无检测更无修复。详见 add.md §DA-27 对账清理机制。
+**WHY 现有痛点** — repo tag 存为纯字符串数组、不校验 taxonomy,slug 一旦被移除/改名就**静默失效并残留**;同时 slug 仍在 taxonomy 中存在但被错放在非 canonical bucket 也无法被检测(例 `s-sdk/workflow` 出现在 `task` 桶而非 `shape` 桶),两类问题在历史上分散在两个独立 panel(`/admin/tags/reconcile` 原始 ReconcilePanel + 后加 FixBucketsPanel)且 CLI 端只覆盖 misbucketed 一类。当前无统一 scan/preview/apply 闭环。详见 add.md §DA-27 对账清理机制(2026-08-05 已扩 scope)。
 
 ### UC-L:批量标注 / 批量纠错 / 批量复核 — admin 逐个审核(UC-04-08 + UC-16-01,2026-07-27 flesh)
 

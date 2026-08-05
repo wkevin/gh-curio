@@ -873,20 +873,22 @@
 
 - [x] **UC-16-01** [P1]
   - **作为** 长期演进 taxonomy 的单用户(admin)
-  - **我希望** 一键盘点出所有因 taxonomy 增删/改名而失效的 repo tag,并按 slug 批量选择处理(删除 / 映射到某现存 slug / AI 重打标)
-  - **以便** taxonomy 频繁重构后 repo 分类始终与当前 taxonomy 一致,不留 orphan chip、不断筛选
+  - **我希望** 一键盘点出所有因 taxonomy 增删/改名而失效或错放的 repo tag,并按"健康问题分类"统一展示与处理(misbucketed 一键应用 / orphan 逐个决策 / 未来类别走同一扩展点)
+  - **以便** taxonomy 频繁重构后 repo 分类始终与当前 taxonomy 一致,不留无意义的 orphan chip、不因错放 bucket 断筛选、新增的完整性问题类别也复用同一入口,不需要再开独立 panel
   - **方案参考**(必选):
-    - [add.md §DA-27 tag 对账清理机制(D 检测 + A 面板 + C LLM 重打标,手动触发)](./add.md) — 本功能 ADR
+    - [add.md §DA-27 tag 对账清理机制(D 检测 + A 面板 + C LLM 重打标,手动触发)](./add.md) — 本功能 ADR(原"orphan-only"口径;本次扩展覆盖 misbucketed)
+    - [add.md §3 视图 — /admin/tags/reconcile 的 Tag Doctor 面板](./add.md) — 统一 scan / preview / apply 流程
     - [add.md §7.4 admin 鉴权 + uiVisibility 矩阵](./add.md) — admin 守卫(普通 UI 不暴露)
     - [add.md §8.1 LLM 决策触发链](./add.md) — C「重打标」动作复用 re-suggest / batchAutoTag
-  - **实现建议**(可选): D+A+C 组合,手动按钮触发;检测走 IF-19-01 `findOrphanTags`;面板 + reconcile server action 走 IF-19-02;「重打标」动作复用 IF-17-01 `batchAutoTagAction`;不做 alias 表(映射为一次性手工动作)
-  - **DOD**(必选): admin 点「tag 体检」→ 列出 orphan slug 聚合(`slug: N repos`)→ 每 slug 选 删除/映射/重打标 → 批量 apply 后 orphan 清零;含 orphan 的 repo 在列表页有可视标记 + 可筛选;普通 UI 完全不暴露入口
+  - **实现建议**(可选): D+A+C 组合,手动按钮触发;`runTagDoctorScan()` 单次扫描聚合所有已知类别(misbucketed + orphan + 未来扩展)的 `TagDoctorIssue` 列表;UI 按"类别子 section"分两块:`Misbucketed(可一键应用)`+ `Orphan(per-row 决策)`;底层 server actions 复用 `fixMisbucketedTagsAction` + `reconcileTagsAction` + `reSuggestTagsAction`;变量/类型以 `tagDoctor` 为后缀(`TagDoctorReport` / `TagDoctorIssue` / `runTagDoctorScan`);UI 文案 zh "tag 体检" / en "Tag Doctor"
+  - **DOD**(必选): admin 进 `/admin/tags/reconcile` 看到单一"Tag Doctor"主面板,1 个"扫描"按钮 + 2 个子 section(Misbucketed 一键应用 / Orphan 逐个决策);扫描结果含类别数 + 每类的 issue 数;两类 issue 应用互不阻塞;scan→preview→apply 闭环;扫描覆盖所有已知类别(类别表由 `runTagDoctorScan` 内部枚举);为未来新类别留 `TagDoctorIssueCategory` 扩展点;普通 UI 完全不暴露入口
   - **优化升级**:
     - [x] admin nav 加链接到 /admin/tags/reconcile(2026-07-22 提):`/admin/page.tsx` 现有"查看审计日志"Link 旁新增"tag 体检 / orphan 标签"Link 直链,taxonomy 改/删 slug 后 admin 能直观发现 reconcile 面板而非需要直接 URL;DOD:admin 登录后 /admin/Page Header 出现"tag 体检" 按钮,与"审计日志"同级;非 admin 完全无入口;URL 唯一为 `/admin/tags/reconcile`(直链可用)
     - [x] 批量编辑含 orphan tag 的 repo(2026-07-22 提):当前 reconcile 面板(`/admin/tags/reconcile`)按 orphan slug 聚合,每 slug 选 删除/映射/re-suggest → 批量 apply;用户提需求「批量处理 repo 中的无效 tag(让用户删除或修改)」语义上**多选一批含 orphan 的 repo** → 对这批 repo 内的某个 orphan tag 一次性 删除/映射/re-suggest(per-orphan-slug across multi-repo batch);可走 reconcile 面板加「repo 列表多选 + per-orphan-slug 批量操作」 或新批处理面板,需 admin gated;DOD:admin 在 reconcile 面板可多选 N 个含 orphan 的 repo + 选择「删除此 orphan」/「映射到 X」/「re-suggest」 → 批量 apply 走 IF-19-02 reconcileTagsAction 复用(无需新 server action);失败回滚到 failed[] 不中断;不引 DB(沿用 file-store);**不**答「要不要 DB」 架构问题(那是另一条 ADR / 决策记录路径,本 polish 不绑)
     - [x] 管理导航拆页后将 tag 体检入口归位标签页(2026-07-23):登录后在「标签」页展示 admin-only 功能按钮组并保留「tag 体检」入口,点击继续进入 `/admin/tags/reconcile`;不把 tag 体检放进全局顶级管理 tab;DOD:桌面 / 移动端均可从标签页 1 次点击进入,未登录完全不渲染该按钮组,既有 reconcile 深链仍可用
     - [x] 新增「**批量纠错**」共用审核队列(2026-07-25 flesh):orphan / 错误 tag 不再一次性批量 apply,而是**逐个 repo 列出可执行动作**(删除失效 tag / 映射到现存 slug / 重新标注 / 跳过),由 admin 写入前确认;重新标注沿用 IF-17-01 的本地内容 + 显式 GitHub 刷新;队列不持久化,关闭即结束 session;与 UC-04-08 批量标注共用同一审核队列外壳,两个 server action 都接进同一逐个审核 UI;DOD:reconcile 面板按钮文案与"批量标注"对齐;每次只对当前 repo 生成 / 应用动作,写入前显式确认;中途跳过或关闭不产生多余 LLM / GitHub 请求
     - [x] 在批量纠错基础上增加「**批量复核**」(2026-07-27 flesh, 2026-07-28 implement):把 `reviewStatus` 待复核、`llmNeedsReview`、orphan / 错误 tag 三类信号作为共用审核队列的第三来源,按 repo slug 去重并在当前项聚合展示全部命中原因;admin 可确认通过、进入现有纠错动作或跳过;确认通过将 `reviewStatus` 设为已复核并清除 `llmNeedsReview`,但存在标签异常时必须先纠错,不能直接通过;DOD:同一 repo 多信号只入队一次且原因完整可见;确认通过原子更新两个复核字段并推进下一项;标签异常阻止直接通过;进入纠错复用 IF-19-02;跳过 / 关闭零写入且下次扫描仍出现;普通 UI 不暴露入口 — server action `reviewStepAction(repoSlug)` 重新扫描 `listReconcileTargetsAction()` 取最新 reasons,有 orphan 则拒绝直接通过(返回 message: 「请先进入纠错」),无 orphan 则 `patchRepo({reviewStatus: 'digested', llmNeedsReview: false})` 原子写;`reasons[]` 沿用 IF-19-02 第三来源聚合,UI 消费 reasons 在队列项上展示命中原因
+    - [ ] **整合为「Tag Doctor」统一入口(2026-08-05 flesh)**:从"orphan-only 体检"升级为"tag doctor",覆盖 misbucketed + orphan + 未来类别;`/admin/tags/reconcile` 同页改 1 个"Tag Doctor"主面板 + 2 子 section(Misbucketed 一键应用 / Orphan per-row 决策),取代原本并列的 `<ReconcilePanel>` + `<FixBucketsPanel>`;scan / preview / apply 三步走,2 子 section 独立 apply 互不阻塞;变量 / 类型以 `tagDoctor` 为后缀;zh UI 仍"tag 体检"、en UI "Tag Doctor";底层 server actions 复用 `fixMisbucketedTagsAction` + `reconcileTagsAction`,无新 ID;DOD:单一 Tag Doctor 入口替换原 2 panel,1 个扫描按钮聚合所有类别;类别表由 `TagDoctorIssueCategory` 枚举驱动,新类别(未来:slug 已 deprecated / dim conflict)走 `addCategory()` 即可复用;server actions 不变,只动 UI 整合 + 命名
   - **关联 IF**: IF-19-01 / IF-19-02 / IF-17-01 / IF-21-01
 
 ### UC-17: 仓库集合(2026-07-22 flesh 拆分「视图」)
@@ -1604,16 +1606,18 @@
   - **关联 UC**: UC-16-01
 
 - [x] **IF-19-02** [P1]
-  - **特性描述**: `reconcileTagsAction()` server action(admin gated)—— 扫全库聚合 orphan slug,支持每个 orphan slug 三种动作:① 从所有 repo 删除该 slug ② 映射到指定现存 slug ③ 触发 re-suggest 重打标(复用 IF-17-01);返回 `{ scanned, orphanSlugs[], affected, failed[] }` 供面板进度反馈;配套 admin 维护页 UI(A 面板 + C 接线)
+  - **特性描述**: `reconcileTagsAction()` server action(admin gated)—— 扫全库聚合 orphan slug,支持每个 orphan slug 三种动作:① 从所有 repo 删除该 slug ② 映射到指定现存 slug ③ 触发 re-suggest 重打标(复用 IF-17-01);返回 `{ scanned, orphanSlugs[], affected, failed[] }` 供面板进度反馈;配套 admin 维护页 UI(A 面板 + C 接线)。**2026-08-05 升级**:从"orphan-only reconcile"扩为"tag doctor server actions 框架",复用 `fixMisbucketedTagsAction` 处理 misbucketed 类别,本 action 仍只处理 orphan(per-row 决策),两者由 `runTagDoctorScan()` 在 UI 层聚合
   - **方案参考**(必选):
     - [add.md §DA-27 tag 对账清理机制](./add.md) — 面板 + reconcile action + 三动作
+    - [add.md §3 视图 — /admin/tags/reconcile 的 Tag Doctor 面板](./add.md) — 统一入口
     - [add.md §7.4 admin 鉴权 + uiVisibility 矩阵](./add.md) — admin 守卫
     - [add.md §8.1 LLM 决策触发链](./add.md) — ③ 重打标复用 re-suggest / batchAutoTag
-  - **实现建议**(可选): server action `await isAdminRequest()` 守门(非 admin 抛 `PermissionDeniedError`);聚合走 IF-19-01 `findOrphanTags`;删除/映射走 `patchRepo({ tags })` + `withFileLock` 串行(部分失败不中断);③ 重打标复用 `batchAutoTagAction` / `reSuggestTagsAction`(IF-17-01);跑完 `revalidatePath('/')`;面板入口仅 admin 登录后可见
-  - **DOD**(必选): admin 面板列出 orphan slug + 各自 repo 数;三动作可批量 apply;部分失败累加 `failed[]` 不中断;跑完 orphan 清零;普通 UI 不暴露入口
+  - **实现建议**(可选): server action `await isAdminRequest()` 守门(非 admin 抛 `PermissionDeniedError`);聚合走 IF-19-01 `findOrphanTags`;删除/映射走 `patchRepo({ tags })` + `withFileLock` 串行(部分失败不中断);③ 重打标复用 `batchAutoTagAction` / `reSuggestTagsAction`(IF-17-01);跑完 `revalidatePath('/')`;面板入口仅 admin 登录后可见;`runTagDoctorScan` 聚合 IF-19-02(orphan) + `fixMisbucketedTagsAction`(misbucketed) 的输出到 `TagDoctorReport`
+  - **DOD**(必选): admin 面板列出 orphan slug + 各自 repo 数;三动作可批量 apply;部分失败累加 `failed[]` 不中断;跑完 orphan 清零;普通 UI 不暴露入口;被 `runTagDoctorScan` 复用作为 orphan 类别数据源
   - **优化升级**:
     - [x] 接入批量纠错共用审核队列(2026-07-25 flesh):`reconcileTagsAction` 改为**逐个 repo 列出可执行动作**(删除 / 映射 / 重新标注 / 跳过),由 admin 写入前确认;重新标注复用 IF-17-01 `reSuggestTagsAction` 同一 server action,默认读本地内容,显式刷新才走 GitHub;与 UC-04-08 批量标注共用同一审核队列外壳,两路 server action 在 UI 上是同一逐个审核面板的不同来源;DOD:`reconcileTagsAction` 改为"返回下一个待审项",写入前需 confirm;不主动刷新 GitHub 内容;关闭 / 跳过后队列丢弃,未处理项下次重新扫描
     - [x] 支撑批量复核第三来源(2026-07-27 flesh, 2026-07-28 implement):新增 repo 级候选聚合,合并 `reviewStatus` 待复核、`llmNeedsReview` 与 IF-19-01 标签异常结果,按 slug 去重并返回 `reasons[]`;审核队列复用既有逐项 UI 与 IF-19-02 纠错动作;确认通过通过既有写路径原子设置已复核状态并清除 `llmNeedsReview`,检测到标签异常时拒绝直接通过;DOD:候选聚合覆盖单信号 / 多信号 / 无信号并保证稳定去重;确认、纠错、跳过三路径有 server action 权限守卫与单测;部分失败不污染下一项;不新增 DB 或持久化队列 — `ReconcileQueueItem` 新增 `reasons: ReconcileQueueReason[]`,kind ∈ {reviewStatus('reading'|'to-try'), llmNeedsReview, orphan(dim, slug)};`listReconcileTargetsAction` 聚合三类信号;UC-16-01 优化升级在 UI 层消费此 reasons
+    - [ ] **支撑 Tag Doctor 框架(2026-08-05 flesh)**:被 `runTagDoctorScan` 作为 orphan 类别数据源调用,`TagDoctorReport` 中 orphan section 仍走本 action 的 per-row 决策(删除/映射/重打标/跳过),misbucketed 类别走 `fixMisbucketedTagsAction` 一键应用;`TagDoctorIssueCategory` 枚举 + `addCategory()` 扩展点暴露后,新增类别(如 dim conflict)只需写一份 detection 纯函数 + 一个 action,UI 自动出现新子 section;DOD:`runTagDoctorScan` 聚合两个 action 输出到 `TagDoctorReport`;`TagDoctorReport` 含 `categories: { misbucketed: Issue[], orphan: Issue[] }` 结构;`runTagDoctorScan` 内部错误隔离(一个 action 失败不影响另一个)
   - **关联 UC**: UC-16-01
 
 ### IF-20: 仓库集合 client local storage(2026-07-22 flesh 拆分)

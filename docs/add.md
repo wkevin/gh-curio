@@ -167,7 +167,7 @@ gh-curio/
 ├── app/                # Next.js 15 App Router（RSC + Server Actions）
 │   ├── repos/         # 仓库列表 / 详情 / 添加 / 编辑
 │   ├── tags/          # 标签列表 / 详情
-│   ├── admin/         # 管理工作区（login + settings / audit / tags/reconcile，token 鉴权）
+│   ├── admin/         # 管理工作区（login + settings / audit / tags/reconcile【tag doctor 统一入口：misbucketed + orphan + 未来类别】，token 鉴权）
 │   ├── settings/      # 看板（LLM 用量统计）
 │   ├── trash/         # 软删除回收站
 │   ├── api/           # REST 端点（events SSE / admin login / llm-stats / export / repos）
@@ -546,7 +546,7 @@ graph TB
                   ├─ Settings → /admin/settings → 按「权限 / 功能开关」分组渲染现有真实配置
                   │                              → toggle uiVisibility → updateUiVisibilityAction
                   ├─ 审计日志 → /admin/audit
-                  ├─ 标签 → admin-only 功能按钮组 → tag 体检 → /admin/tags/reconcile
+                  ├─ 标签 → admin-only 功能按钮组 → tag 体检(Tag Doctor) → /admin/tags/reconcile
                   └─ 再点激活盾牌 → 清 admin cookie → 回仓库页（/）
                                      → 盾牌恢复默认色 + 管理 tab 隐藏
 ```
@@ -1366,6 +1366,7 @@ dependencies:
 - ⚠️ 当前一次跑完整批可能写入与 LLM 误判同时放大:升级为**批量纠错** + 共用审核队列,逐个动作(删除 / 映射 / 重新标注 / 跳过)经管理员确认后再落盘(UC-16-01 + IF-19-02,2026-07-25 flesh)
 - ✅ 共用审核队列扩为**批量标注 / 批量纠错 / 批量复核三来源**(2026-07-27 flesh):候选扫描后以 repo slug 去重,把 `reviewStatus` 待复核、`llmNeedsReview`、orphan / 错误 tag 等命中原因聚合成一个 repo 级审核项;队列外壳只消费归一后的审核项,来源负责候选条件与可执行动作。确认通过可将 `reviewStatus` 设为已复核并清除 `llmNeedsReview`,但标签异常是事实性阻塞,必须先走 IF-19-02 删除 / 映射 / 重新标注,不能被“通过”直接清除
 - ⚠️ 多来源归一要求状态转换保持显式:跳过不写盘、关闭不持久化队列;同一 repo 命中多个原因时只处理一次,避免重复 LLM 请求与相互覆盖
+- ⚠️ 2026-08-05 flesh scope 扩:本 ADR 原始口径仅覆盖 **orphan**(slug 已从 taxonomy 移除);本次 flesh 扩为 **tag doctor** 统一入口,新增 **misbucketed**(slug 在 taxonomy 中存在但放在错 bucket,例 `s-sdk/workflow` 出现在 `task` 桶)类别,与 orphan 走同一 scan/preview/apply 闭环 — misbucketed 走纯函数 `rebucketTags()` 自动检测,`fixMisbucketedTagsAction` 一键 apply(无 per-row 决策);UI 合并到 `/admin/tags/reconcile` 的 Tag Doctor 主面板 + 2 子 section(Misbucketed 一键应用 / Orphan 逐个决策);底层 server actions 复用(`fixMisbucketedTagsAction` + `reconcileTagsAction` + `reSuggestTagsAction`);`runTagDoctorScan()` 在 UI 层聚合多类别输出到 `TagDoctorReport`(`categories: { misbucketed: Issue[], orphan: Issue[] }`);变量 / 类型以 `tagDoctor` 为后缀(TagDoctorReport / TagDoctorIssueCategory / runTagDoctorScan);zh UI 仍 "tag 体检" / en UI "Tag Doctor";新类别(未来:slug 已 deprecated、dim conflict)走 `TagDoctorIssueCategory` 枚举 + `addCategory()` 扩展点,只写 detection 纯函数 + 一个 action,UI 自动出现新子 section,无需新增 panel
 
 > **不选** B(taxonomy 内置 alias/renamedFrom 自动迁移)—— 声明式虽 rename-safe,但要长期维护映射条目;单用户 + 断骨重生哲学下 ROI 低
 > **不选** 保存 taxonomy 即自动 reconcile —— 破坏性动作自动化风险高,编辑中间态可能误删
