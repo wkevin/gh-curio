@@ -110,16 +110,33 @@ export default async function TagsPage() {
         )}
       </div>
 
-      {/* Compact per-dimension tree layout — one section per dimension,
-          each with a tight nested list (indent + left-border rail make
-          the hierarchy readable without taking real estate). */}
-      <div className="mt-8 space-y-8">
+      {/* Compact per-dimension tree layout — UC-02-05 优化升级
+          (2026-08-05 polish) wraps each dim section in a native
+          <details> for collapse/expand without taking real estate when
+          the dim is empty or already known. Drag-and-drop to main page
+          (originally part of the 2026-07-25 deferral) is intentionally
+          NOT moved here in this polish — the drawer-based drag still
+          handles move semantics; the main page is read-mostly for
+          browsing, the drawer stays for edit. */}
+      <div className="mt-8 space-y-4">
         {(Object.keys(treesByDim) as Array<keyof typeof treesByDim>).map((dimId) => {
           const tree = treesByDim[dimId];
           const total = tree.reduce((n, r) => n + countSubtree(r), 0);
           return (
-            <section key={dimId}>
-              <div className="mb-2 flex items-baseline gap-2">
+            <details
+              key={dimId}
+              open
+              className="group rounded-lg border bg-card p-3 [&[open]>summary_svg]:rotate-90"
+            >
+              <summary className="mb-2 flex cursor-pointer items-baseline gap-2 list-none">
+                <svg
+                  className="h-3 w-3 shrink-0 rotate-0 text-muted-foreground transition-transform"
+                  viewBox="0 0 16 16"
+                  fill="currentColor"
+                  aria-hidden
+                >
+                  <path d="M5 3l5 5-5 5V3z" />
+                </svg>
                 <span
                   className="rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider"
                   style={{
@@ -132,7 +149,7 @@ export default async function TagsPage() {
                 <span className="text-xs text-muted-foreground">
                   {total} 个 tag
                 </span>
-              </div>
+              </summary>
 
               <ul className="border-l border-border pl-3">
                 {tree.map((root) => renderNode(root, 0))}
@@ -145,7 +162,7 @@ export default async function TagsPage() {
                   parents={parentsByDim[dimId]}
                 />
               )}
-            </section>
+            </details>
           );
         })}
       </div>
