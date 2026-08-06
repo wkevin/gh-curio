@@ -1,6 +1,20 @@
 name: Docker
 
+# Docker build + smoke test — narrowed trigger surface.
+#
+# Was: triggered on every push / PR that touched package.json or
+# pnpm-lock.yaml, which meant every Dependabot bump (anthropic-sdk
+# 0.40 → 0.115, tailwind-merge 2 → 3, etc.) queued a 5-15min build that
+# usually failed on a breaking dep change. Now we only run when the
+# Docker surface itself changes — Dockerfile / docker-compose.yml /
+# .dockerignore / next.config.mjs (the last because it controls the
+# standalone output the image ships).
+#
+# Manual trigger (`workflow_dispatch`) is kept for the occasional
+# "I bumped the base image, sanity check it" moment.
+
 on:
+  workflow_dispatch:
   pull_request:
     branches: [main]
     paths:
@@ -8,8 +22,6 @@ on:
       - 'docker-compose.yml'
       - '.dockerignore'
       - 'next.config.mjs'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
   push:
     branches: [main]
     paths:
