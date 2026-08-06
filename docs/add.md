@@ -229,7 +229,7 @@ gh-curio/
 | **Zustand / Redux / Jotai** | RSC + useState + useTransition             | 状态 = "读 MD → 渲染"，文件改 → chokidar → SSE → `router.refresh()` 已经是 state sync |
 | **react-icons**             | lucide-react                               | tree-shake 差，包体积大                                                               |
 | **next-auth**               | middleware + CURIO_ADMIN_TOKEN 自写        | 单密码场景 next-auth 90% 功能用不到                                                   |
-| **Docker / docker-compose** | `pnpm dev` 直接起                          | 单用户本地应用，容器化纯属增加摩擦                                                    |
+| **Docker / docker-compose** | `pnpm dev` 直接起                          | 单用户本地应用，容器化纯属增加摩擦（IF-08-05 后写了 Dockerfile + compose 作为可选 self-host,不强制） |
 | **tRPC**                    | 直接调 Server Action                       | Server Action 本身就是 typed RPC；tRPC 套一层是冗余                                   |
 | **Vitest jsdom 全局默认**   | 按文件 `// @vitest-environment jsdom` 标注 | 大多数 lib 测试是纯 Node，jsdom boot 成本不该全员付                                   |
 
@@ -1406,7 +1406,7 @@ dependencies:
 | **没用向量数据库（Pinecone / Qdrant / pgvector）** | AI 项目标配           | 当前是"分类标签"（闭集枚举）不是"语义检索"；向量检索 5k repos 内用不上   |
 | **没用 SQLite**                                    | 想"个人 + 文件"妥协派 | SQLite 是二进制 vs MD 是文本 = git diff 友好性差 + schema 升级需双源同步 |
 | **没用 OAuth / SSO**                               | Web 应用标配          | 单用户场景；`CURIO_ADMIN_TOKEN` 30 行代码搞定                            |
-| **没用 Docker / docker-compose**                   | 部署标配              | 单用户本地应用，容器化纯属增加摩擦                                       |
+| **没用 Docker / docker-compose 作为默认 deploy**   | 部署标配              | 单用户本地应用，容器化属增加摩擦；IF-08-05 写了 Dockerfile + compose 作为可选 self-host 路径（`docker compose up -d`） |
 | **没用 LangSmith / Helicone 等 LLM observability** | AI 项目标配           | 已自写 pino + tracer + W3C trace_id；接 OTel Collector 已够              |
 | **没用 tRPC / GraphQL**                            | 类型安全 API 标配     | Server Action 本身就是 typed RPC                                         |
 | **没用 React Query / SWR**                         | 客户端状态管理标配    | RSC 直接拿数据；写操作 Server Action 后 `revalidatePath` 即重渲染        |
