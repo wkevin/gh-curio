@@ -39,3 +39,4 @@ content/tags/
 # doc-align: in-flight doc rewrites live in docs/_draft/ until they're
 # validated and atomically moved into place by a single commit.
 docs/_draft/
+pnpm-lock.yaml
