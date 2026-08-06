@@ -22,6 +22,7 @@ import {
 } from './reconcile-panel';
 import { ReconcileQueue } from './reconcile-queue';
 import { FixBucketsPanel } from './fix-buckets-panel';
+import { TagDoctorSummary } from './tag-doctor-summary';
 
 export const dynamic = 'force-dynamic';
 
@@ -71,6 +72,12 @@ export default async function ReconcilePage() {
           映射到现存 slug ③ re-suggest 重打标。普通 UI 不暴露此入口。
         </p>
       </header>
+
+      {/* UC-16-01 优化升级 (2026-08-05 flesh): Tag Doctor 主面板的「扫描
+          摘要」卡放在最上方,展示 `runTagDoctorScan` 聚合的所有类别
+          issue 计数。后续工作把下方 2 个 panel 收敛到同一 <TagDoctorPanel>
+          (目前是过渡展示)。 */}
+      <TagDoctorSummary />
 
       {/*
         UC-16-01 优化升级 (2026-07-29 flesh): 「跨维度 tag bucket 修复」面板
