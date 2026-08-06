@@ -44,7 +44,7 @@ import {
 } from "@/server/actions/tag-favorites";
 import type { TagFavorite } from "@/lib/tag-favorites-schema";
 import { useLocalTagFavorites } from "@/lib/use-local-tag-favorites";
-import { parseOperatorParam, serializeOperatorParam, type Operators } from "@/lib/repo-filter";
+import { parseOperatorParam, serializeOperatorParam, serializeTagSelection, type Operators, type TagSelection } from "@/lib/repo-filter";
 import { ALL_DIMS, type Dimension } from "@/lib/tag-types";
 import { TagChip } from "@/components/tag-chip";
 import {
@@ -319,36 +319,43 @@ export function TagFavoritesBar({
    * fine-tune. Mirrors the cycle() behavior in TagFilterBar but
    * without the mode-advance (the user just wants to remove the
    * chip, not cycle through include / exclude / off).
+   *
+   * UC-02-01 + IF-23-01 polish (2026-08-05 flesh v2): tag slots are
+   * concatenated manually (see `buildApplyUrl`) so the browser address
+   * bar stays readable. Surviving legacy `+` / `-` / `=` prefixes are
+   * preserved verbatim — they were the wire format from the
+   * 2026-07-28 era and the read side still parses them.
    */
   const removeTagFromUrl = (dim: Dimension, slug: string) => {
-    const params = new URLSearchParams();
-    for (const k of sp.getAll("tag")) {
-      const rest = k.replace(/^[+\-=]/, "");
+    const tagSlots: string[] = [];
+    for (const k of sp.getAll('tag')) {
+      const rest = k.replace(/^[+\-=]/, '');
       const decoded = decodeURIComponent(rest);
-      // Same colon-preferred / slash-fallback parse as `currentTags`
-      // (UC-02-01 separator choice + legacy bookmark compat).
-      const colonIdx = decoded.indexOf(":");
-      const slashIdx = decoded.indexOf("/");
+      const colonIdx = decoded.indexOf(':');
+      const slashIdx = decoded.indexOf('/');
       let sepIdx: number;
       if (colonIdx === -1) sepIdx = slashIdx;
       else if (slashIdx === -1) sepIdx = colonIdx;
       else sepIdx = Math.min(colonIdx, slashIdx);
       if (sepIdx === -1) {
-        params.append("tag", k);
+        tagSlots.push(k);
         continue;
       }
       const kDim = decoded.slice(0, sepIdx);
       const kSlug = decoded.slice(sepIdx + 1);
       if (kDim === dim && kSlug === slug) continue; // drop
-      params.append("tag", k);
+      tagSlots.push(k);
     }
+    const tagQs = tagSlots.map((t) => `tag=${t}`).join('&');
     // Preserve other URL params (fav marker, view, sort, op, etc).
+    const other = new URLSearchParams();
     for (const k of sp.keys()) {
-      if (k === "tag") continue;
-      const vals = sp.getAll(k);
-      for (const v of vals) params.append(k, v);
+      if (k === 'tag') continue;
+      for (const v of sp.getAll(k)) other.append(k, v);
     }
-    router.push(params.toString() ? `/?${params.toString()}` : "/");
+    const tailQs = other.toString();
+    const merged = [tagQs, tailQs].filter(Boolean).join('&');
+    router.push(merged ? `/?${merged}` : '/');
   };
 
   return (
@@ -628,29 +635,32 @@ function buildApplyUrl(
   },
   id: string,
 ): string {
-  const params = new URLSearchParams();
-  for (const tag of favorite.tags) {
-    const prefix = tag.mode === "exclude" ? "-" : "+";
-    // UC-02-01: use `:` as the canonical dim/slug separator (matches
-    // `serializeTagSelection` in `lib/repo-filter.ts`). The bar's
-    // own `currentTags` / `captureCurrent` parsers accept BOTH `:`
-    // and `/` so old favorites written under the previous version
-    // still load.
-    params.append("tag", `${prefix}${tag.dim}:${tag.slug}`);
-  }
+  // UC-02-01 + IF-23-01 polish (2026-08-05 flesh v2): tag slots are
+  // assembled as raw strings so the browser address bar stays readable
+  // (`?tag=shape:s-doc/book&tag=~task:11-llm` instead of the v1 `%2B…`
+  // mess that `URLSearchParams.toString()` produced). The wire format
+  // itself is driven by `serializeTagSelection` so this stays in sync.
+  const tagQs = serializeTagSelection(favorite.tags)
+    .map((t) => `tag=${t}`)
+    .join('&');
   // Always write `?view=` and `?sort=` — even when they're at the
   // default — so the URL round-trips exactly the stored filter.
   // (`parseSort` defaults to `stars:desc` when `?sort=` is absent;
   // `captureCurrent` writes `fetchedAt:desc`. Writing the default
   // here closes the round-trip and prevents the fresh-favorite
   // "immediately stale" bug.)
-  params.set("view", favorite.view);
-  params.set("sort", `${favorite.sort.by}:${favorite.sort.order}`);
+  // Other params go through URLSearchParams because they are
+  // single-token (view, sort, op, fav) and don't suffer from the
+  // `:`, `/`, `+` triple encoding we'd otherwise introduce.
+  const other = new URLSearchParams();
+  other.set('view', favorite.view);
+  other.set('sort', `${favorite.sort.by}:${favorite.sort.order}`);
   const opParam = serializeOperatorParam(favorite.operators ?? {});
-  if (opParam) params.set("op", opParam);
+  if (opParam) other.set('op', opParam);
   // Canonical new param. `?saved=` is a legacy alias kept readable
   // server-side but no longer written.
-  params.set("fav", id);
-  const qs = params.toString();
-  return qs ? `/?${qs}` : "/";
+  other.set('fav', id);
+  const tailQs = other.toString();
+  const merged = [tagQs, tailQs].filter(Boolean).join('&');
+  return merged ? `/?${merged}` : '/';
 }

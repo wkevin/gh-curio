@@ -164,19 +164,29 @@ export function TagFilterBar({ tags, selection, dependencies = [], operators }: 
    * `undefined` keeps whatever operators are currently active. The
    * `?op=` query param is omitted when no dim is set to AND (so an OR-only
    * view doesn't pollute the URL).
+   *
+   * UC-02-01 + IF-23-01 polish (2026-08-05 flesh v2): `tag=` values are
+   * concatenated manually — `URLSearchParams.toString()` would turn the
+   * wire-format `:` and `/` into `%3A` / `%2F`. By appending `?tag=...`
+   * as raw strings we keep the URL fully readable and avoid the
+   * `+` → `%2B` rule (`+` is the form-urlencoded space).
    */
   const updateUrl = useCallback(
     (next: TagSelection, nextOps?: Operators) => {
       const sp = new URLSearchParams(params.toString());
+      // Tag slots are rewritten manually below, so clear them out of
+      // the URLSearchParams instance to avoid double-work.
+      const tagSlots = serializeTagSelection(next);
       sp.delete('tag');
-      for (const t of serializeTagSelection(next)) sp.append('tag', t);
       const ops = nextOps ?? activeOperators;
       const opParam = serializeOperatorParam(ops);
       if (opParam) sp.set('op', opParam);
       else sp.delete('op');
-      const qs = sp.toString();
+      const tailQs = sp.toString();
+      const tagQs = tagSlots.map((t) => `tag=${t}`).join('&');
+      const merged = [tagQs, tailQs].filter(Boolean).join('&');
       startTransition(() => {
-        router.replace(qs ? `/?${qs}` : '/', { scroll: false });
+        router.replace(merged ? `/?${merged}` : '/', { scroll: false });
       });
     },
     [params, router, activeOperators],

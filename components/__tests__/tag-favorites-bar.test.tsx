@@ -341,7 +341,9 @@ describe('Active filter chips section', () => {
     expect(pushMock).toHaveBeenCalled();
     const lastUrl = pushMock.mock.calls[pushMock.mock.calls.length - 1]?.[0] as string;
     expect(lastUrl).not.toContain('t-11-llm');
-    expect(lastUrl).toContain('d-ai%2F02-skill');
+    // v2 wire format: tag slots are appended without URLSearchParams
+    // encoding, so `:` and `/` stay readable in the address bar.
+    expect(lastUrl).toContain('domain:d-ai/02-skill');
   });
 });
 

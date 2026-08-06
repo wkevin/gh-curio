@@ -186,22 +186,28 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
   // Preserve tag filter + tag-favorite marker when toggling between
   // card and list views. The link stays a server-side Link so
   // navigation is a normal RSC re-render (no client transition).
+  //
+  // UC-02-01 + IF-23-01 polish (2026-08-05 flesh v2): tag slots are
+  // concatenated manually — `URLSearchParams.toString()` would turn the
+  // v2 wire format's `:` and `/` into `%3A` / `%2F`. The other params
+  // are single tokens (fav, view) so URLSearchParams encoding is fine.
   const linkWith = (next: Partial<{ view: ViewMode }>) => {
-    const params = new URLSearchParams();
+    const tagSlots: string[] = [];
     if (effectiveTags) {
-      for (const t of serializeTagSelection(effectiveTags as TagSelection)) {
-        params.append('tag', t);
-      }
+      tagSlots.push(...serializeTagSelection(effectiveTags as TagSelection));
     } else if (sp.tag) {
       const tags = Array.isArray(sp.tag) ? sp.tag : [sp.tag];
-      for (const t of tags) params.append('tag', t);
+      tagSlots.push(...tags);
     }
+    const tagQs = tagSlots.map((t) => `tag=${t}`).join('&');
+    const other = new URLSearchParams();
     // Canonical new param. `?saved=` is a legacy alias kept readable
     // server-side but no longer written here.
-    if (activeFavoriteId) params.set('fav', activeFavoriteId);
-    if (next.view && next.view !== 'card') params.set('view', next.view);
-    const qs = params.toString();
-    return qs ? `/?${qs}` : '/';
+    if (activeFavoriteId) other.set('fav', activeFavoriteId);
+    if (next.view && next.view !== 'card') other.set('view', next.view);
+    const tailQs = other.toString();
+    const merged = [tagQs, tailQs].filter(Boolean).join('&');
+    return merged ? `/?${merged}` : '/';
   };
 
   return (
