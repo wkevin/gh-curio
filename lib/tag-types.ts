@@ -7,8 +7,8 @@
 export type Dimension = "shape" | "modality" | "task" | "domain" | "industry";
 
 export const ALL_DIMS: readonly Dimension[] = [
-  "domain",
   "shape",
+  "domain",
   "modality",
   "task",
   "industry",

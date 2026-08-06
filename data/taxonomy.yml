@@ -21,43 +21,82 @@ dimensions:
       en: Industry
 
 tags:
-  # ─── shape: 软件发布/运行形态 ───
-  - slug: s-app
+  # ─── shape: 内容形态（AI）、版本形态（制品）───
+  - slug: s-art
+    dimension: shape
+    name_i18n:
+      zh: 制品
+      en: Artifact
+    description: 制品形态
+  - slug: s-art/app
     dimension: shape
     name_i18n:
       zh: 应用
       en: Application
     description: |
       可独立运行的 GUI 应用 / Web 服务 / 后端服务(进程常驻)。如 Docker 镜像、WAR 文件、RPM 包等，包含部署应用所需的所有组件
-  - slug: s-cli
+  - slug: s-art/cli
     dimension: shape
     name_i18n:
       zh: 命令行工具
       en: CLI
     description: |
       可独立运行的命令行工具 —— shell invocation / terminal UI; 常见有 man page / --help / 单二进制发布。
-  - slug: s-lib
+  - slug: s-art/lib
     dimension: shape
     name_i18n:
       zh: 库
       en: Library
     description: |
       可被 import / install 集成的库包 —— 有 package.json / setup.py / go.mod, 被其他项目作为依赖引入,有版本号与 API 稳定性承诺。
-  - slug: s-framework
+  - slug: s-art/doc
+    dimension: shape
+    name_i18n:
+      zh: 文档
+      en: Doc
+    description: |
+      文档，包括：Spce, 教程，说明文件……
+  - slug: s-art/book
+    dimension: shape
+    name_i18n:
+      zh: 书
+      en: Book
+    description: book
+  - slug: s-art/course
+    dimension: shape
+    name_i18n:
+      zh: 课程
+      en: Course
+    description: 课程
+  - slug: s-art/image
+    dimension: shape
+    name_i18n:
+      zh: Docker镜像
+      en: DockerImagae
+    description: |
+      Docker Image
+
+  - slug: s-role
+    dimension: shape
+    name_i18n:
+      zh: 角色
+      en: Role
+    description: 项目角色，逻辑定位
+  - slug: s-role/framework
     dimension: shape
     name_i18n:
       zh: 框架
       en: Framework
     description: |
       提供开发范式与扩展点的框架 —— 用户在框架约定下写代码被框架调用,README 多见 "a framework for X" / "plugin system" 等措辞。
-  - slug: s-sdk
+  - slug: s-role/sdk
     dimension: shape
     name_i18n:
       zh: SDK
       en: SDK
     description: |
       软件开发包，software develop kit， 开发包级别相关 task：工作流、编排器、脚手架……
-  - slug: s-sdk/workflow
+  - slug: s-role/workflow
     dimension: shape
     name_i18n:
       zh: 工作流
@@ -65,43 +104,72 @@ tags:
     description: |
       agent 自主规划/决策循环/多智能体编排。
       工作流自动化/流程编排(pipeline / DAG / 任务调度)。
-  - slug: s-sdk/runtime
+  - slug: s-role/runtime
     dimension: shape
     name_i18n:
       zh: 运行时
       en: Runtime
     description: Runtime
-  - slug: s-sdk/scaffold
+  - slug: s-role/scaffold
     dimension: shape
     name_i18n:
       zh: 脚手架
       en: Scaffold
     description: 开发脚手架
-  - slug: s-doc
+
+  - slug: s-ai
     dimension: shape
     name_i18n:
-      zh: 文档
-      en: Doc
+      zh: AI
+      en: AI
+    description: AI(人工智能)
+  - slug: s-ai/01-agent
+    dimension: shape
+    name_i18n:
+      zh: Agent
+      en: Agent
     description: |
-      文档，包括：Spce, 教程，说明文件……
-  - slug: s-doc/spec
+      可自主规划 / 调用工具的 LLM 智能体 —— 自身用 LLM 做决策循环。区别于
+      skill (skill 是被 agent 调用的"能力单元"而非 agent 本体)。
+  - slug: s-ai/02-skill
     dimension: shape
     name_i18n:
-      zh: 技术说明
-      en: Spec
-    description: Specification
-  - slug: s-doc/book
+      zh: Skill
+      en: Skill
+    description: |
+      Agent Skill 模块 —— 被 LLM agent (Claude Code / Cursor / OpenClaw
+      / Codex 等) 在运行时**动态加载**调用的能力单元。仓库结构通常:
+      顶层有 SKILL.md 或多个子目录,每个子目录对应一个独立 skill(各自有
+      SKILL.md / 自己的 README / 自己被调用的触发条件);agent 在合适场景
+      下"加载并调用"而非 install 到依赖。区别于 lib (被 npm/pip install
+      静态集成) 与 tutorial (仅作学习示例)。
+  - slug: s-ai/03-mcp
     dimension: shape
     name_i18n:
-      zh: 书
-      en: Book
-    description: book
-  - slug: s-doc/course
+      zh: MCP
+      en: MCP
+    description: |
+      Model Context Protocol (MCP) 服务器 —— 实现 Anthropic MCP 协议,
+      给 LLM agent 提供结构化工具(tools / resources / prompts)。通常有
+      mcp.json / tools 目录 / 暴露 stdio 或 HTTP 端点;被 Claude Code
+      / Cursor 等 agent 静态注册后调用。区别于 skill(通用动态加载)
+      与 lib (被 import 集成)。
+  - slug: s-ai/10-model
     dimension: shape
     name_i18n:
-      zh: 课程
-      en: Course
-    description: 课程
+      zh: Model
+      en: Model
+    description: |
+      模型权重仓库 (huggingface / HF mirror / Civitai 等)。
+      区别于 lib (代码库) 与 framework (提供训练/推理范式)。
+  - slug: s-ai/11-dataset
+    dimension: shape
+    name_i18n:
+      zh: Dataset
+      en: Dataset
+    description: |
+      数据集 / 语料仓库(原始或处理后)。区别于 lib (代码库)
+      与 model (权重而非训练数据)。
 
   # ─── domain: 技术领域 ───
 
@@ -147,60 +215,6 @@ tags:
       zh: 算法
       en: Algorithm
     description: computer and programming algorithm
-
-  - slug: d-ai
-    dimension: domain
-    name_i18n:
-      zh: AI
-      en: AI
-    description: AI(人工智能)
-  - slug: d-ai/01-agent
-    dimension: domain
-    name_i18n:
-      zh: Agent
-      en: Agent
-    description: |
-      可自主规划 / 调用工具的 LLM 智能体 —— 自身用 LLM 做决策循环。区别于
-      skill (skill 是被 agent 调用的"能力单元"而非 agent 本体)。
-  - slug: d-ai/02-skill
-    dimension: domain
-    name_i18n:
-      zh: Skill
-      en: Skill
-    description: |
-      Agent Skill 模块 —— 被 LLM agent (Claude Code / Cursor / OpenClaw
-      / Codex 等) 在运行时**动态加载**调用的能力单元。仓库结构通常:
-      顶层有 SKILL.md 或多个子目录,每个子目录对应一个独立 skill(各自有
-      SKILL.md / 自己的 README / 自己被调用的触发条件);agent 在合适场景
-      下"加载并调用"而非 install 到依赖。区别于 lib (被 npm/pip install
-      静态集成) 与 tutorial (仅作学习示例)。
-  - slug: d-ai/03-mcp
-    dimension: domain
-    name_i18n:
-      zh: MCP
-      en: MCP
-    description: |
-      Model Context Protocol (MCP) 服务器 —— 实现 Anthropic MCP 协议,
-      给 LLM agent 提供结构化工具(tools / resources / prompts)。通常有
-      mcp.json / tools 目录 / 暴露 stdio 或 HTTP 端点;被 Claude Code
-      / Cursor 等 agent 静态注册后调用。区别于 skill(通用动态加载)
-      与 lib (被 import 集成)。
-  - slug: d-ai/10-model
-    dimension: domain
-    name_i18n:
-      zh: Model
-      en: Model
-    description: |
-      模型权重仓库 (huggingface / HF mirror / Civitai 等)。
-      区别于 lib (代码库) 与 framework (提供训练/推理范式)。
-  - slug: d-ai/11-dataset
-    dimension: domain
-    name_i18n:
-      zh: Dataset
-      en: Dataset
-    description: |
-      数据集 / 语料仓库(原始或处理后)。区别于 lib (代码库)
-      与 model (权重而非训练数据)。
 
   # ─── modality: LLM / Model / Dataset 数据形态 ───
   - slug: m-vision
