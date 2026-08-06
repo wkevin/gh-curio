@@ -141,18 +141,37 @@ export function defaultOperators(input: Operators | undefined): Operators {
 }
 
 /** Prefix character that signals the tag's mode in the URL. */
+/**
+ * URL mode prefix map — UC-02-01 + IF-23-01 polish (2026-08-05 flesh v2).
+ *
+ * `+` is RFC 3986 sub-delim but `URLSearchParams.toString()` encodes it as
+ * `%2B` (it is also the `application/x-www-form-urlencoded` space escape),
+ * which makes v1 `+shape:lib` URLs always-roundtrip as `%2Bshape%3Alib`.
+ * v2 wire format side-steps that entirely:
+ *
+ *   - `include` → no prefix    (RFC 3986 unreserved, no encoding)
+ *   - `exclude` → `~` prefix    (RFC 3986 unreserved, no encoding)
+ *
+ * Old `+` / `=` / `-` prefixes are still recognised on read (`prefixToMode`
+ * + `parseOneTag`) for backwards compatibility with bookmarks minted during
+ * the 2026-07-28 era.
+ */
 const MODE_PREFIX = {
-  include: '+',
-  exclude: '-',
+  include: '',
+  exclude: '~',
 } as const satisfies Record<TagMode, string>;
 
 /**
  * Map URL prefix → mode. Returns `'include'` (the default) when unprefixed.
- * The legacy `=` (old "only") prefix is MIGRATED to `include` (UC-13-03) so
- * old bookmarks / tag presets keep filtering the same slug in.
+ *
+ * UC-02-01 + IF-23-01 polish (2026-08-05 flesh v2): the new wire format
+ * uses `~` for exclude and no prefix for include; the v1 prefixes
+ * (`+` / `=` / `-`) are still recognised here so legacy bookmarks
+ * keep filtering the same slugs in.
  */
 function prefixToMode(prefix: string | undefined): TagMode {
-  if (prefix === '-') return 'exclude';
+  if (prefix === '-' || prefix === '~') return 'exclude';
+  // `+` and `=` (the old "only" alias) both map to include.
   return 'include';
 }
 
@@ -185,7 +204,10 @@ function modeToPrefix(mode: TagMode): string {
 function parseOneTag(raw: string): { mode: TagMode; maybeDim: string; slug: string } | null {
   let rest = raw;
   let mode: TagMode;
-  if (rest.startsWith('+') || rest.startsWith('=') || rest.startsWith('-')) {
+  // UC-02-01 + IF-23-01 polish (2026-08-05 flesh v2): accept the v2 `~`
+  // exclude prefix alongside legacy `+` / `=` / `-`; otherwise include is
+  // unprefixed (no character to strip).
+  if (rest.startsWith('~') || rest.startsWith('+') || rest.startsWith('=') || rest.startsWith('-')) {
     mode = prefixToMode(rest[0]);
     rest = rest.slice(1);
   } else {
@@ -376,11 +398,16 @@ export function serializeFilterState(state: FilterState): {
   operators: Operators;
 } {
   const tags: string[] = [];
+  // UC-02-01 + IF-23-01 polish (2026-08-05 flesh v2): use the centralized
+  // `modeToPrefix` so the wire format stays in one place. v2 emits no
+  // prefix for include (`dim:slug`) and `~` for exclude (`~dim:slug`).
+  // Old bookmarks that came in as `+dim:slug` / `-dim:slug` still parse
+  // correctly via `prefixToMode`.
   for (const [dim, slugs] of Object.entries(state.include)) {
-    for (const slug of slugs ?? []) tags.push(`+${dim}:${slug}`);
+    for (const slug of slugs ?? []) tags.push(`${modeToPrefix('include')}${dim}:${slug}`);
   }
   for (const [dim, slugs] of Object.entries(state.exclude)) {
-    for (const slug of slugs ?? []) tags.push(`-${dim}:${slug}`);
+    for (const slug of slugs ?? []) tags.push(`${modeToPrefix('exclude')}${dim}:${slug}`);
   }
   // Only emit a non-default operator (AND) — `OR` is the default and
   // its presence in the URL would just add noise to round-trip. Missing

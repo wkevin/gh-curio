@@ -363,12 +363,12 @@ describe('isEmptyFilterState / hasActiveFilter', () => {
 });
 
 describe('serializeFilterState', () => {
-  it('emits include entries with + and exclude entries with -', () => {
+  it('emits include entries with no prefix and exclude entries with ~ (wire format v2)', () => {
     const out = serializeFilterState({
       include: { shape: ['lib'] },
       exclude: { task: ['ocr'] },
     });
-    expect(out.tags).toEqual(expect.arrayContaining(['+shape:lib', '-task:ocr']));
+    expect(out.tags).toEqual(expect.arrayContaining(['shape:lib', '~task:ocr']));
     expect(out.tags).toHaveLength(2);
     expect(out.operators).toEqual({});
   });
@@ -394,17 +394,30 @@ describe('serializeFilterState', () => {
   it('treats missing `operators` as all-OR (backward compat for hand-crafted states)', () => {
     const out = serializeFilterState({ include: { shape: ['lib'] }, exclude: {} });
     expect(out.operators).toEqual({});
-    expect(out.tags).toEqual(['+shape:lib']);
+    expect(out.tags).toEqual(['shape:lib']);
   });
 });
 
 describe('serializeTagSelection', () => {
-  it('preserves the original mode per entry (no expansion)', () => {
+  it('emits include entries with no prefix and exclude entries with ~ (wire format v2)', () => {
     const out = serializeTagSelection([
       { dim: 'task', slug: 'generation', mode: 'include' },
       { dim: 'shape', slug: 'lib', mode: 'exclude' },
     ]);
-    expect(out).toEqual(['+task:generation', '-shape:lib']);
+    expect(out).toEqual(['task:generation', '~shape:lib']);
+  });
+
+  it('roundtrips through legacy `+` / `-` prefixes (v2 still parses v1 bookmarks)', () => {
+    const out = serializeTagSelection([
+      { dim: 'task', slug: 'generation', mode: 'include' },
+      { dim: 'shape', slug: 'lib', mode: 'exclude' },
+    ]);
+    // v2 serialize is no-prefix / `~`; legacy parse accepts them as well.
+    const roundtripped = parseSelection(out);
+    expect(roundtripped.tags).toEqual([
+      { dim: 'task', slug: 'generation', mode: 'include' },
+      { dim: 'shape', slug: 'lib', mode: 'exclude' },
+    ]);
   });
 });
 
@@ -989,28 +1002,48 @@ describe('M11-T5: default-include with path-style slugs', () => {
     expect(matchesSelection(childRepo, state)).toBe(true);
   });
 
-  it('default include on a path-style slug round-trips through serializeTagSelection', () => {
+  it('default include on a path-style slug round-trips through serializeTagSelection (v2 no prefix)', () => {
     // serializeTagSelection should preserve the `include` mode (not silently
-    // rewrite it to `only` or drop the user selection).
+    // rewrite it to `only` or drop the user selection). v2 wire format
+    // omits the `+` prefix for include.
     const original: import('../repo-filter').TagSelection = [
       { dim: 'shape', slug: 'foo', mode: 'include' },
     ];
     const params = serializeTagSelection(original);
-    expect(params).toEqual(['+shape:foo']);
+    expect(params).toEqual(['shape:foo']);
 
     const { tags, state } = parseSelection(params, PATH_STYLE_TAXONOMY);
     expect(tags).toEqual(original);
     expect(state.include.shape).toEqual(['foo']);
   });
 
-  it('a legacy `=` path-style URL migrates to include and round-trips as `+` (UC-13-03)', () => {
+  it('a legacy `=` path-style URL migrates to include and round-trips as v2 (no prefix)', () => {
     // Old bookmarks encoded "only" as `=shape/foo`. On parse it migrates to
-    // include; re-serializing emits `+shape/foo` (the `=` prefix is retired).
+    // include; re-serializing emits `shape:foo` with NO prefix in v2
+    // (the `=` / `+` prefixes are both retired on the write side).
     const params = ['=shape/foo'];
     const { tags, state } = parseSelection(params, PATH_STYLE_TAXONOMY);
     expect(tags).toEqual([{ dim: 'shape', slug: 'foo', mode: 'include' }]);
-    expect(serializeTagSelection(tags)).toEqual(['+shape:foo']);
+    expect(serializeTagSelection(tags)).toEqual(['shape:foo']);
     expect(state.include.shape).toEqual(['foo']);
+  });
+
+  it('legacy `+shape:lib` from the 2026-07-28 era is parsed as include without rewriting', () => {
+    // Read-side backward compat: bookmarks minted during the 2026-07-28 era
+    // came in as `+shape:lib`. v2 still parses them as include, and the
+    // next re-serialize drops the `+`.
+    const { tags } = parseSelection(['+shape:lib', '-task:ocr']);
+    expect(tags).toEqual([
+      { dim: 'shape', slug: 'lib', mode: 'include' },
+      { dim: 'task', slug: 'ocr', mode: 'exclude' },
+    ]);
+    expect(serializeTagSelection(tags)).toEqual(['shape:lib', '~task:ocr']);
+  });
+
+  it('v2 `~` exclude prefix round-trips end-to-end', () => {
+    const { tags } = parseSelection(['~task:ocr']);
+    expect(tags).toEqual([{ dim: 'task', slug: 'ocr', mode: 'exclude' }]);
+    expect(serializeTagSelection(tags)).toEqual(['~task:ocr']);
   });
 });
 
