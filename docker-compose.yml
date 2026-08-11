@@ -5,6 +5,25 @@
 # Data persists in ./gh-curio-data (bind-mounted to $USER_ROOT inside the
 # container). Set ANTHROPIC_API_KEY to enable the LLM tagger; leave it unset
 # to run metadata-only.
+#
+# Port model (decoupled — the way Docker intends it):
+#
+#   Inside the container the server always listens on 3636 (the dev
+#   default, matches `pnpm dev`). No `setcap` / `cap_net_bind_service`
+#   needed, no "node: cannot bind 80" gotchas.
+#
+#   The host port you publish is decoupled — override `HOST_PORT` to map
+#   whatever host port you want onto the container's fixed 3636:
+#
+#     docker compose up -d                  # HOST_PORT defaults to 80
+#     HOST_PORT=3636 docker compose up -d  # no remap, dev-style access
+#     HOST_PORT=8080 docker compose up -d  # port 8080 on the host
+#
+#   Need the server itself to listen on a non-3636 port inside the
+#   container? That's the rare case — use plain `docker run` and override
+#   both the env and the port mapping together:
+#
+#     docker run -p 80:80 -e PORT=80 gh-curio:latest
 
 services:
   gh-curio:
@@ -14,7 +33,10 @@ services:
     image: gh-curio:latest
     container_name: gh-curio
     ports:
-      - "3636:3636"
+      # HOST_PORT is the port the host publishes (what users hit).
+      # The container side stays fixed at 3636 so the server's bind port
+      # and the published port can never drift apart.
+      - "${HOST_PORT:-80}:3636"
     environment:
       # Single shared admin password. Generate with: openssl rand -hex 32
       CURIO_ADMIN_TOKEN: ${CURIO_ADMIN_TOKEN:-}

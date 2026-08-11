@@ -11,7 +11,12 @@
 # the image, so it persists across container rebuilds / restarts.
 # ─────────────────────────────────────────────────────────────────────────────
 
-FROM node:20-bookworm-slim AS base
+# Node 22+ is required for `worker_threads.markAsUncloneable` — Next 15.5.x's
+# bundled @edge-runtime/primitives/load.js does
+#   `webidl.util.markAsUncloneable = markAsUncloneable`
+# (no `|| (() => {})` fallback) and crashes during "Collecting page data"
+# on Node 20 with `TypeError: e.util.markAsUncloneable is not a function`.
+FROM node:22-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm PATH="/pnpm:$PATH"
 RUN corepack enable
 
@@ -33,11 +38,40 @@ RUN pnpm build
 # ── runner: minimal runtime image ────────────────────────────────────────────
 FROM base AS runner
 WORKDIR /app
+
+# Production port. Defaults to 3636 (matches the dev server). Override at
+# build time with `--build-arg PORT=80`, or at run time via the `PORT` env
+# in docker-compose.yml / `docker run -e PORT=...`.
+# The runner image also grants `node` `cap_net_bind_service` (see below),
+# so a non-root process can still bind port 80 if you choose to remap.
+ARG PORT=3636
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
-    PORT=3636 \
-    HOSTNAME=0.0.0.0 \
-    CURIO_USER_DIR=/home/node/.gh-curio
+    CURIO_USER_DIR=/home/node/.gh-curio \
+    PORT=$PORT \
+    # Bind dual-stack (IPv4 + IPv6). Two reasons:
+    #   1) Docker publishes both `0.0.0.0:80` AND `[::]:80`, so the
+    #      container should accept either family from the outside.
+    #   2) `server.address()` then reports `::` instead of `0.0.0.0`,
+    #      which lets Next.js compute `appUrl = http://[::1]:${PORT}`
+    #      (see `next/dist/server/lib/start-server.js`). Without this,
+    #      HOSTNAME=0.0.0.0 makes Next.js fall back to
+    #      `appUrl = http://localhost:${PORT}` — and `getaddrinfo("localhost")`
+    #      on Debian resolves to `::1` first, so self-fetch (Server
+    #      Actions / RSC) hits `::1:80` which isn't bound and dies with
+    #      `channel N: open failed: connect failed: Connection refused`.
+    HOSTNAME=::
+
+# Allow the unprivileged `node` user to bind low ports (< 1024) by giving
+# the node binary `cap_net_bind_service`. Done at image build time so the
+# capability is encoded in the file's xattrs and survives `USER node` —
+# no need to run as root at runtime. `libcap2-bin` is purged afterwards
+# to keep the runner image slim.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libcap2-bin \
+    && setcap cap_net_bind_service=+ep /usr/local/bin/node \
+    && apt-get purge -y --auto-remove libcap2-bin \
+    && rm -rf /var/lib/apt/lists/*
 
 # The standalone output already contains a pruned node_modules + the traced
 # content/ + data/ + prompt files (see `outputFileTracingIncludes` in
@@ -52,7 +86,7 @@ USER node
 
 EXPOSE 3636
 
-# Node 20 ships a global fetch, so no curl/wget needed in the slim image.
+# Node 22 ships a global fetch, so no curl/wget needed in the slim image.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+ (process.env.PORT||3636) +'/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 

@@ -12,7 +12,7 @@ cp .env.example .env       # 填入 ANTHROPIC_API_KEY（可选填入 GITHUB_TOKE
 pnpm dev                   # → http://localhost:3636
 ```
 
-需要 Node 20+（已在 Node 24 上测试）。pnpm 9.x。
+需要 Node 22+（已在 Node 24 上测试；Next 15.5.x 的打包产物需要 `worker_threads.markAsUncloneable`，Node 20 上 build 会崩）。pnpm 9.x。
 
 ## LLM 配置 & `isLlmEnabled()` 流程
 
@@ -87,7 +87,20 @@ export CURIO_LLM_MONTHLY_BUDGET_USD=10
 
 # 2. 启动
 docker compose up -d
+# → http://<host>          （HOST_PORT 默认 80；容器内永远 listen 3636）
+
+# 想换宿主机端口（不重建镜像）：
+HOST_PORT=3636 docker compose up -d
 # → http://<host>:3636
+
+# 想让容器本身也跑 80（罕见场景 —— 比如裸 docker run）：
+docker run -d --name gh-curio \
+  -p 80:80 -e PORT=80 \
+  -e CURIO_ADMIN_TOKEN=$(openssl rand -hex 32) \
+  -v ./gh-curio-data:/home/node/.gh-curio \
+  gh-curio:latest
+# → http://<host>
+# 镜像里已给 node 加了 cap_net_bind_service，所以非 root 也能 bind 80
 
 # 数据持久在 ./gh-curio-data（bind-mount 到容器内 $USER_ROOT = /home/node/.gh-curio）
 # 升级：git pull && docker compose up -d --build

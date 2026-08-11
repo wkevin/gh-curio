@@ -25,7 +25,7 @@ If you need product context, read `README.md` first, then `docs/prd.md` (vision 
 
 CI (`.github/workflows/test.yml`) gates every PR with `pnpm typecheck && pnpm test && pnpm lint && pnpm audit --prod --audit-level=moderate`.
 
-Toolchain: **Node ≥ 20**, **pnpm 9.x** (lockfile is `pnpm-lock.yaml`; do not use npm/yarn). Path alias `@/*` → repo root (`tsconfig.json`).
+Toolchain: **Node ≥ 22** (Next 15.5.x build crashes on Node 20 — see Dockerfile header comment), **pnpm 9.x** (lockfile is `pnpm-lock.yaml`; do not use npm/yarn). Path alias `@/*` → repo root (`tsconfig.json`).
 
 ## Big-picture architecture
 
