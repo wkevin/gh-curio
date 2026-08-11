@@ -78,12 +78,10 @@ gh-curio 用 Claude / GPT 给新加的 repo 自动建议 tag。整套开关流�
 **不是必需**——日常开发 `pnpm dev` 更直接；Docker 面向"24/7 在线 + 数据持久 + 系统维护"的场景。
 
 ```bash
-# 1. 生成 admin 密码
-export CURIO_ADMIN_TOKEN=$(openssl rand -hex 32)
-# 可选：启用 LLM 自动打标
-export ANTHROPIC_API_KEY=sk-ant-...
-# 可选：限制每月 LLM 花费
-export CURIO_LLM_MONTHLY_BUDGET_USD=10
+# 1. 跟 dev 共用同一个 .env（一份 .env 同时给 pnpm dev 和 docker compose 用）
+cp .env.example .env
+# 打开 .env 填入 ANTHROPIC_API_KEY（必填才用 LLM 打标）+ CURIO_ADMIN_TOKEN（必填）
+# 可选: GITHUB_TOKEN / CURIO_LLM_MONTHLY_BUDGET_USD / HOST_PORT ...
 
 # 2. 启动
 docker compose up -d
@@ -107,7 +105,7 @@ docker run -d --name gh-curio \
 # 卸载：docker compose down  （./gh-curio-data 保留，可手工备到 git）
 ```
 
-完整 env 模板见 `.env.docker.example`。构建产物是 Next.js standalone bundle（`.next/standalone`），最终镜像 < 200MB（`next.config.mjs` 的 `outputFileTracingIncludes` 把 `data/` + `content/` + `lib/prompts/` 都打进去，所以 LLM 打标用的 prompt 文件不会在 standalone build 后 ENOENT）。
+完整 env 模板见 `.env.example`（dev 和 docker 共用同一份）。构建产物是 Next.js standalone bundle（`.next/standalone`），最终镜像 < 200MB（`next.config.mjs` 的 `outputFileTracingIncludes` 把 `data/` + `content/` + `lib/prompts/` 都打进去，所以 LLM 打标用的 prompt 文件不会在 standalone build 后 ENOENT）。
 
 deploy 到 **GitHub Pages 不行**——Pages 只服务静态 HTML。本应用的 `$USER_ROOT` fs 写、Server Actions、长跑 daemon（IF-25-01 refresh scheduler）都要求 Node.js runtime + 持久 volume。最小可工作 deploy 是单 VPS + Docker，或托管到 Fly.io / Railway。详见 `docs/add.md` §5.1 部署拓扑。
 

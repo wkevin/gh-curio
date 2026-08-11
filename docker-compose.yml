@@ -42,6 +42,16 @@ services:
       CURIO_ADMIN_TOKEN: ${CURIO_ADMIN_TOKEN:-}
       # Optional — enables the LLM tag suggester when set.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Optional — override the Anthropic endpoint (e.g. MiniMax proxy,
+      # Azure, in-house gateway). Leave empty for the official API.
+      ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-}
+      # Optional — OpenAI fallback chain (see lib/llm-provider.ts).
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      # GitHub metadata fetcher. Without this, the unauthenticated path is
+      # capped at 60 req/hr per source IP — easily exhausted once you have
+      # a few dozen repos. Set one to lift that cap.
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       # Optional — monthly LLM budget alert threshold (USD). See IF-03-08.
       CURIO_LLM_MONTHLY_BUDGET_USD: ${CURIO_LLM_MONTHLY_BUDGET_USD:-}
       # Where the knowledge base lives inside the container (matches the volume).
