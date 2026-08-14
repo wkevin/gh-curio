@@ -73,7 +73,7 @@
   - **DOD**(必选): 粘贴 `https://github.com/<owner>/<name>` 或 `owner/name`,端到端 < 30s,K-3 验收 — 元数据三文件已写,详情页可访问;LLM 至少 1 条候选 tag(除非上游故障,记 stderr);用户能在详情页勾选 / hover 看 rationale
   - **关联 IF**: IF-01-01 / IF-02-01 / IF-03-06 / IF-04-05
   - **优化升级**:
-    - [ ] AddRepo result view「LLM 未启用」警告守卫:仅当 `result.enriched.length === 0 && !result.llmError` 时才显示,tag 已成功返回或 LLM 已报错时不弹误报(2026-08-14 flesh)
+    - [x] AddRepo result view「LLM 未启用」警告守卫:仅当 `result.enriched.length === 0 && !result.llmError` 时才显示,tag 已成功返回或 LLM 已报错时不弹误报(2026-08-14 flesh)
     - [ ] `next.config.mjs` `NEXT_PUBLIC_LLM_ENABLED` 求值补 `~/.claude/settings.json` env block 解析(对齐 `lib/llm.ts:providerHasKey()` 检测面),保证 server 能跑 LLM 时 client bundle 也感知为 enabled(2026-08-14 flesh)
 
 - [x] **UC-01-02** [P1]

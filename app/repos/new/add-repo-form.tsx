@@ -223,7 +223,7 @@ export function AddRepoForm() {
             </div>
           )}
 
-          {!llmEnabled && (
+          {!llmEnabled && result.enriched.length === 0 && !result.llmError && (
             <p className="mt-2 text-sm text-amber-600 dark:text-amber-400">
               <Sparkles className="inline h-4 w-4" /> LLM 智能打标未启用（缺少{' '}
               <code>ANTHROPIC_API_KEY</code> 或 <code>ANTHROPIC_AUTH_TOKEN</code>
