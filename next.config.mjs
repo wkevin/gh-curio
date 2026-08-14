@@ -1,4 +1,28 @@
 /** @type {import('next').NextConfig} */
+// Mirror of `lib/llm-config.ts:loadClaudeSettings()` — read the `env` block
+// from `~/.claude/settings.json` so `NEXT_PUBLIC_LLM_ENABLED` reflects the
+// same auto-discovery surface the server's `providerHasKey()` checks at
+// runtime. Inlined here because `next.config.mjs` is loaded before any user
+// module and importing `@/lib/llm-config` would drag in process.env merge
+// side effects + the codex TOML parser at build time. Keep the path and the
+// env-key names in sync with `lib/llm-config.ts`.
+import { readFileSync, existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+function readClaudeSettingsEnv() {
+  try {
+    const p = join(homedir(), '.claude', 'settings.json');
+    if (!existsSync(p)) return {};
+    const raw = JSON.parse(readFileSync(p, 'utf-8'));
+    return (raw && typeof raw === 'object' && raw.env) || {};
+  } catch {
+    return {};
+  }
+}
+
+const _claudeEnv = readClaudeSettingsEnv();
+
 const nextConfig = {
   // IF-08-05 — emit a self-contained server bundle (`.next/standalone`) so the
   // Docker `runner` stage can ship just that + static assets in a < 200MB
@@ -24,7 +48,10 @@ const nextConfig = {
   // doesn't say "LLM disabled" when only the alias is set.
   env: {
     NEXT_PUBLIC_LLM_ENABLED:
-      process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN
+      process.env.ANTHROPIC_API_KEY ||
+      process.env.ANTHROPIC_AUTH_TOKEN ||
+      _claudeEnv.ANTHROPIC_API_KEY ||
+      _claudeEnv.ANTHROPIC_AUTH_TOKEN
         ? 'true'
         : 'false',
   },

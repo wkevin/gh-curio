@@ -74,7 +74,7 @@
   - **关联 IF**: IF-01-01 / IF-02-01 / IF-03-06 / IF-04-05
   - **优化升级**:
     - [x] AddRepo result view「LLM 未启用」警告守卫:仅当 `result.enriched.length === 0 && !result.llmError` 时才显示,tag 已成功返回或 LLM 已报错时不弹误报(2026-08-14 flesh)
-    - [ ] `next.config.mjs` `NEXT_PUBLIC_LLM_ENABLED` 求值补 `~/.claude/settings.json` env block 解析(对齐 `lib/llm.ts:providerHasKey()` 检测面),保证 server 能跑 LLM 时 client bundle 也感知为 enabled(2026-08-14 flesh)
+    - [x] `next.config.mjs` `NEXT_PUBLIC_LLM_ENABLED` 求值补 `~/.claude/settings.json` env block 解析(对齐 `lib/llm.ts:providerHasKey()` 检测面),保证 server 能跑 LLM 时 client bundle 也感知为 enabled(2026-08-14 flesh)
 
 - [x] **UC-01-02** [P1]
   - **作为** 翻阅逐渐增长收藏的开发者
