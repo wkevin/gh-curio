@@ -135,6 +135,26 @@ vi.mock('@/lib/llm-background', () => ({
   runBackgroundSuggest: vi.fn(),
 }));
 
+// UC-09-05 — audit log writes go through `recordAudit`, which is
+// fire-and-forget and touches the user's filesystem. We mock the module
+// so tests stay hermetic AND we can assert on the audit call shape (the
+// happy-path tests in this file were previously silent on whether the
+// add/delete/etc. actions actually recorded an audit row — this is the
+// first action to wire that up as a regression check).
+vi.mock('@/lib/audit-log', () => ({
+  recordAudit: vi.fn(),
+  appendAudit: vi.fn(),
+  readAudit: vi.fn().mockResolvedValue([]),
+  readAuditPage: vi.fn().mockResolvedValue({
+    records: [],
+    total: 0,
+    page: 1,
+    size: 50,
+    pages: 1,
+  }),
+  MAX_BYTES: 10 * 1024 * 1024,
+}));
+
 // M13-T1: server-side permission gate. Each write action now consults
 // `config.uiVisibility.<key>` BEFORE doing any I/O. The full per-action
 // coverage (true ⇒ allow, false ⇒ reject) lives in `permissions.test.ts`;
@@ -177,6 +197,7 @@ import {
 import * as repoStore from '@/lib/repo-store';
 import { FrontmatterParseError } from '@/lib/frontmatter';
 import { GitHubNotFoundError, GitHubRateLimitError, GitHubServerError } from '@/lib/github';
+import { recordAudit } from '@/lib/audit-log';
 
 /* ────────────────────────────────────────────────────────────────────────── */
 /*  Helpers                                                                   */
@@ -393,6 +414,51 @@ describe('addRepoAction', () => {
   it('rejects empty input', async () => {
     // Zod requires `url.min(1)`; empty string should be rejected.
     await expect(addRepoAction({ url: '' })).rejects.toThrow();
+  });
+
+  it('UC-09-05: records an addRepo audit row on success', async () => {
+    // Regression for the 2026-08-15 bug: `addRepoAction` previously
+    // omitted `recordAudit`, so the admin timeline only saw the
+    // follow-up `updateRepoTags` and looked like addRepo was eaten.
+    vi.mocked(runScraper).mockResolvedValue(mockMeta());
+    vi.mocked(repoStore.upsertRepo).mockResolvedValue({ slug: 'facebook/react' });
+    vi.mocked(recordAudit).mockClear();
+
+    await addRepoAction({ url: 'https://github.com/facebook/react' });
+
+    expect(recordAudit).toHaveBeenCalledWith('addRepo', { slug: 'facebook/react' });
+  });
+
+  it('UC-09-05: records addRepo even on the llmDetach path', async () => {
+    // The detached-LLM early-return branch must not skip the audit row —
+    // otherwise the batch-add UI would leave no per-repo footprint in
+    // the timeline until the user's later `updateRepoTags` call.
+    vi.mocked(runScraper).mockResolvedValue(mockMeta());
+    vi.mocked(repoStore.upsertRepo).mockResolvedValue({ slug: 'facebook/react' });
+    vi.mocked(recordAudit).mockClear();
+
+    await addRepoAction({ url: 'https://github.com/facebook/react', llmDetach: true });
+
+    expect(recordAudit).toHaveBeenCalledWith('addRepo', { slug: 'facebook/react' });
+  });
+
+  it('UC-09-05: does NOT record addRepo when the scraper 404s before any I/O', async () => {
+    // `addRepoAction` turns a scraper failure into a soft `githubError`
+    // return without writing the repo file. No repo was added → no audit
+    // row. (Otherwise the admin timeline would falsely show a phantom
+    // add for every failed URL.)
+    vi.mocked(runScraper).mockRejectedValue(
+      Object.assign(new Error('Not Found'), {
+        name: 'GitHubNotFoundError',
+        status: 404,
+      }),
+    );
+    vi.mocked(recordAudit).mockClear();
+
+    const result = await addRepoAction({ url: 'https://github.com/facebook/react' });
+
+    expect(result.githubError).toBeDefined();
+    expect(recordAudit).not.toHaveBeenCalledWith('addRepo', expect.anything());
   });
 });
 

@@ -519,6 +519,13 @@ export async function addRepoAction(input: z.infer<typeof AddRepoInput>): Promis
     '',
   );
 
+  // UC-09-05 — record the add in the audit log. Fires before the LLM /
+  // readme / revalidate branches so both the blocking and `llmDetach`
+  // paths emit a single `addRepo` row. Without this, the admin timeline
+  // only saw the follow-up `updateRepoTags` (bug 2026-08-15: `addRepo`
+  // was in the enum but no caller emitted it).
+  recordAudit('addRepo', { slug });
+
   // M11-T2 — persist the full README to `<slug>/readme.md`. Best-effort:
   // a failure here (disk full, permission flapping) is non-fatal — we warn
   // and let the next refresh fill it in.
