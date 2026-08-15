@@ -1696,7 +1696,7 @@
 
 > 让知识库 owner 把 gh-curio 的关键变更(默认 addRepo,可配置)暴露为标准 RSS 2.0 feed,被外部 RSS reader 订阅,跨设备 / 共享场景下无需登录 web UI 即可观察知识库活动。
 
-- [ ] **UC-21-01** [P3]
+- [x] **UC-21-01** [P3]
   - **作为** 自部署 gh-curio 在 VPS / NAS / 内网的单用户
   - **我希望** 把 `/feed.xml` URL 粘到 NetNewsWire / Feedly / Inoreader 等 RSS reader 即可订阅,自动收到 addRepo(默认)与可配置其他动作的事件流
   - **以便** 跨设备 / 共享场景下「谁加了什么 repo / 改了哪些 tag」可被外部观察,不依赖登录 web UI 也不需要每次打开浏览器

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
-import { Github, Library, Settings as SettingsIcon, Tags } from 'lucide-react';
+import { Github, Library, Rss, Settings as SettingsIcon, Tags } from 'lucide-react';
 import { FsEventListener } from '@/components/fs-event-listener';
 import { ThemeToggle, THEME_STORAGE_KEY } from '@/components/theme-toggle';
 import { ThemePresetPicker } from '@/components/theme-preset-picker';
@@ -105,6 +105,19 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head>
         <script dangerouslySetInnerHTML={{ __html: bootstrap }} />
         <style dangerouslySetInnerHTML={{ __html: paletteCss }} />
+        {/*
+          IF-26-01 / UC-21-01 — RSS feed auto-discovery. Hidden when
+          rss.enabled is false. The route handler at /feed.xml is the
+          source of truth for the body; this <link> is purely declarative.
+        */}
+        {config.rss.enabled && (
+          <link
+            rel="alternate"
+            type="application/rss+xml"
+            href="/feed.xml"
+            title="gh-curio activity"
+          />
+        )}
       </head>
       <body className="min-h-screen flex flex-col">
         {/* Skip-to-content link (M8-T3). First focusable element on the page
@@ -189,6 +202,26 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                   locale from context so the label re-renders on toggle
                   without a server round-trip. */}
               <LocaleToggle />
+              {/*
+                IF-26-01 / UC-21-01 — RSS feed link. Renders only when
+                `rss.enabled` is true. Opens in a new tab so the in-app
+                navigation isn't interrupted by a feed reader pulling the
+                document; `rel="alternate"` signals the semantic role to
+                crawlers and screen readers.
+              */}
+              {config.rss.enabled && (
+                <Link
+                  href="/feed.xml"
+                  target="_blank"
+                  rel="alternate"
+                  type="application/rss+xml"
+                  className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-accent-foreground focus:outline-none transition-colors"
+                  aria-label="RSS feed"
+                  title="RSS feed"
+                >
+                  <Rss className="h-4 w-4" />
+                </Link>
+              )}
               <Link
                 href="https://github.com"
                 target="_blank"
