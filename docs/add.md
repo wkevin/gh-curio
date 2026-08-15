@@ -824,6 +824,20 @@ app/icon.tsx / app/apple-icon.tsx → 硬编码 background: '#3b82f6' (default p
 | DA-34 | industry 维度锚定与 5-dim 扩展(UC-14-06,2026-07-28 flesh) | 4 维扩 5 维,新增 `industry` 维度表达"repo 服务 / 隶属的业务行业"(fintech / healthtech / edtech / govtech / gamedev / ecommerce ...)。**与 domain 边界**:`domain` = "软件应用领域"(devtools / cloud / ML / web),`industry` = "为哪个行业服务"(fintech / healthtech);同一 repo 可同时 `domain=fintech` + `industry=finance`(语义正交不冗余)。**初始空 list**:`data/taxonomy.yml` 的 industry 段只写 description 占位 + 空 tags list,沿用 UC-04-07 用户 taxonomy 覆盖机制扩充;不开初始枚举避免锁死未来演进。**位置**:维度排序 shape / modality / task / domain / industry(放最后,业务上下文作为最外层封装)。**数据迁移**:现有 repo 全部 `industry=[]` 不回填,用户手动后填或 LLM 批量补(IF-15-01 扩展支持) | 选"独立维度"而非"塞进 domain 子级":双层 `domain/finance/fintech` 强迫两层语义挤一个 dim,选择 + LLM 打标都困难;空 list 起步而非初始枚举避免 lock-in,与 UC-04-07 用户覆盖机制自然对齐 | 5 维 union type 改 + taxonomy.yml 加 dim + Zod schema 加 optional field(默认 `[]`);LLM prompt 加 industry 维度;tag-editor / filter-bar / chip / tree / export 全部 5 维化;0 新 IF,IF-15-01(4-dim 重构后端)扩展到 5-dim | 🟢 已决(本 flesh) |
 | DA-35 | RSS feed 来源与公开边界(UC-21-01,2026-08-15 flesh) | 数据源复用 `lib/audit-log.ts:readAudit({ limit: 100 })`(append-only JSONL)+ `data/config.json` 加 `rss: { enabled: true, actions: ['addRepo'] }` 字段(沿用 IF-18-01 `$USER_ROOT/config.json` 覆盖路径);`/feed.xml` 公开 Route Handler 无鉴权(假设部署在内网 / VPN 后,符合 N-3 单用户本地),`Content-Type: application/rss+xml; charset=utf-8`;item 字段最小化:`<title>[<action>] <slug></title>` + `<pubDate>ISO 8601</pubDate>` + `<link>/repos/<slug></link>` + `<guid>/repos/<slug></guid>`,**不暴露** notes / readme / description 等用户私有字段;header 全局右上角恒定 RSS icon link(`<a href="/feed.xml" target="_blank" rel="alternate" type="application/rss+xml">`)+ `<head>` 含 `<link rel="alternate" type="application/rss+xml" href="/feed.xml" title="gh-curio activity">` 给 reader 自动发现;`rss.enabled: false` 时 `/feed.xml` 返 404 + icon 隐藏;磁盘缓存 `$USER_ROOT/.cache/feed.xml`(60s `Cache-Control` 同时给浏览器)+ chokidar 监听 `.audit-log.jsonl` 变化即 `fs.rm(cacheFile)` 失效(沿用 IF-25-02 同款 append 风格 + DA-11 fs-watcher 通道);`AuditAction` 类型从 `lib/audit-log.ts` re-import,RSS 输出 action 与审计日志 action 字面一致 | 复用 audit-log 而非新建独立 RSS-log vs 新建独立文件双写(代码复用最大,无第二份存储);公开无鉴权 vs admin token URL 参数(单用户本地应用部署在内网后无远程攻击面,token 模式让 RSS reader 永久带 token 不优雅);item 最小化 vs 暴露 description / tags / stars(默认配置下 user 不希望 tag 编辑历史等敏感 metadata 通过 feed 泄漏,标题 + 时间 + 链接足够标识事件);磁盘缓存 vs 内存缓存(进程重启不丢 cache,RSS reader 拉取走 cache 后无 IO);fs-watcher 失效 vs TTL 失效(写 audit 即时可见,RSS reader 拉到的是「当下最新」而非「60s 前」)| `lib/rss.ts` 三个纯函数 (`escapeXml` / `auditRecordToItem` / `generateFeedXml`) 易测试,无 React / 无 Node IO;XML 转义兜底 `<` / `>` / `&` / 引号 + emoji;header RSS icon 用 inline SVG 无新依赖;`AuditAction` 枚举驱动 `rss.actions` Zod 校验防拼写错;baseUrl 从 `process.env.NEXT_PUBLIC_BASE_URL` 或 request URL derive,缺省 `http://localhost:3636`;与 N-3 单用户本地 + DA-11 chokidar + IF-18-01 配置覆盖 + IF-09-05 audit log 全部正交,0 新 IF 入口(只加 IF-26-01 一个) | 🟢 已决(本 flesh) |
 | DA-36 | favicon 动态生成(UC-22-01,2026-08-15 flesh) | Next.js 15 原生 `app/icon.tsx`(32x32 favicon,`runtime='edge'`)+ `app/apple-icon.tsx`(180x180 apple-touch-icon)两个 RSC 文件,各自 `export default async () => ImageResponse(...)`(`next/og` 模块,Next.js 自带,0 新依赖);背景填充 `--accent` brand 色(默认 `#3b82f6` blue-500,即 `lib/theme-presets.ts` `PRESET_PALETTES.default.accent`)+ 居中白色 "g" 字(系统字体 weight 700,32x32 用 24px / 180x180 用 130px)+ 圆角 6 / 22px;Next.js 自动识别 `icon.tsx` / `apple-icon.tsx` 文件名 → 自动给 `<head>` 注入 `<link rel="icon" type="image/png" sizes="32x32" href="/icon">` + `<link rel="apple-touch-icon" sizes="180x180" href="/apple-icon">`,layout 不改;**0 静态资源文件**(不提交 `public/favicon.ico` / `public/icon.png` / `app/favicon.ico`) | Next.js 动态 `app/icon.tsx` vs 静态 `public/favicon.ico`(动态生成与 Next.js 路由同源,改设计只改 JSX 不重 build 静态资产;静态 ICO 需要 PS/Figma 出图 + 多尺寸托管);`next/og` ImageResponse vs `@vercel/og` / `sharp` / `canvas`(0 新依赖,Next.js 自带 ImageResponse 直接出 PNG);`runtime='edge'` vs `nodejs`(无 filesystem 依赖,edge 更快;无 LLM / no IO);brand 色硬编码 `#3b82f6` vs theme-preset 联动(`cookies()` 读 preset 让 favicon 跟主题,首期 v1 用 hardcode 简单)| 浏览器 tab / 收藏夹 / PWA 添加到桌面立即看到品牌 favicon,无需 Figma 出图;0 静态资源文件,build 体积不增;`next/og` 已被项目其他路由 / OG image 使用,模式成熟;`runtime='edge'` 与项目无冲突;与 UC-07-05 theme-preset 正交,后续可读 cookie 升级 | 🟢 已决(本 flesh) |
+| DA-37 | 纯前端 SPA 部署模型(UC-23-01..08,2026-08-15 flesh) | 静态 SPA 部署到 GitHub Pages(`<user>.github.io/gh-curio`)+ 1 个 Cloudflare Worker(仅 OAuth code 换 token + 可选 LLM proxy)。SPA = Next.js 15 `output: 'export'` 模式(`next.config.mjs` 加 `output: 'export'`,删除 `server/actions/*` 与 `app/api/*` mutate 路由,SSE route 删除,`middleware.ts` 删除)。Client routing 用 `next/navigation` 的 `notFound` + `useRouter`。| 静态 SPA + serverless 函数 vs 完整 Docker 部署(v0.x)| 部署成本 = $0(GitHub Pages 公开 repo 免费 + Cloudflare Worker 免费额度 100k req/天);无需运维 Node 进程;DBA / 反代 / TLS 证书全免;备份 = 用户自己 git push;多设备同步天然解决;RSS feed.xml 可静态托管 | 🟢 已决(本 flesh) |
+| DA-38 | GitHub App OAuth over PAT(UC-23-01,2026-08-15 flesh) | 用户认证用 GitHub App + OAuth,不用 Personal Access Token(PAT)| GitHub App OAuth vs PAT | UX:用户点按钮跳转授权,无需复制 token 粘贴;生命周期:GitHub App 自动 refresh token,PAT 过期用户感知不到;权限最小化:GitHub App 只申请 `contents:write` + `metadata:read`,PAT 默认是 `repo` 全权限过度授权;install 一次多 repo,PAT 一 repo 一 token 烦;`anthropic-dangerous-direct-browser-access` 风格的安全披露可在 GitHub App 设置页托管,无需 README 警告 | 🟢 已决(本 flesh) |
+| DA-39 | 浏览器 Octokit for Contents API(零数据路径代理)(IF-28-02 / IF-28-03,2026-08-15 flesh) | 数据读写全部走 `@octokit/rest` browser bundle(`@octokit/rest` 21.x 支持 browser export),从浏览器直接打 `api.github.com` Contents API。OAuth 代理函数**只**做 code exchange + LLM proxy,**不**做 Contents API proxy。| 浏览器直连 Contents API vs 全代理 | Contents API 在浏览器直接调无 CORS 限制(GitHub API 默认允许所有 Origin);零额外网络跳 = 延迟最低;代理函数职责单一 = 部署最简;`@octokit/rest` browser bundle 仅 ~50KB gzip,体积可接受 | 🟢 已决(本 flesh) |
+| DA-40 | 乐观并发:Contents API 409-retry 替代 proper-lockfile(IF-28-02 / IF-28-03,2026-08-15 flesh) | 并发写冲突检测走 Contents API 的 `expected_sha` 机制 + 自动 retry 最多 3 次(指数退避 100ms/300ms/900ms),彻底删除 `lib/lock.ts` / `proper-lockfile` 依赖。| 乐观并发(409-retry) vs 悲观锁(proper-lockfile) | 浏览器端无 fs = `proper-lockfile` 物理不可用;Contents API 的 `expected_sha` 缺失 → server 返 409 + current SHA 是天然 compare-and-swap;多 tab / 多浏览器并发在 git-as-DB 模型下天然需要 optimistic locking,而不是 pessimistic lock;retry 策略简单清晰(3 次指数退避),无死锁风险 | 🟢 已决(本 flesh) |
+| DA-41 | BroadcastChannel 取代 SSE(UC-23-06 / IF-28-05,2026-08-15 flesh) | 跨 tab / 跨视图数据同步用 `BroadcastChannel('gh-curio')` + `localStorage` `storage` 事件 fallback,删除 `app/api/events/route.ts`(SSE)+ `lib/fs-watcher.ts`(chokidar 在静态部署中无意义,因为没有进程内 fs 可监听)| BroadcastChannel vs SSE vs WebSocket | SPA 无 Node 进程 = 无 chokidar;BroadcastChannel API W3C 标准,Chrome/Firefox/Safari/Edge 全支持;同源 tab 间零延迟消息;payload 可控(只传 slug + sha,正文由接收端 re-fetch) | 🟢 已决(本 flesh) |
+| DA-42 | Anthropic `anthropic-dangerous-direct-browser-access` 直连(UC-23-05 / IF-28-04,2026-08-15 flesh) | Anthropic provider 调用自动加 `anthropic-dangerous-direct-browser-access: true` request header,从浏览器直接打 `https://api.anthropic.com/v1/messages`,**不**经 LLM proxy。| Anthropic 浏览器直连 vs 全部经 proxy | Anthropic 2024 官方支持浏览器直连(`anthropic-dangerous-direct-browser-access` 是官方 CORS 解决方案);用户责任自担 key 暴露风险。OpenAI / Custom 因 CORS 限制仍走 `/api/llm-proxy`(IF-28-08) | 🟢 已决(本 flesh) |
+| DA-43 | LLM provider 矩阵:Anthropic + OpenAI + Custom(UC-23-05 / IF-28-04,2026-08-15 flesh) | Settings 提供三 provider tab(Anthropic / OpenAI / Custom OpenAI-compatible),每个含 `baseUrl` / `apiKey` / `model` 三字段,API key 各自存 `localStorage['gh-curio.llm.<provider>.apiKey']`。| Anthropic-only vs Anthropic + OpenAI + Custom | Anthropic 是 default(given CORS 直连,DA-42);OpenAI 用户量大,加之 CORS 限制用 `/api/llm-proxy` 兜底;Custom 兼容 OpenAI-compatible 国内代理(zhipu / moonshot / minimax 等),开放生态 | 🟢 已决(本 flesh) |
+| DA-44 | 刷新调度:浏览器 setInterval OR GitHub Action cron(二选一,Settings 切换)(IF-28-06,2026-08-15 flesh) | Settings 提供 toggle:① `browser` 模式 = `setInterval` 客户端调度(tab 关闭即停);② `github-action` 模式 = 用户自己配置 `.github/workflows/refresh.yml`,按 cron 周期 commit 触发刷新,SPA 读最新 `.gh-curio/refresh-log.jsonl` 展示历史。| 浏览器调度 vs GitHub Action cron vs 进程内 daemon | 浏览器模式简单(默认),dev 期零配置;GitHub Action 模式适合「我想要 24/7 自动刷,即使浏览器没开」的用户;两种模式互斥,默认 `browser`,可切换;不强制 commit `.github/workflows/refresh.yml` 到 gh-curio 仓库(它是用户仓库,模板化提供)。DA-22 进程内 daemon 彻底废弃 | 🟢 已决(本 flesh) |
+
+> **§7.1 v2 升级总览(2026-08-15 flesh)**:
+> - **DA-2 / DA-11 / DA-12 / DA-15 / DA-17 / DA-22** 各自加 `**优化升级**` 段(详见 §7.2 各 ADR long-form)
+> - **DA-32 全量备份与恢复**:**deprecated**(v2 数据天然在用户 git repo,「备份 = `git clone`,恢复 = `git pull` 或 clone 到新浏览器 + OAuth 登录);`/api/backup` route handler 删除;`lib/backup.ts` / `lib/restore.ts` 归档;Settings 显式显示 git clone 命令
+> - **DA-35 RSS feed 来源与公开边界**:`/feed.xml` 公开 route handler 删除;改走 [IF-28-07 浏览器端 RSS 生成](./tasks.md) 三选项(`repo` commit / `download` blob / `off`);默认 `off`(防意外公开)
+> - **DA-1 / DA-6 / DA-7**(灵魂约束 — 字段归属 + LLM schema)零变化;v2 字段归属物理落地 = SHA-compare + 409-retry([DA-40](./add.md))
 
 ### 7.2 关键 ADR 详解
 
@@ -932,6 +946,11 @@ app/icon.tsx / app/apple-icon.tsx → 硬编码 background: '#3b82f6' (default p
 - ⚠️ 单进程 append 安全，多进程部署需换 OTLP / Sentry 等外部聚合（v1 不涉及）
 - ⚠️ `fields?` 仅 key 列表的设计需要在每个 action 入口显式维护 → 漏一处即静默；靠 unit test + code review 把关
 
+**优化升级(v2,2026-08-15 flesh)**:
+- [ ] audit log 路径从 `$USER_ROOT/.audit-log.jsonl` 移到 git repo 内 `.gh-curio/audit.jsonl`(append via Contents API,每 N 条 batch commit 一次,默认 N=10 或 60s 强制 flush)
+- [ ] 隐私边界:audit log 默认**不** commit 到公开 repo,Settings 提供 toggle「commit audit log to repo」(默认 off;开了即等同 RSS 公开 — [IF-28-07](./tasks.md) 同样默认 off)
+- [ ] 写入路径:`recordAudit()` 改造为 `git-store/contents.appendJsonl(path, entry)`([IF-28-02](./tasks.md) 子方法),自动 SHA-compare + 409-retry
+
 #### DA-16: Tag 维度依赖规则表达形式(UC-10)
 
 📋 **Context**：四个 tag 维度（shape / modality / task / domain-app）之间存在语义依赖——例如 `shape=lib/framework` 时 `modality` 字段没有意义；`shape=model/dataset` 时才需要 `modality` + `task`。当前 `data/taxonomy.yml` 只记录每个维度的 enum 值，没有任何形式表达维度间依赖。结果：① TagEditor 编辑时强迫用户面对不适用维度的空编辑区；② LLM `suggestTags` 收到完整 enum 提示但不知道哪些维度在当前 shape 下应该被排除，乱填；③ 筛选 `shape=model + modality=text` 等"按预期应有结果"的组合时，遇到空结果无法预期是"无数据"还是"组合非法"。需要在不破坏 v1 数据兼容性的前提下引入依赖规则。
@@ -991,6 +1010,11 @@ dependencies:
 >
 > 关联条目：`lib/llm.ts:suggestTags` 改造 / `lib/llm-background.ts`(新)/ `lib/repo-store.patchLlmSuggestedTags`(新)/ `server/actions/repos.ts:addRepoBatchAction`(新)/ `components/add-repo-form.tsx` 多行 textarea + 分隔符 placeholder。具体 UC/IF 见 tasks.md UC-12 / IF-12。
 
+**优化升级(v2,2026-08-15 flesh)**:
+- [ ] 「后台跑」worker 从 Next.js 进程内 Promise 搬到浏览器 Web Worker(避免主线程卡 UI);[IF-28-04 浏览器 LLM provider 抽象](./tasks.md) 异步化调用已天然支持 worker
+- [ ] 「结果推送」从 SSE 改走 [DA-41 BroadcastChannel](./add.md)(同 tab / 多 tab)+ SWR `mutate`(单 tab)
+- [ ] LLM 调用从 server SDK 改为浏览器 `fetch`(IF-28-04);API key 从 env 改 `localStorage['gh-curio.llm.<provider>.apiKey']`
+
 #### DA-2: `$USER_ROOT` vs `$ROOT` 分离（v0 即定）
 
 📋 **Context**:用户数据要"git 仓库即可备份",但又不想污染 git 入库。
@@ -1004,6 +1028,11 @@ dependencies:
 - ✅ 测试用 `setRoot(tmpdir)` + `setUserRoot(tmpdir)` 切根
 - ⚠️ 部署/首次跑要确认 `$USER_ROOT` 权限 + 路径存在(middleware 不强制)
 - ⚠️ 用户需理解"git 备份 = 备份 `$USER_ROOT`,不是 `$ROOT`"——README 已强调
+
+**优化升级(v2,2026-08-15 flesh)**:
+- [ ] `$USER_ROOT` 在纯前端部署下重新定义为 `{ owner, repo, branch }` 三元组,存 `localStorage['gh-curio.target']`,取代 v0.x 文件系统路径;`.gh-curio/` 在 git repo 内是子目录而非 `~/.gh-curio/`
+- [ ] `CURIO_USER_DIR` 环境变量在静态部署中无意义,代码中保留兼容层(Settings 提示「请在 Settings 选择目标 repo」)
+- [ ] 数据搬迁路径(详见 [DA-37 §纯前端 SPA 部署模型](./add.md) + [tasks.md UC-23-02 选目标 repo](./tasks.md)):首次 OAuth 后 Settings 选目标 repo → IF-28-02 自动 commit init 三件套(`taxonomy.yml` + `.gh-curio/README.md` + `.gh-curio/audit.jsonl`)
 
 #### DA-4: 写盘走 `atomicWrite`(tmp + rename)
 
@@ -1094,6 +1123,10 @@ dependencies:
 - ⚠️ 进程内 chokidar:重启 dev server 需重新订阅
 - **何时重评估**:多副本部署或需要客户端 → 服务端推送(评论 / 协作)时换 WS
 
+**优化升级(v2,2026-08-15 flesh)**:
+- [ ] **deprecated**: 纯前端部署下 `lib/fs-watcher.ts` + `app/api/events/route.ts` 删除;改走 [DA-41 BroadcastChannel 取代 SSE](./add.md) + [IF-28-05 跨 tab 同步](./tasks.md)
+- [ ] 外部编辑器(MAS / Vim)改 markdown 文件后,SPA 不自动反映;用户需在 SPA 内编辑(回归 git commit-as-write)
+
 #### DA-12: 单用户本地(无多用户 / 无云端 / 无协作)
 
 📋 **Context**:v1 PRD §3 已声明"v1 始终本地 + 自己的 Git"——这是产品定位的**灵魂约束**。
@@ -1108,6 +1141,10 @@ dependencies:
 - ⚠️ 团队/协作场景不适用(详见 §7.6 适用边界 #1-#6)
 - ⚠️ 跨设备需用户手动 `git pull/push`
 - ⚠️ 误删 `~/.gh-curio` = 数据全失(README 警告 + 软删除兜底,但仍是用户责任)
+
+**优化升级(v2,2026-08-15 flesh)**:
+- [ ] reframe 为「单用户;数据在用户自己的 GitHub git repo」,协作场景 = 多 GitHub App collaborator 共享同一 repo(`gh-curio-data` 仓库多人可读可写)+ 各浏览器独立 token
+- [ ] 多设备同步天然 = 同一 git repo + GitHub Contents API,无需手动 push/pull(原 [UC-03-03](./tasks.md) 升级 → [UC-23-04 自动 commit](./tasks.md))
 
 #### DA-18: 用户 taxonomy 覆盖(UC-04-07)
 
@@ -1351,6 +1388,11 @@ dependencies:
 >
 > **关联条目**:`lib/refresh-scheduler.ts` 新增(`shouldRefresh` / `pickRefreshTargets` / `runBatchRefresh` / `getStatus` / `setEnabled`,纯函数 + 单例 daemon 装钉);`lib/refresh-log.ts` 新增(append + rotate 90d + gzip > 1MB);`lib/repo-store.ts:refreshMeta()` 扩展(沿用 — 同时写 readme);`server/actions/refresh-stale-repos.ts:refreshStaleReposAction()` 新增(admin middleware 鉴权 + 调用 daemon 共享 `refreshOne`);`app/admin/refresh/page.tsx` 新增 admin "数据刷新" 区块 / 路由(状态卡 + viewer + 手动 trigger + daemon 状态);`app/repos/[slug]/page.tsx` 加 "上次刷新" + ⚠️ 横幅(沿用);`instrumentation.ts` 注册 daemon 启动(防 edge 误启);`data/config.json` / `$USER_ROOT/config.json`(via IF-18-01)增加 `autoRefresh: true | false` 与 `refreshThresholdDays: number` 配置项(env 优先);`docs/README.md` 删除 2026-07-17 flesh 计划的 "cron 配置 onboarding 段"(无外部 cron 了)。具体 UC/IF 见 tasks.md UC-01-04 升级 + IF-25-01 / IF-25-02 / IF-25-03。
 
+**优化升级(v2,2026-08-15 flesh)**:
+- [ ] **deprecated**: `lib/refresh-scheduler.ts` 进程内 daemon 删除;改走 [DA-44 浏览器 setInterval OR GitHub Action cron 二选一](./add.md) + [IF-28-06 浏览器刷新调度器](./tasks.md)
+- [ ] `CURIO_AUTO_REFRESH=off` env 在静态部署中无意义;Settings 显式 toggle 替代
+- [ ] `$USER_ROOT/refresh-log.jsonl` 移到 `.gh-curio/refresh-log.jsonl`(同 [DA-15 v2 升级](./add.md));UI viewer 同款迁移;走 IF-28-02 Contents API append 模式
+
 #### DA-23: 派系 A 整页单滚动 layout(IF-01-07,2026-07-18 flesh)
 
 📋 **Context**:v0.6 之前首页 list 容器 + 侧边栏 tag 区域各自用 `max-h-*` + `overflow-y-auto` 形成内嵌滚动条 — repo 一多(>20)就出现两个独立滚动条,既不直观也不符合现代审美(Linear / Vercel Dashboard / Notion 都是整页 1 个滚动条)。问题根因:flex item 默认 `min-height: auto`,父容器用 `max-h` 截断 + `overflow-y-auto` 会让 flex item 撑破父 flex,产生内嵌滚动条,无法根治。
@@ -1520,6 +1562,233 @@ dependencies:
 > **不选** 保存 taxonomy 即自动 reconcile —— 破坏性动作自动化风险高,编辑中间态可能误删
 >
 > **关联条目**:`lib/tag-reconcile.ts:findOrphanTags`(IF-19-01);`server/actions:reconcileTagsAction`(IF-19-02);重打标复用 IF-17-01。具体见 tasks.md UC-16-01。
+
+#### DA-37: 纯前端 SPA 部署模型(UC-23-01..08,2026-08-15 flesh)
+
+📋 **Context**:v0.x 单进程 Next.js + 本地 fs 模型下,部署需要 Node.js runtime + 持久 volume + DBA + 反代 + TLS 证书,运维成本与个人项目定位不匹配;GitHub Pages 静态托管完全不能用(`$USER_ROOT` fs 写、Server Actions、长跑 daemon 都不兼容)。用户希望把 gh-curio 重构为"纯前端 SPA,直接部署到 GitHub Pages,所有数据进入用户自己的 GitHub 仓库",实现零 Node 运行时 + $0 部署成本 + 跨设备天然同步。
+
+💭 **Decision**:**静态 SPA(GitHub Pages)+ 1 个 serverless OAuth 代理函数(Cloudflare Worker / Vercel Function)**:
+
+- **SPA**:Next.js 15 `output: 'export'` 模式,`next.config.mjs` 加 `output: 'export'` + `images.unoptimized: true`;删除 `server/actions/*` 整目录(写边界下放 IF-28-02);删除 `app/api/*` mutate 路由(SSE / admin / backup / cron 全部删除);删除 `middleware.ts`(无 server 来验证 HMAC cookie);保留 `app/icon.tsx` / `app/apple-icon.tsx`(Next.js 静态生成仍支持,UC-22-01 不受影响)
+- **OAuth 代理函数**(IF-28-08):**唯一**非静态组件;`POST /api/oauth/exchange` 接受 `{ code, code_verifier }` → 用 `GITHUB_CLIENT_SECRET` 换 `access_token` → 返回 JSON;env 持 `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` / `ALLOWED_ORIGIN`(CORS 白名单);`POST /api/llm-proxy` 同模式,仅 OpenAI / Custom LLM 因 CORS 兜底用(IF-28-04 + DA-43);Cloudflare Worker / Vercel Function 二选一,5 分钟 deploy
+- **数据存储**:100% 在用户 GitHub repo 的 `repos/` + `tags/` + `.gh-curio/{audit,refresh-log,feed.xml}/` + `taxonomy.yml` + `config.json`;Contents API 直连(DA-39),SHA-compare + 409-retry 实现乐观并发(DA-40 + IF-28-02)
+- **跨 tab 同步**:BroadcastChannel + localStorage `storage` 事件 fallback(DA-41 + IF-28-05),取代 SSE / chokidar(DA-11 deprecated)
+- **LLM 调用**:浏览器原生 `fetch`;Anthropic 直连(DA-42,`anthropic-dangerous-direct-browser-access: true`);OpenAI / Custom 经 LLM proxy
+- **API key + token 存储**:`localStorage['gh-curio.token']` / `localStorage['gh-curio.llm.<provider>.apiKey']` / `localStorage['gh-curio.target']`
+
+**Consequences**:
+
+- ✅ 部署成本 = $0(GitHub Pages 公开 repo 免费 + Cloudflare Worker 免费额度 100k req/天);无需运维 Node 进程;DBA / 反代 / TLS 证书全免;备份 = 用户自己 `git push`;多设备同步天然解决(同 git repo);RSS feed.xml 可静态托管
+- ✅ `lib/repo-store.ts` / `lib/tag-store.ts` / `lib/taxonomy.ts` 整层替换为 `lib/git-store/`(IF-28-02 / IF-28-03);字段归属契约(DA-6)灵魂约束保留,只是落地点从 fs 切到 git(详见 prd.md §5.3)
+- ✅ GitHub App + 1 个 OAuth proxy = 标准化部署模式;OAuth App 注册成本 = 开发者侧一次性(`docs/github-app-permissions.md` 文档化)
+- ⚠️ OAuth code exchange 必须有 server component(用户接受此 trade-off,R-8 风险:Worker 宕机 = SPA 完全不可用);OpenAI / Custom LLM 因 CORS 必须经 proxy(R-6:多 1 个 serverless 部署成本;`LLM_PROXY_ENABLED` env 可关);进程内 daemon(IF-25-01)消失,刷新调度降级到客户端 setInterval 或 GitHub Action cron(DA-44);Next.js 15 部分特性(`runtime='edge'` 的 `app/icon.tsx` 仍支持,Server Actions / `revalidatePath` 删除)
+- ⚠️ OAuth scope 必须含 `contents:write` + `metadata:read`(`IF-28-09` 启动校验);用户撤销权限后 SPA 进入只读态,UI 显式提示
+- ⚠️ v0.x → v2 数据迁移需 F-13 Settings 数据迁移向导(Backlog);v0.x 用户 tar.gz 备份 → 序列化 commits → push 到新 repo 一次性迁移
+
+**不选** 完全纯静态(GitHub Pages + 无 server)
+—— OAuth code → token 兑换必须 server-side 持 `client_secret`;完全无 server 不可行,1 个 Worker 是最小代价
+**不选** Vercel Functions / Netlify Functions / Cloudflare Pages Functions
+—— 部署选项各异;Cloudflare Worker 是当前最便宜 + 最快 + 全球 CDN 部署最简单的选项;用户可视偏好替换
+
+> **关联条目**:`tasks.md UC-23-01..08`(6 条 User Case);`tasks.md IF-28-01..09`(8 条 Inner Feature);`docs/prd.md §2 G-19/G-20/G-21` + §4 UC-V/UC-W/UC-X + §5.1 + §5.3 v2 列;`README.md` Architecture v2 + Deploy 段。
+
+#### DA-38: GitHub App OAuth over PAT(UC-23-01,2026-08-15 flesh)
+
+📋 **Context**:v0.x 用户认证通过 `.env` 配 `GITHUB_TOKEN`(PAT,Personal Access Token);PAT 缺点:① 用户必须手动在 GitHub settings 生成 + 复制粘贴;② token 过期用户感知不到(易静默失效);③ PAT 默认是 `repo` 全权限过度授权,OAuth 模型下可申请 `contents:write` 最小权限;④ 一 PAT 一 repo 烦,GitHub App install 一次多 repo。v2 决定用 GitHub App + OAuth 替代 PAT。
+
+💭 **Decision**:**GitHub App + OAuth 跳转授权**,用户点按钮跳转授权,无需复制粘贴 token:
+
+- **GitHub App 注册**(开发者侧一次性):Homepage URL = `https://<user>.github.io/gh-curio`,Callback URL = `https://<user>.github.io/gh-curio/oauth/callback`,Permissions = `Contents` Read & write + `Metadata` Read-only
+- **OAuth flow**:PKCE(IF-28-01)+ state 防 CSRF;`github.com/login/oauth/authorize?client_id=...&scope=repo,read:user&state=...&code_challenge=...` → 用户授权 → callback `?code=...&state=...` → 调 `/api/oauth/exchange` 换 token → 写 localStorage
+- **Token 生命周期**:access_token + refresh_token;access_token 过期前 5 分钟自动 refresh(IF-28-01 `refresh.ts`);GitHub App 比 PAT 优势在:用户授权一次,token 自动续期
+- **scope 最小化**:`contents:write`(写仓库)+ `metadata:read`(读 repo 元数据)+ `read:user`(获取当前 GitHub 用户身份判定 admin);无 `admin:org` / `delete_repo` 等危险 scope
+
+**Consequences**:
+
+- ✅ UX:用户点按钮跳转授权,无需复制 token 粘贴
+- ✅ 生命周期:GitHub App 自动 refresh token,PAT 过期用户感知不到
+- ✅ 权限最小化:GitHub App 只申请 `contents:write` + `metadata:read`,PAT 默认是 `repo` 全权限过度授权
+- ✅ install 一次多 repo,PAT 一 repo 一 token 烦
+- ✅ `anthropic-dangerous-direct-browser-access` 风格的安全披露可在 GitHub App 设置页托管,无需 README 警告
+- ⚠️ GitHub App 注册需要 GitHub Org owner(开发者侧一次性成本;F-13 README 文档化)
+- ⚠️ 用户侧多一步「Install GitHub App」在 first run(可接受)
+- ⚠️ 某些企业环境禁用第三方 GitHub App,fallback 路径留 PAT(F-9 PAT fallback,Backlog)
+- ⚠️ OAuth scope 必须包含完整,启动校验 token scope,缺 `repo` 提示重新授权
+
+**不选** GitHub OAuth App(非 GitHub App)
+—— OAuth App 与 GitHub App 区别:GitHub App 可安装到 org 多个 repo + 细粒度权限 + 用 installation token;OAuth App 必须每 repo 单独授权;v2 多 repo 需求下 GitHub App 更合适
+**不选** 设备流(Device Flow)
+—— 设备流仍需 server 端做 token exchange,与 OAuth 一样需 Worker;用户必须另开设备输入 code,UX 比 OAuth 跳转差
+
+> **关联条目**:`tasks.md UC-23-01`(User Case);`tasks.md IF-28-01 / IF-28-08`(Inner Feature);`docs/prd.md §4 UC-V 首次访问与 OAuth onboarding 场景`。
+
+#### DA-39: 浏览器 Octokit for Contents API — 零数据路径代理(IF-28-02 / IF-28-03,2026-08-15 flesh)
+
+📋 **Context**:v0.x 模型下,所有数据读写通过 server-side `lib/repo-store.ts` + `lib/tag-store.ts` 经 server actions 调到 Node fs;v2 模型下,无 server runtime,数据读写必须在浏览器里完成。需要决定:Contents API 调用是浏览器直连 vs 全经 OAuth proxy。
+
+💭 **Decision**:**浏览器直连 GitHub Contents API**,OAuth 代理函数**只**做 code exchange + LLM proxy,**不**做 Contents API proxy:
+
+- **Octokit browser bundle**:`@octokit/rest` 21.x 支持 browser export;浏览器直接 import 即可;体积 ~50KB gzip,可接受
+- **直连安全性**:token 直接出现在浏览器 `localStorage` + network panel(用户责任,与 v0 「用户数据自己控制」一致)
+- **OAuth 代理函数职责单一**:只做 OAuth code exchange(IF-28-08)+ LLM proxy(IF-28-04 因 CORS 兜底);**不**做 Contents API proxy = 部署最简 + 延迟最低
+
+**Consequences**:
+
+- ✅ Contents API 在浏览器直接调无 CORS 限制(GitHub API 默认允许所有 Origin)
+- ✅ 零额外网络跳 = 延迟最低(直连 GitHub)
+- ✅ 代理函数职责单一 = 部署最简 + 维护简单
+- ✅ `lib/git-store/contents.ts` 等纯函数可独立 unit test,无需 mock server
+- ⚠️ GitHub token 直接暴露在浏览器 `localStorage`(用户责任);浏览器 DevTools 可读 → 不在共享机器上登录
+- ⚠️ Rate limit 60/h(未认证)/ 5000/h(token 认证)在浏览器直接命中,无服务端集中缓存 = 多 tab 多浏览器并发易触顶(DA-40 + rate limit 处理是 IF-28-02 DOD 6)
+- ⚠️ token 过期需自动 refresh(IF-28-01 `refresh.ts`)或重新授权
+
+**不选** 全代理 Contents API
+—— 数据量大,代理函数需 streaming + 缓存 + 并发控制 = 部署复杂;GitHub API 本身支持高 QPS,无需 proxy 优化
+**不选** Cloudflare Worker 反向代理 GitHub API(只代理读不代理写)
+—— 不一致模型增加复杂度;rate limit 仍由 token quota 决定,与是否代理无关
+
+> **关联条目**:`tasks.md IF-28-02`(git store Contents API 包装);`tasks.md IF-28-03`(tag store 包装);`docs/prd.md §5.3 v2 写入路径`。
+
+#### DA-40: 乐观并发:Contents API 409-retry 替代 proper-lockfile(UC-23-04 / IF-28-02,2026-08-15 flesh)
+
+📋 **Context**:v0.x 模型下,文件锁 `proper-lockfile` 5s 超时不重试(DA-3),保证同一文件不会被两个写操作并发破坏。v2 模型下,浏览器无 fs = `proper-lockfile` 物理不可用;需要替代机制。
+
+💭 **Decision**:**乐观并发**走 Contents API 的 `expected_sha` 机制 + 自动 retry 最多 3 次:
+
+- **写入前必读最新 SHA**:`GET /repos/{owner}/{repo}/contents/{path}` 拿 `sha` 字段
+- **PUT 时传 `expected_sha`**:`PUT /repos/{owner}/{repo}/contents/{path}` body 含 `sha: <latest>`
+- **冲突检测**:server 端 `expected_sha` 与当前不一致 → 返 `409 Conflict` + 当前最新 SHA
+- **重试策略**:指数退避 100ms / 300ms / 900ms,最多 3 次;每次重试前读最新 SHA + 与本地 patch 重新合并
+- **超过 3 次冲突**:UI 显式提示「请稍后手动重试」,**不留半成品**(info.json 成功 + readme.md 失败时,info.json commit 保留,readme 不出现)
+
+**Consequences**:
+
+- ✅ 浏览器端无 fs = `proper-lockfile` 物理不可用;乐观并发天然适配 git-as-DB 模型
+- ✅ Contents API `expected_sha` 缺失 → server 返 409 + current SHA = 天然 compare-and-swap
+- ✅ 多 tab / 多浏览器并发天然需要 optimistic locking;不是 pessimistic lock
+- ✅ retry 策略简单清晰(3 次指数退避),无死锁风险
+- ✅ 字段归属契约(DA-6)继续生效,只是从「文件锁 + atomicWrite」切换为「SHA-compare + 409-retry」
+- ⚠️ 极端冲突下(> 3 次)UI 需显示「请稍后手动重试」
+- ⚠️ Contents API `expected_sha` 仅在 update 路径(create path 不需要)强制 → 老路径冲突检测能力弱(可以容忍,create path 失败返 422 即可)
+- ⚠️ retry 期间用户感知到「慢」(100-900ms + UI 进度条);高并发场景需更长超时
+
+**不选** Pessimistic lock(proper-lockfile 浏览器端实现)
+—— IndexedDB 锁 = 复杂 API + 不可靠 + 浏览器间不共享锁;乐观并发简单清晰
+**不选** 无并发控制(直接 PUT)
+—— 多浏览器同时改同一文件 = 后写覆盖先写,字段归属契约破坏
+
+> **关联条目**:`tasks.md UC-23-04`(User Case);`tasks.md IF-28-02`(Inner Feature);`docs/prd.md §5.3 v2 写入路径`。
+
+#### DA-41: BroadcastChannel 取代 SSE(UC-23-06 / IF-28-05,2026-08-15 flesh)
+
+📋 **Context**:v0.x 模型下,跨 tab 同步走 `lib/fs-watcher.ts`(chokidar)+ `app/api/events/route.ts`(SSE 单向广播)。v2 模型下,SPA 无 Node 进程 = 无 chokidar 可监听 fs = 无 SSE 推送。需要替代机制。
+
+💭 **Decision**:**BroadcastChannel + localStorage `storage` 事件 fallback**:
+
+- **BroadcastChannel('gh-curio')**:W3C 标准,Chrome / Firefox / Safari ≥ 15.4 / Edge 全支持;单实例,关闭 tab 自动清理
+- **payload 约束**:≤ 1KB,只传 `{ type, slug, sha, ts }`,正文由接收端重新 `getContent` 拉取
+- **fallback**:老 Safari / iframe 嵌套场景 BroadcastChannel 不可用,降级到 `localStorage` `storage` 事件(语义等价但慢一点)
+- **message type**:`repo-upserted` / `repo-deleted` / `tag-upserted` / `config-changed`;接收端去重(同 ts + slug 重复消息只处理一次)
+
+**Consequences**:
+
+- ✅ SPA 无 Node 进程 = 无 chokidar;BroadcastChannel API 跨浏览器全支持
+- ✅ 同源 tab 间零延迟消息(无 server hop)
+- ✅ payload 可控(只传 slug + sha,正文由接收端 re-fetch)
+- ✅ 跨浏览器实例同步无解(必须靠 git,这是设计而非缺陷)
+- ⚠️ 跨浏览器 / 跨设备同步不实时:必须靠 git commit 触发下次访问 reflect;BroadcastChannel 只在同源 tab 间
+- ⚠️ iframe 嵌套场景主 frame 收不到子 frame 消息(已知限制,文档说明)
+- ⚠️ 老 Safari < 15.4 缺 BroadcastChannel,降级到 `storage` 事件
+
+**不选** WebSocket / SSE 浏览器→浏览器
+—— WebSocket 需要 server;SSE 同样;纯静态下不可行
+**不选** `localStorage` `storage` 事件单通道
+—— 跨 frame 兼容性差(同 tab 内跨 iframe 不可达);BroadcastChannel 优先 + fallback 模式更优
+
+> **关联条目**:`tasks.md UC-23-06`(User Case);`tasks.md IF-28-05`(Inner Feature);DA-11(chokidar + SSE)deprecated 指针。
+
+#### DA-42: Anthropic `anthropic-dangerous-direct-browser-access` 直连(UC-23-05 / IF-28-04,2026-08-15 flesh)
+
+📋 **Context**:v0.x 模型下,LLM 调用通过 `@anthropic-ai/sdk` / `openai` Node SDK,server-side 调用。v2 模型下,LLM 必须在浏览器调用,但 OpenAI 拒绝浏览器 CORS,Anthropic 支持浏览器 CORS(需 `anthropic-dangerous-direct-browser-access: true` header)。需决定是否让部分 provider 直连 vs 全部经 LLM proxy。
+
+💭 **Decision**:**Anthropic 浏览器直连**(DA-42);**OpenAI / Custom 走 `/api/llm-proxy`**(IF-28-08):
+
+- **Anthropic 直连**:自动加 `anthropic-dangerous-direct-browser-access: true` request header;`POST https://api.anthropic.com/v1/messages` 浏览器 CORS 通过;key 仅在 `x-api-key` header,绝不进 URL
+- **OpenAI / Custom 经 proxy**:`POST https://api.openai.com/v1/chat/completions` CORS 拒绝 → 自动 fallback 到 `/api/llm-proxy`(IF-28-08);body 透传 + Authorization 头透传
+- **Custom 端点契约**:OpenAI chat completions API 兼容(zhipu / moonshot / minimax / OpenRouter / 自部署 LiteLLM 等)
+
+**Consequences**:
+
+- ✅ Anthropic 用户零 server 成本:浏览器 fetch 直连,key 完全留本机
+- ✅ `anthropic-dangerous-direct-browser-access` 是 Anthropic 官方 CORS 解决方案(2024+ 支持)
+- ✅ Anthropic 调用自动加 header,用户无感
+- ✅ Custom endpoint 开放生态(国内代理 / 自部署)
+- ⚠️ API key 直接出现在浏览器 network panel(用户责任);DevTools 可读 → 不在共享机器上登录
+- ⚠️ OpenAI / Custom 必须 deploy `/api/llm-proxy` Worker(多 1 个 serverless 部署成本,R-6)
+- ⚠️ header 名拼写风险(`anthropic-dangerous-direct-browser-access` 易拼错;SDK 没内置,需手加,IF-28-04 unit test 覆盖)
+
+**不选** 全部经 LLM proxy(Anthropic 也走)
+—— Anthropic 官方支持浏览器 CORS,强制走 proxy = 多 1 跳延迟 + 多 1 个部署成本,且无安全收益
+**不选** 强制只用 Anthropic(关掉 OpenAI / Custom)
+—— OpenAI 用户量大 + 国内代理 / 自部署模型需求普遍;provider 矩阵(D-43)更开放
+
+> **关联条目**:`tasks.md UC-23-05`(User Case);`tasks.md IF-28-04`(Inner Feature);`docs/prd.md §8 R-6 OpenAI / Custom CORS 限制`。
+
+#### DA-43: LLM provider 矩阵:Anthropic + OpenAI + Custom(UC-23-05 / IF-28-04,2026-08-15 flesh)
+
+📋 **Context**:v0.x 模型下,`lib/llm-provider.ts` 抽象 Anthropic + OpenAI 双 vendor + Fallback(DA-8),env 配 key。v2 模型下,key 从 env 改为 localStorage,需要扩展为支持自定义 OpenAI-compatible endpoint(自部署模型 / 国内代理)。
+
+💭 **Decision**:**Settings 三 provider tab(Anthropic / OpenAI / Custom)**:
+
+- **Anthropic tab**:baseUrl 默认 `https://api.anthropic.com/v1/messages`,model 默认 `claude-haiku-4-5`,key 存 `localStorage['gh-curio.llm.anthropic.apiKey']`;浏览器 fetch 直连(DA-42)
+- **OpenAI tab**:baseUrl 默认 `https://api.openai.com/v1/chat/completions`,model 默认 `gpt-4o-mini`,key 存 `localStorage['gh-curio.llm.openai.apiKey']`;CORS 失败自动 fallback 到 `/api/llm-proxy`(IF-28-08)
+- **Custom tab**:baseUrl 用户填(Ollama / LiteLLM / OpenRouter / zhipu / moonshot / minimax 等),model 用户填,key 存 `localStorage['gh-curio.llm.custom.apiKey']`;OpenAI-compatible 协议;同 OpenAI CORS fallback 路径
+- **统一 interface**:`interface LlmProvider { suggestTags(input): Promise<TagSuggestion> }`;三 provider 共用同一调用契约;切换 provider = Settings tab 切换,无需重启
+
+**Consequences**:
+
+- ✅ Anthropic 是 default(given CORS 直连)
+- ✅ OpenAI 用户量大,加之 CORS 限制用 `/api/llm-proxy` 兜底
+- ✅ Custom 兼容 OpenAI-compatible 国内代理(zhipu / moonshot / minimax 等),开放生态
+- ✅ provider 切换 Settings UI 即时生效,无需重启
+- ✅ 三 provider 共用 Zod schema 二次校验(DA-7)+ 友好错误(`lib/friendly-error.ts`)
+- ⚠️ Custom 端点契约 = OpenAI chat completions API(用户必须确认其 endpoint 兼容)
+- ⚠️ 用户需自管多套 key(按 provider 独立)
+- ⚠️ Settings UI 复杂度 +1(tab 切换)
+
+**不选** 单 provider(仅 Anthropic)
+—— OpenAI 用户量大;国内代理 / 自部署模型需求普遍;provider 矩阵开放生态
+**不选** 4+ providers(加 Mistral / Cohere / Gemini)
+—— 首期覆盖最主流三家;Custom tab 已兼容 OpenAI-compatible;后续按需求加
+
+> **关联条目**:`tasks.md UC-23-05`(User Case);`tasks.md IF-28-04`(Inner Feature);DA-8(原 Anthropic + OpenAI 双 vendor)升级指针。
+
+#### DA-44: 刷新调度:浏览器 setInterval OR GitHub Action cron — Settings 二选一(IF-28-06,2026-08-15 flesh)
+
+📋 **Context**:v0.x 模型下,`lib/refresh-scheduler.ts` 进程内 `setTimeout` 动态间隔 daemon(DA-22,2026-08-05 重写),`instrumentation.ts` 注册并 `NEXT_RUNTIME === 'nodejs'` 二次确认。v2 模型下,无 Node 进程 = daemon 物理不可行。需要替代机制,且需满足「即使浏览器没开也希望 24/7 自动刷」的用户诉求。
+
+💭 **Decision**:**Settings 提供 `browser` / `github-action` 二选一**,默认 `browser`:
+
+- **browser 模式(默认)**:浏览器 `setInterval` 每 N 分钟(默认 60)扫 Contents API `list /repos/.../contents/repos` → 对每个子目录读 `info.json.fetchedAt` → 过滤 stale → 走 IF-28-02 refresh。tab 关闭即停,简单零配置
+- **github-action 模式**:用户提供现成 `.github/workflows/refresh.yml`(F-8 Backlog 模板化),按 cron 周期 commit 触发刷新;SPA 读最新 `.gh-curio/refresh-log.jsonl` 展示历史;适合「24/7 自动刷,即使浏览器没开」场景
+- **DA-22 进程内 daemon 彻底废弃**;`lib/refresh-scheduler.ts` 删除;`CURIO_AUTO_REFRESH=off` env 在静态部署中无意义;Settings 显式 toggle 替代;`$USER_ROOT/refresh-log.jsonl` → `.gh-curio/refresh-log.jsonl`(同 DA-15)
+
+**Consequences**:
+
+- ✅ 浏览器模式简单(默认),dev 期零配置
+- ✅ GitHub Action 模式适合「我想要 24/7 自动刷」的用户
+- ✅ 两种模式互斥,默认 `browser`,可切换;不强制 commit `.github/workflows/refresh.yml` 到 gh-curio 仓库(它是用户仓库,模板化提供,F-8)
+- ✅ 进程内 daemon(DA-22)彻底废弃,无残留
+- ⚠️ 浏览器模式 tab 关闭即停(Settings 显示警告,提示用户「想要 24/7 自动请用 github-action 模式」)
+- ⚠️ GitHub Action 模式需用户自己写 YAML(F-8 模板提供 + README 引导)
+- ⚠️ 浏览器模式下首次访问页面 trigger setInterval,延迟最长 60 分钟;用户手动 trigger 走「Refresh All Stale Now」按钮兜底
+
+**不选** 强制 GitHub Action cron(不用浏览器 setInterval)
+—— Dev 体验差(必须先配 YAML);多数用户浏览器模式够用
+**不选** Service Worker 强制后台调度
+—— SW 在浏览器后台运行能力受限(Browser vendor 限制);F-10 SW 后台调度器是 Backlog 优化项
+
+> **关联条目**:`tasks.md IF-28-06`(Inner Feature);`tasks.md UC-01-04 升级 + DA-22 v2 视角 deprecated 指针`;F-8 / F-10 Backlog。
 
 ### 7.4 未走的路（Roads Not Taken）⭐
 

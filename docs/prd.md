@@ -47,6 +47,8 @@
 ## §1 愿景
 
 > **为重度刷 GitHub 的开发者提供一个个人化、带结构、可检索的 repo 知识库——自动抓取 + LLM 打标 + Markdown 笔记 + 多维标签筛选,数据完全本地可控(一份 Git 仓库即可备份)。**
+>
+> **v2 部署形态(2026-08-15 flesh)**: 在 v0.x 中,这份 Git 仓库 = 本地 `~/.gh-curio/` + 手动 `git push`;在 v2 中(UC-23 系列),gh-curio 部署为 GitHub Pages 静态 SPA,数据直接进入用户自己的 GitHub 仓库,LLM API key 与 OAuth token 进入 localStorage,无需任何 Node 运行时。OAuth 走 GitHub App + 1 个 serverless 代理函数(IF-28-08),其它全部静态托管。
 
 **30 秒复述检验**:未读过代码者能复述"GitHub 收藏 / Markdown 文件 / git 备份 / LLM 打标 / 多维检索" 5 个关键词 → ✅ 通过。
 
@@ -81,6 +83,9 @@
 | G-16 | **P1** | **数据新鲜度自动维护(内置 daemon)** — 应用启动后,内置 daemon 按 `CURIO_REFRESH_THRESHOLD_DAYS` 阈值(默认 7d)扫描 `$USER_ROOT/repos/`,把 `fetchedAt > 阈值` 的 repo 列入目标池,按 per-run limit 5 条渐进刷新(info.json + readme.md 完整重写),剩余跨 run 留待下次;每次 run 结果写入 `$USER_ROOT/refresh-log.jsonl`(rotate 90d)+ stderr 结构化日志同步输出,admin "数据刷新" 区块可分页查 + slug filter + 手动 trigger;默认 ON,`CURIO_AUTO_REFRESH=off` opt-out(详见 UC-01-04 升级 + DA-22 重写 + IF-25-01/02/03) |
 | G-17 | **P3** | **活动流 RSS 可订阅输出** — 通过 `GET /feed.xml` 公开 RSS 2.0 feed,字段最小(title + pubDate + link + guid),actions 通过 `data/config.json` 的 `rss.actions` 配置(默认 `['addRepo']`,可叠加 `updateRepoTags` / `deleteRepo` / `addTag` 等),`$USER_ROOT/config.json` 可覆盖;header 全局右上角恒定 RSS icon link;不暴露 notes / readme / description 等用户私有字段;`rss.enabled: false` 时 feed 404 + icon 隐藏;磁盘缓存 + fs-watcher 失效(详见 UC-21-01 + DA-35 + IF-26-01) |
 | G-18 | **P1** | **浏览器品牌 favicon** — `app/icon.tsx`(32x32 favicon)+ `app/apple-icon.tsx`(180x180 apple-touch-icon)动态生成,品牌色背景(`--accent` = `#3b82f6` default preset)+ 居中白色 "g" 字;浏览器 tab / 收藏夹 / 移动端 "添加到主屏幕" 可见品牌标识,而非 Next.js 默认空 favicon;0 静态资源文件提交,沿用 `next/og` ImageResponse;brand 色与 theme-preset palette 一致(详见 UC-22-01 + DA-36 + IF-27-01) |
+| G-19 | **P0** | **可部署到 GitHub Pages** — gh-curio 主代码可 `next build` → `next export` → push 到 GitHub Pages 即可访问,无需 Docker / VPS / Node 运行时;OAuth 代理函数独立部署(Cloudflare Worker / Vercel Function),主应用 0 服务端依赖(详见 UC-23-01 / UC-23-02 + DA-37) |
+| G-20 | **P0** | **GitHub App OAuth 5 分钟 onboarding** — 首次访问根路径 → 看到「Connect to GitHub」CTA → 点按钮跳 GitHub 授权 → 回调 5s 内拿到 token → 选目标 repo → 直接进入应用主界面;期间用户不需复制粘贴任何 token / 配置文件 / 环境变量(详见 UC-23-01 / UC-23-02 + DA-38 + IF-28-01 + IF-28-08) |
+| G-21 | **P0** | **数据 100% 在用户自己的 git repo** — 任意浏览器 + 任意设备 + 任意时间访问,数据来源是同一 GitHub repo(Contents API 拉取);新增 / 编辑 / 删除 = git commit(DA-37);备份 = `git clone`;迁移 = 换浏览器 + OAuth 登录,数据自动就位(详见 UC-23-04 + DA-39 + DA-40 + IF-28-02 / IF-28-03) |
 
 > **非目标(明确不做)**:多用户协作 / 云端 SaaS / 关系数据库 / Tauri 桌面打包 / LLM 自动定时重打标 / 真正的鉴权系统 / GitHub Issues 管理 / 跨进程 daemon 协调(单进程内 setTimeout,无 Redis / cluster)。详见 [§3 非目标](#3-非目标) + [§6 范围外](#6-范围外-v1-不做)。
 
@@ -92,7 +97,7 @@
 
 ### N-1:不做社交分享 / 协作编辑 / 多用户权限
 
-**WHY**:产品定位是**单用户本地知识库**;协作场景需要 CRDT/OT 同步 + RBAC + 审计日志,投入产出比远低于个人使用价值(详见架构文档的"单用户本地"决策)。
+**WHY**:产品定位是**单用户本地知识库**;协作场景需要 CRDT/OT 同步 + RBAC + 审计日志,投入产出比远低于个人使用价值(详见架构文档的"单用户本地"决策)。**v2 注**:在 v2 中,"单用户"依然成立;但"数据所在地"从 `$USER_ROOT` 本地文件系统升级为用户 GitHub repo(详见 UC-23 / DA-37)。
 
 ### N-2:不做 GitHub 替代品(不镜像代码 / 不做 PR/issue 管理)
 
@@ -100,11 +105,15 @@
 
 ### N-3:不做云端 SaaS(v1 始终本地 + 自己的 Git)
 
-**WHY**:用户数据 100% 本地控制 = 隐私 + 可移植 + 离线可用。云端 SaaS 引入账号系统 + 服务器成本 + 迁移门槛,违反"一份 git 仓库即可备份"愿景。
+**WHY**:用户数据 100% 本地控制 = 隐私 + 可移植 + 离线可用。云端 SaaS 引入账号系统 + 服务器成本 + 迁移门槛,违反"一份 git 仓库即可备份"愿景。**v2 注**:v1 的 `$USER_ROOT` = 本地 fs;v2 的 `$USER_ROOT` = `{owner, repo, branch}` 在 `localStorage`(`gh-curio.target` key)。数据 100% 仍在用户自己的 git 仓库内,gh-curio 自己不持有任何用户数据。
 
 ### N-4:不做真正的鉴权系统(auth / password / token)
 
-**WHY**:`/admin` 入口的 `CURIO_ADMIN_TOKEN` 是**单密码 UI 切换**,不做身份验证——个人项目本地应用,无远程攻击面。引入完整 auth(next-auth / OAuth)增加复杂度但对单用户收益有限(详见架构文档的"单用户本地"决策)。
+**WHY**:`/admin` 入口的 `CURIO_ADMIN_TOKEN` 是**单密码 UI 切换**,不做身份验证——个人项目本地应用,无远程攻击面。引入完整 auth(next-auth / OAuth)增加复杂度但对单用户收益有限(详见架构文档的"单用户本地"决策)。**v2 注**:鉴权升级为 GitHub App OAuth(UC-23-01 / DA-38 / IF-28-01 + IF-28-08);仍不做"gh-curio 自己跑的多用户 auth 服务"(任一形式),因为单用户定位不变。
+
+### N-5:不做数据库 / 不做服务端运行时(v2 only)
+
+**WHY**:**v2 全部状态在 localStorage + 用户 git repo**;**唯一**非静态组件是 OAuth 代理函数(IF-28-08,Cloudflare Worker),用于持 `GITHUB_CLIENT_SECRET` 完成 OAuth code → token 兑换。不做服务端数据库(任何形式——SQLite / Postgres / KV);不做服务端运行时(Node.js 进程);不做服务端计算。例外:GitHub Contents API 视为「用户持有」的服务,不违反本约束(数据仍 100% 在用户 repo)。
 
 ---
 
@@ -266,6 +275,30 @@ LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher
 
 **WHY 现有痛点** — 当前 `app/` 下无 `icon.tsx` / `apple-icon.tsx`,Next.js 启动时 `<head>` 不含 `<link rel="icon">`,浏览器 tab 显示默认空白文档图标或 Next.js logo,与 gh-curio 品牌识别脱节;收藏夹列表也是默认图标,无法快速找回。修复成本极低(2 个 RSC 文件 + `next/og` ImageResponse,0 新依赖),但 P1 因为浏览器 tab 标识是「离开后能找回来」的关键 affordance。
 
+### UC-V:首次访问与 OAuth onboarding(UC-23-01 / UC-23-02,v2)
+
+- **作为** 首次访问 gh-curio 部署页(任何 URL,GitHub Pages 静态托管)的开发者
+- **我希望** 看到「Connect to GitHub」CTA,点一下跳转 GitHub App 授权,5 秒内浏览器内拿到 access token 自动写 localStorage,接着选一个目标 GitHub repo(URL 或 owner/name 粘贴),gh-curio 自动 init `taxonomy.yml` + `.gh-curio/` 目录 + 跳到主界面
+- **以便** 5 分钟内浏览器直接登录使用,**不复制任何 PAT、不填 .env、不起 Node dev server**,首次访问用户与老用户 UX 一致
+
+**WHY v2 才出现** — v0.x 单进程 Next.js 模型下,首次访问用户跑 `pnpm dev` + 填 `.env` 已有 token + `localhost:3636` 看到 UI;v2 部署到 GitHub Pages 后,用户访问 `https://<user>.github.io/gh-curio`(无 token / 无 cookie),必须在 UI 内完成 OAuth 才能用。GitHub App OAuth 是 v2 的"first-run 必走门"。
+
+### UC-W:纯前端部署形态下的写流程(UC-23-04 / UC-23-05,v2)
+
+- **作为** 日常使用 gh-curio 添加新 repo 的开发者
+- **我希望** addRepo / editTag / refresh / delete 全部走浏览器 → GitHub Contents API 直连,LLM 打标从浏览器原生 `fetch` 直接打 Anthropic / OpenAI / 自定义 endpoint,UI 实时显示 commit hash,跨 tab 通过 BroadcastChannel ≤ 1s 自动 reflect
+- **以便** 延迟最低(零 server hop)+ 数据天然多设备同步(同一 git repo 自动 commit)+ LLM 调用随浏览器跑不消耗 gh-curio 部署端任何算力 + key 完全留本机
+
+**WHY v2 才出现** — v0.x 模型下,所有写入走 Server Action,LLM 走 server-side SDK(`@anthropic-ai/sdk` / `openai` Node SDK),结果写本地 fs;v2 模型下,所有写入是 GitHub Contents API call(SHA-compare + 409-retry,IF-28-02),LLM 是浏览器 fetch(IF-28-04)。这两条决策保证"v2 = 纯前端 SPA 可部署到 GitHub Pages"成立。
+
+### UC-X:跨 tab / 跨设备同步(UC-23-06 / UC-23-08,v2)
+
+- **作为** 同时打开多 tab 或多设备的单用户
+- **我希望** 一个 tab addRepo / editTag 后,其他同源 tab ≤ 1s 自动 reflect 改动(无需手动 F5);不同设备访问看到的数据 = 同一 GitHub repo 的最新 commit(自动 commit 触发下次访问拉新);RSS feed 可在 Settings 选「commit 到 repo」或「浏览器下载」,订阅外部 RSS reader 也能跟踪知识库活动
+- **以便** 「主工作 tab + 详情辅助 tab」并行场景下数据一致;跨设备天然同步无需手动 git push/pull;RSS 共享给同事 / 监控工具无需登录 web UI
+
+**WHY v2 才出现** — v0.x 模型下,跨 tab 同步走 chokidar + SSE(IF-11 + DA-11),跨设备无解靠用户手动 git push/pull(UC-03-03);v2 模型下,跨 tab 走 BroadcastChannel(IF-28-05 + DA-41),跨设备天然 = 同一 git repo + Contents API 自动 commit。
+
 > **更多场景**:详见 tasks.md(完整 UC catalog)。
 
 ---
@@ -276,13 +309,17 @@ LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher
 
 ### 5.1 核心实体
 
-| 实体       | 文件路径                          | 字段归属       | 写入者               |
-| ---------- | --------------------------------- | -------------- | -------------------- |
-| **Repo**   | `repos/<owner>__<name>/info.json` | GitHub-sourced | scraper / refresh    |
-| Repo       | `repos/<owner>__<name>/readme.md` | GitHub-sourced | scraper              |
-| Repo       | `repos/<owner>__<name>/notes.md`  | User + LLM     | 用户 / LLM           |
-| **Tag**    | `tags/<dim>/<slug-path>.md`       | User-owned     | 用户                 |
-| **Config** | `$USER_ROOT/config.json`          | User-owned     | 用户(server actions) |
+| 实体       | 文件路径(v0.x 本地 fs)            | 文件路径(v2 用户 git repo) | 字段归属       | 写入者(v0.x → v2)                 |
+| ---------- | --------------------------------- | --------------------------- | -------------- | ---------------------------------- |
+| **Repo**   | `repos/<owner>__<name>/info.json` | `<owner>/<repo>:repos/<owner>__<name>/info.json` | GitHub-sourced | scraper / refresh → IF-28-02 Contents API |
+| Repo       | `repos/<owner>__<name>/readme.md` | `<owner>/<repo>:repos/<owner>__<name>/readme.md` | GitHub-sourced | scraper → IF-28-02 Contents API    |
+| Repo       | `repos/<owner>__<name>/notes.md`  | `<owner>/<repo>:repos/<owner>__<name>/notes.md`  | User + LLM     | 用户 / LLM → IF-28-02 / IF-28-04   |
+| **Tag**    | `tags/<dim>/<slug-path>.md`       | `<owner>/<repo>:tags/<dim>/<slug-path>.md`       | User-owned     | 用户 → IF-28-03 Contents API       |
+| **Config** | `$USER_ROOT/config.json`          | `<owner>/<repo>:config.json`                     | User-owned     | 用户 → IF-28-02 Contents API       |
+| **Audit**  | `$USER_ROOT/.audit-log.jsonl`     | `<owner>/<repo>:.gh-curio/audit.jsonl`           | User-owned     | 用户 → IF-28-02 Contents API       |
+| **Refresh-log** | `$USER_ROOT/refresh-log.jsonl` | `<owner>/<repo>:.gh-curio/refresh-log.jsonl`     | User-owned     | 用户 → IF-28-02 Contents API       |
+| **RSS**    | `$USER_ROOT/.cache/feed.xml`      | `<owner>/<repo>:.gh-curio/feed.xml`              | User-owned     | IF-28-07 → IF-28-02 Contents API   |
+| **Taxonomy** | `$USER_ROOT/taxonomy.yml`       | `<owner>/<repo>:taxonomy.yml`                    | User-owned     | 用户 → IF-28-03 Contents API       |
 
 ### 5.2 字段归属契约(灵魂约束)
 
@@ -295,6 +332,32 @@ LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher
 **WHY**:v0 单文件 MD 时代,`refreshMeta` 把整个 frontmatter 序列化写回 = 用户编辑被无声覆盖。v1 三文件拆分 + `mergeGitHubMeta` 白名单 = 物理 + 逻辑双层防御(详见架构文档的字段归属契约决策)。
 
 **代价**:加新 GitHub 字段要改 4 处(`RepoMeta` / `RepoFrontmatterSchema` / `GitHubSourcedKeys` / `mergeGitHubMeta`);漏一处 = 字段归属契约破坏。
+
+### 5.3 v2 写入路径 — commit-as-write(SHA-compare + 409-retry)
+
+> **v2 only(UC-23-04 / IF-28-02 / DA-40)**。本节描述 v0.x → v2 升级后,字段归属契约的物理落地方式变化;v0.x 用户阅读可跳过。
+
+**v0.x 模型**:`withFileLock` 串行 + `atomicWrite` tmp+rename 落盘到本地 fs;文件锁 + 原子写 = 物理防御层。
+
+**v2 模型**:**每个实体文件 = Contents API 1 次独立 commit**,各自独立 commit hash,git log 可见;rollback 单文件不影响其他文件。乐观并发控制:
+
+1. 浏览器提交 update 前,**必读最新 blob SHA**(走 `GET /repos/{owner}/{repo}/contents/{path}` 拿 `sha` 字段)
+2. PUT 时把 SHA 作为 `expected_sha` 参数传给 Contents API
+3. 如果 SHA 已过期(server 端有更新),GitHub 返 `409 Conflict` + 当前最新 SHA
+4. 客户端读最新 SHA → 与本地 patch 重新合并 → 重试 PUT,**最多 3 次**(指数退避 100ms / 300ms / 900ms,DA-40)
+5. 超过 3 次冲突 → UI 显式提示「请稍后手动重试」,**不留半成品**
+
+**v2 字段归属落地映射表**:
+
+| 字段归属     | v0.x 落地                            | v2 落地                                                                 |
+| ------------ | ------------------------------------ | ----------------------------------------------------------------------- |
+| GitHub-sourced | `mergeGitHubMeta` 白名单 + frontmatter | `getContent` 拿最新 SHA → 仅白名单字段 PUT → SHA-compare 重试             |
+| User-owned   | 用户编辑走 server action             | `getContent` 拿最新 SHA → 用户编辑 patch → SHA-compare PUT               |
+| LLM-suggested | `patchLlmSuggestedTags` 整字段覆盖   | LLM 结果 → 用户 patch 合并 → SHA-compare PUT(同 user-owned 路径)         |
+
+**WHY**:浏览器端无 fs = `proper-lockfile` 物理不可用(DA-40);Contents API `expected_sha` 缺失 → server 返 409 + current SHA = 天然 compare-and-swap;多 tab / 多浏览器并发在 git-as-DB 模型下天然需要 optimistic locking,而不是 pessimistic lock;retry 策略简单清晰(3 次指数退避),无死锁风险。
+
+**代价**:极端冲突下(> 3 次)UI 需显示「请稍后手动重试」;GitHub Contents API `expected_sha` 仅在 update 路径(create path 不需要)强制 → 老路径冲突检测能力弱(可以容忍,create path 失败返 422 即可)。
 
 ---
 
@@ -337,6 +400,7 @@ LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher
 | K-3 | **性能**       | AddRepo 流程从 URL 粘贴到写入 < 30s(含 GitHub HTTP × 2 + LLM × 1 + 文件 IO) | ~3-5s(LLM 占大头) |
 | K-4 | **性能**       | 1000+ repos 下列表流畅(虚拟滚动 + 列钉选 + j/k 键盘导航)                    | ✅                |
 | K-5 | **体验**       | 全键盘可达(j/k/o/n/c/e/f/? 完成列表导航 / 添加 / 删除 / 主题 / 搜索)        | ✅                |
+| K-6 | **v2 体验**    | GitHub App onboarding → 首次成功 addRepo ≤ 5 分钟(G-20 可量化);跨设备首次访问 + OAuth 登录后 ≤ 10s 看到完整 repo 列表(无空状态) | v2 上线后实测      |
 
 > **Lighthouse / Playwright perf 基线**:详见 [tasks.md](./tasks.md) UC / IF 段文与 CI `perf` job 数据。
 
@@ -353,6 +417,9 @@ LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher
 | R-3 | gray-matter 历史 CVE                    | prototype pollution | lib/frontmatter.ts Zod schema 剥离未声明字段                                 | 升级依赖时需回归测试                                    |
 | R-4 | LLM 闭集被绕过                          | 标签污染            | JSON Schema enum + 二次 Zod 校验(硬约束);软提示规则作为辅助(可能被 LLM 忽略) | 详见架构文档 §10 Critical Lens                          |
 | R-5 | `$USER_ROOT` 误删(`rm -rf ~/.gh-curio`) | 数据全失            | README 警告 + 软删除(`.trash/`)                                              | git 备份是用户责任                                      |
+| R-6 | **OpenAI / Custom LLM provider CORS 限制(v2 only)** | 无法浏览器直连 → LLM 打标不可用(Anthropic 不受影响) | `/api/llm-proxy` serverless 函数(IF-28-08)兜底;用户必须部署此函数才能用 OpenAI / Custom | 多 1 个 serverless 部署成本;若 Cloudflare outage 则 OpenAI / Custom 不可用(Anthropic 仍可用,DA-42) |
+| R-7 | **GitHub API rate limits 在多浏览器并发下易触顶(v2 only)** | addRepo / refresh 频次受限 | token 认证 = 5000/h(对单用户足够);403 + `X-RateLimit-Remaining: 0` 时 UI 显式提示 + 自动等 `X-RateLimit-Reset` 重试;`refresh-log.jsonl` 记录历史 | 极端刷库场景(> 100 repo/h)仍受限,用户需手动节流 |
+| R-8 | **OAuth code exchange 代理函数可用性(v2 only)** | 代理函数宕机 → 无法登录 → SPA 完全不可用 | ① 文档明确 Cloudflare Worker 99.9% SLA;② Settings 提供「use PAT fallback」优化项(本期不做,留 hook,见 F-9 Backlog);③ 代理函数 deploy 到多 region(优化项,见 F-12 Backlog) | 单 region 部署时仍受 Cloudflare 区域故障影响 |
 
 > **二次开发陷阱**:见 [add.md](./add.md) §10 二次开发陷阱 — 绕过 Server Action / `mergeGitHubMeta` 加非白名单 / LLM 输出 schema 之外 tag,任何一条改了 = 整个产品价值崩塌。
 

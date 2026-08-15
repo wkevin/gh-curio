@@ -1737,6 +1737,99 @@
     - [ ] 节日彩蛋版(如春节红 + 鞭炮 emoji)
   - **关联 IF**: IF-27-01
 
+### UC-23: 部署架构升级 — 纯前端 SPA + GitHub App OAuth(2026-08-15 flesh)
+
+> 把 gh-curio 从"单进程 Next.js + 本地 fs"重构为"静态 SPA 部署到 GitHub Pages + 1 个 serverless OAuth 代理函数",所有数据进入用户自己的 GitHub 仓库,LLM API key 与 token 进入 localStorage。多设备天然同步 = git;跨 tab 通知 = BroadcastChannel。零 Node 运行时。
+
+- [ ] **UC-23-01** [P0]
+  - **作为** 首次访问 gh-curio 的开发者
+  - **我希望** 看到 GitHub App「Install / Authorize」按钮 + gh-curio 部署 URL,点击后跳到 `github.com/login/oauth/authorize` 完成授权,回调页面读 `code` → 调用 OAuth 代理函数换 access token → 写入 localStorage → 跳到应用首页
+  - **以便** 无需手动创建 PAT、配环境变量、起 Next.js dev server,5 分钟内浏览器直接登录使用
+  - **方案参考**(必选):
+    - [add.md §7 DA-37 纯前端 SPA 部署模型(2026-08-15 flesh)](./add.md)
+    - [add.md §7 DA-38 GitHub App OAuth over PAT](./add.md)
+    - [add.md §7 IF-28-08 OAuth 代理函数](./add.md)
+    - [prd.md §4 UC-V 首次访问与 OAuth onboarding 场景](./prd.md)
+    - [prd.md §2 目标 G-20 5 分钟 onboarding](./prd.md)
+    - [tasks.md IF-28-01 / IF-28-08](./tasks.md)
+  - **实现建议**(可选): OAuth state 参数含 PKCE code_verifier 防 CSRF;代理函数部署在 Cloudflare Worker(`/api/oauth/exchange` route),接收 `code` → 用 `GITHUB_CLIENT_SECRET` 换 `installation_token` → 临时重定向到 SPA `/#token=...`(fragment 不进 server log)→ SPA 从 hash 读 token 后立即写 localStorage 并清 hash
+  - **DOD**(必选): 1. 首次访问根路径看到「Connect to GitHub」CTA;2. 点击 CTA 跳 `github.com/login/oauth/authorize?client_id=...&scope=repo,read:user`;3. 授权后跳回 `https://<gh-pages-host>/oauth/callback?code=...&state=...`;4. callback 页调用 `POST /api/oauth/exchange`(代理函数)返回 `{ token, expiresAt }`;5. token 写入 `localStorage['gh-curio.token']` 并清除 URL hash/query;6. SPA 检测到 token 后跳 `/repos`;7. 缺 `client_secret` / state 校验失败 / token exchange 失败均有清晰错误 UI;8. 不存任何 cookie,纯 localStorage
+  - **优化升级**:
+  - **关联 IF**: IF-28-01, IF-28-08
+
+- [ ] **UC-23-02** [P0]
+  - **作为** 已登录但还没选 repo 的 gh-curio 用户
+  - **我希望** 在 Settings 页粘贴一个 GitHub repo URL(或 owner/name)作为"目标数据仓库",校验访问权限后写入 localStorage;首次写时若 repo 为空,自动初始化 `taxonomy.yml` + `.gh-curio/` 目录结构
+  - **以便** gh-curio 后续所有 addRepo / editTag / refresh 都自动 commit 到该 repo,跨设备用同一 repo = 跨设备同步
+  - **方案参考**(必选):
+    - [add.md §7 DA-2 `$USER_ROOT` v2 视角升级](./add.md)
+    - [add.md §7 IF-28-02 Git store layer](./add.md)
+    - [prd.md §4 UC-V 首次访问与 OAuth onboarding 场景](./prd.md)
+    - [prd.md §5.1 核心实体(v2 列)](./prd.md)
+    - [tasks.md IF-28-02 / IF-28-09](./tasks.md)
+  - **实现建议**(可选): URL 解析为 `{owner, repo, branch?}`;默认 branch = `main`;权限校验走 Contents API `GET /repos/{owner}/{repo}` 返回 200/403;空 repo 检测走 `GET /repos/{owner}/{repo}/contents/` 返回空数组 → 自动 commit 一个 init commit:`taxonomy.yml`(shipped default 内嵌)+ `.gh-curio/README.md` + `.gh-curio/audit.jsonl`(空)
+  - **DOD**(必选): 1. Settings 页提供 `<input>` 接受 `https://github.com/owner/repo` 或 `owner/repo`;2. 解析后展示确认卡片(repo 名 + 权限 + 分支);3. `403` 显示「无权限,请先 Install GitHub App」;4. `404` 显示「repo 不存在」;5. 确认后写入 `localStorage['gh-curio.target']`;6. 首次访问该 repo 时自动 commit init 三件套(`taxonomy.yml` / `.gh-curio/README.md` / `.gh-curio/audit.jsonl`);7. 已存在的 `taxonomy.yml` 覆盖默认(尊重用户改动);8. 切换 repo 有显式「Move data」二次确认弹窗(防误操作覆盖)
+  - **优化升级**:
+  - **关联 IF**: IF-28-02, IF-28-09
+
+- [ ] **UC-23-04** [P0]
+  - **作为** 日常使用 gh-curio 添加新 repo 的开发者
+  - **我希望** 粘贴 URL 后,gh-curio 通过 Contents API **分 3 个原子 commit** 把 `info.json` + `readme.md` + `notes.md` 写入目标 git repo(每个 commit 单独 SHA),UI 实时显示 commit hash
+  - **以便** git log 清晰看到「什么文件、什么时间、被什么事件写入」,rollback 单文件不牵动其他文件,且符合 DA-6 字段归属契约(物理分文件 = 字段归属)
+  - **方案参考**(必选):
+    - [add.md §7 DA-40 乐观并发:Contents API 409-retry](./add.md)
+    - [add.md §7 IF-28-02 Git store SHA-compare + 409-retry](./add.md)
+    - [prd.md §5.3 v2 写入路径 — commit-as-write](./prd.md)
+    - [tasks.md IF-28-02](./tasks.md)
+  - **实现建议**(可选): 顺序 commit(`PUT /repos/{owner}/{repo}/contents/{path}` 依次),每次 commit 拿返回的 `commit.sha` 串到下一次 commit 的 `parentSha`(可选,git 不强制);每次 commit 单独 `path` URL,失败可单独 retry 不影响其他文件;若并发写同一文件触发 `409 Conflict`,读最新 SHA → 重试最多 3 次(DA-40,指数退避 100ms / 300ms / 900ms)
+  - **DOD**(必选): 1. addRepo 单 URL ≤ 30s 完成(SLA 同 G-1);2. `info.json` / `readme.md` / `notes.md` **分别独立 commit**(git log 显示 3 条记录);3. commit message 含 `[gh-curio] add owner/name` 前缀;4. `info.json` 含 `fetchedAt` 时间戳;5. 并发写同文件触发 `409` 时自动 SHA-compare 重试(最多 3 次);6. UI 实时显示当前 commit sha(`正在提交 notes.md → abc1234`);7. 失败 commit 不留半成品(`info.json` 成功 + `readme.md` 失败时,info.json commit 保留,readme 不出现);8. UI 给出 retry / skip 选项
+  - **优化升级**:
+  - **关联 IF**: IF-28-02
+
+- [ ] **UC-23-05** [P0]
+  - **作为** 使用 LLM 打标功能的开发者
+  - **我希望** 在 Settings 里配置 Anthropic / OpenAI / Custom(任意 OpenAI-compatible base URL)三选一 + API key,key 存 localStorage;addRepo 时 LLM 调用从浏览器原生 `fetch` 直接打 provider endpoint,不再经过任何 Next.js Server Action
+  - **以便** LLM 调用随浏览器跑,不消耗 gh-curio 部署端任何算力,key 完全留在本机,多浏览器切换 provider 自由
+  - **方案参考**(必选):
+    - [add.md §7 DA-42 Anthropic 浏览器 CORS header](./add.md)
+    - [add.md §7 DA-43 LLM provider 矩阵](./add.md)
+    - [add.md §7 IF-28-04 浏览器 LLM provider 抽象](./add.md)
+    - [prd.md §4 UC-W 纯前端部署形态下的写流程](./prd.md)
+    - [prd.md §8 R-6 OpenAI / Custom CORS 限制](./prd.md)
+    - [tasks.md IF-28-04 / IF-28-08](./tasks.md)
+  - **实现建议**(可选): Settings 页三个 provider tab,每个含 `baseUrl` / `apiKey` / `model` 三字段(Anthropic 默认 `https://api.anthropic.com/v1/messages` + `claude-haiku-4-5`;OpenAI 默认 `https://api.openai.com/v1/chat/completions` + `gpt-4o-mini`;Custom 默认空 + 用户填);Anthropic 调用自动加 `anthropic-dangerous-direct-browser-access: true` header(DA-42 必要);OpenAI / Custom 因 CORS 限制走代理(IF-28-08 OAuth 代理**不可复用**,需单独的 `/api/llm-proxy`,只在 OpenAI / Custom 时启用)
+  - **DOD**(必选): 1. Settings 三 provider tab 可切换,API key 写入 `localStorage['gh-curio.llm.<provider>.apiKey']`;2. addRepo 时按当前 provider 调对应 endpoint(URL 完整不变);3. Anthropic 调用自动带 `anthropic-dangerous-direct-browser-access: true` header;4. OpenAI / Custom 因 CORS 失败时自动 fallback 到 `/api/llm-proxy`(如部署了);5. API key 永不出现在网络面板以外的日志 / 截图;6. key 缺失时 LLM step skip,UI 提示「请在 Settings 配置 API key」;7. provider 切换后下次 addRepo 即生效,无需重启
+  - **优化升级**:
+  - **关联 IF**: IF-28-04, IF-28-08
+
+- [ ] **UC-23-06** [P1]
+  - **作为** 同时打开 2 个 gh-curio tab 的开发者
+  - **我希望** 一个 tab addRepo / editTag 后,另一个 tab 在 ≤ 1s 内自动 reflect 改动(列表更新、详情刷新),无需手动 F5
+  - **以便** 「主工作 tab + 详情辅助 tab」并行场景下数据一致,且 dev 期不依赖 Server-Sent Events
+  - **方案参考**(必选):
+    - [add.md §7 DA-41 BroadcastChannel 取代 SSE](./add.md)
+    - [add.md §7 IF-28-05 跨 tab 同步](./add.md)
+    - [prd.md §4 UC-X 跨 tab / 跨设备同步](./prd.md)
+    - [tasks.md IF-28-05](./tasks.md)
+  - **实现建议**(可选): 单一 `BroadcastChannel('gh-curio')`;发端在 commit 成功后 `bc.postMessage({ type: 'repo-upserted', slug, sha })`;收端在 hook 里触发 SWR `mutate(slug)` / 列表 store 更新;同时订阅 `localStorage` 的 `storage` 事件作为 fallback(老浏览器 / iframe 嵌套)
+  - **DOD**(必选): 1. tab A 提交 addRepo 后 tab B 在 ≤ 1s 看到新条目;2. tab A 编辑 tag 后 tab B 详情页 tag 列表刷新;3. tab A 删除 repo 后 tab B 列表移除;4. 关闭 / 打开新 tab 时不抛错;5. 跨 tab 消息 payload ≤ 1KB(只传 slug + sha,不传全文);6. 单一 tab 时不消耗额外资源(无 BroadcastChannel 实例不创建)
+  - **优化升级**:
+  - **关联 IF**: IF-28-05
+
+- [ ] **UC-23-08** [P2]
+  - **作为** 想要 RSS 订阅的旧用户(从本地 Next.js 时代迁来)
+  - **我希望** 在 Settings 选「将 feed.xml commit 到 git repo」或「浏览器 blob 下载」二选一,前者 feed 提交到目标 repo 的 `.gh-curio/feed.xml` 并走 GitHub Pages 子路径公开;后者每次手动点按钮生成 Blob 下载
+  - **以便** RSS 复用在纯前端部署下仍可用,且不依赖任何 server-side route handler(`/feed.xml` 静态托管模式 → repo 内文件 → Pages 直接 serve)
+  - **方案参考**(必选):
+    - [add.md §7 IF-28-07 浏览器端 RSS 生成](./add.md)
+    - [add.md §7 DA-35 RSS feed 来源与公开边界 v2 升级](./add.md)
+    - [prd.md §4 UC-X 跨 tab / 跨设备同步](./prd.md)
+    - [tasks.md IF-28-07](./tasks.md)
+  - **实现建议**(可选): 「commit to repo」路径:`generateFeedXml()`(复用 IF-26-01 纯函数)→ Contents API `PUT .gh-curio/feed.xml` 周期 commit(默认每 10 分钟一次,基于最近 audit log 变化触发);「blob 下载」路径:`new Blob([xml], { type: 'application/rss+xml' })` + `<a download>` 触发;Settings toggle 控制模式(`repo` / `download` / `off`)
+  - **DOD**(必选): 1. Settings 提供 RSS 模式 toggle(`repo` / `download` / `off`);2. `repo` 模式下 `feed.xml` commit 到 `.gh-curio/feed.xml`,GitHub Pages 公开 `https://<user>.github.io/<repo>/.gh-curio/feed.xml` 可 RSS reader 订阅;3. `download` 模式点按钮触发浏览器下载 `gh-curio-feed-YYYY-MM-DD.xml`;4. `off` 模式 UI 隐藏 RSS 入口;5. feed 内容与原 IF-26-01 等价(actions 过滤 + 字段最小化);6. 复用 IF-28-04 同样的 actions 配置机制
+  - **优化升级**:
+  - **关联 IF**: IF-28-07
+
 ### IF-22: Repo list 导出
 
 - [x] **IF-22-01** [P1]
@@ -1906,6 +1999,73 @@
     - [ ] theme-preset 联动(从 cookie 取 preset,不同主题不同 accent 色)
   - **关联 UC**: UC-22-01
 
+### IF-28: 浏览器静态化部署子系统(2026-08-15 flesh)
+
+> 支撑 UC-23-01..08 全部 v2 User Case。把 v0.x 单进程 Next.js 模型("Server Action 写边界 + 本地 fs 存储 + chokidar/SSE 跨 tab")重构为"浏览器 Contents API 直连 + localStorage 状态 + BroadcastChannel 跨 tab + GitHub App OAuth + 1 个 serverless OAuth 代理函数"。
+
+- [ ] **IF-28-01** [P0]
+  - **特性描述**: 浏览器端 GitHub App OAuth 流程 + PKCE(`code_verifier` + `code_challenge`)+ token 写入 localStorage + 自动 refresh 机制;**不含 `client_secret`**(由 IF-28-08 代理函数持有)
+  - **方案参考**: [add.md §7 DA-38 GitHub App OAuth over PAT](./add.md);[prd.md §4 UC-V 首次访问与 OAuth onboarding 场景](./prd.md);[tasks.md UC-23-01](./tasks.md)
+  - **实现建议**: `lib/oauth/pkce.ts`(生成 random verifier + SHA256 challenge);`lib/oauth/flow.ts`(redirect URL 构造 + state 校验);`lib/oauth/token-store.ts`(localStorage 读写 + 过期判断);`lib/oauth/refresh.ts`(token 过期前 5 分钟自动 refresh)
+  - **DOD**: 1. code_verifier 用 `crypto.getRandomValues` 生成 ≥ 43 字符;2. code_challenge = base64url(SHA256(verifier));3. state 参数本地存储后回调校验(防 CSRF);4. token 存 `localStorage['gh-curio.token']` 形如 `{ value, expiresAt, refreshToken? }`;5. 每次 API 调用前检查 `expiresAt < now + 60s`,是则 refresh;6. localStorage 不可用(隐私模式)给清晰降级 UI
+  - **关联 UC**: UC-23-01
+
+- [ ] **IF-28-02** [P0]
+  - **特性描述**: 浏览器 git store 层 — `@octokit/rest` browser bundle 封装 Contents API;支持 read(`GET`)/ create-or-update(`PUT`)/ delete(`DELETE`);**SHA-compare + 409-retry 实现乐观并发**,取代 `lib/repo-store.ts` 的 fs 操作;v2 字段归属契约物理落地(见 prd.md §5.3)
+  - **方案参考**: [add.md §7 DA-39 浏览器 Octokit](./add.md);[add.md §7 DA-40 乐观并发](./add.md);[prd.md §5.3 v2 写入路径](./prd.md);[tasks.md UC-23-02 / UC-23-04](./tasks.md)
+  - **实现建议**: `lib/git-store/contents.ts`(`getContent` / `putContent` / `deleteContent`);`lib/git-store/sha-compare.ts`(读最新 blob SHA → 与本地期望 SHA 比,不一致抛 `ConflictError`);`lib/git-store/retry.ts`(最多 3 次指数退避 100ms/300ms/900ms,DA-40);`lib/git-store/commits.ts`(commit message 构造器,统一 `[gh-curio] <action> <slug>` 前缀)
+  - **DOD**: 1. `getContent(path)` 返回 `{ content, sha, lastCommit }` 或 `null`(404);2. `putContent(path, body, expectedSha?)` 用 `expectedSha` 触发 409 时自动 retry;3. `deleteContent(path, sha)` 必须传 sha,缺 sha 抛错;4. commit message 支持自定义 prefix(默认 `[gh-curio]`);5. token 过期(401)自动触发 refresh → retry 一次;6. rate limit 触发(403 + `X-RateLimit-Remaining: 0`)给清晰 UI 提示 + 等到 `X-RateLimit-Reset` 后自动重试
+  - **关联 UC**: UC-23-02, UC-23-04
+
+- [ ] **IF-28-03** [P0]
+  - **特性描述**: 浏览器 tag store 层 — `lib/tag-store.ts` 完整重写,从 fs 切换到 IF-28-02 的 Contents API 包装;Zod schema 校验用同一份(`lib/notes-schema.ts`),保持 IF-01 字段归属契约(DA-6 + §9 骨架 1);Tag tree / displayName / parent-prefix 等纯函数复用 `lib/tag-tree.ts`
+  - **方案参考**: [add.md §7 DA-2 v2 视角升级](./add.md);[add.md §7 DA-6 + DA-7 字段归属 + LLM schema 双层防御](./add.md);[tasks.md UC-23-02 / UC-23-04](./tasks.md)
+  - **实现建议**: `lib/git-store/tag-store.ts`(`listTagNotes` / `getTagNote` / `upsertTagNote` / `deleteTagNote`);复用 IF-28-02 的乐观并发;Zod schema 与原 `lib/tag-store.ts` 等价
+  - **DOD**: 1. `listTagNotes()` 等价 `listTagNotes()` 老接口(返回 `TagNote[]`);2. 写路径 `upsertTagNote` 走 SHA-compare;3. 字段归属契约(DA-6 + §9 骨架 1)继续生效,只是落地点从 fs 切到 git;4. 单元测试覆盖原 `lib/tag-store.ts` 全部用例,不改测试代码只改 fixture 路径(fs → git mock)
+  - **关联 UC**: UC-23-02, UC-23-04
+
+- [ ] **IF-28-04** [P0]
+  - **特性描述**: 浏览器 LLM provider 抽象 — `lib/llm-browser/` 下三个 provider(Anthropic / OpenAI / Custom OpenAI-compatible)+ 统一 `BrowserLlmProvider` interface;**Anthropic 用 `anthropic-dangerous-direct-browser-access: true` header 直连**;OpenAI / Custom 因 CORS 默认走 `/api/llm-proxy`(IF-28-08,可选部署);复用 `lib/llm-text.ts`(truncateReadme 等纯函数)+ `lib/ai-schemas.ts`(Zod schema,DA-7)+ `lib/friendly-error.ts`(错误分类)
+  - **方案参考**: [add.md §7 DA-42 Anthropic 浏览器 CORS](./add.md);[add.md §7 DA-43 LLM provider 矩阵](./add.md);[prd.md §4 UC-W 写流程](./prd.md);[prd.md §8 R-6 CORS 限制](./prd.md);[tasks.md UC-23-05](./tasks.md)
+  - **实现建议**: `lib/llm-browser/anthropic.ts`(POST `/v1/messages` 带 `anthropic-dangerous-direct-browser-access` + `x-api-key` + `anthropic-version`);`lib/llm-browser/openai.ts`(POST `/v1/chat/completions` Bearer);`lib/llm-browser/custom.ts`(同 OpenAI,baseUrl 用户填);`lib/llm-browser/provider.ts`(interface + factory);`lib/llm-browser/schema-validate.ts`(沿用 DA-7 Zod 二次校验)
+  - **DOD**: 1. 三 provider 共用同一 `interface LlmProvider { suggestTags(input): Promise<TagSuggestion> }`;2. Anthropic 调用自动加 `anthropic-dangerous-direct-browser-access: true` header;3. OpenAI / Custom 在浏览器 CORS 失败时自动改走 `/api/llm-proxy`(POST body 透传 + Authorization 头透传);4. API key 仅在 `Authorization` / `x-api-key` header,绝不进 URL;5. 失败错误映射友好(401 → 「key 无效」;429 → 「限速,30s 后重试」;5xx → 「provider 临时不可用」);6. unit test 用 `fetch` mock 覆盖三 provider 成功 + 失败路径
+  - **关联 UC**: UC-23-05
+
+- [ ] **IF-28-05** [P1]
+  - **特性描述**: 跨 tab 同步 — 单一 `BroadcastChannel('gh-curio')` + `localStorage` `storage` 事件双通道;发送端在 IF-28-02 commit 成功后 `postMessage`;接收端触发 SWR `mutate` 或列表 store 更新;iframe 嵌套主 frame 收不到子 frame(已知限制,文档说明)
+  - **方案参考**: [add.md §7 DA-41 BroadcastChannel 取代 SSE](./add.md);[prd.md §4 UC-X 跨 tab 同步](./prd.md);[tasks.md UC-23-06](./tasks.md)
+  - **实现建议**: `lib/cross-tab/broadcast.ts`(统一 message schema `{ type, payload, ts }`);`lib/cross-tab/hooks.ts`(React hooks `useCrossTabSync(eventType, handler)`);type enum:`repo-upserted` / `repo-deleted` / `tag-upserted` / `config-changed`
+  - **DOD**: 1. 单 BroadcastChannel 实例,关闭 tab 自动清理;2. payload ≤ 1KB(只传 slug + sha,正文由接收端重新 `getContent` 拉);3. 接收端去重(同 ts + slug 重复消息只处理一次);4. `BroadcastChannel` 不可用(老 Safari)降级到 `storage` 事件;5. iframe 嵌套场景主 frame 收不到子 frame 消息(已知限制,文档说明)
+  - **关联 UC**: UC-23-06
+
+- [ ] **IF-28-06** [P2]
+  - **特性描述**: 浏览器刷新调度器 — 替代 `lib/refresh-scheduler.ts` 进程内 daemon,纯客户端 `setInterval` 每 N 分钟扫一次 commit 时间戳;阈值同原 DA-22(`fetchedAt > 7d`);Settings 提供 `browser` / `github-action` 二选一(DA-44)
+  - **方案参考**: [add.md §7 DA-22 v2 升级 deprecated](./add.md);[add.md §7 DA-44 调度器位置二选一](./add.md);[prd.md §2 目标 G-16 数据新鲜度自动维护](./prd.md);[tasks.md IF-25-01](./tasks.md)
+  - **实现建议**: `lib/refresh-scheduler-browser/scheduler.ts`(`setInterval` 默认 60 分钟一次);`lib/refresh-scheduler-browser/stale-scan.ts`(Contents API `list /repos/.../contents/repos` → 对每个子目录读 `info.json.fetchedAt` → 过滤 stale);写 `.gh-curio/refresh-log.jsonl` 同原格式(IF-25-02 同款 append 风格);可被 Service Worker 唤醒(优化项,见 F-10 Backlog)
+  - **DOD**: 1. 默认 ON,Settings 提供「关闭」toggle;2. 间隔默认 60 分钟(可配置 15/30/60/180);3. 单 run 限 5 个 repo(同 DA-22);4. token 过期时跳过 + 提示「请重新授权」;5. tab 关闭后调度器停止(浏览器特性,无后台触发);6. **替代方案**:Settings 提供「用 GitHub Action cron」开关,把调度逻辑放到 `.github/workflows/refresh.yml` 周期 push repo,浏览器读最新 `.gh-curio/refresh-log.jsonl`(DA-44 二选一)
+  - **关联 UC**: (无直接 UC,基础设施级)
+
+- [ ] **IF-28-07** [P2]
+  - **特性描述**: 浏览器端 RSS feed.xml 生成 — 复用 IF-26-01 的 `lib/rss.ts` 三个纯函数,新增两路输出:① commit 到 git repo 的 `.gh-curio/feed.xml`(走 IF-28-02),② Blob 下载(浏览器原生);`rss.enabled` 默认 `off`(防意外公开,Settings 显式 toggle)
+  - **方案参考**: [add.md §7 DA-35 RSS feed 来源与公开边界 v2 升级](./add.md);[add.md §7 IF-26-01 升级指针](./add.md);[prd.md §2 目标 G-17 RSS 订阅输出](./prd.md);[tasks.md IF-26-01 / UC-23-08](./tasks.md)
+  - **实现建议**: `lib/rss-browser/commit.ts`(`commitFeedXml(repo, items)` 走 IF-28-02);`lib/rss-browser/download.ts`(`downloadFeedXml(items) → Blob`);`lib/rss-browser/schedule.ts`(默认每 10 分钟触发一次,基于 audit log 变化)
+  - **DOD**: 1. 复用 IF-26-01 全部纯函数,0 新增字段;2. commit 路径写 `.gh-curio/feed.xml`,可被 GitHub Pages 静态 serve;3. blob 路径文件名 `gh-curio-feed-YYYY-MM-DD.xml`;4. Settings toggle 控制模式(`repo` / `download` / `off`);5. 原 `/feed.xml` route handler 删除(IF-26-01 升级)
+  - **关联 UC**: UC-23-08
+
+- [ ] **IF-28-08** [P0]
+  - **特性描述**: **Serverless OAuth 代理函数 + 可选 LLM proxy** — **唯一**非静态组件;接受 `code` → 用 `GITHUB_CLIENT_SECRET` 换 access token → 返回 JSON;同时提供 `/api/llm-proxy` 给 OpenAI / Custom LLM 因 CORS 兜底(Anthropic 不需要,DA-42);Cloudflare Worker / Vercel Function 二选一
+  - **方案参考**: [add.md §7 DA-37 部署模型](./add.md);[add.md §7 DA-38 GitHub App OAuth over PAT](./add.md);[prd.md §8 R-6 OpenAI/Custom CORS / R-8 OAuth code exchange 可用性](./prd.md);[tasks.md UC-23-01 / UC-23-05](./tasks.md)
+  - **实现建议**: `functions/oauth/exchange.ts`(POST handler,body `{ code, code_verifier, redirect_uri }` → fetch `https://github.com/login/oauth/access_token` → return `{ access_token, expires_in, refresh_token?, scope }`);`functions/llm-proxy.ts`(POST handler,body `{ provider, payload }` → 转 OpenAI 兼容 endpoint,Authorization 头透传 — 仅 OpenAI / Custom 启用);`wrangler.toml`(Cloudflare 部署)或 `vercel.json`(Vercel 部署);环境变量 `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` / `ALLOWED_ORIGIN`(CORS 白名单)
+  - **DOD**: 1. POST `/api/oauth/exchange` 接受 `{ code, code_verifier }`,返回 `{ access_token, expires_in }` 或 4xx 错误;2. client_secret 仅在 server 端,永不进 bundle;3. CORS `Access-Control-Allow-Origin` 限定 gh-curio 部署域名;4. rate limit(Cloudflare 免费 100k/天足够);5. POST `/api/llm-proxy` 同模式,仅 OpenAI / Custom 启用;6. 部署文档:Cloudflare Worker 5 分钟 deploy 命令
+  - **关联 UC**: UC-23-01, UC-23-05
+
+- [ ] **IF-28-09** [P1]
+  - **特性描述**: GitHub App 权限模型 — `contents:write` 必需,`metadata:read` 用于 `GET /repos/{owner}/{repo}`,`read:user` 用于获取当前 GitHub 用户身份判定「installation owner」(admin 模式);client-side gating 替代 v0.x middleware.ts HMAC cookie 鉴权
+  - **方案参考**: [add.md §7 DA-37 部署模型(权限段)](./add.md);[add.md §7 DA-38 GitHub App OAuth over PAT](./add.md);[prd.md §3 N-4 v2 视角升级(不做 auth 服务)](./prd.md);[tasks.md UC-23-01 / UC-23-02](./tasks.md)
+  - **实现建议**: `lib/oauth/permissions.ts`(scope 字符串常量 + 应用启动时校验 localStorage token scope 完整);`lib/oauth/admin.ts`(`isInstallationOwner()` 调 `GET /user/installations/<installation_id>/repositories` 判定 — 也支持 localStorage 显式 `gh-curio.admin=true` flag 简化)
+  - **DOD**: 1. 应用启动读 `localStorage['gh-curio.token.scope']`,缺 `repo` scope 提示「请重新授权并勾选 repo」;2. admin 模式判定 = GitHub App installation owner 或 `localStorage['gh-curio.admin'] === 'true'` 显式 flag(二选一,简化 UX);3. 权限模型文档(`docs/github-app-permissions.md` 新增,优化项)— 列出每个 scope 的用途
+  - **关联 UC**: UC-23-01, UC-23-02
+
 ## Backlog
 
 > Backlog 的来源：
@@ -1915,13 +2075,13 @@
 >
 > Backlog 后续的命运：`idea-flesh <one backlog>` 继续塑形到需求、方案、任务
 
-- 跨设备同步 — 用户调研显示 ≥ 30% 反馈"想要" → flesh 时拆 UC
-- ~~UC-04-06 taxonomy 变体切换~~ — 2026-07-18 决议：完全重叠于 UC-04-07（user 合并覆盖），合并到 UC-04-07 优化升级，不再独立实现
+- ~~跨设备同步~~ — 2026-08-15 flesh:已被 UC-23-06 (跨 tab) + git repo Contents API 自动 commit 天然解决,UC-03-03 (手动 push/pull) 升级为自动
+- ~~UC-04-06 taxonomy 变体切换~~ — 2026-07-18 决议:完全重叠于 UC-04-07(user 合并覆盖),合并到 UC-04-07 优化升级,不再独立实现
 - 向量检索 — pgvector / Qdrant / MiniSearch 候选对比 → flesh 时拆 IF
-- 多用户协作 — 需先重构文件锁为 OT/CRDT → flesh 时拆 UC + 配套 IF
+- 多用户协作 — 需先重构文件锁为 OT/CRDT → flesh 时拆 UC + 配套 IF(v2 不做,留待未来)
 - 插件 / 扩展 API — 需先定契约 → flesh 时拆 IF
 - 从 Notion / Obsidian 导入现有笔记(原挂"UC-06-04",已被 2026-07-28 flesh 占用为知识库恢复;该 idea 暂搁置,后续 flesh 时另开新 ID,如 UC-06-05)
-- OAuth 登录 GitHub 同步 star 列表(§1.2 UC-09-04 已定义)
+- ~~OAuth 登录 GitHub 同步 star 列表~~ — 2026-08-15 flesh:已被 UC-23-01 + IF-28-01 + DA-38 覆盖;OAuth 已作为核心 onboarding,不再是「star 列表拉取」单点功能
 - LLM 流式输出(实时显示建议生成过程) → flesh 时拆 UC
 - 数据 schema 加 `updatedAt` + 软删除字段(IF-01-07)
 - 跨文件事务(IF-01-08)
@@ -1931,3 +2091,15 @@
 - GitHub GraphQL API(IF-02-07)
 - GitHub webhook 监听(IF-02-08)
 - 接入 Sentry 做错误聚合(服务端 runtime + 浏览器 Error Boundary),所有未捕获错误自动上报到 Sentry dashboard,不再依赖人工翻日志。
+
+## v2 flesh 闭环后新增 Backlog(2026-08-15)
+
+> 由 UC-23 / IF-28 / DA-37..44 flesh 产生,等待后续 flesh 入口继续塑形。
+
+- **F-8** GitHub Action cron 模板 — 提供现成 `.github/workflows/refresh.yml` 模板给用户复制,内容:每 6 小时触发一次,跑 `gh api` 调 Contents API 重抓 stale repo commit 到用户 git repo;SPA 读最新 `.gh-curio/refresh-log.jsonl` 展示历史(IF-28-06 + DA-44 `github-action` 模式 配套)
+- **F-9** PAT fallback for OAuth — Settings 提供「用 PAT 替代 GitHub App」toggle,在企业禁用第三方 GitHub App 时使用;复用 IF-28-02 (Contents API),token 存 `localStorage['gh-curio.pat']`(UC-23-01 优化项,R-8 缓解)
+- **F-10** Service Worker 后台调度器 — 用 SW 在 tab 关闭后仍能周期 refresh,补 IF-28-06 在浏览器模式下的「tab 关闭即停」短板
+- **F-11** Atom / JSON Feed 双格式 — `feed.atom` / `feed.json` 同源输出(UC-23-08 + IF-28-07 优化项)
+- **F-12** OAuth 代理多 region deploy — Worker deploy 到 Cloudflare 多 region 抗 zone outage(R-8 缓解 + 提升可用性)
+- **F-13** Settings 数据迁移向导(v0.x → v2)— v0.x 用户的本地 `$USER_ROOT` → git repo 一次性迁移工具(v0.x 数据序列化为 git commits);v2 上线时 v0.x 用户迁移需求触发的入口
+- **F-14** `localStorage` → `IndexedDB` 升级 — 当前 token / llm key / config 在 localStorage;数据量大时迁移 IndexedDB(配额更大,且可存 binary 数据)

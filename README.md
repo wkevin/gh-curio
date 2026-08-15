@@ -4,6 +4,8 @@
 
 数据完全本地：每个仓库一个 `.md` 文件，git 备份即可。
 
+> **v2 部署形态(2026-08-15 flesh)**: gh-curio 主代码可静态托管(GitHub Pages),数据直接进入用户自己的 GitHub 仓库,LLM API key 与 OAuth token 进入 localStorage。**唯一非静态组件** = 1 个 serverless OAuth 代理函数(详见 [Deploy](#deploy) 段)。零 Node 运行时,零运维成本。详见 [Architecture v2](#architecture-v2) 与 `docs/add.md` §7 DA-37..DA-44。
+
 ## 快速开始
 
 ```bash
@@ -107,7 +109,62 @@ docker run -d --name gh-curio \
 
 完整 env 模板见 `.env.example`（dev 和 docker 共用同一份）。构建产物是 Next.js standalone bundle（`.next/standalone`），最终镜像 < 200MB（`next.config.mjs` 的 `outputFileTracingIncludes` 把 `data/` + `content/` + `lib/prompts/` 都打进去，所以 LLM 打标用的 prompt 文件不会在 standalone build 后 ENOENT）。
 
-deploy 到 **GitHub Pages 不行**——Pages 只服务静态 HTML。本应用的 `$USER_ROOT` fs 写、Server Actions、长跑 daemon（IF-25-01 refresh scheduler）都要求 Node.js runtime + 持久 volume。最小可工作 deploy 是单 VPS + Docker，或托管到 Fly.io / Railway。详见 `docs/add.md` §5.1 部署拓扑。
+deploy 到 **GitHub Pages 不行**(v0.x 旧版说明)—— v0.x 单进程 Next.js + 本地 fs 的部署模型需要 Node.js runtime + 持久 volume,Pages 不满足;最小可工作 deploy 是单 VPS + Docker,或托管到 Fly.io / Railway。
+
+## Architecture v2(2026-08-15 flesh 起)
+
+**主部署目标 = GitHub Pages 静态 SPA** + 1 个 serverless OAuth 代理函数。v2 把 gh-curio 重构为纯前端 SPA,数据进入用户自己 GitHub 仓库,LLM API key / OAuth token 进入 localStorage:
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│  GitHub Pages (静态托管)                                     │
+│  ┌─────────────────────────────────────────────────────┐    │
+│  │ gh-curio SPA (Next.js export → HTML + JS + CSS)     │    │
+│  │ localStorage: token + llm api key + config          │    │
+│  └─────────────────────────────────────────────────────┘    │
+└─────────────────────────────────────────────────────────────┘
+            │                                       │
+            │ Contents API (CORS OK)                │ HTTPS
+            ▼                                       ▼
+┌──────────────────────────┐         ┌────────────────────────────────┐
+│  User GitHub repo        │         │  Cloudflare Worker (1 个)      │
+│  repos/ + tags/          │         │  POST /api/oauth/exchange      │
+│  .gh-curio/{audit,       │         │  持 GITHUB_CLIENT_SECRET       │
+│  refresh-log,feed.xml}/  │         │  POST /api/llm-proxy (可选)    │
+│  taxonomy.yml            │         │  仅 OpenAI / Custom LLM 兜底   │
+└──────────────────────────┘         └────────────────────────────────┘
+```
+
+- **G-19** 可部署到 GitHub Pages — 主代码 `next export` 输出静态文件,直接 push 到 Pages 可访问,无需 Docker / VPS / Node 运行时。
+- **G-20** GitHub App OAuth 5 分钟 onboarding — 首次访问 → 看到「Connect to GitHub」CTA → 点按钮跳授权 → callback 5s 内拿到 token → 选目标 repo → 进入主界面(详见 `docs/prd.md` §4 UC-V + tasks.md UC-23-01)。
+- **G-21** 数据 100% 在用户自己的 git repo — 任意浏览器 / 任意设备访问 = 同一 GitHub repo Contents API 拉取;新增 / 编辑 / 删除 = git commit;备份 = `git clone`;迁移 = 换浏览器 + OAuth 登录。
+
+> 旧部署模式(v0.x 单进程 Next.js + 本地 fs + Docker)在 git 历史保留,代码 archive 在 tag `v0.x-last`;v2 主分支走纯静态 SPA 路径。
+
+## Deploy
+
+### 方式 1(推荐,v2):GitHub Pages + Cloudflare Worker
+
+1. **Fork gh-curio repo**
+2. **创建 GitHub App** — 在 https://github.com/settings/apps/new 注册一个新 GitHub App:
+   - Homepage URL = `https://<user>.github.io/gh-curio`
+   - Callback URL = `https://<user>.github.io/gh-curio/oauth/callback`
+   - Permissions: `Contents` = Read & write, `Metadata` = Read-only
+   - 生成 Client ID + Client Secret(下一步要用)
+3. **部署 Cloudflare Worker** — 在 https://workers.cloudflare.com/ 创建 1 个 Worker,粘贴 `functions/oauth/exchange.ts`(详见 `docs/add.md` §DA-37 + IF-28-08),设置 env:
+   - `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`(上一步)
+   - `ALLOWED_ORIGIN` = `https://<user>.github.io`
+4. **配置 GitHub Secrets** — fork 的 repo Settings → Secrets 加:
+   - `NEXT_PUBLIC_OAUTH_PROXY_URL` = `<Worker URL>`
+   - `NEXT_PUBLIC_GITHUB_CLIENT_ID` = `<Client ID>`
+5. **build + push** — `pnpm install && pnpm build && pnpm export`,把 `out/` 目录 push 到 fork repo 的 `gh-pages` 分支
+6. **访问** `https://<user>.github.io/gh-curio` → 点 Connect to GitHub → 完成
+
+Cloudflare Worker 免费额度 100k req/天对个人使用足够。
+
+### 方式 2(legacy,v0.x 归档):单 VPS + Docker
+
+> 仅在 v2 不可用或团队内部部署场景下使用;不在 v2 主分支维护。
 
 ## 开发
 
