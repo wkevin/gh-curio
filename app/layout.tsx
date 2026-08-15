@@ -223,7 +223,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 </Link>
               )}
               <Link
-                href="https://github.com"
+                href="https://github.com/wkevin/gh-curio"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="rounded-md p-2 text-muted-foreground hover:bg-accent hover:text-accent-foreground focus:outline-none transition-colors"
