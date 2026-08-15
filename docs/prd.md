@@ -80,6 +80,7 @@
 | G-15 | **P1** | **5 维 taxonomy:加 industry** — 从 4 维扩到 5 维,新增 `industry` 维度表达"repo 服务 / 隶属的业务行业"(fintech / healthtech / edtech 等),与 `domain`(软件应用领域)语义独立不重叠;初始 taxonomy 空 list + description 占位,沿用 UC-04-07 用户 taxonomy 覆盖机制扩充;现有 repo 全部 `industry=[]` 不回填,用户手动后填或 LLM 批量补(详见 UC-14-06) |
 | G-16 | **P1** | **数据新鲜度自动维护(内置 daemon)** — 应用启动后,内置 daemon 按 `CURIO_REFRESH_THRESHOLD_DAYS` 阈值(默认 7d)扫描 `$USER_ROOT/repos/`,把 `fetchedAt > 阈值` 的 repo 列入目标池,按 per-run limit 5 条渐进刷新(info.json + readme.md 完整重写),剩余跨 run 留待下次;每次 run 结果写入 `$USER_ROOT/refresh-log.jsonl`(rotate 90d)+ stderr 结构化日志同步输出,admin "数据刷新" 区块可分页查 + slug filter + 手动 trigger;默认 ON,`CURIO_AUTO_REFRESH=off` opt-out(详见 UC-01-04 升级 + DA-22 重写 + IF-25-01/02/03) |
 | G-17 | **P3** | **活动流 RSS 可订阅输出** — 通过 `GET /feed.xml` 公开 RSS 2.0 feed,字段最小(title + pubDate + link + guid),actions 通过 `data/config.json` 的 `rss.actions` 配置(默认 `['addRepo']`,可叠加 `updateRepoTags` / `deleteRepo` / `addTag` 等),`$USER_ROOT/config.json` 可覆盖;header 全局右上角恒定 RSS icon link;不暴露 notes / readme / description 等用户私有字段;`rss.enabled: false` 时 feed 404 + icon 隐藏;磁盘缓存 + fs-watcher 失效(详见 UC-21-01 + DA-35 + IF-26-01) |
+| G-18 | **P1** | **浏览器品牌 favicon** — `app/icon.tsx`(32x32 favicon)+ `app/apple-icon.tsx`(180x180 apple-touch-icon)动态生成,品牌色背景(`--accent` = `#3b82f6` default preset)+ 居中白色 "g" 字;浏览器 tab / 收藏夹 / 移动端 "添加到主屏幕" 可见品牌标识,而非 Next.js 默认空 favicon;0 静态资源文件提交,沿用 `next/og` ImageResponse;brand 色与 theme-preset palette 一致(详见 UC-22-01 + DA-36 + IF-27-01) |
 
 > **非目标(明确不做)**:多用户协作 / 云端 SaaS / 关系数据库 / Tauri 桌面打包 / LLM 自动定时重打标 / 真正的鉴权系统 / GitHub Issues 管理 / 跨进程 daemon 协调(单进程内 setTimeout,无 Redis / cluster)。详见 [§3 非目标](#3-非目标) + [§6 范围外](#6-范围外-v1-不做)。
 
@@ -256,6 +257,14 @@ LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher
 - **以便** 跨设备 / 共享场景下「谁加了什么 repo / 改了哪些 tag」可被外部观察,不依赖登录 web UI 也不需要每次开浏览器;部署在内网/VPN 后(符合 N-3 单用户本地)无鉴权也安全
 
 **WHY 现有痛点** — 当前知识库变更只在 web UI 可见,跨设备 / 共享场景下想知道「最近加了什么」只能打开浏览器登 UI;虽然 audit log 已有(IF-09-05)但只在 `/admin/audit` 内查看,无法被外部 RSS reader 订阅;UC-21-01 是低门槛暴露活动流的入口,默认只暴露 addRepo(用户核心动作),其他动作(opt-in)由配置决定,不主动泄漏 notes / readme。首期不做 per-repo 订阅 / Atom / JSON Feed(UC-21-01 优化升级项预留)。
+
+### UC-T:浏览器 favicon(UC-22-01,2026-08-15 flesh)
+
+- **作为** 任何在浏览器访问 gh-curio 的开发者(尤其是同时开多个 tab 的收藏控)
+- **我希望** 在浏览器 tab / 收藏夹 / 移动端 "添加到主屏幕" 看到 gh-curio 的品牌 favicon(品牌色背景 + 居中 "g" 字)
+- **以便** 多 tab 时一眼区分 gh-curio 与其他工具、从收藏夹快速找回、移动端 home screen 体验而非空白方块
+
+**WHY 现有痛点** — 当前 `app/` 下无 `icon.tsx` / `apple-icon.tsx`,Next.js 启动时 `<head>` 不含 `<link rel="icon">`,浏览器 tab 显示默认空白文档图标或 Next.js logo,与 gh-curio 品牌识别脱节;收藏夹列表也是默认图标,无法快速找回。修复成本极低(2 个 RSC 文件 + `next/og` ImageResponse,0 新依赖),但 P1 因为浏览器 tab 标识是「离开后能找回来」的关键 affordance。
 
 > **更多场景**:详见 tasks.md(完整 UC catalog)。
 

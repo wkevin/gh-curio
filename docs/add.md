@@ -738,6 +738,50 @@ graph TB
 - **baseUrl derive**——从 `process.env.NEXT_PUBLIC_BASE_URL` 或 request URL `Origin` header derive,缺省 `http://localhost:3636`。
 - **AuditAction re-import**——`lib/rss.ts` 从 `lib/audit-log.ts` re-import `AuditAction` 类型,RSS 输出 action 与审计日志字面一致,后续加新 action 自动同步。
 
+### 6.10 浏览器 favicon(UC-22-01,2026-08-15 flesh)
+
+**6.10.1 favicon.ico 数据流 — `GET /icon`**
+
+```
+[浏览器 tab 加载] → GET /icon
+                    → Next.js 自动识别 app/icon.tsx
+                    → runtime='edge' ImageResponse(<div>g</div>, { width: 32, height: 32 })
+                    → 返回 image/png 32x32
+[<head>]        → Next.js 自动注入 <link rel="icon" type="image/png"
+                                          sizes="32x32" href="/icon?xxx">
+[浏览器 tab]    → 显示 蓝底白字 "g" favicon
+```
+
+**6.10.2 apple-touch-icon 数据流 — `GET /apple-icon`**
+
+```
+[PWA "添加到主屏幕"] → 浏览器取 <link rel="apple-touch-icon" sizes="180x180"
+                                href="/apple-icon?xxx">
+                  → Next.js 自动识别 app/apple-icon.tsx
+                  → runtime='edge' ImageResponse(<div>g</div>, { width: 180, height: 180 })
+                  → 返回 image/png 180x180
+[iOS / Android home screen] → 显示 180x180 蓝底白字 "g" 图标
+```
+
+**6.10.3 brand 色源**
+
+```
+lib/theme-presets.ts → PRESET_PALETTES = { default: { accent: '#3b82f6', ... }, 'ocean-blue': {...}, ... }
+app/icon.tsx / app/apple-icon.tsx → 硬编码 background: '#3b82f6' (default preset)
+                              ↓
+                              后续可读 cookies() 取 preset 切换色 (UC-22-01 优化升级预留)
+```
+
+**边界与规则:**
+
+- **0 静态资源文件**——不提交 `public/favicon.ico` / `public/icon.png` / `app/favicon.ico`,全部由 `app/icon.tsx` / `app/apple-icon.tsx` 动态生成。
+- **brand 色硬编码**——首期 v1 用 `#3b82f6`(default preset),后续 theme-preset 联动是优化升级项(IF-27-01 优化升级)。
+- **0 新依赖**——`next/og` 是 Next.js 自带模块,`ImageResponse` API 已被 Next.js metadata icon 标准化。
+- **runtime=edge**——无 filesystem / 无 IO,edge runtime ImageResponse 比 nodejs 快;项目无其他 edge 冲突。
+- **字体系统 fallback**——用 `system-ui, sans-serif` + bold,避免引入 `next/font/google` 网络字体下载;首期 v1 字体不一定要 Geist Mono。
+- **Next.js 自动 `<link>` 注入**——不需要在 `app/layout.tsx` 手动 `<link rel="icon">`,文件名约定 (`icon.tsx` / `apple-icon.tsx`) 已足够;layout 不改。
+- **尺寸契约**——`app/icon.tsx` 必须是 32x32(favicon.ico 通用尺寸),`app/apple-icon.tsx` 必须是 180x180(iOS apple-touch-icon 规范);其他尺寸如 16x16 / 192x192 留给优化升级。
+
 ---
 
 ## 7. Decision View — 架构决策
@@ -779,6 +823,7 @@ graph TB
 | DA-33b | 筛选 URL wire format v2(UC-02-01 + IF-23-01 升级,2026-08-05 flesh) | include 改用缺省无前缀(RFC 3986 unreserved,`URLSearchParams.toString()` 不编码);exclude 改用 `~` 前缀(RFC 3986 unreserved,同样不编码);旧 `+` / `-` / `=` mode prefix 在 parse 端仍识别,迁移旧 URL 不爆。**v2 wire format**:include = `dim:slug`(例 `?tag=domain:d-ai/02-skill`);exclude = `~dim:slug`(例 `?tag=~task:11-llm`);完全无任何 `%xx` 转义 | 选 `~` 而非 `!`:`!` 是 sub-delim 一些环境会编码(`URLSearchParams` 不会,但部分后端会),`~` 严格 unreserved;`!` 在 shell 中有历史含义(历史扩展),`~` 仅作"非"用,语义直接;`x` / `e` 短字母易与未来 dim 缩写冲突 | 上一版 DA-33 误判"`+` 也不被编码"——`+` 在 query string 语义是空格,`URLSearchParams.toString()` 必编码为 `%2B`,这是 RFC 3986 行为;`~` 是真正 unreserved | 🟢 已决(本 flesh) |
 | DA-34 | industry 维度锚定与 5-dim 扩展(UC-14-06,2026-07-28 flesh) | 4 维扩 5 维,新增 `industry` 维度表达"repo 服务 / 隶属的业务行业"(fintech / healthtech / edtech / govtech / gamedev / ecommerce ...)。**与 domain 边界**:`domain` = "软件应用领域"(devtools / cloud / ML / web),`industry` = "为哪个行业服务"(fintech / healthtech);同一 repo 可同时 `domain=fintech` + `industry=finance`(语义正交不冗余)。**初始空 list**:`data/taxonomy.yml` 的 industry 段只写 description 占位 + 空 tags list,沿用 UC-04-07 用户 taxonomy 覆盖机制扩充;不开初始枚举避免锁死未来演进。**位置**:维度排序 shape / modality / task / domain / industry(放最后,业务上下文作为最外层封装)。**数据迁移**:现有 repo 全部 `industry=[]` 不回填,用户手动后填或 LLM 批量补(IF-15-01 扩展支持) | 选"独立维度"而非"塞进 domain 子级":双层 `domain/finance/fintech` 强迫两层语义挤一个 dim,选择 + LLM 打标都困难;空 list 起步而非初始枚举避免 lock-in,与 UC-04-07 用户覆盖机制自然对齐 | 5 维 union type 改 + taxonomy.yml 加 dim + Zod schema 加 optional field(默认 `[]`);LLM prompt 加 industry 维度;tag-editor / filter-bar / chip / tree / export 全部 5 维化;0 新 IF,IF-15-01(4-dim 重构后端)扩展到 5-dim | 🟢 已决(本 flesh) |
 | DA-35 | RSS feed 来源与公开边界(UC-21-01,2026-08-15 flesh) | 数据源复用 `lib/audit-log.ts:readAudit({ limit: 100 })`(append-only JSONL)+ `data/config.json` 加 `rss: { enabled: true, actions: ['addRepo'] }` 字段(沿用 IF-18-01 `$USER_ROOT/config.json` 覆盖路径);`/feed.xml` 公开 Route Handler 无鉴权(假设部署在内网 / VPN 后,符合 N-3 单用户本地),`Content-Type: application/rss+xml; charset=utf-8`;item 字段最小化:`<title>[<action>] <slug></title>` + `<pubDate>ISO 8601</pubDate>` + `<link>/repos/<slug></link>` + `<guid>/repos/<slug></guid>`,**不暴露** notes / readme / description 等用户私有字段;header 全局右上角恒定 RSS icon link(`<a href="/feed.xml" target="_blank" rel="alternate" type="application/rss+xml">`)+ `<head>` 含 `<link rel="alternate" type="application/rss+xml" href="/feed.xml" title="gh-curio activity">` 给 reader 自动发现;`rss.enabled: false` 时 `/feed.xml` 返 404 + icon 隐藏;磁盘缓存 `$USER_ROOT/.cache/feed.xml`(60s `Cache-Control` 同时给浏览器)+ chokidar 监听 `.audit-log.jsonl` 变化即 `fs.rm(cacheFile)` 失效(沿用 IF-25-02 同款 append 风格 + DA-11 fs-watcher 通道);`AuditAction` 类型从 `lib/audit-log.ts` re-import,RSS 输出 action 与审计日志 action 字面一致 | 复用 audit-log 而非新建独立 RSS-log vs 新建独立文件双写(代码复用最大,无第二份存储);公开无鉴权 vs admin token URL 参数(单用户本地应用部署在内网后无远程攻击面,token 模式让 RSS reader 永久带 token 不优雅);item 最小化 vs 暴露 description / tags / stars(默认配置下 user 不希望 tag 编辑历史等敏感 metadata 通过 feed 泄漏,标题 + 时间 + 链接足够标识事件);磁盘缓存 vs 内存缓存(进程重启不丢 cache,RSS reader 拉取走 cache 后无 IO);fs-watcher 失效 vs TTL 失效(写 audit 即时可见,RSS reader 拉到的是「当下最新」而非「60s 前」)| `lib/rss.ts` 三个纯函数 (`escapeXml` / `auditRecordToItem` / `generateFeedXml`) 易测试,无 React / 无 Node IO;XML 转义兜底 `<` / `>` / `&` / 引号 + emoji;header RSS icon 用 inline SVG 无新依赖;`AuditAction` 枚举驱动 `rss.actions` Zod 校验防拼写错;baseUrl 从 `process.env.NEXT_PUBLIC_BASE_URL` 或 request URL derive,缺省 `http://localhost:3636`;与 N-3 单用户本地 + DA-11 chokidar + IF-18-01 配置覆盖 + IF-09-05 audit log 全部正交,0 新 IF 入口(只加 IF-26-01 一个) | 🟢 已决(本 flesh) |
+| DA-36 | favicon 动态生成(UC-22-01,2026-08-15 flesh) | Next.js 15 原生 `app/icon.tsx`(32x32 favicon,`runtime='edge'`)+ `app/apple-icon.tsx`(180x180 apple-touch-icon)两个 RSC 文件,各自 `export default async () => ImageResponse(...)`(`next/og` 模块,Next.js 自带,0 新依赖);背景填充 `--accent` brand 色(默认 `#3b82f6` blue-500,即 `lib/theme-presets.ts` `PRESET_PALETTES.default.accent`)+ 居中白色 "g" 字(系统字体 weight 700,32x32 用 24px / 180x180 用 130px)+ 圆角 6 / 22px;Next.js 自动识别 `icon.tsx` / `apple-icon.tsx` 文件名 → 自动给 `<head>` 注入 `<link rel="icon" type="image/png" sizes="32x32" href="/icon">` + `<link rel="apple-touch-icon" sizes="180x180" href="/apple-icon">`,layout 不改;**0 静态资源文件**(不提交 `public/favicon.ico` / `public/icon.png` / `app/favicon.ico`) | Next.js 动态 `app/icon.tsx` vs 静态 `public/favicon.ico`(动态生成与 Next.js 路由同源,改设计只改 JSX 不重 build 静态资产;静态 ICO 需要 PS/Figma 出图 + 多尺寸托管);`next/og` ImageResponse vs `@vercel/og` / `sharp` / `canvas`(0 新依赖,Next.js 自带 ImageResponse 直接出 PNG);`runtime='edge'` vs `nodejs`(无 filesystem 依赖,edge 更快;无 LLM / no IO);brand 色硬编码 `#3b82f6` vs theme-preset 联动(`cookies()` 读 preset 让 favicon 跟主题,首期 v1 用 hardcode 简单)| 浏览器 tab / 收藏夹 / PWA 添加到桌面立即看到品牌 favicon,无需 Figma 出图;0 静态资源文件,build 体积不增;`next/og` 已被项目其他路由 / OG image 使用,模式成熟;`runtime='edge'` 与项目无冲突;与 UC-07-05 theme-preset 正交,后续可读 cookie 升级 | 🟢 已决(本 flesh) |
 
 ### 7.2 关键 ADR 详解
 

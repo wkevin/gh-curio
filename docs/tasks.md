@@ -1714,6 +1714,29 @@
     - [ ] 单 repo 详情页加 `<link rel="alternate" type="application/rss+xml">` 让 RSS reader 在详情页也能发现 feed
   - **关联 IF**: IF-26-01
 
+### UC-22: 浏览器品牌 favicon(2026-08-15 flesh)
+
+> 让 gh-curio 在浏览器 tab / 收藏夹 / PWA 添加到桌面时有可见的品牌标识,而不是 Next.js 默认空 favicon;延续 header `Library` 图标的视觉语言。
+
+- [ ] **UC-22-01** [P1]
+  - **作为** 任何在浏览器访问 gh-curio 的开发者(尤其是同时打开多个 tab 收藏控)
+  - **我希望** 在浏览器 tab / 收藏夹 / 移动端 home screen 看到 gh-curio 的品牌 favicon(品牌色背景 + 居中 "g" 字)
+  - **以便** 一眼区分与其他收藏工具的 tab、从收藏夹快速找回、移动端 "添加到桌面" 后有品牌而非空白方块
+  - **方案参考**(必选):
+    - [prd.md §2 G-18 浏览器品牌 favicon](./prd.md) — 可验收目标
+    - [prd.md §4 UC-T 浏览器 favicon 场景](./prd.md) — 用户路径与首期边界
+    - [add.md §DA-36 favicon 动态生成(2026-08-15 flesh)](./add.md) — Next.js 动态 icon.tsx 决策
+    - [add.md §6.10 favicon 场景](./add.md) — 实现路径
+    - [tasks.md IF-27-01](./tasks.md) — 后端实现
+  - **实现建议**(可选): Next.js 15 原生 `app/icon.tsx`(32x32 favicon)+ `app/apple-icon.tsx`(180x180 apple-touch-icon),两个文件 export default 各自尺寸的 `ImageResponse`;背景色用 `--accent` brand 主色(`presets[default].accent`,沿用 theme-preset palette);文字 "g" 用 `next/font/google` `Geist Mono` weight 700 + 大字号居中;**不**存静态 .ico / .png 文件;不引入第三方图标库;Next.js 自动产出 `<link rel="icon">` + `<link rel="apple-touch-icon">` 注入 `<head>`;沿用 UC-07-05 theme preset 调色板使 favicon 颜色随主题切换(虽然浏览器 tab icon 一般不响应 prefers-color-scheme,但保持设计一致性)
+  - **DOD**(必选): 1. `app/icon.tsx` 导出 `ImageResponse` 32x32 动态生成;2. `app/apple-icon.tsx` 导出 `ImageResponse` 180x180 动态生成;3. 浏览器访问任一页面,`<head>` 含 `<link rel="icon" href="/icon">` + `<link rel="apple-touch-icon" href="/apple-icon">`(Next.js 自动注入);4. `<link rel="icon">` Content-Type 正确(image/png 或 image/x-icon);5. 浏览器 tab 显示品牌色背景 + "g" 字 favicon;6. 移动端 "添加到主屏幕" 使用 180x180 apple-touch-icon,非空白;7. 收藏夹列表显示 favicon 而非默认空白文档图标;8. 0 静态资源文件提交到 `public/`(全部由 icon.tsx / apple-icon.tsx 动态生成);9. `pnpm typecheck && pnpm test && pnpm lint` 通过;10. brand 色与 `theme-preset` palette 一致(default preset = 蓝调)
+  - **优化升级**:
+    - [ ] 加 dark mode 变体(`<link rel="icon" media="(prefers-color-scheme: dark)">`),夜间深色背景 + 浅色 "g"
+    - [ ] 加 SVG `icon.svg` 作为矢量源,现代浏览器优选
+    - [ ] 加 maskable icon(纯背景无字)用于 Android adaptive icon
+    - [ ] 节日彩蛋版(如春节红 + 鞭炮 emoji)
+  - **关联 IF**: IF-27-01
+
 ### IF-22: Repo list 导出
 
 - [x] **IF-22-01** [P1]
@@ -1861,6 +1884,27 @@
     - [ ] 加 JSON Feed 输出 `/feed.json`
     - [ ] ETag / Last-Modified HTTP 头支持条件 GET
   - **关联 UC**: UC-21-01
+
+### IF-27: 浏览器 favicon 动态生成(2026-08-15 flesh)
+
+> 支撑 UC-22-01。用 Next.js 15 原生 `app/icon.tsx` + `app/apple-icon.tsx` 动态生成 32x32 favicon + 180x180 apple-touch-icon,品牌色背景 + 居中 "g" 字,延续 header `Library` 图标的视觉语言;沿用 UC-07-05 theme-preset 调色板保持品牌一致;0 静态资源文件提交。
+
+- [ ] **IF-27-01** [P1]
+  - **特性描述**: `app/icon.tsx` + `app/apple-icon.tsx` 两个文件,各自 export default async `ImageResponse`(`next/og` 模块,Next.js 自带),尺寸 32x32 + 180x180,Content-Type 自动 `image/png`(Next.js 处理);背景填充 `--accent` brand 色(`lib/theme-presets.ts` 的 `PRESET_PALETTES[preset].accent` 取 hex 值,缺省 `#3b82f6` blue-500);居中文字 "g" 用系统字体 weight 700 + 大字号(32x32 用 24px / 180x180 用 130px),白色 `#ffffff`,baseline 略偏下让 "g" 视觉居中;`runtime = 'edge'` 因为 ImageResponse 在 edge runtime 更高效且无 filesystem 依赖;**不**存静态 .ico / .png 文件(全动态生成 + Next.js 自动缓存);Next.js 自动给 `<head>` 注入 `<link rel="icon" type="image/png" sizes="32x32" href="/icon?...">` + `<link rel="apple-touch-icon" sizes="180x180" href="/apple-icon?...">`,无需 layout 改写
+  - **方案参考**(必选):
+    - [add.md §DA-36 favicon 动态生成(2026-08-15 flesh)](./add.md) — 主 ADR(动态 icon.tsx 决策 + 0 静态资源)
+    - [add.md §6.10 favicon 场景](./add.md) — 实现路径 + brand 色
+    - [prd.md §2 G-18 浏览器品牌 favicon](./prd.md) — 可验收目标
+    - [prd.md §4 UC-T favicon 场景](./prd.md) — 用户动机
+    - [IF-18-01 theme-preset palette 解析](./tasks.md) — brand 色从 theme-preset 取
+  - **实现建议**(可选): `app/icon.tsx` 文件:`import { ImageResponse } from 'next/og'; export const runtime = 'edge'; export const size = { width: 32, height: 32 }; export const contentType = 'image/png'; export default async function Icon() { return new ImageResponse( (<div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#3b82f6', color: '#ffffff', fontSize: 24, fontWeight: 700, fontFamily: 'system-ui, sans-serif', borderRadius: 6 }}>g</div>), { ...size }); }`;`app/apple-icon.tsx` 同款但 `size = { width: 180, height: 180 }` + `fontSize: 130` + 圆角更大(apple touch icon 风格 22px)+ 居中略偏(apple icon 留白规范);Next.js 自动识别文件名 `icon.tsx` / `apple-icon.tsx` 作为 metadata icon,无需在 layout 里手动 `<link>`;**brand 色硬编码** `#3b82f6`(default preset accent),后续如需 theme-preset 联动可读 `cookies()` 取 preset;**0 新依赖**(`next/og` 是 Next.js 自带)
+  - **DOD**(必选): 1. `app/icon.tsx` 与 `app/apple-icon.tsx` 两文件存在且 export default;2. `pnpm typecheck` 通过;3. `curl -I http://localhost:3636/icon` 返回 200 + `Content-Type: image/png`;4. `curl -I http://localhost:3636/apple-icon` 返回 200 + `Content-Type: image/png`;5. 浏览器 view-source 含 `<link rel="icon" type="image/png" sizes="32x32" href="/icon?xxx">` 与 `<link rel="apple-touch-icon" sizes="180x180" href="/apple-icon?xxx">`(Next.js 自动注入);6. 浏览器 tab 显示品牌色蓝底 + 白色 "g" 字 favicon;7. 移动端 "添加到主屏幕" 使用 apple-touch-icon(180x180);8. 0 静态文件提交到 `public/` 或 `app/favicon.ico`;9. `pnpm test` 通过;10. e2e Playwright 验证 tab favicon 渲染
+  - **优化升级**:
+    - [ ] 加 dark mode 变体(夜间深色背景 + 浅色 "g")—— `media="(prefers-color-scheme: dark)"` 二级 `<link>`
+    - [ ] 加 `app/icon.svg` 矢量源(现代浏览器优选 SVG,清晰度更高)
+    - [ ] 加 maskable icon(Android adaptive icon,纯背景无字)
+    - [ ] theme-preset 联动(从 cookie 取 preset,不同主题不同 accent 色)
+  - **关联 UC**: UC-22-01
 
 ## Backlog
 
