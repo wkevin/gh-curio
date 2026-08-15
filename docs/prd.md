@@ -79,6 +79,7 @@
 | G-14 | **P2** | **筛选 URL 完全可读** — `?tag=...` 等 URL 参数不被浏览器二次编码成 `%xx` 不可读字符;采用 `:` 作为 dim / slug / 路径统一分隔符(RFC 3986 sub-delim,浏览器不编码)+ include 缺省无前缀 / exclude 用 `~` 前缀(RFC 3986 unreserved,浏览器不编码),典型 URL 形如 `?tag=domain:d-ai/02-skill&tag=~task:11-llm` 而非 `?tag=%2Bdomain%3Ad-ai%2F02-skill&tag=%7E...`,分享 / 书签 / 命令行复制一目了然;read 兼容旧 `+` / `-` / `=` prefix 模式(2026-08-05 flesh v2 polish),write 仅新格式(详见 UC-02-01 优化升级 + IF-23-01 优化升级) |
 | G-15 | **P1** | **5 维 taxonomy:加 industry** — 从 4 维扩到 5 维,新增 `industry` 维度表达"repo 服务 / 隶属的业务行业"(fintech / healthtech / edtech 等),与 `domain`(软件应用领域)语义独立不重叠;初始 taxonomy 空 list + description 占位,沿用 UC-04-07 用户 taxonomy 覆盖机制扩充;现有 repo 全部 `industry=[]` 不回填,用户手动后填或 LLM 批量补(详见 UC-14-06) |
 | G-16 | **P1** | **数据新鲜度自动维护(内置 daemon)** — 应用启动后,内置 daemon 按 `CURIO_REFRESH_THRESHOLD_DAYS` 阈值(默认 7d)扫描 `$USER_ROOT/repos/`,把 `fetchedAt > 阈值` 的 repo 列入目标池,按 per-run limit 5 条渐进刷新(info.json + readme.md 完整重写),剩余跨 run 留待下次;每次 run 结果写入 `$USER_ROOT/refresh-log.jsonl`(rotate 90d)+ stderr 结构化日志同步输出,admin "数据刷新" 区块可分页查 + slug filter + 手动 trigger;默认 ON,`CURIO_AUTO_REFRESH=off` opt-out(详见 UC-01-04 升级 + DA-22 重写 + IF-25-01/02/03) |
+| G-17 | **P3** | **活动流 RSS 可订阅输出** — 通过 `GET /feed.xml` 公开 RSS 2.0 feed,字段最小(title + pubDate + link + guid),actions 通过 `data/config.json` 的 `rss.actions` 配置(默认 `['addRepo']`,可叠加 `updateRepoTags` / `deleteRepo` / `addTag` 等),`$USER_ROOT/config.json` 可覆盖;header 全局右上角恒定 RSS icon link;不暴露 notes / readme / description 等用户私有字段;`rss.enabled: false` 时 feed 404 + icon 隐藏;磁盘缓存 + fs-watcher 失效(详见 UC-21-01 + DA-35 + IF-26-01) |
 
 > **非目标(明确不做)**:多用户协作 / 云端 SaaS / 关系数据库 / Tauri 桌面打包 / LLM 自动定时重打标 / 真正的鉴权系统 / GitHub Issues 管理 / 跨进程 daemon 协调(单进程内 setTimeout,无 Redis / cluster)。详见 [§3 非目标](#3-非目标) + [§6 范围外](#6-范围外-v1-不做)。
 
@@ -247,6 +248,14 @@ LLM 打标在后台异步执行(不阻塞 submit 返回),通过 SSE / fs-watcher
 - **以便** 「数据新鲜度」这事后台自动维护 + 「上次刷新时间 / 失败原因」可追溯,不再需要配外部 cron-job.org / 写 GitHub Actions 配置;手动触发也只 1 次点击
 
 **WHY 现有痛点** — DA-22(2026-07-17 flesh)的方案是「外部 cron + Next.js API route + `CRON_SECRET`」,要求用户在 cron-job.org / GitHub Actions 配一次 URL,本地应用却依赖外网 cron service,与"单用户本地应用无运维"的愿景冲突;且抓取记录仅 stderr,不可结构化查询;UC-01-04 v0.7 🟡 待实施正好是闭环窗口。本 flesh 改写 DA-22:内置 daemon + 7d 默认 + JSONL + admin viewer,行为「后台自动」「日志可查」user 原文一次命中。
+
+### UC-S:RSS 订阅输出(UC-21-01,2026-08-15 flesh)
+
+- **作为** 自部署 gh-curio 在 VPS / NAS / 内网的单用户
+- **我希望** 把 `/feed.xml` 粘到 NetNewsWire / Feedly / Inoreader 等 RSS reader,自动收到 addRepo(默认)与可配置其他动作的事件流;header 右上角恒定 RSS icon 让我一眼能找到 feed URL
+- **以便** 跨设备 / 共享场景下「谁加了什么 repo / 改了哪些 tag」可被外部观察,不依赖登录 web UI 也不需要每次开浏览器;部署在内网/VPN 后(符合 N-3 单用户本地)无鉴权也安全
+
+**WHY 现有痛点** — 当前知识库变更只在 web UI 可见,跨设备 / 共享场景下想知道「最近加了什么」只能打开浏览器登 UI;虽然 audit log 已有(IF-09-05)但只在 `/admin/audit` 内查看,无法被外部 RSS reader 订阅;UC-21-01 是低门槛暴露活动流的入口,默认只暴露 addRepo(用户核心动作),其他动作(opt-in)由配置决定,不主动泄漏 notes / readme。首期不做 per-repo 订阅 / Atom / JSON Feed(UC-21-01 优化升级项预留)。
 
 > **更多场景**:详见 tasks.md(完整 UC catalog)。
 

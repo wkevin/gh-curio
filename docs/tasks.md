@@ -1692,6 +1692,28 @@
   - **优化升级**:
   - **关联 IF**: IF-23-01
 
+### UC-21: RSS 订阅输出(2026-08-15 flesh)
+
+> 让知识库 owner 把 gh-curio 的关键变更(默认 addRepo,可配置)暴露为标准 RSS 2.0 feed,被外部 RSS reader 订阅,跨设备 / 共享场景下无需登录 web UI 即可观察知识库活动。
+
+- [ ] **UC-21-01** [P3]
+  - **作为** 自部署 gh-curio 在 VPS / NAS / 内网的单用户
+  - **我希望** 把 `/feed.xml` URL 粘到 NetNewsWire / Feedly / Inoreader 等 RSS reader 即可订阅,自动收到 addRepo(默认)与可配置其他动作的事件流
+  - **以便** 跨设备 / 共享场景下「谁加了什么 repo / 改了哪些 tag」可被外部观察,不依赖登录 web UI 也不需要每次打开浏览器
+  - **方案参考**(必选):
+    - [prd.md §2 G-17 RSS feed 可订阅输出](./prd.md) — 可验收目标
+    - [prd.md §4 UC-S RSS 订阅输出场景](./prd.md) — 用户路径与首期边界
+    - [add.md §DA-35 RSS feed 来源与公开边界(2026-08-15 flesh)](./add.md) — 数据源 + 缓存 + 0 鉴权 ADR
+    - [add.md §6.9 RSS 订阅输出场景](./add.md) — 数据流 / 配置流
+    - [tasks.md UC-09-05 / IF-26-01](./tasks.md) — audit log 数据源 + 后端实现
+  - **实现建议**(可选): 数据源复用 `lib/audit-log.ts:readAudit()`(append-only JSONL)按 `rss.actions` 字段过滤最近 N 条;`/feed.xml` 公开 Route Handler 无鉴权(假设部署在内网 / VPN 后,符合 N-3 单用户本地);item 字段最小化(标题 + ISO 时间 + repo 详情页链接 + guid),不写 description 避免泄漏 notes / readme;actions 配置存 `data/config.json` + `$USER_ROOT/config.json` 覆盖(沿用 IF-18-01);header 组件(全局 `app/layout.tsx`)右上角加 RSS icon 链接到 `/feed.xml`(`<link rel="alternate" type="application/rss+xml">` 同时写进 `<head>` 给 reader 自动发现);磁盘缓存 + fs-watcher 失效(写 audit log 时 chokidar 监听到 `.audit-log.jsonl` 变更即清缓存)
+  - **DOD**(必选): 1. `GET /feed.xml` 返回标准 RSS 2.0 XML(`<?xml ...><rss version="2.0">` + `<channel>` + 至少 1 个 `<item>` 合法);2. `data/config.json` 缺省 `rss.actions: ['addRepo']`,通过 `$USER_ROOT/config.json` 覆盖可加入 `updateRepoTags` / `deleteRepo` / `addTag` 等其他动作;3. 仅配置内的动作出现在 feed,未配置的动作即使 audit log 有也不出现;4. feed item 字段最小:title(形如 `[addRepo] owner/name`)+ pubDate(ISO 8601)+ link(`/repos/owner__name`)+ guid(同 link);不暴露 notes / readme / description 等用户私有字段;5. 配置 `rss.enabled: false` 后 `/feed.xml` 返回 404 + header icon 隐藏;6. RSS reader(NetNewsWire / Feedly)可正常订阅并解析;7. 全局 header 右上角恒定可见 RSS icon(`<svg>` 16x16 + 链接 `/feed.xml`),所有页面(首页 / 详情 / 比较 / 管理)一致出现;8. 触发 addRepo 后 ≤ 1s RSS feed 反映新条目(磁盘缓存 + fs-watcher 失效);9. non-`addRepo` 动作不污染 feed(默认配置下 `updateRepoTags` 等不出现);10. audit log 缺失或损坏不 500,返回空 `<channel>`(空 feed 仍是合法 RSS);11. unit test 覆盖 XML 转义 / actions 过滤 / 空 log / guid 稳定
+  - **优化升级**:
+    - [ ] 支持按 slug 包含 / 排除(per-repo subscribe),例如只订阅特定维度 tag 的 repo
+    - [ ] Atom 1.0 / JSON Feed 双格式输出(`/feed.atom` / `/feed.json`)
+    - [ ] 单 repo 详情页加 `<link rel="alternate" type="application/rss+xml">` 让 RSS reader 在详情页也能发现 feed
+  - **关联 IF**: IF-26-01
+
 ### IF-22: Repo list 导出
 
 - [x] **IF-22-01** [P1]
@@ -1817,6 +1839,28 @@
   - **DOD**(必选): admin 登录后 `/admin/refresh` 可见 4 section;状态卡数字 = `getRecentEntries` 真实派生(filter `:7d` `:30d` `:90d`);viewer 分页 50/cursor 工作;slug / 时间 / result filter 三者任一组合生效;manual trigger 后 progress overlay 弹窗、实时追加新 log 行(基于已有 SSE fs-event-listener);non-admin URL 直接访问 302 → `/admin/login`(沿用 IF-08-05 middleware);状态指示器正确反映 `CURIO_AUTO_REFRESH=off` → `disabled`;刷新完成后下一次进 `/admin/refresh` viewer 立即可见新 entries(无 stale)
   - **优化升级**:
   - **关联 UC**: UC-01-04
+
+### IF-26: RSS 订阅输出 — feed.xml 路由 + 生成器(2026-08-15 flesh)
+
+> 支撑 UC-21-01。从 `lib/audit-log.ts:readAudit()` 拉取过滤后的最新条目,渲染标准 RSS 2.0 XML,通过 Next.js Route Handler 公开;actions 配置存 `data/config.json` + `$USER_ROOT/config.json` 覆盖;header 加 RSS icon link;磁盘缓存 + fs-watcher 失效。
+
+- [ ] **IF-26-01** [P3]
+  - **特性描述**: `app/feed.xml/route.ts` Route Handler + `lib/rss.ts` 生成器 + `lib/config.ts` 加 `rss.actions: string[]` + `lib/user-config.ts` / `$USER_ROOT/config.json` 覆盖路径(沿用 IF-18-01)+ header 组件加 RSS icon link + 磁盘缓存 `$USER_ROOT/.cache/feed.xml` + chokidar 监听 `.audit-log.jsonl` 变化即 `fs.rm(cacheFile)` 失效。`route.ts` GET 处理:读 `data/config.json` + `$USER_ROOT/config.json` 合并后拿 `rss.actions`(缺省 `['addRepo']`);若 `rss.enabled === false` 返回 404 Response;否则调 `lib/rss.ts:generateFeedXml(actions)` 拿 XML 字符串(优先从 cacheFile 读,cache miss 时调 `lib/audit-log.ts:readAudit({ limit: 100 })` 过滤 action → 转 `<item>` 列表 → 写 cacheFile);返回 `Response` with `Content-Type: application/rss+xml; charset=utf-8` + `Cache-Control: public, max-age=60`。`lib/rss.ts` 提供:1) `generateFeedXml(actions: string[])` —— 输出 RSS 2.0 `<channel>`(title=`gh-curio activity` + link=baseUrl + description=`Activity feed for gh-curio` + lastBuildDate + 最多 100 个 `<item>`);2) `auditRecordToItem(rec: AuditRecord)` —— 单条转 `<item>`(title=`[${rec.action}] ${rec.slug ?? ''}` + pubDate ISO + link=`/repos/<slug>` + guid 同 link + 空 description,不暴露 notes/readme);3) `escapeXml(s: string)` —— XML 转义工具(处理 `<` / `>` / `&` / `"` / `'`)。header icon:在 `app/layout.tsx` 顶部 `<header>` 右上角加 `<a href="/feed.xml" target="_blank" rel="alternate" type="application/rss+xml" aria-label="RSS feed"><RSSIcon /></a>` + 同时在 `<head>` 加 `<link rel="alternate" type="application/rss+xml" href="/feed.xml" title="gh-curio activity">` 给 reader 自动发现;`rss.enabled === false` 时整个 `<a>` 不渲染。baseUrl 从 `process.env.NEXT_PUBLIC_BASE_URL` 或 request URL derive,缺省 `http://localhost:3636`
+  - **方案参考**(必选):
+    - [add.md §DA-35 RSS feed 来源与公开边界(2026-08-15 flesh)](./add.md) — 主 ADR(数据源 + 0 鉴权 + 缓存策略)
+    - [add.md §6.9 RSS 订阅输出场景](./add.md) — 数据流 / 配置流 / 缓存失效
+    - [prd.md §2 G-17 RSS feed 可订阅输出](./prd.md) — 可验收目标
+    - [prd.md §4 UC-S RSS 订阅输出场景](./prd.md) — 用户动机
+    - [IF-18-01 配置覆盖合并读取](./tasks.md) — `$USER_ROOT/config.json` 覆盖模式
+    - [IF-25-02 refresh-log.ts](./tasks.md) — 同款 JSONL append + 磁盘缓存风格参考
+  - **实现建议**(可选): `app/feed.xml/route.ts` RSC route handler,`runtime = 'nodejs'`(因读 filesystem);`GET()` 返回新 `Response(xml, { headers: { 'Content-Type': 'application/rss+xml; charset=utf-8', 'Cache-Control': 'public, max-age=60' } })`;actions 配置读取走 `lib/load-effective-config.ts` 复用 IF-18-01 已有的 USER_ROOT → ROOT → DEFAULT 合并链,`rss` 字段缺省 `{ enabled: true, actions: ['addRepo'] }`;`lib/rss.ts` 单文件 export 三个纯函数,无 Node IO 无 React,纯字符串拼接 + 转义 + 对象数组 → XML 字符串;`escapeXml` 单测覆盖 `<` / `>` / `&` / 引号 / emoji / 控制字符(后者 strip);`generateFeedXml` 单测覆盖 0 条 / 1 条 / 多条 / actions 全空 / slug 缺失 / audit log 缺失分支;header icon 用纯 SVG inline(无新依赖,16x16 viewBox,标准 RSS wave path);chokidar watcher 在 `lib/fs-watcher.ts` 已有 watch 列表中加 `.audit-log.jsonl`,debounce 100ms 后 `fs.rm(cacheFile, { force: true })`(cacheFile 不存在不报错);`rss.actions` 字段 Zod 校验:`z.array(z.enum(AuditAction))` 缺省 `['addRepo']`,非法值启动 warn + 落到默认;首次访问 cache miss 时同步生成 + 写入 cacheFile(异步写不阻塞响应);`AuditAction` 类型从 `lib/audit-log.ts` re-import,保证 RSS 输出的 action 与审计日志 action 字面一致
+  - **DOD**(必选): 1. `GET /feed.xml` 返回 RSS 2.0 合法 XML,`Content-Type: application/rss+xml` 正确;2. `data/config.json` 缺省 `rss: { enabled: true, actions: ['addRepo'] }` 时 feed 仅含 addRepo 事件;3. `$USER_ROOT/config.json` 加 `rss.actions: ['addRepo', 'updateRepoTags']` 后 feed 立即含两类事件(无需重启 dev);4. `data/config.json` 设 `rss.enabled: false` 后 `/feed.xml` 返 404 + header icon 隐藏;5. `<item>` 字段最小:title + pubDate + link + guid,不含 notes/readme;6. XML 转义对 slug 含 `<` / `&` 不爆;7. `$USER_ROOT/.audit-log.jsonl` 缺失或全空时返回空 `<channel>`(RSS 2.0 合法);8. `$USER_ROOT/.cache/feed.xml` 命中 cache 时不读 audit log(性能开销验证);9. 写入 audit log 后 ≤ 1s feed 反映新条目(chokidar 监听 + 缓存失效);10. header 全局可见 RSS icon,链接 `/feed.xml`,`target="_blank"` + `aria-label`;11. `<head>` 含 `<link rel="alternate" type="application/rss+xml">`;12. `escapeXml` / `generateFeedXml` / `auditRecordToItem` 三个纯函数单测 100% 覆盖(0 / 1 / N 条 / 缺 slug / actions 空 / XML 注入);13. `pnpm typecheck && pnpm test && pnpm lint` 通过;14. e2e / Playwright 验证 NetNewsWire-style reader 可解析(`application/rss+xml` Content-Type 验证 + 用 feed reader 库解析不报错)
+  - **优化升级**:
+    - [ ] 加 `rss.limit`(默认 100)与 `rss.maxAge`(默认 30d)配置,过滤太旧事件
+    - [ ] 加 Atom 1.0 双格式输出 `/feed.atom`
+    - [ ] 加 JSON Feed 输出 `/feed.json`
+    - [ ] ETag / Last-Modified HTTP 头支持条件 GET
+  - **关联 UC**: UC-21-01
 
 ## Backlog
 

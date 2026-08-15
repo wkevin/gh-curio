@@ -661,6 +661,83 @@ graph TB
 - admin middleware(IF-08-05)复用,未登录返 401/302 到 login;multipart 文件大小上限(默认 200MB)与 Next.js `bodyParser.sizeLimit` 一致。
 - **与 `/api/export` 关系**:`/api/export`(UC-06-01)是 metadata + 列快照,给 spreadsheet / 版本化用;`/api/backup`(本节)是文件系统真相源,给单点故障兜底用。两者并存不互替。
 
+### 6.9 RSS 订阅输出(UC-21-01,2026-08-15 flesh)
+
+**6.9.1 数据流 — `GET /feed.xml`(公开 Route Handler)**
+
+```
+[RSS reader] → GET /feed.xml
+              → app/feed.xml/route.ts GET handler (runtime=nodejs)
+                  ├─ 读 rss 配置:lib/load-effective-config.ts 合并链
+                  │   USER_ROOT/config.json → ROOT/data/config.json → DEFAULT
+                  │   拿 rss.enabled (缺省 true) + rss.actions (缺省 ['addRepo'])
+                  ├─ 若 rss.enabled === false → 404 Response
+                  ├─ 拿 cache: $USER_ROOT/.cache/feed.xml
+                  │   ├─ 若存在 + 未过期 → 直接返回 (Response, Cache-Control: public, max-age=60)
+                  │   └─ 否则 → lib/rss.ts:generateFeedXml(actions)
+                  │       ├─ lib/audit-log.ts:readAudit({ limit: 100 }) 取最近 100 条
+                  │       ├─ 按 actions 字段过滤
+                  │       ├─ 遍历转 <item> (title/pubDate/link/guid 最小化)
+                  │       ├─ escapeXml 全部字段(防 XML 注入)
+                  │       ├─ 写 $USER_ROOT/.cache/feed.xml (atomic write)
+                  │       └─ 返回 RSS 2.0 字符串
+                  └─ Response(xml, { headers: { 'Content-Type': 'application/rss+xml; charset=utf-8', 'Cache-Control': 'public, max-age=60' } })
+[浏览器]   → 看到 Content-Type 正确 + body 是合法 RSS 2.0 XML
+```
+
+**6.9.2 配置流 — 用户覆盖 actions**
+
+```
+[用户编辑] $USER_ROOT/config.json
+        {
+          "rss": {
+            "enabled": true,
+            "actions": ["addRepo", "updateRepoTags", "addTag"]
+          }
+        }
+[lib/load-effective-config.ts] → mergeWithDefaults(ROOT/config.json + USER_ROOT/config.json)
+                                → 合并链: USER_ROOT 覆盖 ROOT → 兜底 DEFAULT
+                                → 校验 rss.actions 全部 ∈ AuditAction 枚举
+                                → 非法值启动 warn + 落默认 ['addRepo']
+[下一次 /feed.xml 请求] 立即生效(无需重启 dev)
+```
+
+**6.9.3 缓存失效 — fs-watcher 触发**
+
+```
+[server action 写路径] → recordAudit(...) → appendAudit(...) → fs.appendFile(.audit-log.jsonl, ...)
+[chokidar]           → lib/fs-watcher.ts 已 watch .audit-log.jsonl
+                      → debounce 100ms → fs.rm($USER_ROOT/.cache/feed.xml, { force: true })
+[下次 RSS reader 拉 /feed.xml] → cache miss → 重新 generateFeedXml(actions)
+                              → 新事件出现在 feed (≤ 1s 反映)
+```
+
+**6.9.4 Header RSS icon**
+
+```
+[app/layout.tsx]   → <head> 加 <link rel="alternate" type="application/rss+xml"
+                                   href="/feed.xml"
+                                   title="gh-curio activity">
+                  → <header> 右上角 (rss.enabled === true ? render RSSIcon : null)
+                       <a href="/feed.xml" target="_blank"
+                          rel="alternate" type="application/rss+xml"
+                          aria-label="RSS feed">
+                         <RSSIcon />  (inline SVG 16x16)
+                       </a>
+[所有页面] (首页 / 详情 / 比较 / 管理) header 一致出现
+```
+
+**边界与规则:**
+
+- **item 字段最小**——只暴露 title + pubDate + link + guid,**严禁** notes / readme / description 等用户私有字段进 feed。
+- **0 鉴权**——`/feed.xml` 假设部署在内网 / VPN 后(符合 N-3 单用户本地),无远程攻击面;若公网部署需用户自行加 reverse proxy 鉴权。
+- **actions 配置强制 Zod 校验**——`rss.actions` 数组每项必须是 `AuditAction` 枚举(`addRepo` / `updateRepoTags` / `deleteRepo` / ...),非法值启动 warn + 落默认。
+- **actions 缺省最小集**——仅 `addRepo`,避免 `updateRepoNotes` 等敏感 metadata 改动默认曝光。
+- **cache 失效即时**——chokidar 监听 `.audit-log.jsonl` 变化即清 cache,RSS reader ≤ 1s 看到新事件。
+- **空 audit log 合法**——`.audit-log.jsonl` 缺失或 0 条时返回空 `<channel>`(RSS 2.0 spec 允许),不 500。
+- **baseUrl derive**——从 `process.env.NEXT_PUBLIC_BASE_URL` 或 request URL `Origin` header derive,缺省 `http://localhost:3636`。
+- **AuditAction re-import**——`lib/rss.ts` 从 `lib/audit-log.ts` re-import `AuditAction` 类型,RSS 输出 action 与审计日志字面一致,后续加新 action 自动同步。
+
 ---
 
 ## 7. Decision View — 架构决策
@@ -701,6 +778,7 @@ graph TB
 | DA-33 | 筛选 URL 编码协议(UC-02-01 升级,2026-07-28 flesh) | `?tag=` 等含 `encodeURIComponent` 的 URL 参数统一用 `:` 作 dim / slug / path 分隔符(RFC 3986 unreserved,浏览器不编码);旧 wire format `+shape/s-ai/02-skill`(`/` 被编码为 `%2F`)→ 新 wire format `+shape:s-ai:02-skill`。**read 兼容**:`lib/repo-filter.ts:parseOneTag` 同时识别 `/` 与 `:`,内部统一 normalize 为 `/`(与 taxonomy 存储路径一致);**write 仅新**:`serializeFilterState` 只产 `:`。**安全**:`:` 在 RFC 3986 query 里是 sub-delim,不被浏览器编码;taxonomy slug 全用 `-` 不含 `:`,无冲突 | 选 `:` 而非 `_`(用户提的备选):`_` 会让 dim 与 slug path 视觉粘连,`:` 是更明显的"层级分隔";`_` 在 taxonomy 演进后可能成合法字符(避开未来风险);`#` `=` `&` 都会跟 query 语法冲突;base64 太丑 | read 兼容零迁移成本;write 仅新格式让分享 / 书签逐步自然替换;`+` / `-` / `=` mode prefix 保留(也不被编码,语义清晰) | 🟢 已决(本 flesh) |
 | DA-33b | 筛选 URL wire format v2(UC-02-01 + IF-23-01 升级,2026-08-05 flesh) | include 改用缺省无前缀(RFC 3986 unreserved,`URLSearchParams.toString()` 不编码);exclude 改用 `~` 前缀(RFC 3986 unreserved,同样不编码);旧 `+` / `-` / `=` mode prefix 在 parse 端仍识别,迁移旧 URL 不爆。**v2 wire format**:include = `dim:slug`(例 `?tag=domain:d-ai/02-skill`);exclude = `~dim:slug`(例 `?tag=~task:11-llm`);完全无任何 `%xx` 转义 | 选 `~` 而非 `!`:`!` 是 sub-delim 一些环境会编码(`URLSearchParams` 不会,但部分后端会),`~` 严格 unreserved;`!` 在 shell 中有历史含义(历史扩展),`~` 仅作"非"用,语义直接;`x` / `e` 短字母易与未来 dim 缩写冲突 | 上一版 DA-33 误判"`+` 也不被编码"——`+` 在 query string 语义是空格,`URLSearchParams.toString()` 必编码为 `%2B`,这是 RFC 3986 行为;`~` 是真正 unreserved | 🟢 已决(本 flesh) |
 | DA-34 | industry 维度锚定与 5-dim 扩展(UC-14-06,2026-07-28 flesh) | 4 维扩 5 维,新增 `industry` 维度表达"repo 服务 / 隶属的业务行业"(fintech / healthtech / edtech / govtech / gamedev / ecommerce ...)。**与 domain 边界**:`domain` = "软件应用领域"(devtools / cloud / ML / web),`industry` = "为哪个行业服务"(fintech / healthtech);同一 repo 可同时 `domain=fintech` + `industry=finance`(语义正交不冗余)。**初始空 list**:`data/taxonomy.yml` 的 industry 段只写 description 占位 + 空 tags list,沿用 UC-04-07 用户 taxonomy 覆盖机制扩充;不开初始枚举避免锁死未来演进。**位置**:维度排序 shape / modality / task / domain / industry(放最后,业务上下文作为最外层封装)。**数据迁移**:现有 repo 全部 `industry=[]` 不回填,用户手动后填或 LLM 批量补(IF-15-01 扩展支持) | 选"独立维度"而非"塞进 domain 子级":双层 `domain/finance/fintech` 强迫两层语义挤一个 dim,选择 + LLM 打标都困难;空 list 起步而非初始枚举避免 lock-in,与 UC-04-07 用户覆盖机制自然对齐 | 5 维 union type 改 + taxonomy.yml 加 dim + Zod schema 加 optional field(默认 `[]`);LLM prompt 加 industry 维度;tag-editor / filter-bar / chip / tree / export 全部 5 维化;0 新 IF,IF-15-01(4-dim 重构后端)扩展到 5-dim | 🟢 已决(本 flesh) |
+| DA-35 | RSS feed 来源与公开边界(UC-21-01,2026-08-15 flesh) | 数据源复用 `lib/audit-log.ts:readAudit({ limit: 100 })`(append-only JSONL)+ `data/config.json` 加 `rss: { enabled: true, actions: ['addRepo'] }` 字段(沿用 IF-18-01 `$USER_ROOT/config.json` 覆盖路径);`/feed.xml` 公开 Route Handler 无鉴权(假设部署在内网 / VPN 后,符合 N-3 单用户本地),`Content-Type: application/rss+xml; charset=utf-8`;item 字段最小化:`<title>[<action>] <slug></title>` + `<pubDate>ISO 8601</pubDate>` + `<link>/repos/<slug></link>` + `<guid>/repos/<slug></guid>`,**不暴露** notes / readme / description 等用户私有字段;header 全局右上角恒定 RSS icon link(`<a href="/feed.xml" target="_blank" rel="alternate" type="application/rss+xml">`)+ `<head>` 含 `<link rel="alternate" type="application/rss+xml" href="/feed.xml" title="gh-curio activity">` 给 reader 自动发现;`rss.enabled: false` 时 `/feed.xml` 返 404 + icon 隐藏;磁盘缓存 `$USER_ROOT/.cache/feed.xml`(60s `Cache-Control` 同时给浏览器)+ chokidar 监听 `.audit-log.jsonl` 变化即 `fs.rm(cacheFile)` 失效(沿用 IF-25-02 同款 append 风格 + DA-11 fs-watcher 通道);`AuditAction` 类型从 `lib/audit-log.ts` re-import,RSS 输出 action 与审计日志 action 字面一致 | 复用 audit-log 而非新建独立 RSS-log vs 新建独立文件双写(代码复用最大,无第二份存储);公开无鉴权 vs admin token URL 参数(单用户本地应用部署在内网后无远程攻击面,token 模式让 RSS reader 永久带 token 不优雅);item 最小化 vs 暴露 description / tags / stars(默认配置下 user 不希望 tag 编辑历史等敏感 metadata 通过 feed 泄漏,标题 + 时间 + 链接足够标识事件);磁盘缓存 vs 内存缓存(进程重启不丢 cache,RSS reader 拉取走 cache 后无 IO);fs-watcher 失效 vs TTL 失效(写 audit 即时可见,RSS reader 拉到的是「当下最新」而非「60s 前」)| `lib/rss.ts` 三个纯函数 (`escapeXml` / `auditRecordToItem` / `generateFeedXml`) 易测试,无 React / 无 Node IO;XML 转义兜底 `<` / `>` / `&` / 引号 + emoji;header RSS icon 用 inline SVG 无新依赖;`AuditAction` 枚举驱动 `rss.actions` Zod 校验防拼写错;baseUrl 从 `process.env.NEXT_PUBLIC_BASE_URL` 或 request URL derive,缺省 `http://localhost:3636`;与 N-3 单用户本地 + DA-11 chokidar + IF-18-01 配置覆盖 + IF-09-05 audit log 全部正交,0 新 IF 入口(只加 IF-26-01 一个) | 🟢 已决(本 flesh) |
 
 ### 7.2 关键 ADR 详解
 
