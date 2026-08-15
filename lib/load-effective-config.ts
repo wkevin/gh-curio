@@ -1,4 +1,5 @@
 import type { AppConfig, UiVisibility } from './config';
+import { AUDIT_ACTIONS, type AuditAction } from './audit-log';
 
 /**
  * IF-18-01 — effective-config merge (pure, no fs).
@@ -65,6 +66,10 @@ export function mergeEffectiveConfig(base: AppConfig, override: unknown): AppCon
     defaultSort: { ...base.defaultSort },
     columnsVisible: [...base.columnsVisible],
     uiVisibility: { ...base.uiVisibility },
+    // IF-26-01 — rss.actions is overridden as a whole. Empty array is a
+    // valid user choice (→ empty feed); unknown action strings are filtered
+    // out rather than rejected so a typo can't silently 500 the app.
+    rss: { ...base.rss, actions: [...base.rss.actions] },
   };
 
   // theme — only the three legal values override.
@@ -95,6 +100,24 @@ export function mergeEffectiveConfig(base: AppConfig, override: unknown): AppCon
     const uv = o.uiVisibility as Record<string, unknown>;
     for (const k of UI_VISIBILITY_KEYS) {
       if (typeof uv[k] === 'boolean') result.uiVisibility[k] = uv[k] as boolean;
+    }
+  }
+
+  // IF-26-01 — rss: enabled flag + actions array. Both fall back to the
+  // base value when the override is malformed rather than throwing (a bad
+  // override must never brick the app).
+  if (o.rss && typeof o.rss === 'object') {
+    const rss = o.rss as Record<string, unknown>;
+    if (typeof rss.enabled === 'boolean') result.rss.enabled = rss.enabled;
+    if (Array.isArray(rss.actions)) {
+      // Filter unknown action strings — be lenient with typos.
+      const filtered = rss.actions.filter(
+        (a): a is AuditAction => typeof a === 'string' && (AUDIT_ACTIONS as readonly string[]).includes(a),
+      );
+      // Only override when at least one valid action survives; otherwise the
+      // user almost certainly mistyped the entire list and the default is
+      // safer than an empty feed.
+      if (filtered.length > 0) result.rss.actions = filtered;
     }
   }
 

@@ -22,5 +22,9 @@
     "canManageTaxonomy": false,
     "canViewTrash": true,
     "canEmptyTrash": false
+  },
+  "rss": {
+    "enabled": true,
+    "actions": ["addRepo"]
   }
 }

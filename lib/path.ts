@@ -336,6 +336,13 @@ export function auditLogPath(): string {
   return path.join(USER_ROOT, ".audit-log.jsonl");
 }
 
+/** IF-26-01 — on-disk RSS cache file. fs-watcher invalidates it when the
+ *  audit log changes; the route handler reads it on cache-hit, otherwise
+ *  regenerates and writes. */
+export function rssCachePath(): string {
+  return path.join(USER_ROOT, ".cache", "feed.xml");
+}
+
 /** Absolute path to the refresh-log (under USER_ROOT). IF-25-02. Mirrors the
  *  audit-log shape (JSONL append-only) but records per-repo refresh
  *  outcomes instead of write actions, and is consumed by the

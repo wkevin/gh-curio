@@ -54,6 +54,26 @@ export type AuditAction =
   | 'updateTagNote'
   | 'fixMisbucketedTags';
 
+/** Runtime list parallel to {@link AuditAction}. Used for Zod `z.enum(...)`
+ *  + `mergeEffectiveConfig` validation where the type isn't directly usable. */
+export const AUDIT_ACTIONS: readonly AuditAction[] = [
+  'addRepo',
+  'deleteRepo',
+  'restoreRepo',
+  'purgeRepo',
+  'updateRepoTags',
+  'updateRepoNotes',
+  'updateRepoStatus',
+  'refreshRepo',
+  'reSuggestTags',
+  'batchAutoTag',
+  'addTag',
+  'deleteTag',
+  'moveTag',
+  'updateTagNote',
+  'fixMisbucketedTags',
+];
+
 export interface AuditRecord {
   /** ISO timestamp (caller supplies; kept out of this module so it stays
    *  deterministic in tests). */

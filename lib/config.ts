@@ -109,6 +109,48 @@ const UiVisibilitySchema = z
 
 export type UiVisibility = Record<keyof typeof DEFAULT_UI_VISIBILITY, boolean>;
 
+/**
+ * IF-26-01 — RSS feed configuration. Two fields:
+ *   - `enabled`: master switch; `false` → `/feed.xml` 404 + header icon hidden.
+ *   - `actions`: allowed audit actions to publish. Defaults to `['addRepo']`
+ *     so the user's most common event ("I just added a repo") is the only
+ *     one that lands in the feed out of the box. Other actions are opt-in.
+ *
+ * Items intentionally don't carry notes / readme / description — see the
+ * privacy boundary in `lib/rss.ts`.
+ */
+export const DEFAULT_RSS_CONFIG = {
+  enabled: true,
+  actions: ['addRepo'],
+} as const;
+
+const AuditActionSchema = z.enum([
+  'addRepo',
+  'deleteRepo',
+  'restoreRepo',
+  'purgeRepo',
+  'updateRepoTags',
+  'updateRepoNotes',
+  'updateRepoStatus',
+  'refreshRepo',
+  'reSuggestTags',
+  'batchAutoTag',
+  'addTag',
+  'deleteTag',
+  'moveTag',
+  'updateTagNote',
+  'fixMisbucketedTags',
+]);
+
+const RssConfigSchema = z.object({
+  enabled: z.boolean().default(DEFAULT_RSS_CONFIG.enabled),
+  // `.default(...)` applies when the field is missing; if the user sets it to
+  // an empty array that's their explicit choice (no actions → empty feed).
+  actions: z.array(AuditActionSchema).default([...DEFAULT_RSS_CONFIG.actions]),
+});
+
+export type RssConfig = z.infer<typeof RssConfigSchema>;
+
 export const ConfigSchema = z.object({
   schemaVersion: z.literal(1),
   theme: Theme,
@@ -122,6 +164,8 @@ export const ConfigSchema = z.object({
   // config that omits `uiVisibility` still validates — every field
   // picks up its default from `DEFAULT_UI_VISIBILITY`.
   uiVisibility: UiVisibilitySchema.default({ ...DEFAULT_UI_VISIBILITY }),
+  // IF-26-01 — RSS feed toggle + actions filter. See `DEFAULT_RSS_CONFIG`.
+  rss: RssConfigSchema.default({ ...DEFAULT_RSS_CONFIG, actions: [...DEFAULT_RSS_CONFIG.actions] }),
 });
 
 export type AppConfig = z.infer<typeof ConfigSchema>;
@@ -138,6 +182,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   defaultSort: { by: 'fetchedAt', order: 'desc' },
   columnsVisible: ['stars', 'shape', 'modality', 'task', 'domain', 'industry', 'status', 'priority', 'fetchedAt'],
   uiVisibility: { ...DEFAULT_UI_VISIBILITY },
+  rss: { ...DEFAULT_RSS_CONFIG, actions: [...DEFAULT_RSS_CONFIG.actions] },
 };
 
 /* ────────────────────────────────────────────────────────────────────────── */
