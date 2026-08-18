@@ -40,3 +40,9 @@ content/tags/
 # validated and atomically moved into place by a single commit.
 docs/_draft/
 pnpm-lock.yaml
+
+# User data volume mounted by docker-compose.yml into /home/node/.gh-curio.
+# Lives on the host filesystem (created by `docker compose up`), so it
+# WOULD be picked up by `git add .` — keep it ignored to avoid committing
+# personal notes, GitHub-mirrored readmes, and view state.
+gh-curio-data/
