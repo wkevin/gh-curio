@@ -32,11 +32,11 @@ services:
       dockerfile: Dockerfile
     image: gh-curio:latest
     container_name: gh-curio
-    ports:
-      # HOST_PORT is the port the host publishes (what users hit).
-      # The container side stays fixed at 3636 so the server's bind port
-      # and the published port can never drift apart.
-      - "${HOST_PORT:-80}:3636"
+    # No `ports:` block — the `caddy` service below reaches gh-curio over
+    # the compose-managed docker network using the service name
+    # `gh-curio:3636`. For a local-side debug URL (bypasses Caddy), uncomment:
+    # ports:
+    #   - "127.0.0.1:3636:3636"
     environment:
       # Single shared admin password. Generate with: openssl rand -hex 32
       CURIO_ADMIN_TOKEN: ${CURIO_ADMIN_TOKEN:-}
@@ -60,3 +60,39 @@ services:
       # Host dir ↔ $USER_ROOT. Survives `docker compose down` + image rebuilds.
       - ./gh-curio-data:/home/node/.gh-curio
     restart: unless-stopped
+
+  # Reverse proxy + automatic Let's Encrypt certificate.
+  #
+  # Caddy reaches gh-curio over the compose-managed docker network (no
+  # host-port mapping on the gh-curio side needed). Certificates live in
+  # the named volumes `caddy_data` / `caddy_config` and survive `docker
+  # compose down` — only `docker compose down -v` would wipe them, which
+  # forces a re-issue on next start (rate-limit friendly).
+  #
+  # Before first start: set DOMAIN / WWW_DOMAIN in .env (consumed by
+  # the `environment:` block below; Caddyfile uses `{$VAR}` placeholders).
+  caddy:
+    image: caddy:2
+    container_name: gh-curio-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"   # HTTP — Let's Encrypt HTTP-01 + auto 301 to HTTPS
+      - "443:443" # HTTPS — actual traffic
+    environment:
+      # Injected into Caddyfile via `{$DOMAIN}` / `{$WWW_DOMAIN}` placeholders.
+      # Override per-deployment in .env (see .env.example for guidance).
+      # The `:-your.domain` fallback keeps the file parseable if you forget
+      # to set .env — but Let's Encrypt will fail against those placeholders,
+      # so do replace them before first start.
+      DOMAIN: ${DOMAIN:-your.domain}
+      WWW_DOMAIN: ${WWW_DOMAIN:-www.your.domain}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data      # ACME account + issued certs (persisted)
+      - caddy_config:/config  # Caddy runtime config cache
+    depends_on:
+      - gh-curio
+
+volumes:
+  caddy_data:
+  caddy_config:

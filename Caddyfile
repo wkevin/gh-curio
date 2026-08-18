@@ -1,0 +1,26 @@
+# Caddy 2 reverse-proxy config for gh-curio.
+#
+# Domain names are injected via the DOMAIN / WWW_DOMAIN env vars
+# (see .env / .env.example + the caddy service in docker-compose.yml).
+# Edit those instead of this file — Caddy re-reads env on each restart.
+#
+# `{$VAR:default}` is Caddy's built-in placeholder syntax: it pulls
+# `$VAR` from the container's environment at startup, falling back to
+# `default` if unset. The placeholders below are `your.domain` / `www`
+# `.your.domain` so the file still parses if you forget to set .env —
+# but Let's Encrypt will fail against those names, so do replace them.
+#
+# `gh-curio:3636` is the service name + internal port from
+# docker-compose.yml — Caddy reaches gh-curio over the compose-managed
+# docker network, no host port mapping needed on the gh-curio side.
+#
+# On first start Caddy will:
+#   1. Listen on :80 + :443
+#   2. HTTP-01 challenge via Let's Encrypt to prove domain ownership
+#   3. Auto-renew the cert every ~60 days (90-day lifetime, renew at 60)
+#   4. 301-redirect plain HTTP → HTTPS automatically
+{$DOMAIN:your.domain}, {$WWW_DOMAIN:www.your.domain} {
+    reverse_proxy gh-curio:3636
+
+    encode gzip zstd
+}
