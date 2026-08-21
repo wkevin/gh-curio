@@ -77,21 +77,51 @@ gh-curio 用 Claude / GPT 给新加的 repo 自动建议 tag。整套开关流�
 
 **不是必需**——日常开发 `pnpm dev` 更直接；Docker 面向"24/7 在线 + 数据持久 + 系统维护"的场景。
 
+HTTPS 终止不在本项目里——v1 起 caddy 抽到了独立的 `/home/ubuntu/caddy-stack/`，一个 caddy 同时服务 gh-curio / bctimes / 未来还要加的 kb-curio / au-curio。
+
+### 启动流程
+
+1. 准备外部 caddy（一次性的）：
+
+   ```bash
+   cd /home/ubuntu/caddy-stack
+   cp .env.example .env
+   # 打开 .env — 至少填好 DOMAIN + WWW_DOMAIN + BCTIMES_DOMAIN + BCTIMES_WWW_DOMAIN
+   docker compose up -d
+   ```
+
+   caddy 启动后会自动申请 Let's Encrypt 证书并监听 0.0.0.0:443。DNS
+   A 记录必须已指向本机，端口 80 必须能从公网访问（HTTP-01 挑战）。
+
+2. 启动 gh-curio（loopback 3636 → caddy → 公网 443）：
+
+   ```bash
+   cd /home/ubuntu/gh-curio
+   cp .env.example .env
+   # 打开 .env 填入 ANTHROPIC_API_KEY（必填才用 LLM 打标）+ CURIO_ADMIN_TOKEN（必填）
+   # 可选: GITHUB_TOKEN / CURIO_LLM_MONTHLY_BUDGET_USD / HOST_PORT=...
+   docker compose up -d
+   # → https://<DOMAIN>      （caddy 反代到 127.0.0.1:3636）
+   ```
+
+   想换宿主机上的 loopback 端口（默认 3636；只有当本机 3636 被占时才需要）：
+
+   ```bash
+   HOST_PORT=3939 docker compose up -d
+   ```
+
+   记得同步改 caddy-stack 的 `Caddyfile` 里 `reverse_proxy 127.0.0.1:3939`，然后 `docker compose restart caddy`。
+
+3. 本地调试（绕过 caddy，直连 gh-curio）：
+
+   ```bash
+   curl http://127.0.0.1:3636/    # 注意：走 Host: 127.0.0.1，
+                                  # 某些路由可能因 Host 头不对而 500
+   ```
+
+### 跳过 caddy（裸 `docker run`，无 TLS）
+
 ```bash
-# 1. 跟 dev 共用同一个 .env（一份 .env 同时给 pnpm dev 和 docker compose 用）
-cp .env.example .env
-# 打开 .env 填入 ANTHROPIC_API_KEY（必填才用 LLM 打标）+ CURIO_ADMIN_TOKEN（必填）
-# 可选: GITHUB_TOKEN / CURIO_LLM_MONTHLY_BUDGET_USD / HOST_PORT ...
-
-# 2. 启动
-docker compose up -d
-# → http://<host>          （HOST_PORT 默认 80；容器内永远 listen 3636）
-
-# 想换宿主机端口（不重建镜像）：
-HOST_PORT=3636 docker compose up -d
-# → http://<host>:3636
-
-# 想让容器本身也跑 80（罕见场景 —— 比如裸 docker run）：
 docker run -d --name gh-curio \
   -p 80:80 -e PORT=80 \
   -e CURIO_ADMIN_TOKEN=$(openssl rand -hex 32) \
@@ -99,15 +129,19 @@ docker run -d --name gh-curio \
   gh-curio:latest
 # → http://<host>
 # 镜像里已给 node 加了 cap_net_bind_service，所以非 root 也能 bind 80
-
-# 数据持久在 ./gh-curio-data（bind-mount 到容器内 $USER_ROOT = /home/node/.gh-curio）
-# 升级：git pull && docker compose up -d --build
-# 卸载：docker compose down  （./gh-curio-data 保留，可手工备到 git）
 ```
+
+### 维护
+
+- 数据持久在 `./gh-curio-data`（bind-mount 到容器内 `$USER_ROOT = /home/node/.gh-curio`）
+- 升级 gh-curio：`git pull && docker compose up -d --build`
+- 升级 / 改 caddy 配置：`cd /home/ubuntu/caddy-stack && docker compose restart caddy`
+- 卸载 gh-curio：`docker compose down`（`./gh-curio-data` 保留，可手工备到 git）
+- 卸载 caddy：`cd /home/ubuntu/caddy-stack && docker compose down [-v]`（`-v` 同时清掉证书）
 
 完整 env 模板见 `.env.example`（dev 和 docker 共用同一份）。构建产物是 Next.js standalone bundle（`.next/standalone`），最终镜像 < 200MB（`next.config.mjs` 的 `outputFileTracingIncludes` 把 `data/` + `content/` + `lib/prompts/` 都打进去，所以 LLM 打标用的 prompt 文件不会在 standalone build 后 ENOENT）。
 
-deploy 到 **GitHub Pages 不行**——Pages 只服务静态 HTML。本应用的 `$USER_ROOT` fs 写、Server Actions、长跑 daemon（IF-25-01 refresh scheduler）都要求 Node.js runtime + 持久 volume。最小可工作 deploy 是单 VPS + Docker，或托管到 Fly.io / Railway。详见 `docs/add.md` §5.1 部署拓扑。
+deploy 到 **GitHub Pages 不行**——Pages 只服务静态 HTML。本应用的 `$USER_ROOT` fs 写、Server Actions、长跑 daemon（IF-25-01 refresh scheduler）都要求 Node.js runtime + 持久 volume。最小可工作 deploy 是单 VPS + Docker + 外部 caddy，或托管到 Fly.io / Railway。详见 `docs/add.md` §5.1 部署拓扑 + §5.2 外部 Caddy 反向代理。
 
 ## 开发
 

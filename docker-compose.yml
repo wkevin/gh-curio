@@ -6,22 +6,24 @@
 # container). Set ANTHROPIC_API_KEY to enable the LLM tagger; leave it unset
 # to run metadata-only.
 #
-# Port model (decoupled — the way Docker intends it):
+# Port model (loopback-only, behind an external caddy):
 #
-#   Inside the container the server always listens on 3636 (the dev
-#   default, matches `pnpm dev`). No `setcap` / `cap_net_bind_service`
-#   needed, no "node: cannot bind 80" gotchas.
+#   The gh-curio container publishes `127.0.0.1:3636:3636` — host
+#   loopback only, not reachable from the LAN or internet. The
+#   external caddy at /home/ubuntu/caddy-stack/ reaches it via
+#   `reverse_proxy 127.0.0.1:3636` and serves public HTTPS on
+#   0.0.0.0:443.
 #
-#   The host port you publish is decoupled — override `HOST_PORT` to map
-#   whatever host port you want onto the container's fixed 3636:
+#   Need to debug from the host without going through caddy?
+#   `curl http://127.0.0.1:3636/` works directly. (Don't be
+#   surprised if it 500s on routes that need a real Host header.)
 #
-#     docker compose up -d                  # HOST_PORT defaults to 80
-#     HOST_PORT=3636 docker compose up -d  # no remap, dev-style access
-#     HOST_PORT=8080 docker compose up -d  # port 8080 on the host
+#   Override `HOST_PORT` only if 3636 collides with something else
+#   on your host. The default is 3636 (dev-friendly: matches
+#   `pnpm dev`).
 #
-#   Need the server itself to listen on a non-3636 port inside the
-#   container? That's the rare case — use plain `docker run` and override
-#   both the env and the port mapping together:
+#   Rare case — you want to skip caddy entirely and run a bare
+#   `docker run` (no TLS, no reverse proxy):
 #
 #     docker run -p 80:80 -e PORT=80 gh-curio:latest
 
@@ -32,11 +34,12 @@ services:
       dockerfile: Dockerfile
     image: gh-curio:latest
     container_name: gh-curio
-    # No `ports:` block — the `caddy` service below reaches gh-curio over
-    # the compose-managed docker network using the service name
-    # `gh-curio:3636`. For a local-side debug URL (bypasses Caddy), uncomment:
-    # ports:
-    #   - "127.0.0.1:3636:3636"
+    # Loopback-only port mapping — the external caddy at
+    # /home/ubuntu/caddy-stack/ reaches us via 127.0.0.1:3636.
+    # The `127.0.0.1:` prefix is the safety property: only the
+    # host can hit this port, nothing on the LAN or internet.
+    ports:
+      - "127.0.0.1:${HOST_PORT:-3636}:3636"
     environment:
       # Single shared admin password. Generate with: openssl rand -hex 32
       CURIO_ADMIN_TOKEN: ${CURIO_ADMIN_TOKEN:-}
@@ -60,39 +63,3 @@ services:
       # Host dir ↔ $USER_ROOT. Survives `docker compose down` + image rebuilds.
       - ./gh-curio-data:/home/node/.gh-curio
     restart: unless-stopped
-
-  # Reverse proxy + automatic Let's Encrypt certificate.
-  #
-  # Caddy reaches gh-curio over the compose-managed docker network (no
-  # host-port mapping on the gh-curio side needed). Certificates live in
-  # the named volumes `caddy_data` / `caddy_config` and survive `docker
-  # compose down` — only `docker compose down -v` would wipe them, which
-  # forces a re-issue on next start (rate-limit friendly).
-  #
-  # Before first start: set DOMAIN / WWW_DOMAIN in .env (consumed by
-  # the `environment:` block below; Caddyfile uses `{$VAR}` placeholders).
-  caddy:
-    image: caddy:2
-    container_name: gh-curio-caddy
-    restart: unless-stopped
-    ports:
-      - "80:80"   # HTTP — Let's Encrypt HTTP-01 + auto 301 to HTTPS
-      - "443:443" # HTTPS — actual traffic
-    environment:
-      # Injected into Caddyfile via `{$DOMAIN}` / `{$WWW_DOMAIN}` placeholders.
-      # Override per-deployment in .env (see .env.example for guidance).
-      # The `:-your.domain` fallback keeps the file parseable if you forget
-      # to set .env — but Let's Encrypt will fail against those placeholders,
-      # so do replace them before first start.
-      DOMAIN: ${DOMAIN:-your.domain}
-      WWW_DOMAIN: ${WWW_DOMAIN:-www.your.domain}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data      # ACME account + issued certs (persisted)
-      - caddy_config:/config  # Caddy runtime config cache
-    depends_on:
-      - gh-curio
-
-volumes:
-  caddy_data:
-  caddy_config:

@@ -370,12 +370,46 @@ graph TB
   OK -.HTTPS.-> EXT3[api.github.com]
 ```
 
-### 5.2 数据存储
+### 5.2 外部 Caddy 反向代理（IF-caddy-extract）
+
+gh-curio 的 HTTPS 终止在 v1 之前是内嵌在 `docker-compose.yml` 的 `caddy` 服务里。v1 起抽出到独立栈 `/home/ubuntu/caddy-stack/`，单 caddy 实例同时服务 gh-curio / bctimes（未来还有 kb-curio / au-curio）。
+
+部署拓扑：
+
+```
+┌──────────────────────── host ─────────────────────────┐
+│                                                        │
+│  :80  :443                                              │
+│  ┌──────────┐    127.0.0.1:3636    ┌──────────────┐   │
+│  │  caddy   │ ──── reverse_proxy ─▶│   gh-curio   │   │
+│  │  (stack) │                     │   :3636      │   │
+│  └──────────┘                     └──────────────┘   │
+│       │                                                │
+│       └─── bctimes (file_server /site/bctimes)         │
+│                                                        │
+└────────────────────────────────────────────────────────┘
+```
+
+约束：
+
+- gh-curio 容器在 `docker-compose.yml` 里 publish `127.0.0.1:${HOST_PORT:-3636}:3636`（loopback only）。
+- caddy 容器 `network_mode: host`，所以 `127.0.0.1:3636` 解析到宿主机 loopback —— caddy 走宿主机 stack 触达 gh-curio。
+- Let's Encrypt 证书持久化在 `caddy-stack` 项目的 `caddy_data` / `caddy_config` 命名 volume（**不是** gh-curio 项目的；从 gh-curio 项目迁过来时需要重新签发一次）。
+
+新接入一个 app（5 步）：
+
+1. 该 app 的 `docker-compose.yml` 加 `"127.0.0.1:<port>:<port>"`。
+2. `caddy-stack/.env` 加域名变量。
+3. `caddy-stack/Caddyfile` 复制 gh-curio 那段块、改域名 + upstream。
+4. `cd /home/ubuntu/caddy-stack && docker compose restart caddy`。
+5. `curl -I https://<domain>` 确认 200。
+
+### 5.3 数据存储
 
 - **`data/`**——仓库配置（`taxonomy.yml` + `config.json`），**git 入库**
 - **`~/.gh-curio/`**——用户运行时数据（`repos/` + `tags/` + `.trash/` + `.cache/` + `.llm-stats.json`），**不入 git**
 
-### 5.3 环境变量
+### 5.4 环境变量
 
 | 变量                                         | 必需   | 用途                                                 | **WHY**                                                   |
 | -------------------------------------------- | ------ | ---------------------------------------------------- | --------------------------------------------------------- |
@@ -396,7 +430,7 @@ graph TB
 | `CURIO_LOG_LEVEL`                            | 否     | `trace`/`debug`/`info`/`warn`/`error`                | 全局 pino level                                           |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`                | 否     | OTel Collector / Datadog Agent 接入                  | 应用不发 OTLP；agent 通过 trace_id 字段 join 日志         |
 
-### 5.4 水平扩展瓶颈 💭
+### 5.5 水平扩展瓶颈 💭
 
 | 瓶颈                     | 当前状态                      | 限制                                                 |
 | ------------------------ | ----------------------------- | ---------------------------------------------------- |
