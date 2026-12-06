@@ -36,6 +36,7 @@ import {
 } from '../repo-store';
 import { type RepoInfo } from '../info-schema';
 import { NotesSchema, type RepoNotes } from '../notes-schema';
+import { type RepoMeta } from '../github';
 
 const TAXONOMY_YAML = `dimensions:
   - id: shape
@@ -74,7 +75,7 @@ afterEach(async () => {
   await fs.rm(root, { recursive: true, force: true });
 });
 
-function mockMeta(overrides: Partial<any> = {}) {
+function mockMeta(overrides: Partial<RepoMeta> = {}): RepoMeta {
   return {
     title: 'facebook/react',
     description: 'A library for building UIs',

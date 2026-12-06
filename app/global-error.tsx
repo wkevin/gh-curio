@@ -17,6 +17,7 @@
  * DevTools.
  */
 import { useEffect } from 'react';
+import Link from 'next/link';
 
 export default function GlobalError({
   error,
@@ -114,7 +115,7 @@ export default function GlobalError({
             >
               Retry
             </button>
-            <a
+            <Link
               href="/"
               style={{
                 padding: '0.5rem 1rem',
@@ -128,7 +129,7 @@ export default function GlobalError({
               }}
             >
               Back to home
-            </a>
+            </Link>
           </div>
           {process.env.NODE_ENV !== 'production' && error.message && (
             <details style={{ marginTop: '1.5rem', textAlign: 'left' }}>

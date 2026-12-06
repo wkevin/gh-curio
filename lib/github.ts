@@ -130,9 +130,11 @@ function makeClient(): Octokit {
     //    undici still wins for any path that calls `fetch()` directly.
     // Solution: route ALL fetches through undici with a ProxyAgent dispatcher.
     const dispatcher = new ProxyAgent({ uri: proxyUrl });
-    requestOpts.fetch = ((url: any, init: any = {}) =>
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      undiciFetch(url as any, { ...init, dispatcher } as any)) as typeof undiciFetch;
+    requestOpts.fetch = ((
+      url: Parameters<typeof undiciFetch>[0],
+      init: Parameters<typeof undiciFetch>[1] = {},
+    ) =>
+      undiciFetch(url, { ...init, dispatcher } as Parameters<typeof undiciFetch>[1])) as typeof undiciFetch;
   }
   return new Octokit({
     auth,

@@ -77,7 +77,7 @@ function findNextMatch(
   let best: { start: number; end: number } | null = null;
   for (const term of lowerTerms) {
     if (term.length === 0) continue;
-    let idx = lower.indexOf(term, from);
+    const idx = lower.indexOf(term, from);
     while (idx !== -1) {
       const end = idx + term.length;
       if (best == null || idx < best.start || (idx === best.start && end > best.end)) {

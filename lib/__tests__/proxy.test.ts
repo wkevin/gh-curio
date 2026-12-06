@@ -24,6 +24,22 @@ import { Octokit } from '@octokit/rest';
 import { ProxyAgent } from 'undici';
 import { fetchRepoMeta } from '../github';
 
+/**
+ * The Octokit constructor is mocked with `(opts: unknown) => ({ __opts: opts })`,
+ * so `mock.calls[0][0]` is `unknown`. Narrow it to the slice of the options
+ * object these tests actually assert on.
+ */
+interface CapturedOctokitOpts {
+  request?: {
+    fetch?: (url: string, init?: { method?: string }) => Promise<unknown>;
+  };
+}
+
+/** The init object the mocked undici `fetch` was called with. */
+interface CapturedFetchInit {
+  dispatcher?: unknown;
+}
+
 const ORIGINAL_ENV = { ...process.env };
 
 beforeEach(() => {
@@ -50,7 +66,7 @@ describe('GitHub client proxy support', () => {
       // expected
     }
     expect(vi.mocked(ProxyAgent)).not.toHaveBeenCalled();
-    const opts = vi.mocked(Octokit).mock.calls[0]?.[0] as any;
+    const opts = vi.mocked(Octokit).mock.calls[0]?.[0] as CapturedOctokitOpts | undefined;
     expect(opts?.request?.fetch).toBeUndefined();
   });
 
@@ -88,15 +104,15 @@ describe('GitHub client proxy support', () => {
 
   it('passes the dispatcher to undici fetch', async () => {
     process.env.HTTPS_PROXY = 'http://proxy:8080';
-    mocks.fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => '{}' } as any);
+    mocks.fetchMock.mockResolvedValue({ ok: true, status: 200, text: async () => '{}' });
     try {
       await fetchRepoMeta('owner/name').catch(() => {});
-      const opts = vi.mocked(Octokit).mock.calls[0]?.[0] as any;
+      const opts = vi.mocked(Octokit).mock.calls[0]?.[0] as CapturedOctokitOpts | undefined;
       const wrappedFetch = opts?.request?.fetch;
       expect(wrappedFetch).toBeDefined();
-      await wrappedFetch('https://api.github.com/test', { method: 'GET' });
+      await wrappedFetch?.('https://api.github.com/test', { method: 'GET' });
       // The undici mock's `fetch` should have been called with dispatcher.
-      const calledWith = mocks.fetchMock.mock.calls[0]?.[1] as any;
+      const calledWith = mocks.fetchMock.mock.calls[0]?.[1] as CapturedFetchInit | undefined;
       expect(calledWith?.dispatcher).toBe(mocks.proxyAgentInstance);
     } catch {
       // ignore
