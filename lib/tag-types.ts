@@ -4,7 +4,7 @@
  * browser bundle.
  */
 
-export type Dimension = "shape" | "modality" | "task" | "domain" | "industry";
+export type Dimension = "shape" | "domain" | "modality" | "task" | "industry";
 
 export const ALL_DIMS: readonly Dimension[] = [
   "shape",

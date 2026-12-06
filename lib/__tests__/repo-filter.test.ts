@@ -113,7 +113,7 @@ describe('parseSelection (basic — no taxonomy)', () => {
 
   it('treats an unprefixed slug as a wildcard across all dims', () => {
     const out = parseSelection('lib');
-    expect(out.tags.map((t) => t.dim)).toEqual(['shape', 'modality', 'task', 'domain', 'industry']);
+    expect(out.tags.map((t) => t.dim)).toEqual(['shape', 'domain', 'modality', 'task', 'industry']);
     expect(out.tags.every((t) => t.slug === 'lib' && t.mode === 'include')).toBe(true);
   });
 

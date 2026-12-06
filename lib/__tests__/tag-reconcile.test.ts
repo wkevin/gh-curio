@@ -65,7 +65,8 @@ describe('findOrphanTags (IF-19-01 / UC-16-01)', () => {
   });
 
   it('顺序确定性:同 dim 内按 tags 数组顺序、跨 dim 按 ALL_DIMS 顺序', () => {
-    // ALL_DIMS = [shape, modality, task, domain] — 顺序由此保证
+    // ALL_DIMS = [shape, domain, modality, task, industry] — 顺序由此保证
+    // （顺序与 data/taxonomy.yml 的 dimensions 列表一致，domain 有意排在 shape 之后）
     const known = new Set<string>();
     const tags = buckets({
       domain: ['d1-orphan', 'd2-orphan'],
@@ -77,10 +78,10 @@ describe('findOrphanTags (IF-19-01 / UC-16-01)', () => {
     expect(result.map((o) => `${o.dim}:${o.slug}`)).toEqual([
       'shape:z-orphan',
       'shape:a-orphan',
-      'modality:m-orphan',
-      'task:t-orphan',
       'domain:d1-orphan',
       'domain:d2-orphan',
+      'modality:m-orphan',
+      'task:t-orphan',
     ]);
   });
 
