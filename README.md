@@ -140,7 +140,9 @@ docker run -d --name gh-curio \
 ### 维护
 
 - 数据持久在 `./gh-curio-data`（bind-mount 到容器内 `$USER_ROOT = /home/node/.gh-curio`）
+- 分类词典 `./data`（`taxonomy.yml` + `config.json`）也 bind-mount 到 `/app/data` —— UI 里改的标签直接落进仓库，**重建不丢**
 - 升级 gh-curio：`git pull && docker compose up -d --build`
+  - ⚠️ 因为 `data/taxonomy.yml` 入库且容器可写，**UI 改完先 commit 再 pull**，否则 `git pull` 会拒绝合并本地改动
 - 升级 / 改 caddy 配置：`cd /home/ubuntu/kscripts/server/caddy && docker compose restart caddy`
 - 卸载 gh-curio：`docker compose down`（`./gh-curio-data` 保留，可手工备到 git）
 - 卸载 caddy：`cd /home/ubuntu/kscripts/server/caddy && docker compose down [-v]`（`-v` 同时清掉证书）

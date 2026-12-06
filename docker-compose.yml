@@ -96,4 +96,20 @@ services:
     volumes:
       # Host dir ↔ $USER_ROOT. Survives `docker compose down` + image rebuilds.
       - ./gh-curio-data:/home/node/.gh-curio
+      # Repo `data/` ↔ /app/data — the taxonomy + config the app writes to.
+      #
+      # Mounted rather than baked into the image: `lib/path.ts` resolves
+      # ROOT = process.cwd() = /app, so `data/taxonomy.yml` lands exactly
+      # here. Without the mount, tag edits made in the UI would be written to
+      # the container's writable layer and silently discarded by the next
+      # rebuild. With it, UI edits land in the repo — visible in `git status`,
+      # committable, and therefore synced across devices.
+      #
+      # The image still ships a copy (traced via `outputFileTracingIncludes`),
+      # so the container boots fine even without this mount.
+      #
+      # ⚠️ `data/taxonomy.yml` is git-tracked AND container-writable — commit
+      # UI-made changes before `git pull`, or the pull refuses to merge over
+      # local modifications.
+      - ./data:/app/data
     restart: unless-stopped

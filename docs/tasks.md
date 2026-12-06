@@ -1351,6 +1351,13 @@
   - **实现建议**(可选): 多阶段构建 `deps` → `builder` → `runner`(复制 `.next/standalone` + `public/`, < 200MB);基础镜像 `node:20-bookworm-slim`;端口 3636;`$USER_ROOT` 走 volume 挂载 `./gh-curio-data:/home/node/.gh-curio`;env `CURIO_ADMIN_TOKEN` / `CURIO_USER_DIR` / `ANTHROPIC_API_KEY` 注入;HEALTHCHECK + CI smoke test
   - **DOD**(必选): `docker compose up` 一键启动;< 200MB 镜像;数据持久化跨容器重启;CI smoke test 不腐
   - **优化升级**:
+    - [x] `data/` 走 bind-mount(`./data:/app/data`),UI 改标签不再被重建冲掉
+        — **2026-12-07 落地**:`data/taxonomy.yml` 原先只烤在镜像里(经
+          `outputFileTracingIncludes` trace 进 standalone),容器内 `addTag` /
+          `updateTag` / `removeTag` 写的是自己的可写层 → 每次重建都丢用户在 UI
+          里的标签改动。挂载后 UI 改动直接落进 repo,`git status` 可见、可 commit、
+          多设备同步。镜像仍保留一份,不挂载也能启动(兜底)。代价:`data/taxonomy.yml`
+          入库且容器可写,UI 改完需先 commit 再 `git pull`(README 维护段已同步)。
   - **关联 UC**: (无,部署基础)
 
 ### IF-09: 测试
