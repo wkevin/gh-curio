@@ -10,17 +10,25 @@
 #
 #   The gh-curio container publishes `127.0.0.1:3636:3636` — host
 #   loopback only, not reachable from the LAN or internet. The
-#   external caddy at /home/ubuntu/caddy-stack/ reaches it via
-#   `reverse_proxy 127.0.0.1:3636` and serves public HTTPS on
+#   external caddy at /home/ubuntu/kscripts/server/caddy/ reaches it
+#   via `reverse_proxy 127.0.0.1:3636` and serves public HTTPS on
 #   0.0.0.0:443.
 #
 #   Need to debug from the host without going through caddy?
 #   `curl http://127.0.0.1:3636/` works directly. (Don't be
 #   surprised if it 500s on routes that need a real Host header.)
 #
-#   Override `HOST_PORT` only if 3636 collides with something else
-#   on your host. The default is 3636 (dev-friendly: matches
-#   `pnpm dev`).
+#   Two optional knobs:
+#
+#     HOST_PORT — host port that 3636 is bound to. Default 3636
+#                 (dev-friendly: matches `pnpm dev`). Override only
+#                 if 3636 collides with something else on your host.
+#     BIND_ADDR — address the host port is bound to. Default
+#                 `127.0.0.1` (loopback only — the safety property:
+#                 nothing on the LAN or internet can reach the app
+#                 directly, only the reverse proxy can). Set it to
+#                 `0.0.0.0` ONLY when you have no reverse proxy in
+#                 front and want the app to be directly reachable.
 #
 #   Rare case — you want to skip caddy entirely and run a bare
 #   `docker run` (no TLS, no reverse proxy):
@@ -32,14 +40,28 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      args:
+        # Bake the client-visible "LLM is configured" flag into the bundle.
+        # Next.js inlines NEXT_PUBLIC_* at BUILD time, and the Docker build
+        # context excludes `.env` (.dockerignore) — so `next.config.mjs`
+        # cannot auto-detect ANTHROPIC_API_KEY during the build and would
+        # bake the flag as `false`, leaving the UI claiming the LLM is
+        # disabled even though the runtime key works. Pure boolean — the
+        # key itself never enters the image.
+        #
+        # Defaults to `true` so the affordance is available whenever a key
+        # is configured. Set NEXT_PUBLIC_LLM_ENABLED=false in .env if you
+        # run without an LLM key and don't want the buttons shown.
+        NEXT_PUBLIC_LLM_ENABLED: "${NEXT_PUBLIC_LLM_ENABLED:-true}"
     image: gh-curio:latest
     container_name: gh-curio
     # Loopback-only port mapping — the external caddy at
-    # /home/ubuntu/caddy-stack/ reaches us via 127.0.0.1:3636.
+    # /home/ubuntu/kscripts/server/caddy/ reaches us via 127.0.0.1:3636.
     # The `127.0.0.1:` prefix is the safety property: only the
     # host can hit this port, nothing on the LAN or internet.
+    # Override with BIND_ADDR=0.0.0.0 only if you run NO reverse proxy.
     ports:
-      - "127.0.0.1:${HOST_PORT:-3636}:3636"
+      - "${BIND_ADDR:-127.0.0.1}:${HOST_PORT:-3636}:3636"
     environment:
       # Single shared admin password. Generate with: openssl rand -hex 32
       CURIO_ADMIN_TOKEN: ${CURIO_ADMIN_TOKEN:-}
@@ -48,6 +70,12 @@ services:
       # Optional — override the Anthropic endpoint (e.g. MiniMax proxy,
       # Azure, in-house gateway). Leave empty for the official API.
       ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-}
+      # Which model to call. `anthropic:<model>` → Anthropic SDK (default
+      # vendor); `openai:<model>` / `openai:<provider>:<model>` → OpenAI SDK.
+      # Proxies that speak the Anthropic wire format but serve a DIFFERENT
+      # model family need their own model id here — e.g. MiniMax's endpoint
+      # serves `MiniMax-M3`, NOT Claude model names (a Claude id 404s).
+      CURIO_LLM_MODEL: ${CURIO_LLM_MODEL:-}
       # Optional — OpenAI fallback chain (see lib/llm-provider.ts).
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
@@ -57,6 +85,12 @@ services:
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       # Optional — monthly LLM budget alert threshold (USD). See IF-03-08.
       CURIO_LLM_MONTHLY_BUDGET_USD: ${CURIO_LLM_MONTHLY_BUDGET_USD:-}
+      # Global pino level: trace/debug/info/warn/error
+      CURIO_LOG_LEVEL: ${CURIO_LOG_LEVEL:-info}
+      # Background refresh daemon switch. `off` disables it entirely.
+      CURIO_AUTO_REFRESH: ${CURIO_AUTO_REFRESH:-on}
+      # Age threshold (days) before a repo is considered stale.
+      CURIO_REFRESH_THRESHOLD_DAYS: ${CURIO_REFRESH_THRESHOLD_DAYS:-7}
       # Where the knowledge base lives inside the container (matches the volume).
       CURIO_USER_DIR: /home/node/.gh-curio
     volumes:
