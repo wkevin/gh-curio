@@ -77,21 +77,21 @@ gh-curio 用 Claude / GPT 给新加的 repo 自动建议 tag。整套开关流�
 
 **不是必需**——日常开发 `pnpm dev` 更直接；Docker 面向"24/7 在线 + 数据持久 + 系统维护"的场景。
 
-HTTPS 终止不在本项目里——v1 起 caddy 抽到了独立的 `/home/ubuntu/caddy-stack/`，一个 caddy 同时服务 gh-curio / bctimes / 未来还要加的 kb-curio / au-curio。
+HTTPS 终止不在本项目里——v1 起 caddy 抽到了宿主机上独立的 `/home/ubuntu/kscripts/server/caddy/`，一个 caddy 同时服务 gh-curio / bctimes / 未来还要加的 kb-curio / au-curio。
 
 ### 启动流程
 
 1. 准备外部 caddy（一次性的）：
 
    ```bash
-   cd /home/ubuntu/caddy-stack
-   cp .env.example .env
-   # 打开 .env — 至少填好 DOMAIN + WWW_DOMAIN + BCTIMES_DOMAIN + BCTIMES_WWW_DOMAIN
+   cd /home/ubuntu/kscripts/server/caddy
    docker compose up -d
    ```
 
-   caddy 启动后会自动申请 Let's Encrypt 证书并监听 0.0.0.0:443。DNS
-   A 记录必须已指向本机，端口 80 必须能从公网访问（HTTP-01 挑战）。
+   caddy 用 `network_mode: host` 直接绑宿主机 80/443：`:80` 出静态站，`:443`
+   反代到 `127.0.0.1:3636`。证书是手工签发的固定自签证书（SAN 覆盖公网 IP +
+   域名）——国内未备案域名走 dnspod 解析时 80/443 流量会被 webblock，
+   Let's Encrypt 的 HTTP-01 挑战拿不到响应，签不下来，所以固定证书更省事。
 
 2. 启动 gh-curio（loopback 3636 → caddy → 公网 443）：
 
@@ -101,7 +101,7 @@ HTTPS 终止不在本项目里——v1 起 caddy 抽到了独立的 `/home/ubunt
    # 打开 .env 填入 ANTHROPIC_API_KEY（必填才用 LLM 打标）+ CURIO_ADMIN_TOKEN（必填）
    # 可选: GITHUB_TOKEN / CURIO_LLM_MONTHLY_BUDGET_USD / HOST_PORT=...
    docker compose up -d
-   # → https://<DOMAIN>      （caddy 反代到 127.0.0.1:3636）
+   # → https://<你的域名或公网 IP>      （caddy 反代到 127.0.0.1:3636）
    ```
 
    想换宿主机上的 loopback 端口（默认 3636；只有当本机 3636 被占时才需要）：
@@ -110,7 +110,13 @@ HTTPS 终止不在本项目里——v1 起 caddy 抽到了独立的 `/home/ubunt
    HOST_PORT=3939 docker compose up -d
    ```
 
-   记得同步改 caddy-stack 的 `Caddyfile` 里 `reverse_proxy 127.0.0.1:3939`，然后 `docker compose restart caddy`。
+   记得同步改 caddy 栈的 `Caddyfile` 里 `reverse_proxy 127.0.0.1:3939`，然后 `docker compose restart caddy`。
+
+   没有反代、想让应用直接对外暴露（**会失去 loopback 隔离**）：
+
+   ```bash
+   BIND_ADDR=0.0.0.0 docker compose up -d
+   ```
 
 3. 本地调试（绕过 caddy，直连 gh-curio）：
 
@@ -135,9 +141,9 @@ docker run -d --name gh-curio \
 
 - 数据持久在 `./gh-curio-data`（bind-mount 到容器内 `$USER_ROOT = /home/node/.gh-curio`）
 - 升级 gh-curio：`git pull && docker compose up -d --build`
-- 升级 / 改 caddy 配置：`cd /home/ubuntu/caddy-stack && docker compose restart caddy`
+- 升级 / 改 caddy 配置：`cd /home/ubuntu/kscripts/server/caddy && docker compose restart caddy`
 - 卸载 gh-curio：`docker compose down`（`./gh-curio-data` 保留，可手工备到 git）
-- 卸载 caddy：`cd /home/ubuntu/caddy-stack && docker compose down [-v]`（`-v` 同时清掉证书）
+- 卸载 caddy：`cd /home/ubuntu/kscripts/server/caddy && docker compose down [-v]`（`-v` 同时清掉证书）
 
 完整 env 模板见 `.env.example`（dev 和 docker 共用同一份）。构建产物是 Next.js standalone bundle（`.next/standalone`），最终镜像 < 200MB（`next.config.mjs` 的 `outputFileTracingIncludes` 把 `data/` + `content/` + `lib/prompts/` 都打进去，所以 LLM 打标用的 prompt 文件不会在 standalone build 后 ENOENT）。
 

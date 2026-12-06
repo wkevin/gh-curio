@@ -372,7 +372,7 @@ graph TB
 
 ### 5.2 外部 Caddy 反向代理（IF-caddy-extract）
 
-gh-curio 的 HTTPS 终止在 v1 之前是内嵌在 `docker-compose.yml` 的 `caddy` 服务里。v1 起抽出到独立栈 `/home/ubuntu/caddy-stack/`，单 caddy 实例同时服务 gh-curio / bctimes（未来还有 kb-curio / au-curio）。
+gh-curio 的 HTTPS 终止在 v1 之前是内嵌在 `docker-compose.yml` 的 `caddy` 服务里。v1 起抽出到独立栈 `/home/ubuntu/kscripts/server/caddy/`，单 caddy 实例同时服务 gh-curio / bctimes（未来还有 kb-curio / au-curio）。本仓库不再携带 Caddyfile。
 
 部署拓扑：
 
@@ -392,17 +392,16 @@ gh-curio 的 HTTPS 终止在 v1 之前是内嵌在 `docker-compose.yml` 的 `cad
 
 约束：
 
-- gh-curio 容器在 `docker-compose.yml` 里 publish `127.0.0.1:${HOST_PORT:-3636}:3636`（loopback only）。
-- caddy 容器 `network_mode: host`，所以 `127.0.0.1:3636` 解析到宿主机 loopback —— caddy 走宿主机 stack 触达 gh-curio。
-- Let's Encrypt 证书持久化在 `caddy-stack` 项目的 `caddy_data` / `caddy_config` 命名 volume（**不是** gh-curio 项目的；从 gh-curio 项目迁过来时需要重新签发一次）。
+- gh-curio 容器在 `docker-compose.yml` 里 publish `${BIND_ADDR:-127.0.0.1}:${HOST_PORT:-3636}:3636` —— 默认 loopback only，是安全属性；只有确定没有反代时才把 `BIND_ADDR` 设成 `0.0.0.0`。
+- caddy 容器 `network_mode: host`，所以 `127.0.0.1:3636` 解析到宿主机 loopback —— caddy 走宿主机 stack 触达 gh-curio。**代价是 host 网络模式下解析不到 compose 服务名**，所以 upstream 只能写 loopback 地址，gh-curio 侧必须 publish 端口。
+- 证书是手工签发的固定自签证书（SAN 覆盖公网 IP + 域名），持久化在 caddy 栈的 `./ssl/` 目录与 `caddy_data` / `caddy_config` 命名 volume（**不是** gh-curio 项目的）。未备案域名走 dnspod 时 80/443 流量会被 webblock，Let's Encrypt 的 HTTP-01 挑战拿不到响应，因此不自动签发。
 
-新接入一个 app（5 步）：
+新接入一个 app（4 步）：
 
 1. 该 app 的 `docker-compose.yml` 加 `"127.0.0.1:<port>:<port>"`。
-2. `caddy-stack/.env` 加域名变量。
-3. `caddy-stack/Caddyfile` 复制 gh-curio 那段块、改域名 + upstream。
-4. `cd /home/ubuntu/caddy-stack && docker compose restart caddy`。
-5. `curl -I https://<domain>` 确认 200。
+2. caddy 栈的 `Caddyfile` 加一个站点块（按域名或路径与现有块区分），`reverse_proxy 127.0.0.1:<port>`。
+3. `cd /home/ubuntu/kscripts/server/caddy && docker compose restart caddy`。
+4. `curl -I https://<domain>` 确认 200。
 
 ### 5.3 数据存储
 
