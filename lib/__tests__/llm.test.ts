@@ -56,6 +56,7 @@ tags:
 
 let root: string;
 let prevKey: string | undefined;
+let prevToken: string | undefined;
 let prevEnabled: string | undefined;
 
 beforeEach(async () => {
@@ -69,8 +70,15 @@ beforeEach(async () => {
   clearTaxonomyCache();
   mockCreate.mockReset();
   prevKey = process.env.ANTHROPIC_API_KEY;
+  prevToken = process.env.ANTHROPIC_AUTH_TOKEN;
   prevEnabled = process.env.CURIO_LLM_ENABLED;
   process.env.ANTHROPIC_API_KEY = 'test-key';
+  // `providerHasKey()` accepts BOTH ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN
+  // (lib/llm.ts). Claude Code injects ANTHROPIC_AUTH_TOKEN into the ambient
+  // environment, and lib/llm-config.ts merges ~/.claude/settings.json's env
+  // into process.env at import time — so on a dev machine the token is always
+  // present. Clear it, otherwise the "no key" cases below can't be reproduced.
+  delete process.env.ANTHROPIC_AUTH_TOKEN;
   delete process.env.CURIO_LLM_ENABLED;
 });
 
@@ -78,6 +86,8 @@ afterEach(async () => {
   await fs.rm(root, { recursive: true, force: true });
   if (prevKey === undefined) delete process.env.ANTHROPIC_API_KEY;
   else process.env.ANTHROPIC_API_KEY = prevKey;
+  if (prevToken === undefined) delete process.env.ANTHROPIC_AUTH_TOKEN;
+  else process.env.ANTHROPIC_AUTH_TOKEN = prevToken;
   if (prevEnabled === undefined) delete process.env.CURIO_LLM_ENABLED;
   else process.env.CURIO_LLM_ENABLED = prevEnabled;
 });
