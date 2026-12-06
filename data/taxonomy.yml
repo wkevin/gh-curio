@@ -154,6 +154,18 @@ tags:
       mcp.json / tools 目录 / 暴露 stdio 或 HTTP 端点;被 Claude Code
       / Cursor 等 agent 静态注册后调用。区别于 skill(通用动态加载)
       与 lib (被 import 集成)。
+  - slug: s-ai/04-control-plane
+    dimension: shape
+    name_i18n:
+      zh: Agent 控制面
+      en: Agent Control Plane
+    description: |
+      Agent 控制面 (Control Plane) —— 借用云原生 / 网络架构里「控制面 (Control Plane)
+      与数据面 (Data Plane) 分离」的概念。Claude Code / Codex 这类底层 CLI 工具是
+      真正执行任务的**数据面**;T3 Code / Orca 这类工具负责统一调度、鉴权、监控状态
+      和审批,是**控制面**。(这也是 T3 Code 官方给自己的定义。)
+      区别于 s-ai/01-agent(agent 本体自己干活)、s-role/workflow(泛化的编排 /
+      流程自动化)与 s-ai/03-mcp(给 agent 提供工具的协议层)。
   - slug: s-ai/10-model
     dimension: shape
     name_i18n:
