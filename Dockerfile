@@ -33,6 +33,18 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
+
+# Client-visible "LLM is configured" flag. Next.js inlines NEXT_PUBLIC_* at
+# BUILD time, and this build context excludes `.env` (see .dockerignore) —
+# so `next.config.mjs` cannot auto-detect ANTHROPIC_API_KEY here and would
+# bake the flag as `false`, leaving the UI claiming the LLM is disabled
+# even though the runtime key works. Pure boolean; the key never enters the image.
+#
+# Deployers opt in with `--build-arg NEXT_PUBLIC_LLM_ENABLED=true`
+# (docker-compose.yml does this for the gh-curio service).
+ARG NEXT_PUBLIC_LLM_ENABLED=false
+ENV NEXT_PUBLIC_LLM_ENABLED=$NEXT_PUBLIC_LLM_ENABLED
+
 RUN pnpm build
 
 # ── runner: minimal runtime image ────────────────────────────────────────────
@@ -45,10 +57,16 @@ WORKDIR /app
 # The runner image also grants `node` `cap_net_bind_service` (see below),
 # so a non-root process can still bind port 80 if you choose to remap.
 ARG PORT=3636
+# Same flag as the builder stage, carried into the runtime image. The client
+# bundle has it inlined already; this copy is what the SERVER reads when it
+# renders the client component during SSR — without it the server-rendered
+# HTML would say "LLM disabled" and then flip on hydration.
+ARG NEXT_PUBLIC_LLM_ENABLED=false
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     CURIO_USER_DIR=/home/node/.gh-curio \
     PORT=$PORT \
+    NEXT_PUBLIC_LLM_ENABLED=$NEXT_PUBLIC_LLM_ENABLED \
     # Bind dual-stack (IPv4 + IPv6). Two reasons:
     #   1) Docker publishes both `0.0.0.0:80` AND `[::]:80`, so the
     #      container should accept either family from the outside.

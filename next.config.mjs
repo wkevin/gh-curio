@@ -23,6 +23,29 @@ function readClaudeSettingsEnv() {
 
 const _claudeEnv = readClaudeSettingsEnv();
 
+/**
+ * Resolve the client-visible "LLM is configured" flag.
+ *
+ * Precedence:
+ *   1. An explicit `NEXT_PUBLIC_LLM_ENABLED` ('true' / 'false') wins. This
+ *      is how the Docker image bakes the flag in: the build context excludes
+ *      `.env` (see `.dockerignore`), so the key-based auto-detection below
+ *      can never see `ANTHROPIC_API_KEY` during `next build` and would
+ *      bake the flag as `false`. The deployer passes
+ *      `--build-arg NEXT_PUBLIC_LLM_ENABLED=true`.
+ *   2. Otherwise auto-detect from the key names.
+ */
+function resolveLlmEnabledFlag() {
+  const explicit = process.env.NEXT_PUBLIC_LLM_ENABLED;
+  if (explicit === 'true' || explicit === 'false') return explicit;
+  return process.env.ANTHROPIC_API_KEY ||
+    process.env.ANTHROPIC_AUTH_TOKEN ||
+    _claudeEnv.ANTHROPIC_API_KEY ||
+    _claudeEnv.ANTHROPIC_AUTH_TOKEN
+    ? 'true'
+    : 'false';
+}
+
 const nextConfig = {
   // IF-08-05 — emit a self-contained server bundle (`.next/standalone`) so the
   // Docker `runner` stage can ship just that + static assets in a < 200MB
@@ -47,13 +70,7 @@ const nextConfig = {
   // must stay in sync with `lib/llm.ts:providerHasKey()` so the client banner
   // doesn't say "LLM disabled" when only the alias is set.
   env: {
-    NEXT_PUBLIC_LLM_ENABLED:
-      process.env.ANTHROPIC_API_KEY ||
-      process.env.ANTHROPIC_AUTH_TOKEN ||
-      _claudeEnv.ANTHROPIC_API_KEY ||
-      _claudeEnv.ANTHROPIC_AUTH_TOKEN
-        ? 'true'
-        : 'false',
+    NEXT_PUBLIC_LLM_ENABLED: resolveLlmEnabledFlag(),
   },
   // Don't fail `next build` on ESLint errors. Lint still runs as a separate
   // step in `.github/workflows/test.yml` so PRs are gated; local builds just
