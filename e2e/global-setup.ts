@@ -18,15 +18,16 @@
  * We export a function (Playwright calls it after all tests complete) so
  * cleanup runs even if a test crashes mid-run.
  */
-import { copyFileSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join, resolve, dirname } from 'node:path';
 
-const SCRAPER_STUB_PATH = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  'fixtures/scraper-stub.mjs',
-);
+// Resolved from `process.cwd()` (the project root the Playwright CLI is
+// invoked from) rather than `import.meta.url`: `package.json` has no
+// `"type": "module"`, so Playwright transpiles this file to CJS and
+// `import.meta` is a SyntaxError there — globalSetup failed to load at all
+// and the whole E2E suite aborted before running a single test.
+const SCRAPER_STUB_PATH = resolve(process.cwd(), 'e2e/fixtures/scraper-stub.mjs');
 const SCRAPER_TARGET_PATH = resolve(process.cwd(), 'scripts/scraper/index.js');
 
 export default async function globalSetup(): Promise<() => Promise<void>> {
@@ -38,6 +39,9 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
   // 2. Install the scraper stub. Skip silently if it's already there
   //    (e.g. the developer left one in place from a previous run).
   if (!existsSync(SCRAPER_TARGET_PATH)) {
+    // `scripts/scraper/` isn't in the repo — it only ever holds this stub —
+    // and `copyFileSync` doesn't create parent dirs, so make it first.
+    mkdirSync(dirname(SCRAPER_TARGET_PATH), { recursive: true });
     copyFileSync(SCRAPER_STUB_PATH, SCRAPER_TARGET_PATH);
   }
 
