@@ -148,6 +148,13 @@ export function recordAudit(
 export interface ReadAuditOptions {
   /** Filter to this action. */
   action?: AuditAction;
+  /** Filter to any of these actions (set membership). Applied before
+   *  {@link limit}, so `limit` counts *matching* records — this is what
+   *  lets the RSS feed ask for "the newest 20 addRepo events" even when
+   *  the tail of the log is dominated by other actions. An empty array
+   *  matches nothing. Combine with `action` only if both are wanted (the
+   *  record must satisfy both). */
+  actions?: readonly AuditAction[];
   /** Filter to this slug (exact match). */
   slug?: string;
   /** Max records to return (newest-first). Default 500. */
@@ -182,6 +189,7 @@ export async function readAudit(opts: ReadAuditOptions = {}): Promise<AuditRecor
     }
     if (!rec || typeof rec !== 'object' || !rec.action) continue;
     if (opts.action && rec.action !== opts.action) continue;
+    if (opts.actions && !opts.actions.includes(rec.action)) continue;
     if (opts.slug && rec.slug !== opts.slug) continue;
     out.push(rec);
   }

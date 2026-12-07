@@ -95,6 +95,32 @@ describe('GET /feed.xml', () => {
     expect(body2).not.toContain('[addRepo] baz/qux');
   });
 
+  it('carries the newest 20 matching records even when other actions dominate the log', async () => {
+    // 30 addRepo, each followed by 4 updateRepoTags. The newest 100 raw
+    // records would hold only a handful of addRepo — the old
+    // "read 100, then filter" window is exactly what this guards against.
+    for (let i = 0; i < 30; i++) {
+      const ts = `2026-08-15T12:${String(i).padStart(2, '0')}:00.000Z`;
+      await appendAudit({ ts, action: 'addRepo', slug: `owner/repo-${i}`, result: 'ok' });
+      for (let j = 0; j < 4; j++) {
+        await appendAudit({
+          ts: `2026-08-15T12:${String(i).padStart(2, '0')}:0${j + 1}.000Z`,
+          action: 'updateRepoTags',
+          slug: `owner/repo-${i}`,
+          result: 'ok',
+        });
+      }
+    }
+
+    const body = await (await GET(makeReq())).text();
+    const titles = [...body.matchAll(/<title>\[addRepo\] ([^<]+)<\/title>/g)].map((m) => m[1]);
+    expect(titles).toHaveLength(20);
+    // Newest first: repo-29 down to repo-10.
+    expect(titles[0]).toBe('owner/repo-29');
+    expect(titles[19]).toBe('owner/repo-10');
+    expect(body).not.toContain('[updateRepoTags]');
+  });
+
   it('handles missing audit log gracefully (no 500)', async () => {
     const res = await GET(makeReq());
     expect(res.status).toBe(200);

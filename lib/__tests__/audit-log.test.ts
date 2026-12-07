@@ -36,6 +36,25 @@ describe('appendAudit / readAudit', () => {
     expect(recs[0]!.action).toBe('deleteRepo');
   });
 
+  it('filters by a set of actions, and limit counts matching records', async () => {
+    // 6 addRepo interleaved with 6 updateRepoTags; the newest 6 raw records
+    // hold only 2 addRepo, so a limit applied before the filter would miss.
+    for (let i = 0; i < 6; i++) {
+      await appendAudit({ ts: `2026-07-0${i + 1}T00:00:00.000Z`, action: 'addRepo', slug: `r/${i}`, result: 'ok' });
+      await appendAudit({ ts: `2026-07-0${i + 1}T00:00:01.000Z`, action: 'updateRepoTags', slug: `r/${i}`, result: 'ok' });
+    }
+
+    const recs = await readAudit({ actions: ['addRepo'], limit: 4 });
+    expect(recs.map((r) => r.slug)).toEqual(['r/5', 'r/4', 'r/3', 'r/2']);
+    expect(recs.every((r) => r.action === 'addRepo')).toBe(true);
+
+    const both = await readAudit({ actions: ['addRepo', 'updateRepoTags'], limit: 3 });
+    expect(both.map((r) => r.action)).toEqual(['updateRepoTags', 'addRepo', 'updateRepoTags']);
+
+    // An empty set matches nothing (the feed's "no actions configured" case).
+    expect(await readAudit({ actions: [] })).toEqual([]);
+  });
+
   it('filters by slug', async () => {
     await appendAudit({ ts: '2026-07-01T00:00:00.000Z', action: 'addRepo', slug: 'a/b', result: 'ok' });
     await appendAudit({ ts: '2026-07-02T00:00:00.000Z', action: 'addRepo', slug: 'c/d', result: 'ok' });

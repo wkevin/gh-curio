@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { loadConfig } from '@/lib/config';
-import { readAudit } from '@/lib/audit-log';
+import { readAudit, type AuditAction } from '@/lib/audit-log';
 import { generateFeedXml } from '@/lib/rss';
 import { auditLogPath, rssCachePath } from '@/lib/path';
 import { startRssCacheInvalidator, invalidateRssCache } from '@/lib/rss-cache-invalidator';
@@ -16,8 +16,9 @@ import { startRssCacheInvalidator, invalidateRssCache } from '@/lib/rss-cache-in
  *   1. Load effective config → read `rss.enabled` + `rss.actions`.
  *   2. Disabled → 404.
  *   3. Check disk cache at `$USER_ROOT/.cache/feed.xml`. Hit → return as-is.
- *   4. Cache miss → read audit log (latest 100 records), filter by actions,
- *      render via `lib/rss.ts:generateFeedXml`, write to cache, return.
+ *   4. Cache miss → read the newest {@link FEED_ITEM_LIMIT} audit records
+ *      whose action is in `rss.actions`, render via
+ *      `lib/rss.ts:generateFeedXml`, write to cache, return.
  *   5. Errors anywhere fall back to an empty channel rather than 500-ing;
  *      RSS readers are forgiving and a transient IO blip shouldn't break
  *      the user's subscription.
@@ -33,7 +34,17 @@ import { startRssCacheInvalidator, invalidateRssCache } from '@/lib/rss-cache-in
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const FEED_LIMIT = 100;
+/**
+ * How many `<item>` entries the feed carries.
+ *
+ * This is a cap on the **filtered** output, not a window on the raw log:
+ * `readAudit` applies the `rss.actions` filter before counting, so the feed
+ * always holds the newest 20 *matching* events. (It used to read the
+ * newest 100 records of any action and filter afterwards, which meant the
+ * item count was whatever happened to fall inside that window — with a log
+ * dominated by tag edits the feed could shrink to two or three items.)
+ */
+const FEED_ITEM_LIMIT = 20;
 
 function deriveBaseUrl(req: Request): string {
   // Prefer the explicit override; fall back to the request's origin. In dev
@@ -76,7 +87,7 @@ export async function GET(req: Request): Promise<Response> {
   // Config failures must not 500 — fall back to defaults (rss enabled,
   // addRepo only).
   let enabled = true;
-  let actions = ['addRepo'] as readonly string[];
+  let actions: readonly AuditAction[] = ['addRepo'];
   try {
     const cfg = await loadConfig();
     enabled = cfg.rss.enabled;
@@ -107,10 +118,13 @@ export async function GET(req: Request): Promise<Response> {
   }
 
   // Cache miss — generate. Read audit log defensively; missing / unreadable
-  // log is a valid RSS 2.0 empty channel, not an error.
+  // log is a valid RSS 2.0 empty channel, not an error. `readAudit` filters
+  // by action *before* applying `limit`, so we get the newest
+  // FEED_ITEM_LIMIT matching events however many non-matching rows sit
+  // between them.
   let records: Awaited<ReturnType<typeof readAudit>> = [];
   try {
-    records = await readAudit({ limit: FEED_LIMIT });
+    records = await readAudit({ actions, limit: FEED_ITEM_LIMIT });
   } catch {
     records = [];
   }
