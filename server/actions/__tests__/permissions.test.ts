@@ -85,6 +85,25 @@ vi.mock('@/lib/cache', () => ({
   getCachedRepoMeta: vi.fn().mockResolvedValue(null),
 }));
 
+// The stores above are mocked, but `recordAudit()` inside the actions is
+// not a store — without this mock every "visibility = true" case appends a
+// real row to `$USER_ROOT/.audit-log.jsonl`, i.e. the developer's live
+// knowledge base (and, on a self-hosted box, the production feed). Mirrors
+// the mock in `repos.test.ts`.
+vi.mock('@/lib/audit-log', () => ({
+  recordAudit: vi.fn(),
+  appendAudit: vi.fn(),
+  readAudit: vi.fn().mockResolvedValue([]),
+  readAuditPage: vi.fn().mockResolvedValue({
+    records: [],
+    total: 0,
+    page: 1,
+    size: 50,
+    pages: 1,
+  }),
+  MAX_BYTES: 10 * 1024 * 1024,
+}));
+
 vi.mock('@/lib/tag-store', () => ({
   listTagNotes: vi.fn().mockResolvedValue([]),
   getTagNote: vi.fn(),

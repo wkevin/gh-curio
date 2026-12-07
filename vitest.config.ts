@@ -15,7 +15,10 @@ export default defineConfig({
       'server/**/__tests__/**/*.test.ts',
       'scripts/__tests__/**/*.test.ts',
     ],
-    // Each test file uses a fresh temp dir; no global setup needed.
+    // Redirect `CURIO_USER_DIR` to a throwaway temp dir before any test
+    // module loads, so a test that forgets `setRoot()` can't write to the
+    // real `~/.gh-curio`. See `vitest.setup.ts` for the rationale.
+    setupFiles: ['./vitest.setup.ts'],
     pool: 'forks', // isolate module state across files
   },
   // The app tsconfig uses `jsx: "preserve"` so Next.js can do the transform.

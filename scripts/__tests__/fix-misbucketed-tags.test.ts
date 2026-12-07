@@ -318,7 +318,9 @@ beforeEach(async () => {
 afterEach(async () => {
   clearTaxonomyCache();
   await fs.rm(root, { recursive: true, force: true });
-  delete process.env.CURIO_USER_DIR;
+  // Leave `CURIO_USER_DIR` alone: `vitest.setup.ts` points it at a
+  // throwaway dir for the whole file, and clearing it here would re-expose
+  // `~/.gh-curio` to any later lazy module load.
 });
 
 describe("main (integration)", () => {
