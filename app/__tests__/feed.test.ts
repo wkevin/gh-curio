@@ -121,6 +121,46 @@ describe('GET /feed.xml', () => {
     expect(body).not.toContain('[updateRepoTags]');
   });
 
+  it('collapses re-adds of the same slug to the first add', async () => {
+    await appendAudit({ ts: '2026-08-15T12:00:00.000Z', action: 'addRepo', slug: 'a/b', result: 'ok' });
+    await appendAudit({ ts: '2026-08-15T12:01:00.000Z', action: 'addRepo', slug: 'c/d', result: 'ok' });
+    await appendAudit({ ts: '2026-08-15T12:02:00.000Z', action: 'addRepo', slug: 'a/b', result: 'ok' });
+
+    const body = await (await GET(makeReq())).text();
+    const items = [...body.matchAll(/<item>[\s\S]*?<\/item>/g)].map((m) => m[0]);
+    expect(items).toHaveLength(2);
+    // Survivors are ordered newest-first by their own (first) timestamp:
+    // c/d (12:01) before a/b (12:00).
+    expect(items[0]).toContain('[addRepo] c/d');
+    expect(items[1]).toContain('[addRepo] a/b');
+    // a/b appears once, carrying the FIRST add's timestamp.
+    expect(body.match(/\[addRepo\] a\/b/g)).toHaveLength(1);
+    expect(items[1]).toContain(
+      `<pubDate>${new Date('2026-08-15T12:00:00.000Z').toUTCString()}</pubDate>`,
+    );
+  });
+
+  it('re-adds neither duplicate an item nor displace other repos from the 20', async () => {
+    for (let i = 0; i < 20; i++) {
+      await appendAudit({
+        ts: `2026-08-15T12:${String(i).padStart(2, '0')}:00.000Z`,
+        action: 'addRepo',
+        slug: `owner/repo-${i}`,
+        result: 'ok',
+      });
+    }
+    // Re-add the newest and the oldest, well after the first round.
+    await appendAudit({ ts: '2026-08-15T13:00:00.000Z', action: 'addRepo', slug: 'owner/repo-19', result: 'ok' });
+    await appendAudit({ ts: '2026-08-15T13:01:00.000Z', action: 'addRepo', slug: 'owner/repo-0', result: 'ok' });
+
+    const body = await (await GET(makeReq())).text();
+    const titles = [...body.matchAll(/<title>\[addRepo\] ([^<]+)<\/title>/g)].map((m) => m[1]);
+    expect(titles).toEqual(Array.from({ length: 20 }, (_, i) => `owner/repo-${19 - i}`));
+    // Both re-added repos still carry their first add's timestamp.
+    expect(body).toContain('<guid isPermaLink="false">addRepo:owner/repo-19:2026-08-15T12:19:00.000Z</guid>');
+    expect(body).toContain('<guid isPermaLink="false">addRepo:owner/repo-0:2026-08-15T12:00:00.000Z</guid>');
+  });
+
   it('handles missing audit log gracefully (no 500)', async () => {
     const res = await GET(makeReq());
     expect(res.status).toBe(200);

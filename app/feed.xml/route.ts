@@ -16,9 +16,10 @@ import { startRssCacheInvalidator, invalidateRssCache } from '@/lib/rss-cache-in
  *   1. Load effective config → read `rss.enabled` + `rss.actions`.
  *   2. Disabled → 404.
  *   3. Check disk cache at `$USER_ROOT/.cache/feed.xml`. Hit → return as-is.
- *   4. Cache miss → read the newest {@link FEED_ITEM_LIMIT} audit records
- *      whose action is in `rss.actions`, render via
- *      `lib/rss.ts:generateFeedXml`, write to cache, return.
+ *   4. Cache miss → read the audit records whose action is in
+ *      `rss.actions`, render via `lib/rss.ts:generateFeedXml` (which keeps
+ *      the oldest record per (action, slug) and caps at
+ *      {@link FEED_ITEM_LIMIT}), write to cache, return.
  *   5. Errors anywhere fall back to an empty channel rather than 500-ing;
  *      RSS readers are forgiving and a transient IO blip shouldn't break
  *      the user's subscription.
@@ -37,12 +38,12 @@ export const dynamic = 'force-dynamic';
 /**
  * How many `<item>` entries the feed carries.
  *
- * This is a cap on the **filtered** output, not a window on the raw log:
- * `readAudit` applies the `rss.actions` filter before counting, so the feed
- * always holds the newest 20 *matching* events. (It used to read the
- * newest 100 records of any action and filter afterwards, which meant the
- * item count was whatever happened to fall inside that window — with a log
- * dominated by tag edits the feed could shrink to two or three items.)
+ * Applied by `generateFeedXml` **after** the action filter and the
+ * per-(action, slug) de-duplication, so the feed is always the 20 most
+ * recent *first* occurrences. That is why the read below asks for the
+ * whole matching history rather than 20 rows: a repo re-added several
+ * times collapses to its first add, and that first add may be older than
+ * the newest 20 raw events.
  */
 const FEED_ITEM_LIMIT = 20;
 
@@ -118,13 +119,13 @@ export async function GET(req: Request): Promise<Response> {
   }
 
   // Cache miss — generate. Read audit log defensively; missing / unreadable
-  // log is a valid RSS 2.0 empty channel, not an error. `readAudit` filters
-  // by action *before* applying `limit`, so we get the newest
-  // FEED_ITEM_LIMIT matching events however many non-matching rows sit
-  // between them.
+  // log is a valid RSS 2.0 empty channel, not an error. We read the whole
+  // matching history (the live log is rotated at 10 MB) and let
+  // `generateFeedXml` collapse re-adds to their first occurrence before
+  // capping at FEED_ITEM_LIMIT — see the note on that constant.
   let records: Awaited<ReturnType<typeof readAudit>> = [];
   try {
-    records = await readAudit({ actions, limit: FEED_ITEM_LIMIT });
+    records = await readAudit({ actions, limit: Number.MAX_SAFE_INTEGER });
   } catch {
     records = [];
   }
@@ -133,6 +134,7 @@ export async function GET(req: Request): Promise<Response> {
     actions,
     baseUrl: deriveBaseUrl(req),
     records,
+    limit: FEED_ITEM_LIMIT,
   });
 
   // Write cache + schedule invalidation as a defensive belt-and-braces.
